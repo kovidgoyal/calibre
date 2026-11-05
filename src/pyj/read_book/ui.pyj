@@ -9,7 +9,7 @@ from gettext import gettext as _
 
 from ajax import ajax, ajax_send
 from book_list.constants import read_book_container_id
-from book_list.library_data import current_library_id, library_data
+from book_list.library_data import book_metadata, current_library_id
 from book_list.router import home, push_state, read_book_mode, update_window_title
 from book_list.ui import show_panel
 from dom import clear
@@ -289,7 +289,7 @@ class ReadUI:
 
     def reload_book(self):
         library_id, book_id, fmt = self.base_url_data.library_id, self.base_url_data.book_id, self.base_url_data.fmt
-        metadata = self.metadata or library_data.metadata[book_id]
+        metadata = book_metadata(book_id, library_id)
         self.load_book(library_id, book_id, fmt, metadata, True)
 
     def redisplay_book(self):
@@ -516,14 +516,15 @@ class ReadUI:
     def start_load(self, book_id, fmt, metadata, force_reload):
         self.current_book_id = book_id
         self.current_book_fmt = fmt
-        metadata = metadata or library_data.metadata[book_id]
+        library_id = current_library_id()
+        metadata = metadata or book_metadata(book_id, library_id)
         self.current_metadata = metadata or {'title': _('Book id #') + book_id}
         update_window_title('', self.current_metadata.title)
         self.init_ui()
         if jstype(self.db) is 'string':
             self.show_error(_('Cannot read book'), self.db)
             return
-        self.db.get_book(current_library_id(), book_id, fmt, metadata, self.got_book.bind(self, force_reload))
+        self.db.get_book(library_id, book_id, fmt, metadata, self.got_book.bind(self, force_reload))
 
     def got_book(self, force_reload, book):
         if not book.manifest or book.manifest.version is not RENDER_VERSION or not book.is_complete:
@@ -833,7 +834,8 @@ class ReadUI:
             if current_state.bookpos is not current_query.bookpos and current_query.bookpos:
                 self.view.goto_cfi(current_query.bookpos)
         else:
-            self.load_book(current_query.library_id, int(current_query.book_id), current_query.fmt, library_data.metadata[current_query.book_id])
+            book_id = int(current_query.book_id)
+            self.load_book(current_query.library_id, book_id, current_query.fmt, book_metadata(book_id, current_query.library_id))
 
     def update_url_state(self, replace):
         push_state(self.url_data, replace=replace, mode=read_book_mode)

@@ -1560,7 +1560,6 @@ def search_internet(container_id, book_id):
 def do_copy_to_library(book_id, target_library_id, target_library_name):
     def handle_result(move, close_func, end_type, xhr, ev):
         close_func()
-        title = book_metadata(book_id).title
         return_to_book_details()
         if end_type is 'abort':
             return
