@@ -419,6 +419,51 @@ class TestAuth(BaseTest):
 
     # }}}
 
+    def test_stale_digest_nonce(self) -> None:  # {{{
+        "Expired digest nonces with the right password are not failed logins"
+        from unittest.mock import patch
+
+        from calibre.srv.utils import parse_http_dict
+        from calibre.utils.monotonic import monotonic
+
+        r = router(ban_for=10, ban_after=2)
+        with TestServer(r.dispatch) as server, patch('calibre.srv.auth.monotonic', return_value=monotonic()) as clock:
+            r.auth_controller.log = server.log
+            warnings = []
+            server.loop.log.warn = lambda *args, **kwargs: warnings.append(' '.join(args))
+            conn = server.connect()
+
+            def request(authorization: bytes = b'', status: int = http.client.UNAUTHORIZED) -> dict[str, str]:
+                conn.request('GET', '/closed', headers={'Authorization': authorization} if authorization else {})
+                resp = conn.getresponse()
+                resp.read()
+                self.ae(resp.status, status)
+                if status != http.client.UNAUTHORIZED:
+                    return {}
+                scheme, challenge = resp.getheader('WWW-Authenticate').partition(' ')[::2]
+                self.ae(scheme, 'Digest')
+                challenge = parse_http_dict(challenge)
+                self.assertTrue(challenge.get('nonce'))
+                return challenge
+
+            args = request() | {'un': 'testuser', 'pw': 'testpw', 'uri': '/closed'}
+            request(digest(**args), http.client.OK)
+            clock.return_value += 2
+            for _ in range(3):
+                auth = request(digest(**args))
+                self.ae(auth['stale'], 'true')
+            self.ae(warnings, [])
+            request(digest(**(args | {'nonce': auth['nonce']})), http.client.OK)
+
+            # The wrong password with a stale nonce is a failed login
+            wrong_pw = digest(**(args | {'pw': '/'}))
+            for i in range(2):
+                self.assertNotIn('stale', request(wrong_pw))
+                self.ae(sum('Failed login attempt' in w for w in warnings), i + 1)
+            request(wrong_pw, http.client.FORBIDDEN)
+
+    # }}}
+
     def test_fail_ban(self) -> None:  # {{{
         ban_for = 0.5 / 60.0
         r = router(prefer_basic_auth=True, ban_for=ban_for, ban_after=2)
