@@ -299,6 +299,18 @@ class AdvancedTab(QWidget):
                 if name in ('ssl_certfile', 'ssl_keyfile'):
                     w = Path
             w = w(name, l)
+            if name == 'remote_user_behind_reverse_proxy':
+                warning = QLabel(
+                    _(
+                        'WARNING: only enable this if calibre is behind a properly'
+                        ' configured reverse proxy server that will set Remote-User'
+                        ' and strip any client-supplied values. If the server can be'
+                        ' accessed directly, anyone can impersonate any user.'
+                    )
+                )
+                warning.setWordWrap(True)
+                warning.setStyleSheet('QLabel { color: #b00; font-weight: bold }')
+                l.addRow('', warning)
             setattr(self, 'opt_' + name, w)
             self.widgets.append(w)
             self.widget_map[name] = w
@@ -1479,6 +1491,18 @@ class ConfigWidget(ConfigWidgetBase):
         settings = {}
         for tab in self.tabs:
             settings.update(getattr(tab, 'settings', {}))
+        if settings.get('remote_user_behind_reverse_proxy') and not settings.get('auth'):
+            error_dialog(
+                self,
+                _('Authentication required'),
+                _(
+                    'The option to accept the Remote-User header from a reverse proxy'
+                    ' requires calibre authentication to be enabled and at least one'
+                    ' user created.'
+                ),
+                show=True,
+            )
+            return False
         users = self.users_tab.user_data
         if settings['auth']:
             if not users:

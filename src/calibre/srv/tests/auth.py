@@ -14,6 +14,7 @@ from urllib.request import HTTPBasicAuthHandler, HTTPCookieProcessor, HTTPDigest
 
 from calibre.constants import ismacos
 from calibre.ptempfile import TemporaryDirectory
+from calibre.srv.auth import REMOTE_USER_HEADER
 from calibre.srv.errors import HTTPForbidden
 from calibre.srv.routes import Router, endpoint
 from calibre.srv.tests.base import BaseTest, TestServer
@@ -58,7 +59,7 @@ def android_user(ctx: Context, data: RequestData) -> str:
     return f'user:{data.username}'
 
 
-def router(prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int = 5) -> Router:
+def router(prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int = 5, remote_user_auth: bool = False) -> Router:
     from calibre.srv.auth import AuthController
 
     return Router(
@@ -68,6 +69,7 @@ def router(prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int =
             ban_time_in_minutes=ban_for,
             ban_after=ban_after,
             prefer_basic_auth=prefer_basic_auth,
+            remote_user_auth=remote_user_auth,
             realm=REALM,
             max_age_seconds=1,
         ),
@@ -182,6 +184,42 @@ class TestAuth(BaseTest):
             self.ae((http.client.BAD_REQUEST, b'The username or password was empty'), request('testuser', ''))
             self.ae((http.client.BAD_REQUEST, b'The username or password was empty'), request(''))
             self.ae((http.client.UNAUTHORIZED, b''), request('asf', 'testpw'))
+
+    # }}}
+
+    def test_remote_user_auth(self) -> None:  # {{{
+        "Test authentication using the remote user header from a reverse proxy"
+        r = router(prefer_basic_auth=True, remote_user_auth=True)
+        with TestServer(r.dispatch) as server:
+            r.auth_controller.log = server.log
+            conn = server.connect()
+
+            def request(headers: dict[str, str | bytes]) -> tuple[int, bytes]:
+                conn.request('GET', '/closed', headers=headers)
+                res = conn.getresponse()
+                return res.status, res.read()
+
+            self.ae((http.client.OK, b'closed'), request({REMOTE_USER_HEADER: 'testuser'}))
+            self.ae(http.client.FORBIDDEN, request({REMOTE_USER_HEADER: 'nosuchuser'})[0])
+            # An unknown remote user is not allowed to fall back to password auth
+            self.ae(
+                http.client.FORBIDDEN,
+                request({
+                    REMOTE_USER_HEADER: 'nosuchuser',
+                    'Authorization': b'Basic ' + as_base64_bytes('testuser:testpw'),
+                })[0],
+            )
+            # Without the header, normal authentication is still required
+            self.ae(http.client.UNAUTHORIZED, request({})[0])
+            self.ae((http.client.OK, b'closed'), request({'Authorization': b'Basic ' + as_base64_bytes('testuser:testpw')}))
+            # The remote user takes precedence over a password
+            self.ae(
+                (http.client.OK, b'closed'),
+                request({
+                    REMOTE_USER_HEADER: 'testuser',
+                    'Authorization': b'Basic ' + as_base64_bytes('testuser:wrong'),
+                }),
+            )
 
     # }}}
 

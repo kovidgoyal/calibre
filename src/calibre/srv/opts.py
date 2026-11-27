@@ -47,6 +47,7 @@ if TYPE_CHECKING:
         max_log_size: int
         log_not_found: bool
         auth: bool
+        remote_user_behind_reverse_proxy: bool
         local_write: bool
         trusted_ips: str | None
         userdb: str | None
@@ -201,6 +202,18 @@ raw_options = (
     'auth',
     False,
     _('Normally, the server is unrestricted, allowing anyone to access it. You can restrict access to predefined users with this option.'),
+    _('Accept the remote user header from a reverse proxy'),
+    'remote_user_behind_reverse_proxy',
+    False,
+    _(
+        'When enabled, the Content server accepts the username in the Remote-User'
+        ' HTTP header as an authenticated user, without requiring a password. The'
+        ' username must exist in the user database. Only enable this if the server is'
+        ' behind a reverse proxy that is properly configured to set this header and'
+        ' strip any client-supplied values, and the server cannot be accessed directly.'
+        ' Otherwise anyone who can connect to the server can impersonate any user. Users'
+        ' still need a password in the user database for features such as KOReader sync.'
+    ),
     _('Allow un-authenticated local connections to make changes'),
     'local_write',
     False,
@@ -324,6 +337,7 @@ class Options:
     max_log_size: int
     log_not_found: bool
     auth: bool
+    remote_user_behind_reverse_proxy: bool
     local_write: bool
     trusted_ips: str | None
     userdb: str | None
