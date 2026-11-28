@@ -6,7 +6,8 @@ from elementmaker import E
 
 from modals import close_all_modals, create_modal_container
 from read_book.annotations import AnnotationsManager, merge_annotation_maps
-from read_book.bookmarks import create_bookmarks_list
+from read_book.bookmarks import create_bookmarks_list, create_bookmarks_panel
+from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
 
 
@@ -169,3 +170,39 @@ def bookmarks_received_from_sync_are_merged():
     manager.set_bookmarks([])
     assert_true(manager.merge_bookmarks(initial_bookmarks()))
     assert_equal(live_titles(manager), ['First', 'Last', 'Middle'])
+
+
+@test
+def bookmarks_panel_remembers_sort_order():
+    def run(sd):
+        manager = AnnotationsManager(None)
+        manager.set_bookmarks([
+            {'title': 'C', 'pos': 'epubcfi(/6/2!/4/2:2)', 'pos_type': 'epubcfi', 'timestamp': '2020-02-01'},
+            {'title': 'A', 'pos': '/legacy', 'timestamp': '2020-01-01'},
+            {'title': 'B', 'pos': 'epubcfi(/6/2!/4/2:10)', 'pos_type': 'epubcfi', 'timestamp': '2020-03-01'},
+            {'title': 'Deleted', 'removed': True},
+        ])
+        container = E.div()
+
+        def open_panel():
+            container.replaceChildren()
+            create_bookmarks_panel(manager, {}, {}, container, def (): pass;)
+            return container.querySelector('select')
+
+        def titles():
+            return [e.textContent for e in container.querySelectorAll('.item-title')]
+
+        select = open_panel()
+        assert_equal(titles(), ['A', 'B', 'C'])
+        select.value = 'pos'
+        select.dispatchEvent(new Event('change'))
+        assert_equal(titles(), ['C', 'B', 'A'])
+        select = open_panel()
+        assert_equal(select.value, 'pos')
+        assert_equal(titles(), ['C', 'B', 'A'])
+        select.value = 'timestamp'
+        select.dispatchEvent(new Event('change'))
+        assert_equal(titles(), ['A', 'C', 'B'])
+        assert_equal([b.title for b in manager.all_bookmarks()], ['C', 'A', 'B', 'Deleted'])
+
+    with_empty_session(run)

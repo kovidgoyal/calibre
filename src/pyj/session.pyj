@@ -85,6 +85,7 @@ all_settings = {
     'tts': {'default': v'{}', 'category': 'read_book', 'is_local': True, 'disallowed_in_profile': True},
     'tts_backend': {'default': v'{}', 'category': 'read_book', 'is_local': True, 'disallowed_in_profile': True},
     'fullscreen_when_opening': {'default': 'auto', 'category': 'read_book', 'is_local': True},
+    'bookmarks_sort': {'default': 'name', 'category': 'read_book', 'is_local': True},
     'book_search_mode': {'default': 'contains', 'category': 'read_book', 'is_local': True},
     'book_search_case_sensitive': {'default': False, 'category': 'read_book', 'is_local': True},
     'reverse_page_turn_zones': {'default': False, 'category': 'read_book', 'is_local': True},

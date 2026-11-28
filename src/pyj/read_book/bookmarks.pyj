@@ -5,11 +5,13 @@ from __python__ import bound_methods, hash_literals
 from elementmaker import E
 from gettext import gettext as _
 
+from book_list.globals import get_session_data
 from book_list.item_list import build_list, create_item, create_side_action, focus_item_action_near
 from dom import ensure_id, set_css
 from modals import error_dialog, question_dialog
+from read_book.annotations import bookmark_get_cfi, sort_annot_list
 from read_book.toc import get_book_mark_title
-from widgets import create_button
+from widgets import create_button, create_select
 
 
 def goto_cfi(cfi, view):
@@ -42,20 +44,25 @@ def edit_bookmark(annotations_manager, state, list_dom_node, button):
         button.focus()
 
 
-def create_bookmarks_list(annotations_manager, onclick, fallback=None):
-    bookmarks = sorted(annotations_manager.all_bookmarks(), key=def (x): return x.title.toLowerCase();)
+def create_bookmarks_list(annotations_manager, onclick, fallback=None, sort_by='name'):
+    bookmarks = [b for b in annotations_manager.all_bookmarks() if not b.removed]
+    if sort_by is 'pos':
+        sort_annot_list(bookmarks, bookmark_get_cfi)
+    elif sort_by is 'timestamp':
+        bookmarks = sorted(bookmarks, key=def (b): return b.timestamp or '';)
+    else:
+        bookmarks = sorted(bookmarks, key=def (b): return b.title.toLowerCase();)
     items = []
     for bookmark in bookmarks:
-        if not bookmark.removed:
-            # Shared by both actions so that they see the title after a rename
-            state = {'title': bookmark.title}
-            sa = create_side_action('trash', remove_bookmark.bind(None, annotations_manager, state, fallback), _('Remove this bookmark'))
-            ea = create_side_action('edit', edit_bookmark.bind(None, annotations_manager, state), _('Edit this bookmark'))
-            items.push(create_item(
-                bookmark.title, data=bookmark.pos,
-                action=onclick.bind(None, goto_cfi.bind(None, bookmark.pos)),
-                side_actions=[sa, ea]
-            ))
+        # Shared by both actions so that they see the title after a rename
+        state = {'title': bookmark.title}
+        sa = create_side_action('trash', remove_bookmark.bind(None, annotations_manager, state, fallback), _('Remove this bookmark'))
+        ea = create_side_action('edit', edit_bookmark.bind(None, annotations_manager, state), _('Edit this bookmark'))
+        items.push(create_item(
+            bookmark.title, data=bookmark.pos,
+            action=onclick.bind(None, goto_cfi.bind(None, bookmark.pos)),
+            side_actions=[sa, ea]
+        ))
     c = E.div(style='margin-top: 1ex')
     build_list(c, items)
     return c
@@ -85,4 +92,19 @@ def create_bookmarks_panel(annotations_manager, data, book, container, onclick):
     container_id = ensure_id(container)
     button = create_button(_('New bookmark'), 'plus', new_bookmark.bind(None, container_id, annotations_manager, data, onclick))
     container.appendChild(E.div(button))
-    container.appendChild(E.div(create_bookmarks_list(annotations_manager, onclick, button)))
+    sd = get_session_data()
+    control, select = create_select(_('Change how the bookmarks are sorted'), sd.get('bookmarks_sort') or 'name',
+        name=_('Title'), pos=_('Position in book'), timestamp=_('Date'))
+    container.appendChild(E.div(E.label(_('Sort by:'), for_=ensure_id(select)), ' ', control))
+    rows = E.div()
+    container.appendChild(rows)
+
+    def show_list():
+        rows.replaceChildren(create_bookmarks_list(annotations_manager, onclick, button, select.value))
+
+    def sort_changed():
+        sd.set('bookmarks_sort', select.value)
+        show_list()
+
+    select.addEventListener('change', sort_changed)
+    show_list()
