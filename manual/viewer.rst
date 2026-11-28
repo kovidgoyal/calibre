@@ -141,6 +141,11 @@ operating system services for text-to-speech. You can change the backend and
 the voice being used by clicking the gear icon in the bar that is displayed
 while :guilabel:`Read aloud` is active.
 
+In the desktop viewer, use the :guilabel:`Sleep timer` button in the
+:guilabel:`Read aloud` bar to pause narration after 15, 30, or 60 minutes.
+Use :guilabel:`Resume reading` to continue from where narration paused.
+Open :guilabel:`Sleep timer` again to change the duration or turn it off.
+
 You can also read aloud highlighted passages by adding the :guilabel:`Read aloud` button to
 the selection bar in the viewer preferences under :guilabel:`Selection
 behavior`.

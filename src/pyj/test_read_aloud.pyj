@@ -4,7 +4,7 @@ from __python__ import hash_literals
 
 from elementmaker import E
 
-from read_book.globals import ui_operations
+from read_book.globals import runtime, ui_operations
 from read_book.read_aloud import PAUSED, PLAYING, WAITING_FOR_PLAY_TO_START, ReadAloud
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
@@ -103,6 +103,97 @@ def read_aloud_bar_controls_are_buttons_usable_from_the_keyboard():
             assert_equal(calls[-1], 'stop')
         finally:
             ui_operations.tts, ui_operations.read_aloud_state_changed = previous_tts, previous_state_changed
+            container.remove()
+
+    with_empty_session(run)
+
+
+@test
+def read_aloud_sleep_timer_can_be_replaced_and_pauses_without_stopping():
+    def run(sd):
+        sd.set('tts_bar_position', 'float')
+        sd.set('read_mode', 'paged')
+        container = E.div(id='book-read-aloud-overlay', style='display: none')
+        document.body.appendChild(container)
+        calls, timers = [], {}
+        elapsed = 0
+        now = 1000
+        old_tts, old_change = ui_operations.tts, ui_operations.read_aloud_state_changed
+        old_set, old_clear, old_now = window.setTimeout, window.clearTimeout, Date.now
+        old_standalone = runtime.is_standalone_viewer
+        runtime.is_standalone_viewer = True
+        ui_operations.tts = def (which): calls.push(which)
+        ui_operations.read_aloud_state_changed = None
+        Date.now = def (): return now
+
+        def schedule(callback, delay):
+            nonlocal elapsed
+            elapsed += 1
+            timers[elapsed] = {'callback': callback, 'delay': delay}
+            return elapsed
+
+        def fire():
+            nonlocal now
+            id = ra.sleep_timer_timeout
+            entry = timers[id]
+            now += entry.delay
+            v'delete timers[id]'
+            entry.callback()
+
+        window.setTimeout = schedule
+        window.clearTimeout = def (id): v'delete timers[id]'
+        view = {'focus_iframe': def (): pass;, 'show_next_spine_item': def (): return True;}
+        try:
+            ra = ReadAloud(view)
+            ra.send_message = def (which): calls.push('send:' + which)
+            ra.show()
+            ra.handle_tts_event('begin')
+            ra.set_sleep_timer(15)
+            assert_equal(timers[ra.sleep_timer_timeout].delay, 15 * 60000)
+            assert_equal(ra.sleep_timer_button.getAttribute('aria-label'), 'Sleep timer is active')
+            ra.sleep_timer_button.focus()
+            ra.set_sleep_timer(30)
+            assert_equal(Object.keys(timers).length, 1)
+            assert_equal(timers[ra.sleep_timer_timeout].delay, 30 * 60000)
+            fire()
+            assert_equal(calls, ['pause'])
+            assert_equal(ra.state, PAUSED)
+            assert_equal(ra.sleep_timer_deadline, 0)
+            assert_equal(document.activeElement, ra.sleep_timer_button)
+            ra.play()
+            assert_equal(calls[-1], 'resume')
+
+            # A timer remains in force while the next section loads.
+            ra.set_sleep_timer(60)
+            ra.handle_tts_event('end')
+            fire()
+            assert_equal(calls, ['pause', 'resume'])
+            ra.play()
+            ra.handle_tts_event('begin')
+            assert_equal(calls, ['pause', 'resume', 'send:play', 'pause'])
+            assert_equal(ra.state, PAUSED)
+            assert_equal(ra.sleep_timer_deadline, 0)
+
+            # Cancelling, closing the bar and finishing a book clear the timer.
+            ra.set_sleep_timer(15)
+            ra.set_sleep_timer(0)
+            assert_equal(Object.keys(timers).length, 0)
+            ra.set_sleep_timer(15)
+            ra.hide()
+            assert_equal(Object.keys(timers).length, 0)
+            assert_equal(ra.sleep_timer_deadline, 0)
+            ra.show()
+            assert_equal(ra.sleep_timer_button.getAttribute('aria-label'), 'Sleep timer')
+            ra.handle_tts_event('begin')
+            ra.set_sleep_timer(15)
+            view.show_next_spine_item = def (): return False
+            ra.handle_tts_event('end')
+            assert_equal(Object.keys(timers).length, 0)
+            assert_equal(ra.sleep_timer_deadline, 0)
+        finally:
+            runtime.is_standalone_viewer = old_standalone
+            ui_operations.tts, ui_operations.read_aloud_state_changed = old_tts, old_change
+            window.setTimeout, window.clearTimeout, Date.now = old_set, old_clear, old_now
             container.remove()
 
     with_empty_session(run)
