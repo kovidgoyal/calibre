@@ -18,6 +18,7 @@ from book_list.top_bar import create_top_bar
 from book_list.ui import query_as_href, show_panel
 from dom import clear, ensure_id, set_css, svgicon
 from modals import error_dialog, question_dialog
+from read_book.accessibility import render_accessibility_metadata
 from read_book.book_storage import get_book_storage
 from read_book.bookmarks import create_bookmarks_panel
 from read_book.chrome import apply_viewer_chrome_colors, viewer_chrome_colors
@@ -1275,7 +1276,7 @@ class Overlay:
     def _build_metadata_panel(self):
         from_read_book = short_uuid()
 
-        def show_metadata_overlay(mi, pathtoebook, calibre_book_in_library_url, lname, book_id, overlay, container):
+        def show_metadata_overlay(mi, manifest, calibre_book_in_library_url, lname, book_id, overlay, container):
             container_id = ensure_id(container)
             container.appendChild(E.div(class_=BD_CLASS_NAME, style='padding: 1ex 1em'))
             table = E.table(class_='metadata')
@@ -1319,7 +1320,9 @@ class Overlay:
                 a.classList.remove('blue-link')
                 a.style.color = 'currentColor'
                 a.style.textDecorationLine = 'none'
-            if pathtoebook:
+            if manifest.accessibility_metadata:
+                container.lastChild.appendChild(render_accessibility_metadata(manifest.accessibility_metadata))
+            if manifest.pathtoebook:
                 container.lastChild.appendChild(E.div(
                     style='margin-top: 1ex; padding-top: 1ex; border-top: solid 1px',
                     _('Path:'), ' ',
@@ -1329,7 +1332,7 @@ class Overlay:
                         onclick=def ():
                             ui_operations.show_book_folder()
                         ,
-                        pathtoebook)
+                        manifest.pathtoebook)
                     )
                 )
             if calibre_book_in_library_url:
@@ -1348,7 +1351,7 @@ class Overlay:
         book_id = int(book_id or 0)
         panel = SimpleOverlay(
             self,
-            show_metadata_overlay.bind(None, book.metadata, book.manifest.pathtoebook, book.calibre_book_in_library_url, lname, book_id),
+            show_metadata_overlay.bind(None, book.metadata, book.manifest, book.calibre_book_in_library_url, lname, book_id),
             self.view.book.metadata.title
         )
         panel.from_read_book = from_read_book

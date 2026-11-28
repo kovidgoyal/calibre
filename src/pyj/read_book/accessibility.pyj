@@ -1,0 +1,76 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2026, softwaregames1
+from __python__ import hash_literals
+
+from elementmaker import E
+from gettext import gettext as _
+
+
+def render_accessibility_metadata(metadata):
+    section = E.section(style='margin-top: 1em; overflow-wrap: anywhere',
+        E.h2(_('Accessibility information')), E.p(_('Declared in this EPUB')))
+    if not Object.keys(metadata).length:
+        section.appendChild(E.p(_('No accessibility information supplied')))
+        return section
+
+    fields = E.dl()
+    modes = {
+        'textual': _('Text'), 'visual': _('Images'), 'auditory': _('Audio'), 'tactile': _('Tactile content, such as braille'),
+        'chartOnVisual': _('Charts in images'), 'diagramOnVisual': _('Diagrams in images'), 'mathOnVisual': _('Math in images'),
+        'textOnVisual': _('Text in images'), 'colorDependent': _('Information conveyed by color'),
+    }
+    features = {
+        'alternativeText': _('Alternative text for images'),
+        'longDescription': _('Long descriptions for complex images'),
+        'tableOfContents': _('Table of Contents'),
+        'structuralNavigation': _('Headings for navigation'),
+        'readingOrder': _('Logical reading order'),
+        'index': _('Index'),
+        'pageNavigation': _('Page list'),
+        'pageBreakMarkers': _('Page break markers'),
+        'printPageNumbers': _('Page numbers of the print edition'),
+        'displayTransformability': _('Display can be changed, such as font and colors'),
+        'ARIA': _('ARIA roles'),
+        'MathML': _('Math as MathML'),
+        'describedMath': _('Math images have text descriptions'),
+        'synchronizedAudioText': _('Text synchronized with audio (Media Overlays)'),
+        'ttsMarkup': _('Pronunciation markup for text-to-speech'),
+        'captions': _('Captions for video'),
+        'transcript': _('Transcripts for audio'),
+        'annotations': _('Annotations'),
+        'none': _('None'),
+    }
+    hazards = {
+        'none': _('No hazards'),
+        'unknown': _('Unknown'),
+        'flashing': _('Flashing content'),
+        'noFlashingHazard': _('No flashing hazard'),
+        'unknownFlashingHazard': _('Flashing hazard unknown'),
+        'motionSimulation': _('Motion simulation'),
+        'noMotionSimulationHazard': _('No motion simulation hazard'),
+        'unknownMotionSimulationHazard': _('Motion simulation hazard unknown'),
+        'sound': _('Sound'),
+        'noSoundHazard': _('No sound hazard'),
+        'unknownSoundHazard': _('Sound hazard unknown'),
+    }
+
+    def label_for(vocabulary, value):
+        return vocabulary[value] if vocabulary and Object.prototype.hasOwnProperty.call(vocabulary, value) else value
+
+    def field(label, values, vocabulary=None):
+        if not values?.length:
+            return
+        fields.appendChild(E.dt(style='font-weight: bold', label))
+        for value in values:
+            fields.appendChild(E.dd(style='margin-inline-start: 1em', label_for(vocabulary, value)))
+
+    field(_('Accessibility summary'), metadata['schema:accessibilitySummary'])
+    field(_('Access modes'), metadata['schema:accessMode'], modes)
+    sufficient = [', '.join(label_for(modes, x.trim()) for x in val.split(',')) for val in (metadata['schema:accessModeSufficient'] or [])]
+    field(_('Sufficient access modes'), sufficient)
+    field(_('Accessibility features'), metadata['schema:accessibilityFeature'], features)
+    field(_('Hazards'), metadata['schema:accessibilityHazard'] or [_('No hazard information supplied')], hazards)
+    field(_('Conformance'), metadata['dcterms:conformsTo'])
+    field(_('Certified by'), metadata['a11y:certifiedBy'])
+    section.appendChild(fields)
+    return section
