@@ -77,7 +77,8 @@ viewer controls.
 You can use this location information to unambiguously refer to parts of the
 books when discussing it with friends or referring to it in other works. You
 can enter these locations under :guilabel:`Go to->Location` in the viewer
-controls.
+controls. To jump halfway through the book, enter ``50%``. Decimal percentages
+such as ``37.5%`` also work.
 
 There is a URL you can copy to the clipboard and paste into other programs
 or documents. Clicking on this URL will open the book in the calibre E-book viewer at
