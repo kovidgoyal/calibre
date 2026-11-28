@@ -25,6 +25,8 @@ from calibre.utils.icu import logical_to_visual
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from lxml.etree import _Element
+
     from calibre.ebooks.conversion.utils import HeuristicProcessor
 
 # (left, top, width, text) or (left, top, width, text, height)
@@ -1557,7 +1559,7 @@ class TestShiftedPages(unittest.TestCase):
 
     WIDTH = 900
 
-    def root(self, pages: Sequence[Sequence[int | tuple[int, int]]]):
+    def root(self, pages: Sequence[Sequence[int | tuple[int, int]]]) -> _Element:
         from calibre.utils.xml_parse import safe_xml_fromstring
 
         parts = ['<pdf2xml>']
@@ -1570,7 +1572,7 @@ class TestShiftedPages(unittest.TestCase):
         parts.append('</pdf2xml>')
         return safe_xml_fromstring(''.join(parts).encode('utf-8'))
 
-    def lefts(self, root) -> list[list[float]]:
+    def lefts(self, root: _Element) -> list[list[float]]:
         return [[float(t.get('left')) for t in page.xpath('descendant::text')] for page in root.xpath('//page')]
 
     def scan_page(self, margin: int) -> list[int]:
@@ -1636,6 +1638,7 @@ class TestShiftedPages(unittest.TestCase):
         # Most lines of this page start at the indent or to its right, so its leftmost left with enough lines is the indent
         def page(margin: int) -> list[int]:
             return [margin + 20] + [margin] * 7 + [margin + 20] + [margin] * 7
+
         dialogue = [100] * 2 + ([120] + [140] * 3) * 5
         pages = [page(100), page(220), dialogue, page(220), page(100), page(220), page(100), page(220)]
         root = self.root(pages)
