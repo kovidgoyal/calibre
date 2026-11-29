@@ -95,6 +95,45 @@ counter = count()
 
 
 class Structure(BaseTest):
+    def test_render_epub_accessibility_metadata(self) -> None:
+        import json
+        from pathlib import Path
+
+        from calibre.ebooks.oeb.base import OPF
+        from calibre.srv.render_book import RENDER_VERSION, render
+
+        content = [cmi('a.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Chapter</h1><p>Text</p></body></html>')]
+        declared = {
+            'schema:accessibilitySummary': ['Text and images.'],
+            'schema:accessModeSufficient': ['textual,visual', 'textual'],
+            'schema:accessibilityHazard': ['none'],
+        }
+        for version, metadata, virtualize in ((3, declared, True), (3, declared, False), (3, {}, True), (2, {}, True)):
+            with self.subTest(version=version, metadata=bool(metadata), virtualize=virtualize):
+                container = self.create_epub(content, ver=version)
+                if metadata:
+                    parent = container.opf_xpath('//opf:metadata')[0]
+                    for prop, values in metadata.items():
+                        for value in values:
+                            tag = parent.makeelement(OPF('meta'), property=prop)
+                            tag.text = value
+                            parent.append(tag)
+                    refinement = parent.makeelement(OPF('meta'), property='schema:accessibilitySummary', refines='#uid')
+                    refinement.text = 'This is not a declaration for the book.'
+                    parent.append(refinement)
+                    container.dirty(container.opf_name)
+                path = Path(self.tdir) / f'accessibility-{next(counter)}.epub'
+                container.commit(str(path))
+                output = path.with_suffix('')
+                output.mkdir()
+                render(str(path), str(output), virtualize_resources=virtualize)
+                manifest = json.loads((output / 'calibre-book-manifest.json').read_bytes())
+                self.assertEqual(manifest['version'], RENDER_VERSION)
+                if version == 3:
+                    self.assertEqual(manifest['accessibility_metadata'], metadata)
+                else:
+                    self.assertNotIn('accessibility_metadata', manifest)
+
     def create_epub(
         self,
         manifest: Sequence[ManifestItem],

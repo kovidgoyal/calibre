@@ -20,6 +20,7 @@ from calibre.customize.ui import plugin_for_input_format
 from calibre.ebooks.oeb.base import EPUB, OEB_DOCS, OEB_STYLES, OPF, SMIL, XHTML, XHTML_NS, XLINK, rewrite_links, urlunquote
 from calibre.ebooks.oeb.base import XPath as _XPath
 from calibre.ebooks.oeb.iterator.book import extract_book
+from calibre.ebooks.oeb.polish.accessibility import read_accessibility_metadata
 from calibre.ebooks.oeb.polish.container import Container as ContainerBase
 from calibre.ebooks.oeb.polish.cover import find_cover_image, find_cover_image_in_page, find_cover_page
 from calibre.ebooks.oeb.polish.toc import from_xpaths, get_landmarks, get_toc
@@ -59,7 +60,7 @@ if TYPE_CHECKING:
     type LinkToMap = dict[str, dict[str, set[str]]]
     type ProcessResult = tuple[LinkToMap, dict[str, HtmlData], set[str], dict]
 
-RENDER_VERSION = 1
+RENDER_VERSION = 2
 
 BLANK_JPEG = b'\xff\xd8\xff\xdb\x00C\x00\x03\x02\x02\x02\x02\x02\x03\x02\x02\x02\x03\x03\x03\x03\x04\x06\x04\x04\x04\x04\x04\x08\x06\x06\x05\x06\t\x08\n\n\t\x08\t\t\n\x0c\x0f\x0c\n\x0b\x0e\x0b\t\t\r\x11\r\x0e\x0f\x10\x10\x11\x10\n\x0c\x12\x13\x12\x10\x13\x0f\x10\x10\x10\xff\xc9\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xcc\x00\x06\x00\x10\x10\x05\xff\xda\x00\x08\x01\x01\x00\x00?\x00\xd2\xcf \xff\xd9'  # ruff: ignore[line-too-long]
 
@@ -694,6 +695,8 @@ def process_exploded_book(
         'page_list': page_list,
         'page_list_anchor_map': pagelist_anchor_map(page_list),
     }
+    if book_fmt == 'EPUB' and container.opf_version_parsed.major >= 3:
+        book_render_data['accessibility_metadata'] = {prop: values for prop, values in read_accessibility_metadata(container).items() if values}
 
     names_that_need_work = tuple(n for n, mt in container.mime_map.items() if needs_work(mt))
     num_workers = calculate_number_of_workers(names_that_need_work, container, max_workers)

@@ -129,6 +129,15 @@ the username of the Content server viewer to sync with. Use the special value
 ``*`` to sync with anonymous users.
 
 
+Accessibility information
+---------------------------
+
+For EPUB 3 books, open :guilabel:`Go to->Metadata` in the viewer controls to see
+the book's declared accessibility information. This can include a summary,
+available reading modes, navigation features and hazards such as flashing
+content. If the book supplies no information about hazards, the viewer reports
+that separately from an explicit declaration of no hazards.
+
 Read aloud
 ------------
 

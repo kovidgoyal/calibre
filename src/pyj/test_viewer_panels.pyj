@@ -10,11 +10,50 @@ from modals import close_all_modals, create_modal_container
 from read_book.bookmarks import create_bookmarks_list
 from read_book.globals import ui_operations
 from read_book.goto import create_location_overlay, create_page_list_overlay
-from read_book.overlay import EndOfBook
+from read_book.overlay import EndOfBook, Overlay
 from read_book.prefs.head_foot import format_pos
 from read_book.profiles import got_all_profiles
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_true, test
+
+
+@test
+def viewer_book_metadata_shows_epub_accessibility_declarations():
+    def run(sd):
+        container = document.body.appendChild(E.div(id='book-overlay'))
+        manifest = {}
+        view = {
+            'book': {'metadata': {'title': 'Test book'}, 'manifest': manifest},
+            'overlay_visibility_changed': def (): pass;,
+            'focus_iframe': def (): pass
+        }
+        try:
+            overlay = Overlay(view)
+            overlay.show_metadata()
+            assert_equal(container.querySelector('section'), None)
+            manifest.accessibility_metadata = {}
+            overlay.show_metadata()
+            assert_true(container.querySelector('section').textContent.includes('No accessibility information supplied'))
+            manifest.accessibility_metadata = {
+                'schema:accessibilitySummary': ['<img src=x> This is an accessibility summary.'],
+                'schema:accessModeSufficient': ['textual, visual', 'auditory'],
+                'schema:accessibilityFeature': ['alternativeText', 'customFeature'],
+            }
+            overlay.show_metadata()
+            section = container.querySelector('section')
+            assert_equal(section.querySelector('h2').textContent, 'Accessibility information')
+            assert_equal(section.querySelector('img'), None)
+            assert_equal([x.textContent for x in section.querySelectorAll('dd')], [
+                '<img src=x> This is an accessibility summary.', 'Text, Images', 'Audio',
+                'Alternative text for images', 'customFeature', 'No hazard information supplied',
+            ])
+            manifest.accessibility_metadata['schema:accessibilityHazard'] = ['none']
+            overlay.show_metadata()
+            assert_equal(container.querySelector('section dd:last-child').textContent, 'No hazards')
+        finally:
+            container.remove()
+
+    with_empty_session(run)
 
 
 @test
