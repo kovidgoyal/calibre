@@ -34,6 +34,8 @@ def restore_defaults():
             control.checked = val
         else:
             control.valueAsNumber = val
+    for control in container.querySelectorAll('select[name]'):
+        control.value = session_defaults()[control.getAttribute('name')]
 
 
 def get_container():
@@ -67,6 +69,15 @@ def create_scrolling_panel(container, apply_func, cancel_func):
         ans.valueAsNumber = sd.get(name, session_defaults()[name])
         return E.label('for'=name, text), ans
 
+    def select(name, text, choices, title):
+        ans = E.select(name=name, id=name, title=title or '')
+        current = sd.get(name, session_defaults()[name])
+        for value, label in choices:
+            ans.appendChild(E.option(label, value=value))
+            if value is current:
+                ans.lastChild.selected = True
+        return E.label('for'=name, text, title=title or ''), ans
+
     container.appendChild(E.div(style='margin-top:1ex', _('Control how scrolling works in paged mode')))
     container.appendChild(E.div(style='margin-left: 1rem'))
     container.lastChild.appendChild(cb(
@@ -84,6 +95,20 @@ def create_scrolling_panel(container, apply_func, cancel_func):
                 step=5,
                 min=0,
                 max=10000
+            ),
+            *select(
+                'paged_turn_animation',
+                '\xa0' + _('Page turn animation:'),
+                [('none', _('None')), ('slide', _('Slide')), ('cover', _('Cover')), ('fade', _('Fade'))],
+                _('Animate page turns made with the keyboard, mouse, touch gestures or clicks in the margins.'
+                  ' Has no effect in browsers that do not support View Transitions.'),
+            ),
+            *spinner(
+                'paged_turn_animation_duration',
+                '\xa0' + _('Page turn animation duration (milliseconds):'),
+                step=50,
+                min=50,
+                max=5000
             ),
     ))
 
@@ -153,6 +178,11 @@ def commit_scrolling(onchange):
         val = control.checked if control.type is 'checkbox' else control.valueAsNumber
         if val is not sd.get(name) and control.validity.valid:
             sd.set(name, val)
+            changed = True
+    for control in container.querySelectorAll('select[name]'):
+        name = control.getAttribute('name')
+        if control.value is not sd.get(name):
+            sd.set(name, control.value)
             changed = True
     if changed:
         onchange()

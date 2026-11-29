@@ -64,6 +64,8 @@ all_settings = {
     'paged_wheel_scrolls_by_screen': {'default': False, 'category': 'read_book'},
     'paged_wheel_section_jumps': {'default': True, 'category': 'read_book'},
     'paged_pixel_scroll_threshold': {'default': 60, 'category': 'read_book'},
+    'paged_turn_animation': {'default': 'none', 'category': 'read_book'},
+    'paged_turn_animation_duration': {'default': 300, 'category': 'read_book'},
     'read_mode': {'default': 'paged', 'category': 'read_book', 'is_local': True},
     'scroll_auto_boundary_delay': {'default': 5, 'category': 'read_book', 'is_local': True},
     'scroll_mouse_boundary_delay': {'default': 0.5, 'category': 'read_book', 'is_local': True},

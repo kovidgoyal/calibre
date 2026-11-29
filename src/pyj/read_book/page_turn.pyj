@@ -1,0 +1,253 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+from __python__ import bound_methods, hash_literals
+
+from read_book.globals import current_book, current_spine_item
+from read_book.settings import opts
+from read_book.viewport import scroll_viewport
+
+# Must be less than the browser's timeout for the DOM update of a view
+# transition, which is 4 seconds in Chromium
+SPINE_LOAD_TIMEOUT = 3000
+OLD = '::view-transition-old(root)'
+NEW = '::view-transition-new(root)'
+ANIMATION_TYPES = {'slide': True, 'cover': True, 'fade': True}
+
+
+def animation_type():
+    ans = opts.paged_turn_animation
+    if not ANIMATION_TYPES[ans] or not document.startViewTransition:
+        return None
+    if window.matchMedia and window.matchMedia('(prefers-reduced-motion: reduce)').matches:
+        return None
+    return ans
+
+
+def animation_duration():
+    ans = opts.paged_turn_animation_duration
+    if jstype(ans) is not 'number' or isNaN(ans):
+        ans = 300
+    return max(50, min(ans, 5000))
+
+
+def physical_direction():
+    # The direction in which the screen moves over the content as the inline
+    # scroll position increases, as an (x, y) unit vector
+    if scroll_viewport.horizontal_writing_mode:
+        return (-1 if scroll_viewport.rtl else 1), 0
+    return 0, 1
+
+
+def translate(x, y):
+    return f'translate({x}px, {y}px)'
+
+
+def side_clip(side, amount):
+    # A clip-path that cuts amount from the specified side
+    vals = {'top': '0', 'right': '0', 'bottom': '0', 'left': '0'}
+    vals[side] = amount
+    return f'inset({vals.top} {vals.right} {vals.bottom} {vals.left})'
+
+
+def leading_clip(x, y, w, h):
+    # A clip-path that keeps only the region of a w x h image that is moved
+    # off screen when the image is translated by (-x, -y)
+    if x > 0:
+        return side_clip('right', f'{max(0, w - x)}px')
+    if x < 0:
+        return side_clip('left', f'{max(0, w + x)}px')
+    if y > 0:
+        return side_clip('bottom', f'{max(0, h - y)}px')
+    return side_clip('top', f'{max(0, h + y)}px')
+
+
+def log_transition_error(err):
+    # AbortError is raised when a transition is skipped, which is normal
+    if err and err.name is not 'AbortError':
+        print('Page turn animation failed:', err)
+
+
+class PageTurner:
+    def __init__(self):
+        self.transition = None
+        self.pending_update = None
+        self.spine_load_resolve = None
+        self.spine_load_timer = None
+
+    @property
+    def is_loading_spine_item(self):
+        return self.spine_load_resolve is not None
+
+    def prepare(self):
+        # Must be called before calculating the destination of a page turn.
+        # Returns False if page turns should be ignored because a spine item
+        # is being loaded.
+        if self.is_loading_spine_item:
+            return False
+        self.finish_current()
+        return True
+
+    def finish_current(self):
+        # Complete any in progress turn immediately so that the next turn
+        # starts from the correct position
+        if self.pending_update:
+            self.pending_update()
+        if self.transition:
+            t, self.transition = self.transition, None
+            t.skipTransition()
+
+    def scroll(self, do_scroll):
+        # Call do_scroll() to change the scroll position within the current
+        # document, animating the change.
+        if self.is_loading_spine_item:
+            return  # ignore page turns while the next spine item is loading
+        self.finish_current()
+        atype = animation_type()
+        if not atype:
+            do_scroll()
+            return
+        sx, sy = physical_direction()
+        geom = {'sx': sx, 'sy': sy, 'delta': 0}
+        before = scroll_viewport.inline_pos()
+
+        def update():
+            if self.pending_update is not update:
+                return
+            self.pending_update = None
+            do_scroll()
+            geom.delta = scroll_viewport.inline_pos() - before
+
+        self.pending_update = update
+        self.start(atype, update, geom)
+
+    def start_spine_load(self, backward, send_request):
+        # Animate the transition to the next or previous spine item. Calls
+        # send_request(animated) to request the new spine item. Returns False
+        # if no animation was started and send_request() was not called.
+        if self.is_loading_spine_item:
+            return True  # ignore page turns while the next spine item is loading
+        self.finish_current()
+        atype = animation_type()
+        csi = current_spine_item()
+        if not atype or not csi or (csi.is_first if backward else csi.is_last):
+            return False
+        manifest = current_book().manifest
+        tp = manifest.title_page_name
+        if tp and (csi.name is tp or manifest.spine[csi.index + (-1 if backward else 1)] is tp):
+            # The title page is displayed without margins, so the size of the
+            # iframe changes, which causes the browser to abort the transition
+            return False
+        sx, sy = physical_direction()
+        geom = {'sx': sx, 'sy': sy, 'delta': (-1 if backward else 1) * scroll_viewport.inline_size()}
+
+        def update():
+            # Rendering of the document is suppressed until the returned
+            # promise resolves, so the old page remains visible while the new
+            # spine item is loaded and laid out.
+            ans = new Promise(def (resolve):
+                self.spine_load_resolve = resolve
+                self.spine_load_timer = window.setTimeout(self.finish_spine_load, SPINE_LOAD_TIMEOUT)
+            )
+            send_request(True)
+            return ans
+
+        self.start(atype, update, geom)
+        return True
+
+    def finish_spine_load(self):
+        # Called when a spine item has finished loading and has been scrolled
+        # to its initial position
+        if self.spine_load_timer is not None:
+            window.clearTimeout(self.spine_load_timer)
+            self.spine_load_timer = None
+        if self.spine_load_resolve:
+            resolve, self.spine_load_resolve = self.spine_load_resolve, None
+            resolve()
+
+    def start(self, atype, update, geom):
+        try:
+            t = document.startViewTransition(update)
+        except Exception as err:
+            print('Failed to start page turn animation:', err)
+            update()
+            return
+        self.transition = t
+
+        def on_finished():
+            if self.transition is t:
+                self.transition = None
+
+        t.ready.then(self.animate.bind(None, t, atype, geom), log_transition_error)
+        t.updateCallbackDone.catch(def (err):
+            print('Failed to update document during page turn:', err)
+        )
+        t.finished.then(on_finished, on_finished)
+
+    def animate(self, t, atype, geom):
+        if self.transition is not t:
+            return
+        delta = geom.delta
+        if not delta:
+            t.skipTransition()
+            return
+        inline_size = scroll_viewport.inline_size()
+        if atype is 'cover' and Math.abs(delta) < inline_size:
+            # Part of the old screen is still visible after the turn, which
+            # happens when turning by a single column with multiple columns
+            # per screen or at the end of a document. Only a slide preserves
+            # the position of the shared content.
+            atype = 'slide'
+        root = document.documentElement
+        duration = animation_duration()
+        if atype is 'fade':
+            timing = {'duration': duration, 'easing': 'ease-in-out', 'fill': 'both'}
+            root.animate([{'opacity': 1}, {'opacity': 0}], Object.assign({'pseudoElement': OLD}, timing))
+            root.animate([{'opacity': 0}, {'opacity': 1}], Object.assign({'pseudoElement': NEW}, timing))
+            return
+        # The page images have transparent backgrounds, as the background
+        # color/image is drawn behind the iframe, so they are clipped to never
+        # overlap.
+        opaque = {'opacity': 1, 'mixBlendMode': 'normal'}
+        w, h = scroll_viewport.width(), scroll_viewport.height()
+        if atype is 'slide':
+            # Move both images by the distance scrolled, so that content
+            # present in both the old and new screens moves seamlessly. The
+            # old image shows only the content that is leaving the screen.
+            x, y = delta * geom.sx, delta * geom.sy
+            timing = {'duration': duration, 'easing': 'ease-in-out', 'fill': 'both'}
+            clip = leading_clip(x, y, w, h)
+            root.animate([
+                Object.assign({'transform': translate(0, 0), 'clipPath': clip}, opaque),
+                Object.assign({'transform': translate(-x, -y), 'clipPath': clip}, opaque),
+            ], Object.assign({'pseudoElement': OLD}, timing))
+            root.animate([
+                Object.assign({'transform': translate(x, y)}, opaque),
+                Object.assign({'transform': translate(0, 0)}, opaque),
+            ], Object.assign({'pseudoElement': NEW}, timing))
+            return
+        # cover: when moving forward the new page slides in over the old one,
+        # when moving backward the old page slides off revealing the new one
+        # underneath, so that pages form a stack. The page underneath is
+        # clipped at the edge of the moving page.
+        x, y = geom.sx * w, geom.sy * h
+        side = 'right' if x > 0 else ('left' if x < 0 else 'bottom')
+        timing = {'duration': duration, 'easing': 'ease-out', 'fill': 'both'}
+        shadow = '0 0 1.5rem rgba(0, 0, 0, 0.5)'
+        if delta > 0:
+            moving, fixed = NEW, OLD
+            frames = [translate(x, y), translate(0, 0)]
+            clips = [side_clip(side, '0%'), side_clip(side, '100%')]
+        else:
+            moving, fixed = OLD, NEW
+            frames = [translate(0, 0), translate(x, y)]
+            clips = [side_clip(side, '100%'), side_clip(side, '0%')]
+        root.animate([
+            Object.assign({'transform': frames[0], 'boxShadow': shadow}, opaque),
+            Object.assign({'transform': frames[1], 'boxShadow': shadow}, opaque),
+        ], Object.assign({'pseudoElement': moving}, timing))
+        root.animate([
+            Object.assign({'clipPath': clips[0]}, opaque),
+            Object.assign({'clipPath': clips[1]}, opaque),
+        ], Object.assign({'pseudoElement': fixed}, timing))
+
+page_turner = PageTurner()

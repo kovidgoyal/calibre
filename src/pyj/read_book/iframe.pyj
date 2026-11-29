@@ -51,6 +51,7 @@ from read_book.globals import (
 from read_book.highlights import highlight_style_as_css
 from read_book.hints import apply_prefix_to_hints, hint_visible_links, unhint_links
 from read_book.mathjax import apply_mathjax
+from read_book.page_turn import page_turner
 from read_book.paged_mode import anchor_funcs as paged_anchor_funcs
 from read_book.paged_mode import auto_scroll_action as paged_auto_scroll_action
 from read_book.paged_mode import (
@@ -539,6 +540,7 @@ class IframeBoss:
         load_event = document.createEvent('Event')
         load_event.initEvent('load', False, False)
         window.dispatchEvent(load_event)
+        page_turner.finish_spine_load()
 
     def calculate_progress_frac(self):
         current_name = current_spine_item().name

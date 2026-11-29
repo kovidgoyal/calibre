@@ -32,6 +32,7 @@ from read_book.cfi import (
     scroll_to as cfi_scroll_to
 )
 from read_book.globals import current_spine_item, get_boss, rtl_page_progression
+from read_book.page_turn import page_turner
 from read_book.settings import opts
 from read_book.viewport import scroll_viewport, line_height, rem_size, get_unit_size_in_pixels
 from utils import (
@@ -692,7 +693,12 @@ def next_spine_item(backward):
             'cols_per_screen': cols_per_screen, 'cols_left': number_of_cols_left(),
             'spine_index': csi.index, 'spine_name': csi.name, 'current_col': column_at(current_scroll_offset() + 10)
         }
-    get_boss().send_message('next_spine_item', previous=backward)
+
+    def send_request(animated):
+        get_boss().send_message('next_spine_item', previous=backward, animated=animated)
+
+    if not page_turner.start_spine_load(backward, send_request):
+        send_request(False)
 
 
 def is_return():
@@ -757,6 +763,8 @@ class HandleWheel:
                     self.do_section_jump(backward)
 
     def do_scroll(self, backward):
+        if not page_turner.prepare():
+            return
         if opts.paged_wheel_scrolls_by_screen:
             pos = previous_screen_location() if backward else next_screen_location()
         else:
@@ -764,7 +772,7 @@ class HandleWheel:
         if pos is -1:
             next_spine_item(backward)
         else:
-            scroll_to_pos(pos)
+            page_turner.scroll(scroll_to_pos.bind(None, pos))
 
     def do_section_jump(self, backward):
         get_boss().send_message('next_section', forward=not backward)
@@ -776,6 +784,8 @@ onwheel = wheel_handler.onwheel
 def scroll_by_page(backward, by_screen, flip_if_rtl_page_progression):
     if flip_if_rtl_page_progression and rtl_page_progression():
         backward = not backward
+    if not page_turner.prepare():
+        return
 
     if by_screen:
         pos = previous_screen_location() if backward else next_screen_location()
@@ -794,7 +804,7 @@ def scroll_by_page(backward, by_screen, flip_if_rtl_page_progression):
             get_boss().report_human_scroll(scrolled_frac)
         else:
             get_boss().report_human_scroll()
-        scroll_to_pos(pos)
+        page_turner.scroll(scroll_to_pos.bind(None, pos))
 
 
 def scroll_to_extend_annotation(backward):

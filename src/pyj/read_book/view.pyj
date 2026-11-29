@@ -1085,6 +1085,8 @@ class View:
             'paged_wheel_scrolls_by_screen': sd.get('paged_wheel_scrolls_by_screen'),
             'paged_wheel_section_jumps': sd.get('paged_wheel_section_jumps'),
             'paged_pixel_scroll_threshold': sd.get('paged_pixel_scroll_threshold'),
+            'paged_turn_animation': sd.get('paged_turn_animation'),
+            'paged_turn_animation_duration': sd.get('paged_turn_animation_duration'),
             'lines_per_sec_auto': sd.get('lines_per_sec_auto'),
             'lines_per_sec_smooth': sd.get('lines_per_sec_smooth'),
             'scroll_auto_boundary_delay': sd.get('scroll_auto_boundary_delay'),
@@ -1094,7 +1096,7 @@ class View:
             'gesture_overrides': sd.get('gesture_overrides'),
         }
 
-    def show_name(self, name, initial_position=None):
+    def show_name(self, name, initial_position=None, animated=False):
         if self.currently_showing.loading:
             return
         self.processing_spine_item_display = False
@@ -1104,6 +1106,7 @@ class View:
         self.currently_showing = {
             'name': name, 'settings': self.iframe_settings(name), 'initial_position': initial_position,
             'loading': True, 'spine_index': idx, 'selection': {'empty': True}, 'on_load': [],
+            'animated': v'!!animated',
         }
         self.timers.set_chapter(name)
         self.show_loading()
@@ -1262,23 +1265,23 @@ class View:
             return self.selection_bar.add_notes_or_create_highlight(notes, style)
         self.show_error(_('No selection'), _('Cannot create highlight as there is no active selection'))
 
-    def show_next_spine_item(self, previous):
+    def show_next_spine_item(self, previous, animated=False):
         spine = self.book.manifest.spine
         idx = spine.indexOf(self.currently_showing.name)
         if previous:
             if idx is 0:
                 return False
             idx = min(spine.length - 1, max(idx - 1, 0))
-            self.show_name(spine[idx], initial_position={'type': 'frac', 'frac': 1, 'replace_history': True})
+            self.show_name(spine[idx], initial_position={'type': 'frac', 'frac': 1, 'replace_history': True}, animated=animated)
         else:
             if idx is spine.length - 1:
                 return False
             idx = max(0, min(spine.length - 1, idx + 1))
-            self.show_name(spine[idx], initial_position={'type': 'frac', 'frac': 0, 'replace_history': True})
+            self.show_name(spine[idx], initial_position={'type': 'frac', 'frac': 0, 'replace_history': True}, animated=animated)
         return True
 
     def on_next_spine_item(self, data):
-        if not self.show_next_spine_item(data.previous) and not data.previous:
+        if not self.show_next_spine_item(data.previous, v'!!data.animated') and not data.previous:
             self.on_end_of_book()
 
     def on_end_of_book(self):
@@ -1499,7 +1502,10 @@ class View:
         # Blob objects which do not survive encryption
         self.processing_spine_item_display = True
         self.current_status_message = ''
-        self.iframe.style.visibility = 'hidden'
+        if not self.currently_showing.animated:
+            # When the page turn is animated, the iframe keeps showing the
+            # previous page until the new one is ready
+            self.iframe.style.visibility = 'hidden'
         fdata = self.book.manifest.files[self.currently_showing.name]
         smil_map = None
         if self.book.manifest.has_smil and fdata:

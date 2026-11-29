@@ -44,6 +44,13 @@ presented continuously, like in a web browser. You can switch between them
 using the viewer :guilabel:`Preferences` under :guilabel:`Page layout` or by pressing the
 :kbd:`Ctrl+M` key.
 
+In paged mode, page turns can optionally be animated, with the page sliding,
+covering the previous page or fading in. You can choose the animation and its
+duration in the viewer :guilabel:`Preferences` under :guilabel:`Scrolling
+behavior`. Animations are off by default and are used only for page turns
+made with the keyboard, mouse, touch gestures or clicks in the margins, not
+when jumping to a different location in the book.
+
 
 Bookmarks
 ^^^^^^^^^^^^
