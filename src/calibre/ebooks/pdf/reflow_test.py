@@ -18,12 +18,14 @@ import re
 import unittest
 from typing import TYPE_CHECKING
 
-from calibre.ebooks.pdf.reflow import Image, Page, PDFDocument, line_and_para_space
+from calibre.ebooks.pdf.reflow import Image, Page, PDFDocument, align_page_margins, line_and_para_space
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.icu import logical_to_visual
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from lxml.etree import _Element
 
     from calibre.ebooks.conversion.utils import HeuristicProcessor
 
@@ -1548,6 +1550,137 @@ class TestPageAnchorsSurviveHeuristics(unittest.TestCase):
         self.assertIn('<h2 id="page_3" style="margin-top:1em;margin-bottom:1em;">A heading</h2>', ans)
 
 
+class TestShiftedPages(unittest.TestCase):
+    """
+    OCR programs can put the text of each page of a scanned book a little to
+    the left or right. Such pages are moved back to the margin of the other
+    pages of the same parity, while pages that only differ in layout stay.
+    """
+
+    WIDTH = 900
+
+    def root(self, pages: Sequence[Sequence[int | tuple[int, int]]]) -> _Element:
+        from calibre.utils.xml_parse import safe_xml_fromstring
+
+        parts = ['<pdf2xml>']
+        for num, lefts in enumerate(pages, start=1):
+            parts.append(f'<page number="{num}" top="0" left="0" height="1200" width="{self.WIDTH}">')
+            for i, line in enumerate(lefts):
+                left, width = line if isinstance(line, tuple) else (line, 400)
+                parts.append(f'<text top="{100 + i * 20}" left="{left}" width="{width}" height="14">line {i}</text>')
+            parts.append('</page>')
+        parts.append('</pdf2xml>')
+        return safe_xml_fromstring(''.join(parts).encode('utf-8'))
+
+    def lefts(self, root: _Element) -> list[list[float]]:
+        return [[float(t.get('left')) for t in page.xpath('descendant::text')] for page in root.xpath('//page')]
+
+    def scan_page(self, margin: int) -> list[int]:
+        # Two indented first lines give the page both a margin and an indent, as a page of a scanned book has
+        return [margin + 30] + [margin] * 7 + [margin + 30] + [margin] * 7
+
+    def test_moved_pages_of_a_scan(self) -> None:
+        margins = [100, 220, 112, 230, 95, 220, 100, 220]
+        root = self.root([self.scan_page(m) for m in margins])
+        align_page_margins(root)
+        for num, lefts in enumerate(self.lefts(root), start=1):
+            margin = 220 if num % 2 == 0 else 100
+            self.assertEqual(lefts, [float(x) for x in self.scan_page(margin)], f'page {num}')
+
+    def test_page_of_indented_text_stays(self) -> None:
+        # The letter is 20 to the right of the margin, a move that MAX_PAGE_SHIFT allows, but it has no indent
+        letter = [120] * 12
+        pages = [self.scan_page(m) for m in (100, 220, 100, 220)] + [letter] + [self.scan_page(m) for m in (220, 100, 220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[4], [float(x) for x in letter])
+
+    def test_swapped_recto_and_verso_stay(self) -> None:
+        # After a page removed from a scan, a page at the margin of the other side is in place, not moved
+        pages = [self.scan_page(m) for m in (100, 120, 100, 120, 100, 120, 120, 100, 120, 100)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root), [[float(x) for x in page] for page in pages])
+
+    def test_moved_page_near_the_margin_of_the_other_side(self) -> None:
+        # The two sides differ by 6 only, so a page that moved to the margin of the other side is still moved back
+        pages = [self.scan_page(m) for m in (100, 106, 100, 106, 106, 106, 100, 106)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[4], [float(x) for x in self.scan_page(100)])
+
+    def test_text_is_not_moved_off_the_page(self) -> None:
+        pages = [self.scan_page(m) for m in (100, 220, 112, 220, 100, 220, 100, 220)]
+        root = self.root(pages)
+        # Page 3 moves 12 to the left, so a note 8 from the left edge would leave the page
+        page = root.xpath('//page')[2]
+        note = page.makeelement('text', {'top': '600', 'left': '8', 'width': '50', 'height': '14'})
+        note.text = 'note'
+        page.append(note)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[2], [float(x) for x in pages[2]] + [8.0])
+
+    def test_one_line_at_the_indent_is_not_enough(self) -> None:
+        letter = [120] * 11 + [150]
+        pages = [self.scan_page(m) for m in (100, 220, 100, 220)] + [letter] + [self.scan_page(m) for m in (220, 100, 220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[4], [float(x) for x in letter])
+
+    def test_small_and_large_differences_stay(self) -> None:
+        # A difference of SAME_INDENT is the same left, and one of more than MAX_PAGE_SHIFT is another layout
+        pages = [self.scan_page(m) for m in (100, 220, 102, 220, 160, 220, 100, 220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root), [[float(x) for x in page] for page in pages])
+
+    def test_page_of_dialogue_stays(self) -> None:
+        # Most lines of this page start at the indent or to its right, so its leftmost left with enough lines is the indent
+        def page(margin: int) -> list[int]:
+            return [margin + 20] + [margin] * 7 + [margin + 20] + [margin] * 7
+
+        dialogue = [100] * 2 + ([120] + [140] * 3) * 5
+        pages = [page(100), page(220), dialogue, page(220), page(100), page(220), page(100), page(220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[2], [float(x) for x in dialogue])
+
+    def test_page_of_a_quote_stays(self) -> None:
+        # The quote has a margin and an indent of its own, but its lines end at the right edge of the book
+        quote = [(150, 350)] + [(120, 380)] * 7 + [(150, 350)] + [(120, 380)] * 7
+        pages = [self.scan_page(m) for m in (100, 220)] + [quote] + [self.scan_page(m) for m in (220, 100, 220, 100, 220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[2], [float(x) for x, _ in quote])
+
+    def test_text_past_the_right_edge_is_moved(self) -> None:
+        # Page() keeps text that starts on the page, so a line that ends past the right edge does not stop the move
+        pages = [self.scan_page(m) for m in (100, 220, 112, 220, 100, 220, 100, 220)]
+        root = self.root(pages)
+        page = root.xpath('//page')[2]
+        note = page.makeelement('text', {'top': '600', 'left': '600', 'width': '400', 'height': '14'})
+        note.text = 'note'
+        page.append(note)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[2], [float(x) for x in self.scan_page(100)] + [588.0])
+
+    def test_margin_of_a_side_is_its_lower_median(self) -> None:
+        # The upper median of the margins 100, 100, 112 and 115 is 112, the margin of a moved page
+        margins = [100, 220, 100, 220, 112, 220, 115, 220]
+        root = self.root([self.scan_page(m) for m in margins])
+        align_page_margins(root)
+        for num, lefts in enumerate(self.lefts(root), start=1):
+            margin = 220 if num % 2 == 0 else 100
+            self.assertEqual(lefts, [float(x) for x in self.scan_page(margin)], f'page {num}')
+
+    def test_side_with_few_pages_stays(self) -> None:
+        # Two pages on a side do not show the margin of the side
+        pages = [self.scan_page(m) for m in (100, 220, 112, 220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root), [[float(x) for x in page] for page in pages])
+
+
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromNames([
         f'{__name__}.{x.__name__}'
@@ -1561,6 +1694,7 @@ def find_tests() -> unittest.TestSuite:
             TestLineAndParaSpace,
             TestImages,
             TestPageAnchorsSurviveHeuristics,
+            TestShiftedPages,
         )
     ])
 
