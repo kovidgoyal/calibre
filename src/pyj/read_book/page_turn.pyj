@@ -2,25 +2,51 @@
 # License: GPL v3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 from __python__ import bound_methods, hash_literals
 
-from read_book.globals import current_book, current_spine_item
+from read_book.globals import current_book, current_spine_item, get_boss, runtime
 from read_book.settings import opts
 from read_book.viewport import scroll_viewport
+
+# Animated page turns for paged mode. Most animations use the View Transitions
+# API: the browser captures an image of the screen before the turn, the scroll
+# position (or the entire document, when moving to a new spine item) is
+# changed and then the old and new images are animated.
+#
+# The page curl animation (called flip in the settings) needs more than two
+# images, so it is drawn by the UI of the desktop viewer instead, see
+# calibre/gui2/viewer/page_flip.py. The UI is asked to take a screenshot, the
+# page is turned and once the new page has been rendered, the UI is told to
+# animate.
 
 # Must be less than the browser's timeout for the DOM update of a view
 # transition, which is 4 seconds in Chromium
 SPINE_LOAD_TIMEOUT = 3000
 OLD = '::view-transition-old(root)'
 NEW = '::view-transition-new(root)'
-ANIMATION_TYPES = {'slide': True, 'cover': True, 'fade': True}
+# Time to wait for the UI to take a screenshot before turning the page anyway
+UI_SNAPSHOT_TIMEOUT = 1000
+ANIMATION_TYPES = {'slide': True, 'cover': True, 'fade': True, 'flip': True}
 
 
 def animation_type():
     ans = opts.paged_turn_animation
-    if not ANIMATION_TYPES[ans] or not document.startViewTransition:
+    if not ANIMATION_TYPES[ans]:
         return None
     if window.matchMedia and window.matchMedia('(prefers-reduced-motion: reduce)').matches:
         return None
+    if ans is 'flip':
+        if runtime.is_standalone_viewer:
+            return ans
+        ans = 'slide'  # flip is only available in the desktop viewer
+    if not document.startViewTransition:
+        return None
     return ans
+
+
+def after_render(callback):
+    # Call callback once the current state of the document has been rendered
+    window.requestAnimationFrame(def ():
+        window.requestAnimationFrame(callback)
+    )
 
 
 def animation_duration():
@@ -73,6 +99,14 @@ class PageTurner:
         self.pending_update = None
         self.spine_load_resolve = None
         self.spine_load_timer = None
+        # Page turns animated by the UI
+        self.ui_busy = False
+        self.ui_on_snapshot = None
+        self.ui_snapshot_timer = None
+        self.ui_snapshot_id = 0
+        # Set by paged mode, to avoid a circular import
+        self.columns_per_screen = def ():
+            return 1
 
     @property
     def is_loading_spine_item(self):
@@ -82,7 +116,7 @@ class PageTurner:
         # Must be called before calculating the destination of a page turn.
         # Returns False if page turns should be ignored because a spine item
         # is being loaded.
-        if self.is_loading_spine_item:
+        if self.is_loading_spine_item or self.ui_busy:
             return False
         self.finish_current()
         return True
@@ -99,12 +133,15 @@ class PageTurner:
     def scroll(self, do_scroll):
         # Call do_scroll() to change the scroll position within the current
         # document, animating the change.
-        if self.is_loading_spine_item:
-            return  # ignore page turns while the next spine item is loading
+        if self.is_loading_spine_item or self.ui_busy:
+            return  # ignore page turns while the previous turn is in progress
         self.finish_current()
         atype = animation_type()
         if not atype:
             do_scroll()
+            return
+        if atype is 'flip':
+            self.ui_scroll(do_scroll)
             return
         sx, sy = physical_direction()
         geom = {'sx': sx, 'sy': sy, 'delta': 0}
@@ -114,23 +151,28 @@ class PageTurner:
             if self.pending_update is not update:
                 return
             self.pending_update = None
+            if scroll_viewport.inline_pos() is not before:
+                return  # something else changed the position, the turn is stale
             do_scroll()
             geom.delta = scroll_viewport.inline_pos() - before
 
         self.pending_update = update
-        self.start(atype, update, geom)
+        self.start(atype, update, geom, update)
 
     def start_spine_load(self, backward, send_request):
         # Animate the transition to the next or previous spine item. Calls
         # send_request(animated) to request the new spine item. Returns False
         # if no animation was started and send_request() was not called.
-        if self.is_loading_spine_item:
-            return True  # ignore page turns while the next spine item is loading
+        if self.is_loading_spine_item or self.ui_busy:
+            return True  # ignore page turns while the previous turn is in progress
         self.finish_current()
         atype = animation_type()
         csi = current_spine_item()
         if not atype or not csi or (csi.is_first if backward else csi.is_last):
             return False
+        if atype is 'flip':
+            self.ui_spine_load(backward, send_request)
+            return True
         manifest = current_book().manifest
         tp = manifest.title_page_name
         if tp and (csi.name is tp or manifest.spine[csi.index + (-1 if backward else 1)] is tp):
@@ -140,18 +182,31 @@ class PageTurner:
         sx, sy = physical_direction()
         geom = {'sx': sx, 'sy': sy, 'delta': (-1 if backward else 1) * scroll_viewport.inline_size()}
 
+        def placeholder():
+            pass
+
         def update():
             # Rendering of the document is suppressed until the returned
             # promise resolves, so the old page remains visible while the new
             # spine item is loaded and laid out.
             ans = new Promise(def (resolve):
-                self.spine_load_resolve = resolve
-                self.spine_load_timer = window.setTimeout(self.finish_spine_load, SPINE_LOAD_TIMEOUT)
+                if self.spine_load_resolve is placeholder:
+                    self.spine_load_resolve = resolve
+                else:
+                    resolve()  # the load has already timed out
             )
             send_request(True)
             return ans
 
-        self.start(atype, update, geom)
+        def fallback():
+            self.finish_spine_load()
+            send_request(False)
+
+        # update() is called asynchronously, so mark the load as in progress
+        # now, to ignore further page turns until it is done
+        self.spine_load_resolve = placeholder
+        self.spine_load_timer = window.setTimeout(self.spine_load_timed_out, SPINE_LOAD_TIMEOUT)
+        self.start(atype, update, geom, fallback)
         return True
 
     def finish_spine_load(self):
@@ -164,12 +219,93 @@ class PageTurner:
             resolve, self.spine_load_resolve = self.spine_load_resolve, None
             resolve()
 
-    def start(self, atype, update, geom):
+    def spine_load_timed_out(self):
+        # The new spine item is still loading, have the iframe hidden until it
+        # is ready, as it is no longer covered by the animation
+        self.spine_load_timer = None
+        if self.spine_load_resolve:
+            get_boss().send_message('page_turn', which='load_timeout')
+        self.finish_spine_load()
+
+    def ui_turn_params(self, delta, spread):
+        # The parameters for an animation drawn by the UI
+        sx, sy = physical_direction()
+        full = Math.abs(delta) >= scroll_viewport.inline_size()
+        # A flip only makes sense when there are no more than two pages per
+        # screen and none of the old pages remain on screen after the turn.
+        # Columns progress vertically in vertical writing modes.
+        flip = full and scroll_viewport.horizontal_writing_mode and self.columns_per_screen() <= 2
+        return {
+            'mode': 'flip' if flip else 'slide', 'forward': delta > 0, 'rtl': sx < 0, 'spread': spread,
+            'dx': delta * sx, 'dy': delta * sy, 'duration': animation_duration(),
+        }
+
+    def ui_request_snapshot(self, on_snapshot):
+        # Ask the UI to show a screenshot of the current page, calling
+        # on_snapshot() once it has done so
+        self.ui_busy = True
+        self.ui_on_snapshot = on_snapshot
+        # Identifies this request, so that a late reply to a previous request
+        # that timed out is ignored
+        self.ui_snapshot_id += 1
+        self.ui_snapshot_timer = window.setTimeout(self.ui_snapshot_ready.bind(None, self.ui_snapshot_id), UI_SNAPSHOT_TIMEOUT)
+        get_boss().send_message('page_turn', which='snapshot', id=self.ui_snapshot_id)
+
+    def ui_snapshot_ready(self, snapshot_id):
+        if snapshot_id is not self.ui_snapshot_id:
+            return
+        if self.ui_snapshot_timer is not None:
+            window.clearTimeout(self.ui_snapshot_timer)
+            self.ui_snapshot_timer = None
+        if self.ui_on_snapshot:
+            f, self.ui_on_snapshot = self.ui_on_snapshot, None
+            f()
+
+    def ui_animate(self, params):
+        # Tell the UI to animate to the new page once it has been rendered
+        def send():
+            self.ui_busy = False
+            get_boss().send_message('page_turn', which='animate' if params else 'cancel', params=params or None)
+        after_render(send)
+
+    def ui_scroll(self, do_scroll):
+        before = scroll_viewport.inline_pos()
+
+        def on_snapshot():
+            if scroll_viewport.inline_pos() is not before:
+                # something else changed the position, the turn is stale
+                self.ui_animate(None)
+                return
+            do_scroll()
+            delta = scroll_viewport.inline_pos() - before
+            self.ui_animate(self.ui_turn_params(delta, self.columns_per_screen() is 2) if delta else None)
+
+        self.ui_request_snapshot(on_snapshot)
+
+    def ui_spine_load(self, backward, send_request):
+        old_cps = self.columns_per_screen()
+        delta = (-1 if backward else 1) * scroll_viewport.inline_size()
+
+        def on_load():
+            # Use a two page spread only if both the old and new spine items
+            # have two pages per screen
+            self.ui_animate(self.ui_turn_params(delta, old_cps is 2 and self.columns_per_screen() is 2))
+
+        def on_snapshot():
+            self.spine_load_resolve = on_load
+            self.spine_load_timer = window.setTimeout(self.spine_load_timed_out, SPINE_LOAD_TIMEOUT)
+            send_request(True)
+
+        self.ui_request_snapshot(on_snapshot)
+
+    def start(self, atype, update, geom, fallback):
+        # fallback() is called to make the change without animation if the
+        # transition cannot be started
         try:
             t = document.startViewTransition(update)
         except Exception as err:
             print('Failed to start page turn animation:', err)
-            update()
+            fallback()
             return
         self.transition = t
 

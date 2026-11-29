@@ -187,6 +187,7 @@ class IframeBoss:
             'fake_wheel_event': self.fake_wheel_event,
             'window_size': self.received_window_size,
             'overlay_visibility_changed': self.on_overlay_visibility_changed,
+            'page_turn_ready': def (data): page_turner.ui_snapshot_ready(data.id);,
             'show_search_result': self.show_search_result,
             'handle_navigation_shortcut': self.on_handle_navigation_shortcut,
             'annotations': self.annotations_msg_received,

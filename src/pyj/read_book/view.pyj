@@ -230,6 +230,7 @@ class View:
         self.current_toc_node = self.current_toc_toplevel_node = self.current_toc_parent_node = None
         self.current_toc_families = []
         self.report_cfi_callbacks = {}
+        self.page_turn_old_rect = None
         self.get_cfi_counter = 0
         self.show_loading_callback_timer = None
         self.timer_ids = {'clock': 0}
@@ -259,6 +260,7 @@ class View:
             'human_scroll': self.on_human_scroll,
             'next_section': self.on_next_section,
             'next_spine_item': self.on_next_spine_item,
+            'page_turn': self.on_page_turn,
             'print': self.on_print,
             'ready': self.on_iframe_ready,
             'report_cfi': self.on_report_cfi,
@@ -1283,6 +1285,35 @@ class View:
     def on_next_spine_item(self, data):
         if not self.show_next_spine_item(data.previous, v'!!data.animated') and not data.previous:
             self.on_end_of_book()
+
+    def iframe_rect(self):
+        r = self.iframe.getBoundingClientRect()
+        return [r.left, r.top, r.width, r.height]
+
+    def on_page_turn(self, data):
+        # Page turn animations drawn by the UI, see page_turn.pyj
+        if data.which is 'snapshot':
+            self.page_turn_old_rect = self.iframe_rect()
+            if ui_operations.page_turn:
+                ui_operations.page_turn('snapshot', {'id': data.id})
+            else:
+                self.page_turn_ready({'id': data.id})
+        elif data.which is 'animate' or data.which is 'cancel':
+            if ui_operations.page_turn:
+                params = data.params
+                if params:
+                    params.old_rect = self.page_turn_old_rect or self.iframe_rect()
+                    params.new_rect = self.iframe_rect()
+                ui_operations.page_turn(data.which, params)
+            self.page_turn_old_rect = None
+        elif data.which is 'load_timeout':
+            if self.currently_showing.loading:
+                # Hide the partially loaded spine item, as is done for loads
+                # that are not animated
+                self.iframe.style.visibility = 'hidden'
+
+    def page_turn_ready(self, data):
+        self.iframe_wrapper.send_message('page_turn_ready', id=data.id if data else None)
 
     def on_end_of_book(self):
         # Called when the user tries to go past the end of the book. Offer to

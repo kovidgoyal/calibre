@@ -282,6 +282,8 @@ def generic_action(which, data):
         remove_recently_opened(data.path)
     elif which is 'add-notes-or-create-highlight':
         view.add_notes_or_create_highlight(data.notes, data.style)
+    elif which is 'page-turn-ready':
+        view.page_turn_ready(data)
 
 
 @from_python
@@ -488,6 +490,8 @@ if window is window.top:
             to_python.new_bookmark(data)
     ui_operations.toggle_inspector = def ():
         to_python.toggle_inspector()
+    ui_operations.page_turn = def (which, data):
+        to_python.page_turn(which, data or None)
     ui_operations.content_file_changed = def (name):
         to_python.content_file_changed(name)
     ui_operations.update_last_read_position = def (cfi, pos_frac):

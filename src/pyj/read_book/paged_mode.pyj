@@ -777,6 +777,9 @@ class HandleWheel:
     def do_section_jump(self, backward):
         get_boss().send_message('next_section', forward=not backward)
 
+page_turner.columns_per_screen = def ():
+    return cols_per_screen
+
 wheel_handler = HandleWheel()
 onwheel = wheel_handler.onwheel
 

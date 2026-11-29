@@ -44,6 +44,7 @@ from calibre.ebooks.oeb.polish.utils import guess_type
 from calibre.gui2 import choose_images, config, error_dialog, qapplication_or_fail, safe_open_url
 from calibre.gui2.viewer import link_prefix_for_location_links, performance_monitor, url_for_book_in_library
 from calibre.gui2.viewer.config import get_session_pref, load_viewer_profiles, save_viewer_profile, viewer_config_dir, vprefs
+from calibre.gui2.viewer.page_flip import PageFlip
 from calibre.gui2.viewer.tts import TTS
 from calibre.gui2.webengine import SelectPopupFixer
 from calibre.srv.code import get_translations_data
@@ -328,6 +329,7 @@ class ViewerBridge(Bridge):
     reset_reading_rates = from_js()
     book_storage_changed = from_js(object, object)
     profile_op = from_js(object, object, object)
+    page_turn = from_js(object, object)
 
     create_view = to_js()
     start_book_load = to_js()
@@ -629,6 +631,7 @@ class WebView(QWebEngineView):
         self.bridge.reset_reading_rates.connect(self.reset_reading_rates)
         self.bridge.book_storage_changed.connect(self.book_storage_changed)
         self.bridge.profile_op.connect(self.profile_op)
+        self.bridge.page_turn.connect(self.page_turn)
         self.bridge.edit_book.connect(self.edit_book)
         self.bridge.show_book_folder.connect(self.show_book_folder)
         self.bridge.show_help.connect(self.show_help)
@@ -648,9 +651,11 @@ class WebView(QWebEngineView):
         self.setAcceptDrops(False)
         self.setUrl(QUrl(f'{FAKE_PROTOCOL}://{FAKE_HOST}/'))
         self.urlChanged.connect(self.url_changed)
+        self.page_flip: PageFlip | None = None
         if parent is not None:
             self.inspector = Inspector(parent.inspector_dock.toggleViewAction(), self)
             parent.inspector_dock.setWidget(self.inspector)
+            self.page_flip = PageFlip(self, parent)
         focus_proxy = self.focusProxy()
         assert focus_proxy is not None
         focus_proxy.installEventFilter(self)
@@ -670,6 +675,22 @@ class WebView(QWebEngineView):
                             out = self.pinch_accumulated_value > 0
                             self.execute_when_ready('native_gesture', {'type': 'pinch_out' if out else 'pinch_in'})
         return super().eventFilter(a0, a1)
+
+    def page_turn(self, which: str, data: object) -> None:
+        # Animated page turns that are drawn by Qt, see page_turn.pyj
+        if which == 'snapshot':
+            if self.page_flip is not None:
+                self.page_flip.snapshot()
+            # data identifies the snapshot request and is sent back unchanged
+            self.execute_when_ready('generic_action', 'page-turn-ready', data)
+        elif which == 'animate':
+            if self.page_flip is not None:
+                self.page_flip.animate(data)
+        elif which == 'cancel':
+            if self.page_flip is not None:
+                self.page_flip.finish()
+        else:
+            print('Ignoring unknown page turn action:', which)
 
     def html_input_focusin(self) -> None:
         # Programmatic focus of HTML editors in Qt WebEngine can leave the

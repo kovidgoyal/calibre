@@ -7,6 +7,7 @@ from gettext import gettext as _
 
 from book_list.globals import get_session_data
 from dom import unique_id
+from read_book.globals import runtime
 from read_book.prefs.utils import create_button_box
 from session import session_defaults
 
@@ -78,6 +79,10 @@ def create_scrolling_panel(container, apply_func, cancel_func):
                 ans.lastChild.selected = True
         return E.label('for'=name, text, title=title or ''), ans
 
+    animations = [('none', _('None')), ('slide', _('Slide')), ('cover', _('Cover')), ('fade', _('Fade'))]
+    if runtime.is_standalone_viewer:
+        animations.push(('flip', _('Page curl')))
+
     container.appendChild(E.div(style='margin-top:1ex', _('Control how scrolling works in paged mode')))
     container.appendChild(E.div(style='margin-left: 1rem'))
     container.lastChild.appendChild(cb(
@@ -99,7 +104,7 @@ def create_scrolling_panel(container, apply_func, cancel_func):
             *select(
                 'paged_turn_animation',
                 '\xa0' + _('Page turn animation:'),
-                [('none', _('None')), ('slide', _('Slide')), ('cover', _('Cover')), ('fade', _('Fade'))],
+                animations,
                 _('Animate page turns made with the keyboard, mouse, touch gestures or clicks in the margins.'
                   ' Has no effect in browsers that do not support View Transitions.'),
             ),
