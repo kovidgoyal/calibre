@@ -1680,6 +1680,37 @@ class TestShiftedPages(unittest.TestCase):
         align_page_margins(root)
         self.assertEqual(self.lefts(root), [[float(x) for x in page] for page in pages])
 
+    def test_moved_pages_are_reported(self) -> None:
+        root = self.root([self.scan_page(m) for m in (100, 220, 112, 230, 100, 220, 100, 220)])
+        self.assertEqual(align_page_margins(root), [(3, -12.0), (4, -10.0)])
+
+    def test_letter_indented_on_both_sides_stays(self) -> None:
+        # The letter has a margin and an indent of its own, but its lines end before the right edge of the book, where
+        # those of a moved page would end past it
+        letter = [(145, 340)] + [(115, 370)] * 7 + [(145, 340)] + [(115, 370)] * 7
+        pages = [self.scan_page(m) for m in (100, 220)] + [letter] + [self.scan_page(m) for m in (220, 100, 220, 100, 220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[2], [float(x) for x, _ in letter])
+
+    def test_verse_stays(self) -> None:
+        # Every other line of the poem is indented, but its lines end anywhere, so it has no right edge to show a move
+        verse = [(115 + (30 if i % 2 else 0), 200 + 37 * (i % 5)) for i in range(16)]
+        pages = [self.scan_page(m) for m in (100, 220)] + [verse] + [self.scan_page(m) for m in (220, 100, 220, 100, 220)]
+        root = self.root(pages)
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[2], [float(x) for x, _ in verse])
+
+    def test_image_of_the_whole_page_is_not_moved(self) -> None:
+        pages = [self.scan_page(m) for m in (100, 220, 112, 220, 100, 220, 100, 220)]
+        root = self.root(pages)
+        page = root.xpath('//page')[2]
+        page.append(page.makeelement('image', {'top': '0', 'left': '0', 'width': str(self.WIDTH), 'height': '1200', 'src': 'scan.png'}))
+        page.append(page.makeelement('image', {'top': '500', 'left': '300', 'width': '200', 'height': '100', 'src': 'figure.png'}))
+        align_page_margins(root)
+        self.assertEqual(self.lefts(root)[2], [float(x) for x in self.scan_page(100)])
+        self.assertEqual([float(i.get('left')) for i in page.xpath('descendant::image')], [0.0, 288.0])
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromNames([

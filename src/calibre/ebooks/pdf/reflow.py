@@ -280,8 +280,8 @@ PAGE_EDGE_MIN_PAGE_LINES = 5
 PAGE_LEFT_MIN_LINES = 2
 # Each side needs this many pages with a margin, because with fewer pages a moved page can set the margin of the side
 PAGE_MIN_PAGES_PER_SIDE = 4
-# A page at the right edge of the book that must move more than this part of its width is a narrower block
-NARROW_BLOCK_MIN_SHIFT = MAX_PAGE_SHIFT / 2
+# The paragraph indent of a page is at most this fraction of its width to the right of its margin
+PAGE_INDENT_MAX_FRACTION = 0.1
 # The margins of the two sides must differ by more than this to tell swapped sides from a moved page
 SWAPPED_SIDES_MIN_DIFFERENCE = 4 * SAME_INDENT
 
@@ -2396,8 +2396,10 @@ def lower_median(values: list[float]) -> float:
     return sorted(values)[(len(values) - 1) // 2]
 
 
-def align_page_margins(root: _Element) -> None:
-    # OCR programs move the text of each scanned page a little to the side, so no page fits the margin and indent of the book
+def align_page_margins(root: _Element) -> list[tuple[int, float]]:
+    # OCR programs move the text of each scanned page a little to the side, so no page fits the margin and indent of the book.
+    # Returns the number of each page that was moved and how far.
+    moved: list[tuple[int, float]] = []
     edges: dict[_Element, tuple[float, float | None, dict[float, int]]] = {}
     for page in root.xpath('//page'):
         margin, right, lefts = page_edges(page)
@@ -2417,17 +2419,18 @@ def align_page_margins(root: _Element) -> None:
         # The paragraph indent is the nearest left to the right of the margin of each page, and the median of those of all pages
         page_gaps = []
         for page, (margin, _, lefts) in pages.items():
-            right_of_margin = [k - margin for k in sorted(lefts) if SAME_INDENT < k - margin <= 0.1 * float(page.get('width', 0))]
+            (width,) = float_attrs(page, 'width')
+            right_of_margin = [k - margin for k in sorted(lefts) if SAME_INDENT < k - margin <= PAGE_INDENT_MAX_FRACTION * width]
             if right_of_margin:
                 page_gaps.append(right_of_margin[0])
         if page_gaps:
-            gaps[parity] = sorted(page_gaps)[len(page_gaps) // 2]
+            gaps[parity] = lower_median(page_gaps)
     for page, (margin, right, lefts) in edges.items():
         parity = int(page.get('number', 0)) % 2
         if parity not in gaps:
             continue
         shift = margins[parity] - margin
-        width = float(page.get('width', 0))
+        page_left, width = float_attrs(page, 'left', 'width')
         if abs(shift) <= SAME_INDENT or abs(shift) > MAX_PAGE_SHIFT * width:
             continue
         # A page inserted into or removed from a scan swaps recto and verso, so a page at the margin of the other side stays
@@ -2437,19 +2440,26 @@ def align_page_margins(root: _Element) -> None:
         # A page of dialogue has few lines at the margin of the book, but these lines show that the page stays in place
         if sum(c for k, c in lefts.items() if abs(k - margins[parity]) <= SAME_INDENT) >= PAGE_LEFT_MIN_LINES:
             continue
-        # A moved page moves its right edge too, but a narrower block, such as a quote, keeps the right edge of the book
-        if right is not None and parity in rights and abs(right - rights[parity]) <= SAME_INDENT and abs(shift) > NARROW_BLOCK_MIN_SHIFT * width:
+        # A moved page moves its right edge as far as its left, but a block indented on the left, such as a quote, a letter
+        # or verse, keeps the right edge of the book, is indented on the right too or has no clear right edge
+        if right is None or parity not in rights or abs(right + shift - rights[parity]) > SAME_INDENT:
             continue
         # A moved scan page has its own margin and indent, but a page of only indented text, such as a letter, has not
         if sum(c for k, c in lefts.items() if abs(k - (margin + gaps[parity])) <= SAME_INDENT) < PAGE_LEFT_MIN_LINES:
             continue
-        page_left = float(page.get('left', 0))
         texts = [t for t in page.xpath('descendant::text') if ''.join(t.itertext()).strip()]
         # Page() drops text that starts outside the page, so the page stays if a move puts the start of some text there
         if any(not page_left <= float(t.get('left', 0)) + shift <= page_left + width for t in texts):
             continue
-        for e in page.xpath('descendant::text|descendant::image'):
+        for e in page.xpath('descendant::text'):
             e.set('left', str(float(e.get('left', 0)) + shift))
+        # An image of the whole scanned page fills the page, so it cannot move with the text, but a figure on the page does
+        for e in page.xpath('descendant::image'):
+            left, image_width = float_attrs(e, 'left', 'width')
+            if page_left <= left + shift and left + shift + image_width <= page_left + width:
+                e.set('left', str(left + shift))
+        moved.append((int(page.get('number', 0)), shift))
+    return moved
 
 
 class PDFDocument:
@@ -2486,7 +2496,8 @@ class PDFDocument:
             self.fonts.append(Font(spec))
             self.font_map[self.fonts[-1].id] = self.fonts[-1]
 
-        align_page_margins(self.root)
+        for num, shift in align_page_margins(self.root):
+            self.log.debug(f'Moved page {num} by {shift:g} to the margin of the other pages of its side')
         self.pages: list[Page] = []
         for page in self.root.xpath('//page'):
             page = Page(page, self.font_map, opts, log, idc)
