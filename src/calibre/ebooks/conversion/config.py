@@ -241,6 +241,7 @@ OPTIONS = {
             'no_images',
             'unwrap_factor',
             'pdf_engine',
+            'pdf_image_size',
             'pdf_header_skip',
             'pdf_footer_skip',
             'pdf_header_regex',

@@ -14,7 +14,7 @@
    <string>Form</string>
   </property>
   <layout class="QGridLayout" name="gridLayout">
-   <item row="3" column="0">
+   <item row="4" column="0">
     <widget class="QLabel" name="label_t">
      <property name="text">
       <string>Remove headers at &amp;top of page by:</string>
@@ -24,7 +24,7 @@
      </property>
     </widget>
    </item>
-   <item row="4" column="1">
+   <item row="5" column="1">
     <widget class="QSpinBox" name="opt_pdf_footer_skip">
      <property name="specialValueText">
       <string>Automatically</string>
@@ -46,21 +46,21 @@
    <item row="2" column="1">
     <widget class="QComboBox" name="opt_pdf_engine"/>
    </item>
-   <item row="5" column="1">
+   <item row="6" column="1">
     <widget class="QLineEdit" name="opt_pdf_header_regex">
      <property name="clearButtonEnabled">
       <bool>true</bool>
      </property>
     </widget>
    </item>
-   <item row="6" column="1">
+   <item row="7" column="1">
     <widget class="QLineEdit" name="opt_pdf_footer_regex">
      <property name="clearButtonEnabled">
       <bool>true</bool>
      </property>
     </widget>
    </item>
-   <item row="7" column="0">
+   <item row="8" column="0">
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
@@ -73,7 +73,7 @@
      </property>
     </spacer>
    </item>
-   <item row="5" column="0">
+   <item row="6" column="0">
     <widget class="QLabel" name="label_rt">
      <property name="text">
       <string>Regular expression to remove &amp;header at top of page:</string>
@@ -90,7 +90,7 @@
      </property>
     </widget>
    </item>
-   <item row="6" column="0">
+   <item row="7" column="0">
     <widget class="QLabel" name="label_rb">
      <property name="text">
       <string>Regular expression to remove &amp;footer at bottom of page:</string>
@@ -113,7 +113,7 @@
      </property>
     </widget>
    </item>
-   <item row="4" column="0">
+   <item row="5" column="0">
     <widget class="QLabel" name="label_b">
      <property name="text">
       <string>Remove footers at &amp;bottom of page by:</string>
@@ -143,7 +143,7 @@
      </property>
     </widget>
    </item>
-   <item row="3" column="1">
+   <item row="4" column="1">
     <widget class="QSpinBox" name="opt_pdf_header_skip">
      <property name="specialValueText">
       <string>Automatically</string>
@@ -159,6 +159,32 @@
      </property>
      <property name="value">
       <number>-1</number>
+     </property>
+    </widget>
+   </item>
+   <item row="3" column="0">
+    <widget class="QLabel" name="label_is">
+     <property name="text">
+      <string>Page image &amp;size:</string>
+     </property>
+     <property name="buddy">
+      <cstring>opt_pdf_image_size</cstring>
+     </property>
+    </widget>
+   </item>
+   <item row="3" column="1">
+    <widget class="QSpinBox" name="opt_pdf_image_size">
+     <property name="specialValueText">
+      <string>Use the page size from the PDF</string>
+     </property>
+     <property name="suffix">
+      <string> px</string>
+     </property>
+     <property name="maximum">
+      <number>99999</number>
+     </property>
+     <property name="singleStep">
+      <number>100</number>
      </property>
     </widget>
    </item>

@@ -11,19 +11,54 @@ import re
 import unittest
 from zipfile import ZipFile
 
-from calibre.ebooks.conversion.plugins.pdf_input import PAGE_IMAGE_SIZE
 from calibre.ebooks.metadata.pdf import get_tools, page_images
 from calibre.ebooks.pdf.pdftohtml_test import BODY, FULL_PAGE_IMAGE, make_pdf
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.imghdr import identify
 
+PAGES = BODY, FULL_PAGE_IMAGE, BODY
+
 
 @unittest.skipUnless(os.path.exists(get_tools()[1]), 'pdftoppm is not available')
 class TestPageImages(unittest.TestCase):
+    def setUp(self) -> None:
+        from calibre.customize.ui import plugin_for_input_format
+
+        # Plugin instances are shared, so do not affect other tests
+        self.pdf_input = plugin_for_input_format('pdf')
+        self.addCleanup(setattr, self.pdf_input, 'is_image_collection', False)
+
+    def convert(self, tdir: str, output_name: str, *recommendations: tuple[str, object], engine: str = 'images') -> str:
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.utils.logging import DevNull
+
+        # Use a non-ASCII file name, as the PDF is read by command line tools
+        src, dest = os.path.join(tdir, 'كتاب.pdf'), os.path.join(tdir, output_name)
+        make_pdf(src, PAGES)
+        plumber = Plumber(src, dest, DevNull())
+        plumber.merge_ui_recommendations([(name, val, 3) for name, val in (('pdf_engine', engine), *recommendations)])
+        plumber.run()
+        return dest
+
+    def read_epub(self, path: str) -> tuple[str, list[str], list[str], dict[str, bytes]]:
+        """Return the OPF, the HTML of the pages that are not the cover page, the images in them and all files"""
+        with ZipFile(path) as zf:
+            files = {name: zf.read(name) for name in zf.namelist()}
+        opf = files['content.opf'].decode('utf-8')
+        hrefs = {}
+        for item in re.findall(r'<item [^>]+>', opf):
+            attrs = dict(re.findall(r'([a-z-]+)="([^"]*)"', item))
+            hrefs[attrs['id']] = attrs['href']
+        spine = [hrefs[x] for x in re.findall(r'<itemref idref="([^"]+)"', opf)]
+        pages = [files[x].decode('utf-8') for x in spine if x != 'titlepage.xhtml']
+        images = [re.findall(r'(?:src|href)="([^"]+\.jpg)"', page) for page in pages]
+        self.assertEqual([len(x) for x in images], [1] * len(PAGES), 'Every page must show one image')
+        return opf, pages, [x[0].replace('%20', ' ') for x in images], files
+
     def test_page_images_renders_all_pages_when_last_is_none(self) -> None:
         with TemporaryDirectory() as tdir:
             src = os.path.join(tdir, 'test.pdf')
-            make_pdf(src, [BODY, FULL_PAGE_IMAGE, BODY])
+            make_pdf(src, PAGES)
             page_images(src, tdir, last=None, prefix='page')
             self.assertEqual(sorted(x for x in os.listdir(tdir) if x.endswith('.jpg')), ['page-1.jpg', 'page-2.jpg', 'page-3.jpg'])
 
@@ -39,44 +74,57 @@ class TestPageImages(unittest.TestCase):
             self.assertAlmostEqual(width, 500 * 612 / 792, delta=1)
 
     def test_every_page_becomes_a_page_of_the_book_showing_its_image(self) -> None:
-        from calibre.ebooks.conversion.plumber import Plumber
-        from calibre.utils.logging import DevNull
-
         with TemporaryDirectory() as tdir:
-            # A non-ASCII file name, as the PDF is passed to pdftoppm on the command line
-            src = os.path.join(tdir, 'كتاب.pdf')
-            dest = os.path.join(tdir, 'book.epub')
-            make_pdf(src, [BODY, FULL_PAGE_IMAGE, BODY])
-            plumber = Plumber(src, dest, DevNull())
-            plumber.merge_ui_recommendations([('pdf_engine', 'images', 3), ('language', 'ar', 3)])
-            plumber.run()
-            with ZipFile(dest) as zf:
-                names = set(zf.namelist())
-                opf = zf.read('content.opf').decode('utf-8')
-                pages = {name: zf.read(name).decode('utf-8') for name in names if name.endswith('.xhtml')}
-                images = {name: identify(zf.read(name))[1:] for name in names if name.endswith('.jpg')}
-
-        self.assertTrue(plumber.input_plugin.is_image_collection)
-        self.assertNotIn('src.pdf', names)
-        # One page for each page of the PDF in order, with no cover page added before them
-        ids = dict(re.findall(r'<item id="([^"]+)" href="([^"]+)"', opf))
-        spine = [ids[x] for x in re.findall(r'<itemref idref="([^"]+)"', opf)]
-        self.assertEqual(spine, ['page-1.xhtml', 'page-2.xhtml', 'page-3.xhtml'])
-        self.assertEqual(sorted(images), ['page-1.jpg', 'page-2.jpg', 'page-3.jpg'])
-        # The image of the first page is the cover
-        self.assertEqual(re.search(r'<meta name="cover" content="([^"]+)"', opf).group(1), 'cover')
-        self.assertEqual(ids['cover'], 'page-1.jpg')
+            opf, pages, images, files = self.read_epub(self.convert(tdir, 'book.epub', ('language', 'ar'), ('margin_top', 20.0)))
+        self.assertTrue(self.pdf_input.is_image_collection)
+        self.assertEqual([x.rpartition('-')[-1] for x in images], ['1.jpg', '2.jpg', '3.jpg'])
+        for image in images:
+            self.assertEqual(max(identify(files[image])[1:]), 1600)
+        # Only the images of the pages are in the book, no text or PDF
+        self.assertFalse([x for x in files if x.endswith('.pdf')])
+        for page in pages:
+            self.assertNotIn('body text', page)
         # Right to left books turn their pages from right to left
         self.assertIn('page-progression-direction="rtl"', opf)
-        for i in range(1, 4):
-            page, img = pages[f'page-{i}.xhtml'], f'page-{i}.jpg'
-            width, height = images[img]
-            self.assertEqual(max(width, height), PAGE_IMAGE_SIZE)
-            # The image is scaled to fit the screen, keeping its aspect ratio, so no part of the page is cut off
-            self.assertIn(f'viewBox="0 0 {width} {height}" preserveAspectRatio="xMidYMid meet"', page)
-            self.assertIn(f'<image width="{width}" height="{height}" xlink:href="{img}"/>', page)
-            # No text is extracted from the PDF
-            self.assertNotIn('body text', page)
+        # The pages have no margins, even if the user sets them, as for comics
+        page_styles = files['page_styles.css'].decode('utf-8')
+        self.assertEqual(set(re.findall(r'margin-[a-z]+: ([^;]+);', page_styles)), {'0'})
+
+    def test_size_of_page_images_can_be_changed(self) -> None:
+        # With a size of zero, the pages are rendered at 150 pixels per inch
+        for size, expected in ((800, 800), (0, 1650)):
+            with self.subTest(size=size), TemporaryDirectory() as tdir:
+                _, _, images, files = self.read_epub(self.convert(tdir, 'book.epub', ('pdf_image_size', size)))
+                for image in images:
+                    self.assertEqual(max(identify(files[image])[1:]), expected)
+
+    def test_cover_does_not_replace_the_first_page(self) -> None:
+        with TemporaryDirectory() as tdir:
+            make_pdf(os.path.join(tdir, 'cover.pdf'), [''])
+            page_images(os.path.join(tdir, 'cover.pdf'), tdir, prefix='cover', scale_to=100)
+            cover = os.path.join(tdir, 'cover-1.jpg')
+            _, _, images, files = self.read_epub(self.convert(tdir, 'book.epub', ('cover', cover)))
+        self.assertEqual(max(identify(files[images[0]])[1:]), 1600)
+
+    def test_pdf_to_pdf(self) -> None:
+        from calibre.utils.podofo import get_image_count, get_page_count
+
+        with TemporaryDirectory() as tdir:
+            dest = self.convert(tdir, 'book.pdf')
+            self.assertEqual(get_page_count(dest), len(PAGES))
+            self.assertEqual(get_image_count(dest), len(PAGES))
+
+    def test_images_engine_does_not_affect_later_conversions(self) -> None:
+        with TemporaryDirectory() as tdir:
+            self.convert(tdir, 'images.epub')
+            self.assertTrue(self.pdf_input.is_image_collection)
+            self.assertEqual(len(self.pdf_input.get_images()), len(PAGES))
+            dest = self.convert(tdir, 'text.epub', engine='calibre')
+            self.assertFalse(self.pdf_input.is_image_collection)
+            self.assertRaises(NotImplementedError, self.pdf_input.get_images)
+            with ZipFile(dest) as zf:
+                text = ''.join(zf.read(x).decode('utf-8') for x in zf.namelist() if x.endswith('html'))
+            self.assertIn('body text', text)
 
 
 def find_tests() -> unittest.TestSuite:

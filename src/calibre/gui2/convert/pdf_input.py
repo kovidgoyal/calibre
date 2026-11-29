@@ -45,6 +45,7 @@ class PluginWidget(Widget, Ui_Form):
         # The images engine extracts no text or images, so these options do not apply to it
         self.opt_no_images.setEnabled(engine != 'images')
         self.opt_unwrap_factor.setEnabled(engine != 'images')
+        self.opt_pdf_image_size.setEnabled(engine == 'images')
         enabled = engine == 'calibre'
         self.opt_pdf_footer_skip.setEnabled(enabled)
         self.opt_pdf_header_skip.setEnabled(enabled)

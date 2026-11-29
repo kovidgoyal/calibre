@@ -1,43 +1,51 @@
 # License: GPLv3 Copyright: 2009, John Schember <john@nachtimwald.com>
 
 import os
-import textwrap
 from typing import IO, TYPE_CHECKING
 
 from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation
+from calibre.ebooks.conversion.plugins.comic_input import ComicInput
+from calibre.ptempfile import PersistentTemporaryDirectory
 from calibre.utils.localization import _
 from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
     from optparse import Values
 
+    from calibre.ebooks.metadata.book.base import Metadata
     from calibre.utils.logging import Log
 
 ENGINES = 'calibre', 'pdftohtml', 'images'
-# The length in pixels of the longer side of the images made by the images
-# engine, large enough for text to be sharp on most screens, whatever the size
-# of the pages of the PDF
-PAGE_IMAGE_SIZE = 1600
 
-PAGE_TEMPLATE = textwrap.dedent('''\
-    <html xmlns="http://www.w3.org/1999/xhtml">
-        <head>
-            <meta charset="utf-8"/>
-            <title>{title}</title>
-            <style type="text/css">
-                @page {{ padding: 0pt; margin: 0pt }}
-                html, body {{ height: 100%; padding: 0pt; margin: 0pt }}
-                svg {{ display: block; width: 100%; height: 100% }}
-            </style>
-        </head>
-        <body>
-            <svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-                width="100%" height="100%" viewBox="0 0 {width} {height}" preserveAspectRatio="xMidYMid meet">
-                <image width="{width}" height="{height}" xlink:href="{href}"/>
-            </svg>
-        </body>
-    </html>
-    ''')
+
+class PDFPagesInput(ComicInput):
+    """
+    Used by the images engine of PDF Input. Treats a PDF as a comic, by
+    rendering its pages as images instead of extracting images from an archive.
+    Not a plugin that is registered with calibre.
+    """
+
+    name = 'PDF Pages Input'
+    file_types = {'pdf'}
+
+    def extract_pages(self, comic: str) -> str:
+        import shutil
+
+        from calibre.ebooks.metadata.pdf import page_images
+
+        tdir = PersistentTemporaryDirectory('_pdf_pages')
+        # As in pdftohtml(), use a copy, as there is no safe way to pass
+        # non-ASCII paths to the poppler tools
+        src = os.path.join(tdir, 'src.pdf')
+        shutil.copyfile(comic, src)
+        page_images(src, tdir, last=None, prefix='page', scale_to=max(0, self.opts.pdf_image_size))
+        os.remove(src)
+        return tdir
+
+    def read_metadata(self, stream: IO[bytes]) -> Metadata:
+        from calibre.ebooks.metadata.meta import get_metadata
+
+        return get_metadata(stream, 'pdf')
 
 
 class PDFInput(InputFormatPlugin):
@@ -67,6 +75,15 @@ class PDFInput(InputFormatPlugin):
                 ' The "images" engine does not extract any text, instead it turns every page into an image, as it looks in the PDF.'
                 ' Use it for scanned books that have no text, or whose layout should not change. Choices: {}'
             ).format(', '.join(ENGINES)),
+        ),
+        OptionRecommendation(
+            name='pdf_image_size',
+            recommended_value=1600,
+            help=_(
+                'The size, in pixels, of the longer side of the images of the pages.'
+                ' Zero means that the size of the images depends on the size of the pages in the PDF, at 150 pixels per inch.'
+                ' Works only with the images engine. Default: %default'
+            ),
         ),
         OptionRecommendation(
             name='pdf_header_skip',
@@ -111,8 +128,10 @@ class PDFInput(InputFormatPlugin):
         from calibre.ebooks.pdf.pdftohtml import pdftohtml
 
         self.opts, self.log = options, log
-        if options.pdf_engine == 'images':
-            return self.convert_to_page_images(stream, log)
+        # Plugin instances are re-used, so this must be set for every conversion
+        self.is_image_collection = options.pdf_engine == 'images'
+        if self.is_image_collection:
+            return self.convert_pages_to_images(stream, options, file_ext, log, accelerators)
         log.debug('Converting file to html...')
         # The main html file will be named index.html
         if options.pdf_engine == 'calibre':
@@ -156,58 +175,26 @@ class PDFInput(InputFormatPlugin):
 
         return os.path.join(os.getcwd(), 'metadata.opf')
 
-    def convert_to_page_images(self, stream: IO[bytes], log: Log) -> str:
-        """Create a book with one page for every page of the PDF, showing an image of that page"""
-        import shutil
+    def convert_pages_to_images(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> str:
+        log.debug('Converting the pages of the PDF to images...')
+        # Use a new instance as, unlike the Comic Input plugin, it is not shared
+        self.pages_input = pages_input = PDFPagesInput(self.plugin_path)
+        pages_input.report_progress = self.report_progress
+        pages_input.for_viewer = self.for_viewer
+        for opt in pages_input.options:
+            if not hasattr(options, opt.option.name):
+                setattr(options, opt.option.name, opt.recommended_value)
+        # The pages must look as they do in the PDF
+        options.no_process = True
+        # The recommendations of a plugin apply to all its conversions, but
+        # these must apply only when using this engine. They all have level
+        # HIGH, which means that they override the values set by the user.
+        for name, val, level in pages_input.recommendations:
+            if hasattr(options, name):
+                setattr(options, name, val)
+        return pages_input.convert(stream, options, file_ext, log, accelerators)
 
-        from calibre.ebooks.metadata.opf2 import Guide, OPFCreator
-        from calibre.ebooks.metadata.pdf import get_metadata, page_images
-        from calibre.ebooks.metadata.toc import TOC
-        from calibre.utils.icu import numeric_sort_key
-        from calibre.utils.imghdr import identify
-
-        # Lets the output plugins and transforms treat the book as they do comics
-        self.is_image_collection = True
-        log.debug('Rendering the pages of the PDF as images...')
-        # Copy the PDF to an ASCII file name, as there is no safe way to pass
-        # non-ASCII paths on the command line on all platforms
-        with open(stream.name, 'rb') as src, open('src.pdf', 'wb') as dest:
-            shutil.copyfileobj(src, dest)
-        try:
-            page_images('src.pdf', last=None, prefix='page', scale_to=PAGE_IMAGE_SIZE)
-        finally:
-            os.remove('src.pdf')
-        images = sorted((x for x in os.listdir('.') if x.startswith('page-') and x.endswith('.jpg')), key=numeric_sort_key)
-        if not images:
-            raise ValueError(_('Could not render any pages of the PDF: {}').format(stream.name))
-
-        manifest, spine = [], []
-        toc = TOC()
-        for i, img in enumerate(images):
-            with open(img, 'rb') as f:
-                width, height = identify(f)[1:]
-            title = _('Page') + f' {i + 1}'
-            page = img.rpartition('.')[0] + '.xhtml'
-            with open(page, 'wb') as f:
-                f.write(PAGE_TEMPLATE.format(title=title, width=width, height=height, href=img).encode('utf-8'))
-            manifest += [(page, None), (img, None)]
-            spine.append(page)
-            toc.add_item(page, None, title, play_order=i)
-
-        log.debug('Retrieving document metadata...')
-        # The cover is the image of the first page, so there is no need to render it again
-        mi = get_metadata(stream, cover=False)
-        opf = OPFCreator(os.getcwd(), mi)
-        opf.create_manifest(manifest)
-        opf.create_spine(spine)
-        assert opf.guide is not None  # created by OPFCreator.__init__()
-        # Guide references need absolute paths, relative paths are resolved
-        # against the working directory at the time calibre was started
-        opf.guide.set_cover(os.path.abspath(images[0]))
-        # Use the first page as the title page, so that no cover page showing it again is added before it
-        opf.guide.append(Guide.Reference(os.path.abspath(spine[0]), is_path=True))
-        opf.guide[-1].type, opf.guide[-1].title = 'titlepage', ''
-        opf.set_toc(toc)
-        with open('metadata.opf', 'wb') as m, open('toc.ncx', 'wb') as n:
-            opf.render(m, n, 'toc.ncx')
-        return os.path.abspath('metadata.opf')
+    def get_images(self) -> list[str]:
+        if self.is_image_collection:
+            return self.pages_input.get_images()
+        return super().get_images()

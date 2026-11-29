@@ -775,11 +775,12 @@ the text gives poor results. For these, you can set :guilabel:`PDF engine` to
 ``images`` in the conversion settings under :guilabel:`PDF Input`. Then
 calibre does not extract any text, instead it turns every page of the PDF into
 an image, and makes a book in which every page shows the image of a page of the
-PDF, exactly as it looks in the PDF. The image of each page is scaled to fit the
-screen, so that no part of it is cut off. The text in the resulting book cannot
-be searched, selected or resized, but you can read it on devices and in apps
-that support EPUB, but not PDF, or that sync your reading position only for EPUB
-books.
+PDF, exactly as it looks in the PDF, just as when converting comics. You can
+control the size of the images, and therefore the size of the resulting book,
+with the :guilabel:`Page image size` setting. The text in the resulting book
+cannot be searched, selected or resized, but you can read it on devices and in
+apps that support EPUB, but not PDF, or that sync your reading position only for
+EPUB books.
 
 If the book is in a right to left language, such as Arabic, Hebrew or Persian,
 set its language in the metadata, so that its pages are turned from right to
