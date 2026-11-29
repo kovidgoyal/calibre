@@ -4,8 +4,10 @@ from __python__ import hash_literals
 
 from elementmaker import E
 
+from dom import make_link_a_button
 from modals import close_all_modals, create_modal_container, error_dialog, progress_dialog, question_dialog
 from testing import assert_equal, assert_false, assert_true, test
+from widgets import create_button
 
 
 def press(elem, key, kw):
@@ -33,12 +35,18 @@ def dialogs_are_named_and_their_controls_are_buttons():
         assert_equal(close.getAttribute('role'), 'button')
         assert_equal(close.getAttribute('aria-label'), 'Close')
         assert_true(close.hasAttribute('href'))
+        # Links are only in the Tab order of the viewer with a tabindex
+        assert_equal(close.getAttribute('tabindex'), '0')
+        assert_equal(create_button('OK').getAttribute('tabindex'), '0')
+        # but not ones that manage their own Tab order
+        assert_equal(make_link_a_button(E.a(tabindex='-1')).getAttribute('tabindex'), '-1')
 
         # Show details can be reached with the keyboard, and moves focus to
         # the details it reveals, since it is then hidden
         show_details = [a for a in dialog.querySelectorAll('a.blue-link') if a.textContent is 'Show details'][0]
         assert_equal(show_details.getAttribute('role'), 'button')
         assert_true(show_details.hasAttribute('href'))
+        assert_equal(show_details.getAttribute('tabindex'), '0')
         show_details.click()
         assert_equal(show_details.style.display, 'none')
         assert_equal(document.activeElement, show_details.nextSibling)

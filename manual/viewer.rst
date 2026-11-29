@@ -151,6 +151,12 @@ operating system services for text-to-speech. You can change the backend and
 the voice being used by clicking the gear icon in the bar that is displayed
 while :guilabel:`Read aloud` is active.
 
+To have reading pause by itself after a while, for example when listening in
+bed, click the moon icon in the :guilabel:`Read aloud` bar and choose how long
+to read for. When the time is up, reading pauses and you can continue from
+the same place by clicking :guilabel:`Resume reading`. Click the moon icon
+again to see when reading will pause, change the time or turn the timer off.
+
 You can also read aloud highlighted passages by adding the :guilabel:`Read aloud` button to
 the selection bar in the viewer preferences under :guilabel:`Selection
 behavior`.

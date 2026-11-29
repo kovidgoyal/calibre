@@ -137,7 +137,7 @@ class ModalContainer:
         div = E.div(id='modal-container', tabindex='0',
             E.div(  # popup
                 E.div(class_='modal_height_container'),  # content area
-                E.a(svgicon('close'), title=_('Close'), aria_label=_('Close'), href='javascript: void(0)', role='button',
+                E.a(svgicon('close'), title=_('Close'), aria_label=_('Close'), href='javascript: void(0)', role='button', tabindex='0',
                     onclick=self.close_current_modal.bind(self)),
                 # The popup is a dialog, named by its title, that gets focus
                 # when shown, so that screen readers announce it
@@ -328,7 +328,7 @@ def create_simple_dialog_markup(title, msg, details, icon, prefix, icon_color, p
     details = details or ''
     icon_color = icon_color or get_color('window-error-foreground')
     show_details = E.a(class_='blue-link', style='padding-top:1em; display:inline-block; margin-left: auto', _('Show details'),
-                       href='javascript: void(0)', role='button')
+                       href='javascript: void(0)', role='button', tabindex='0')
     show_details.addEventListener('click', def (ev):
         ev.preventDefault()
         show_details.style.display = 'none'

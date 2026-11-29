@@ -257,6 +257,10 @@ def make_link_a_button(a):
     # is activated by Enter but not by Space, unlike the button it says it is.
     a.setAttribute('href', 'javascript: void(0)')
     a.setAttribute('role', 'button')
+    if not a.hasAttribute('tabindex'):
+        # Links are not in the Tab order of the viewer, which turns off
+        # LinksIncludedInFocusChain, unless they have a tabindex
+        a.setAttribute('tabindex', '0')
     for name in ('keydown', 'keyup', 'blur'):
         a.addEventListener(name, button_space_key_event)
     return a

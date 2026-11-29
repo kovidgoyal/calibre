@@ -4,8 +4,9 @@ from __python__ import hash_literals
 
 from elementmaker import E
 
+from modals import close_all_modals, create_modal_container
 from read_book.globals import ui_operations
-from read_book.read_aloud import PAUSED, PLAYING, WAITING_FOR_PLAY_TO_START, ReadAloud
+from read_book.read_aloud import PAUSED, PLAYING, STOPPED, WAITING_FOR_PLAY_TO_START, ReadAloud
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
 
@@ -45,7 +46,7 @@ def read_aloud_bar_controls_are_buttons_usable_from_the_keyboard():
             ra.send_message = def (which):
                 calls.push('send:' + which)
             ra.show()
-            assert_equal(names(), ['Start reading', 'Slow down speech', 'Speed up speech', 'Configure Read aloud', 'Close Read aloud'])
+            assert_equal(names(), ['Start reading', 'Slow down speech', 'Speed up speech', 'Sleep timer', 'Configure Read aloud', 'Close Read aloud'])
             for b in controls():
                 assert_equal(b.type, 'button')
                 assert_equal(b.title, b.getAttribute('aria-label'))
@@ -106,3 +107,263 @@ def read_aloud_bar_controls_are_buttons_usable_from_the_keyboard():
             container.remove()
 
     with_empty_session(run)
+
+
+def with_sleep_timer(proceed):
+    # Run proceed with a Read aloud bar that uses fake timers and a fake clock
+    def run(sd):
+        sd.set('tts_bar_position', 'float')
+        sd.set('read_mode', 'paged')
+        create_modal_container()
+        container = E.div(id='book-read-aloud-overlay', style='display: none')
+        document.body.appendChild(container)
+        env = {'calls': [], 'timers': {}, 'next_id': 0, 'now': 1000000, 'next_spine_items': 0}
+        previous = ui_operations.tts, ui_operations.read_aloud_state_changed, window.setTimeout, window.clearTimeout, Date.now
+
+        def set_timeout(callback, delay):
+            env.next_id += 1
+            env.timers[env.next_id] = {'callback': callback, 'delay': delay or 0}
+            return env.next_id
+
+        def clear_timeout(tid):
+            v'delete env.timers[tid]'
+
+        def run_timers(max_delay):
+            # Run the pending timers with at most max_delay
+            for tid in Object.keys(env.timers):
+                t = env.timers[tid]
+                if t and t.delay <= max_delay:
+                    v'delete env.timers[tid]'
+                    t.callback()
+
+        def show_next_spine_item():
+            env.next_spine_items += 1
+            return True
+
+        env.run_timers = run_timers
+        env.sleep_timers = def ():
+            return [t for t in Object.values(env.timers) if t.delay >= 60000]
+        ui_operations.tts = def (which):
+            env.calls.push(which)
+        ui_operations.read_aloud_state_changed = None
+        window.setTimeout, window.clearTimeout = set_timeout, clear_timeout
+        Date.now = def (): return env.now
+        view = {'focus_iframe': def (): ra.focus();, 'keyboard_shortcut_map': {}, 'show_next_spine_item': show_next_spine_item}
+        try:
+            ra = ReadAloud(view)
+            ra.send_message = def (which):
+                env.calls.push('send:' + which)
+            ra.show()
+            proceed(ra, env)
+        finally:
+            close_all_modals()
+            ui_operations.tts, ui_operations.read_aloud_state_changed, window.setTimeout, window.clearTimeout, Date.now = previous
+            container.remove()
+
+    with_empty_session(run)
+
+
+def sleep_timer_button():
+    return document.querySelector('#book-read-aloud-overlay [data-sleep-timer]')
+
+
+def expire(ra, env):
+    env.now = ra.sleep_timer_deadline
+    env.run_timers(Number.MAX_VALUE)
+
+
+@test
+def read_aloud_sleep_timer_pauses_reading():
+    def run(ra, env):
+        ra.play()
+        ra.handle_tts_event('begin')
+        ra.set_sleep_timer(15)
+        assert_equal([t.delay for t in env.sleep_timers()], [15 * 60000])
+        assert_true(sleep_timer_button().getAttribute('aria-label').startsWith('Sleep timer: pauses at '))
+        # Choosing another time replaces the timer
+        ra.set_sleep_timer(30)
+        assert_equal([t.delay for t in env.sleep_timers()], [30 * 60000])
+        env.calls.length = 0
+        expire(ra, env)
+        assert_equal(env.calls, ['pause'])
+        assert_equal(ra.state, PAUSED)
+        assert_equal(sleep_timer_button().getAttribute('aria-label'), 'Sleep timer')
+        # Speech is seen to pause
+        ra.handle_tts_event('pause')
+        assert_false(ra.sleep_timer_expired)
+        # Resuming continues from the same place, with no timer
+        ra.play()
+        assert_equal(env.calls, ['pause', 'resume'])
+        assert_equal(ra.state, PLAYING)
+
+        # Turning the timer off
+        ra.set_sleep_timer(15)
+        ra.set_sleep_timer(0)
+        assert_equal(env.sleep_timers(), [])
+        assert_equal(ra.sleep_timer_deadline, 0)
+
+        # Timers can be late, for example when the window is hidden, so the
+        # deadline is also checked while speaking
+        ra.set_sleep_timer(15)
+        env.now = ra.sleep_timer_deadline + 1
+        env.calls.length = 0
+        ra.handle_tts_event('mark', 3)
+        assert_equal(env.calls, ['send:mark', 'pause'])
+        assert_equal(ra.state, PAUSED)
+        assert_equal(env.sleep_timers(), [])
+
+        # Expiring while paused leaves reading paused, even when the desktop
+        # viewer resumes speech by itself after changing speech settings
+        ra.handle_tts_event('pause')
+        ra.set_sleep_timer(15)
+        ra.configure()
+        env.calls.length = 0
+        expire(ra, env)
+        assert_equal(env.calls, [])
+        assert_equal(ra.state, PAUSED)
+        ra.handle_tts_event('resume')
+        assert_equal(env.calls, ['pause'])
+        assert_equal(ra.state, PAUSED)
+        # Resuming after that resumes speech, rather than asking to resume
+        # after configuring, which the desktop viewer ignores
+        assert_false(ra.waiting_for_configure)
+        ra.play()
+        assert_equal(env.calls, ['pause', 'resume'])
+        assert_equal(ra.state, PLAYING)
+
+        # Closing Read aloud turns the timer off
+        ra.set_sleep_timer(15)
+        ra.hide()
+        assert_equal(env.sleep_timers(), [])
+        assert_equal(ra.sleep_timer_deadline, 0)
+        ra.show()
+        ra.play()
+        ra.handle_tts_event('begin')
+        ra.set_sleep_timer(15)
+        expire(ra, env)
+        ra.hide()
+        assert_false(ra.sleep_timer_expired)
+
+    with_sleep_timer(run)
+
+
+@test
+def read_aloud_sleep_timer_stops_reading_from_continuing_to_the_next_section():
+    def run(ra, env):
+        ra.play()
+        ra.handle_tts_event('begin')
+        ra.set_sleep_timer(15)
+        # The section ends and the next one is being loaded
+        ra.handle_tts_event('end')
+        assert_equal(env.next_spine_items, 1)
+        assert_equal(ra.state, STOPPED)
+        env.calls.length = 0
+        expire(ra, env)
+        ra.play_after_load()
+        assert_equal(env.calls, [])
+        assert_equal(ra.state, STOPPED)
+        # The user can start reading again and is not interrupted
+        ra.play()
+        ra.handle_message({'type': 'text-extracted', 'marked_text': [1, 'Hello']})
+        ra.handle_tts_event('begin')
+        assert_equal(env.calls, ['send:play', 'play'])
+        assert_equal(ra.state, PLAYING)
+        # Later sections are read as usual
+        ra.handle_tts_event('end')
+        ra.play_after_load()
+        assert_equal(env.calls[-1], 'send:play')
+
+        # Expiring just as a section ends, before the event saying so arrives,
+        # when pausing does nothing
+        ra.handle_tts_event('begin')
+        ra.set_sleep_timer(15)
+        env.calls.length = 0
+        expire(ra, env)
+        assert_equal(env.calls, ['pause'])
+        ra.handle_tts_event('end')
+        assert_equal(ra.state, STOPPED)
+        ra.play_after_load()
+        assert_equal(env.calls, ['pause'])
+        assert_equal(ra.state, STOPPED)
+        ra.play()
+        ra.handle_message({'type': 'text-extracted', 'marked_text': [1, 'Hello']})
+        ra.handle_tts_event('begin')
+
+        # Expiring while the text of the next section is being extracted
+        ra.handle_tts_event('begin')
+        ra.set_sleep_timer(15)
+        ra.handle_tts_event('end')
+        ra.play_after_load()
+        assert_equal(ra.state, WAITING_FOR_PLAY_TO_START)
+        env.calls.length = 0
+        expire(ra, env)
+        ra.handle_message({'type': 'text-extracted', 'marked_text': [1, 'Hello']})
+        assert_equal(env.calls, [])
+        assert_equal(ra.state, STOPPED)
+        assert_false(ra.sleep_timer_expired)
+
+        # Expiring while speech is starting pauses it once it starts
+        ra.set_sleep_timer(15)
+        ra.play()
+        ra.handle_message({'type': 'text-extracted', 'marked_text': [1, 'Hello']})
+        env.calls.length = 0
+        expire(ra, env)
+        assert_equal(env.calls, [])
+        ra.handle_tts_event('begin')
+        assert_equal(env.calls, ['pause'])
+        assert_equal(ra.state, PAUSED)
+        assert_false(ra.sleep_timer_expired)
+
+    with_sleep_timer(run)
+
+
+@test
+def read_aloud_sleep_timer_is_chosen_in_a_dialog_that_returns_focus():
+    def run(ra, env):
+        def choices():
+            return [a.textContent for a in document.querySelectorAll('#modal-container .calibre-push-button')]
+
+        def choose(text):
+            for a in document.querySelectorAll('#modal-container .calibre-push-button'):
+                if a.textContent is text:
+                    a.click()
+                    return
+            raise Exception('No choice: ' + text)
+
+        button = sleep_timer_button()
+        assert_equal(button.getAttribute('aria-haspopup'), 'dialog')
+        button.focus()
+        button.click()
+        env.run_timers(0)
+        assert_equal(document.getElementById('modal-container').style.display, 'flex')
+        assert_equal(choices(), ['15 minutes', '30 minutes', '45 minutes', '60 minutes', '90 minutes'])
+        choose('45 minutes')
+        env.run_timers(0)
+        assert_equal(document.getElementById('modal-container').style.display, 'none')
+        assert_equal([t.delay for t in env.sleep_timers()], [45 * 60000])
+        # The bar was rebuilt while the dialog was open, focus goes to the new control
+        assert_equal(document.activeElement, sleep_timer_button())
+
+        # The dialog shows when reading will pause and can turn the timer off
+        env.now += 10 * 60000
+        sleep_timer_button().click()
+        env.run_timers(0)
+        assert_true('in 35 minutes' in document.getElementById('modal-container').textContent)
+        assert_equal(choices()[-1], 'Turn off')
+        choose('Turn off')
+        env.run_timers(0)
+        assert_equal(env.sleep_timers(), [])
+        assert_equal(sleep_timer_button().getAttribute('aria-label'), 'Sleep timer')
+        assert_equal(document.activeElement, sleep_timer_button())
+
+        # With the mouse, focus goes back to Read aloud, like with the other controls
+        sleep_timer_button().dispatchEvent(new MouseEvent('click', {'bubbles': True, 'cancelable': True, 'detail': 1}))
+        env.run_timers(0)
+        assert_equal(document.getElementById('modal-container').style.display, 'flex')
+        choose('15 minutes')
+        env.run_timers(0)
+        env.run_timers(0)
+        assert_equal([t.delay for t in env.sleep_timers()], [15 * 60000])
+        assert_equal(document.activeElement, document.getElementById('book-read-aloud-overlay'))
+
+    with_sleep_timer(run)

@@ -1567,7 +1567,7 @@ class View:
         if ui_operations.content_file_changed:
             ui_operations.content_file_changed(self.currently_showing.name)
         if self.read_aloud.is_visible:
-            self.read_aloud.play()
+            self.read_aloud.play_after_load()
         for x in self.currently_showing.on_load:
             x()
         self.currently_showing.on_load = []

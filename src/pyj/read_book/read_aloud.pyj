@@ -3,21 +3,28 @@
 from __python__ import bound_methods, hash_literals
 
 from elementmaker import E
-from gettext import gettext as _
+from gettext import gettext as _, ngettext
 
 from book_list.globals import get_session_data
 from book_list.theme import get_color
 from dom import clear, cycle_focus, index_of_focused, svgicon, unique_id
+from modals import create_custom_dialog
 from read_book.globals import ui_operations
 from read_book.highlights import ICON_SIZE
 from read_book.selection_bar import BUTTON_MARGIN, get_margins, map_to_iframe_coords
 from read_book.shortcuts import shortcut_for_key_event
+from widgets import create_button
 
 HIDDEN = 0
 WAITING_FOR_PLAY_TO_START = 1
 PAUSED = 2
 PLAYING = 3
 STOPPED = 4
+SLEEP_TIMER_CHOICES = (15, 30, 45, 60, 90)  # minutes
+
+
+def format_time(timestamp):
+    return new Date(timestamp).toLocaleTimeString([], {'hour': 'numeric', 'minute': '2-digit'})
 
 
 def is_flow_mode():
@@ -40,6 +47,14 @@ class ReadAloud:
     def __init__(self, view):
         self.view = view
         self._state = HIDDEN
+        self.waiting_for_configure = False
+        # When the sleep timer is set, the time (from Date.now()) at which to pause
+        self.sleep_timer_deadline = 0
+        self.sleep_timer_id = None
+        # The sleep timer went off and reading has not been seen to pause yet,
+        # so it must not start or continue again until the user asks, for
+        # example into the next section or after speech settings are changed
+        self.sleep_timer_expired = False
         self.bar_id = unique_id('bar')
         container = self.container
         container.setAttribute('tabindex', '0')
@@ -83,6 +98,7 @@ class ReadAloud:
 
     def hide(self):
         if self.state is not HIDDEN:
+            self.cancel_sleep_timer()
             ui_operations.tts('stop')
             self.state = HIDDEN
             self.container.style.display = 'none'
@@ -136,6 +152,14 @@ class ReadAloud:
             bar.appendChild(cb('play', 'play', _('Start reading') if self.state is STOPPED else _('Resume reading')))
         bar.appendChild(cb('slower', 'slower', _('Slow down speech')))
         bar.appendChild(cb('faster', 'faster', _('Speed up speech')))
+        if self.sleep_timer_deadline:
+            st = cb('show_sleep_timer', 'moon', _('Sleep timer: pauses at {}').format(format_time(self.sleep_timer_deadline)))
+            st.style.color = get_color('link-foreground')
+        else:
+            st = cb('show_sleep_timer', 'moon', _('Sleep timer'))
+        st.setAttribute('aria-haspopup', 'dialog')
+        st.dataset.sleepTimer = '1'
+        bar.appendChild(st)
         bar.appendChild(cb('configure', 'cogs', _('Configure Read aloud')))
         bar.appendChild(cb('hide', 'off', _('Close Read aloud')))
 
@@ -198,6 +222,76 @@ class ReadAloud:
             else:
                 notes_container.textContent = _('Tap/click on a word to continue from there')
 
+    def cancel_sleep_timer(self):
+        if self.sleep_timer_id is not None:
+            window.clearTimeout(self.sleep_timer_id)
+            self.sleep_timer_id = None
+        self.sleep_timer_deadline = 0
+        self.sleep_timer_expired = False
+
+    def set_sleep_timer(self, minutes):
+        # Pause reading after minutes, or turn the timer off if minutes is zero
+        self.cancel_sleep_timer()
+        if minutes > 0:
+            delay = minutes * 60 * 1000
+            self.sleep_timer_deadline = Date.now() + delay
+            self.sleep_timer_id = window.setTimeout(self.sleep_timer_fired, delay)
+        self.build_bar()
+
+    def check_sleep_timer(self):
+        # Timers can be delayed, for instance when the window is hidden, so
+        # also check the deadline while speaking
+        if self.sleep_timer_deadline and Date.now() >= self.sleep_timer_deadline:
+            self.sleep_timer_fired()
+
+    def sleep_timer_fired(self):
+        if not self.sleep_timer_deadline:
+            return
+        self.cancel_sleep_timer()
+        # Also needed when playing, as speech may have just ended, with the
+        # event to move on to the next section still to arrive
+        self.sleep_timer_expired = True
+        self.pause()
+        self.build_bar()
+
+    def show_sleep_timer(self, ev):
+        if ev.detail > 0:
+            # Mouse users get focus back in the book when the dialog closes,
+            # like with the other controls
+            self.view.focus_iframe()
+        restore_focus_to_bar = ev.detail is 0
+
+        def on_close():
+            # The bar may have been rebuilt while the dialog was open, so the
+            # control that opened it may be gone, find it again once the
+            # dialog has closed
+            def restore_focus():
+                if self.state is not HIDDEN and not self.container.contains(document.activeElement):
+                    x = self.bar.querySelector('[data-sleep-timer]') if restore_focus_to_bar else None
+                    (x or self.container).focus()
+            window.setTimeout(restore_focus, 0)
+
+        def render(parent, close_modal):
+            def choose(minutes):
+                if self.state is not HIDDEN:
+                    self.set_sleep_timer(minutes)
+                close_modal()
+
+            if self.sleep_timer_deadline:
+                remaining = max(1, Math.ceil((self.sleep_timer_deadline - Date.now()) / 60000))
+                parent.appendChild(E.p(ngettext(
+                    'Read aloud will pause at {0}, in {1} minute.', 'Read aloud will pause at {0}, in {1} minutes.', remaining).format(
+                        format_time(self.sleep_timer_deadline), remaining)))
+            parent.appendChild(E.p(_('Pause Read aloud after:')))
+            buttons = E.div(style='display: flex; flex-wrap: wrap; gap: 0.5em; margin-top: 1ex')
+            for minutes in SLEEP_TIMER_CHOICES:
+                buttons.appendChild(create_button(ngettext('{} minute', '{} minutes', minutes).format(minutes), action=choose.bind(None, minutes)))
+            if self.sleep_timer_deadline:
+                buttons.appendChild(create_button(_('Turn off'), action=choose.bind(None, 0)))
+            parent.appendChild(buttons)
+
+        create_custom_dialog(_('Sleep timer'), render, on_close=on_close)
+
     def configure(self):
         self.pause()
         self.waiting_for_configure = True
@@ -210,6 +304,7 @@ class ReadAloud:
         ui_operations.tts('faster')
 
     def play(self):
+        self.sleep_timer_expired = False
         if self.state is PAUSED:
             ui_operations.tts('resume_after_configure' if self.waiting_for_configure else 'resume')
             self.waiting_for_configure = False
@@ -217,6 +312,13 @@ class ReadAloud:
         elif self.state is STOPPED:
             self.send_message('play')
             self.state = WAITING_FOR_PLAY_TO_START
+
+    def play_after_load(self):
+        # Called when a new section is displayed, to continue reading into it
+        if self.sleep_timer_expired:
+            self.sleep_timer_expired = False
+        else:
+            self.play()
 
     def pause(self):
         if self.state is PLAYING:
@@ -238,6 +340,7 @@ class ReadAloud:
         if ev.button is not 0:
             return
         ev.stopPropagation(), ev.preventDefault()
+        self.sleep_timer_expired = False
         margins = get_margins()
         pos = {'x': ev.clientX, 'y': ev.clientY}
         pos = map_to_iframe_coords(pos, margins)
@@ -282,12 +385,22 @@ class ReadAloud:
     def handle_tts_event(self, which, data):
         if which is 'mark':
             self.send_message('mark', num=data)
-        elif which is 'begin':
+            self.check_sleep_timer()
+        elif which is 'begin' or which is 'resume':
             self.state = PLAYING
+            # Speech started, so any configuring is over, the desktop viewer
+            # resumes speech by itself after it
+            self.waiting_for_configure = False
+            if self.sleep_timer_expired:
+                # The timer went off while speech was starting or while it was
+                # paused to change settings
+                self.sleep_timer_expired = False
+                self.pause()
+            else:
+                self.check_sleep_timer()
         elif which is 'pause':
             self.state = PAUSED
-        elif which is 'resume':
-            self.state = PLAYING
+            self.sleep_timer_expired = False
         elif which is 'end':
             self.state = STOPPED
             self.view.show_next_spine_item()
@@ -304,13 +417,19 @@ class ReadAloud:
     def handle_message(self, msg):
         if msg.type is 'text-extracted':
             if msg.pos:
+                # The user clicked on a word to read from there
+                self.sleep_timer_expired = False
                 self.stop()
             has_words = False
             for x in msg.marked_text:
                 if jstype(x) is 'number':
                     has_words = True
                     break
-            if has_words:
+            if self.sleep_timer_expired and self.state is WAITING_FOR_PLAY_TO_START:
+                # The timer went off while the text was being extracted
+                self.sleep_timer_expired = False
+                self.state = STOPPED
+            elif has_words:
                 ui_operations.tts('play', {'marked_text': msg.marked_text})
             else:
                 # nothing to speak in this file (e.g. a full page image) so
