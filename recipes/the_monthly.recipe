@@ -56,6 +56,8 @@ class monthly(BasicNewsRecipe):
         feeds = []
         for sec in soup.findAll('section', **prefixed_classes('_paragraphs_issue_section__')):
             section = sec.get('id')
+            if not section and (h2 := sec.find('h2')):
+                section = self.tag_to_string(h2).strip()
             if not section:
                 continue
             self.log(section)
