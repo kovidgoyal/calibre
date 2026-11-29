@@ -193,7 +193,8 @@ def create_location_overlay(current_position_data, book, overlay, container):
         descriptions.push(ensure_id(current_position, 'goto-help'))
 
     instructions = E.div(style='margin: 1rem', _(
-        'Enter a position, percentage (such as 50%), location or reference. For a reference, type ref: followed by the reference.'))
+        'Type the position, location or reference below. For a reference type ref: followed by the reference:'),
+        ' ', _('To go to a percentage of the book, type a number followed by the percent sign, for example: 50%'))
     container.appendChild(instructions)
     descriptions.push(ensure_id(instructions, 'goto-help'))
 
@@ -205,11 +206,16 @@ def create_location_overlay(current_position_data, book, overlay, container):
             return goto_cfi(src)
         if src.indexOf('ref:') is 0:
             return goto_ref(src[len('ref:'):])
-        if src.includes('%'):
-            m = src.match(/^(\d+(?:[.,]\d+)?|[.,]\d+)\s*%$/)
+        # Convert full width characters as typed by CJK input methods to ASCII
+        normalized = src.replace(/[\uff01-\uff5e]/g, def (ch):
+            return String.fromCharCode(ch.charCodeAt(0) - 0xfee0)
+        )
+        if normalized.includes('%'):
+            m = normalized.match(/^\+?(\d+(?:[.,]\d*)?|[.,]\d+)\s*%$/)
             percent = Number(m[1].replace(',', '.')) if m else -1
             if percent < 0 or percent > 100:
-                return error_dialog(_('Invalid percentage'), _('Enter a percentage between 0% and 100%.'))
+                return error_dialog(_('Invalid percentage'), _(
+                    '{} is not a valid percentage. Enter a number between 0 and 100 followed by the percent sign.').format(src))
             ui_operations.goto_frac(percent / 100)
             return overlay.hide()
         try:
