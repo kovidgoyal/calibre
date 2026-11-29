@@ -39,12 +39,13 @@ def edit_bookmark(annotations_manager, state, list_dom_node, button):
                 return
         if annotations_manager.edit_bookmark(state.title, new_title):
             state.title = new_title
+            # Rename in place rather than re-sorting, so the row does not jump
             list_dom_node.querySelector('.item-title').textContent = new_title
     if button.isConnected:
         button.focus()
 
 
-def create_bookmarks_list(annotations_manager, onclick, fallback=None, sort_by='name'):
+def create_bookmarks_list(annotations_manager, onclick, fallback=None, sort_by='title'):
     bookmarks = [b for b in annotations_manager.all_bookmarks() if not b.removed]
     if sort_by is 'pos':
         sort_annot_list(bookmarks, bookmark_get_cfi)
@@ -93,9 +94,12 @@ def create_bookmarks_panel(annotations_manager, data, book, container, onclick):
     button = create_button(_('New bookmark'), 'plus', new_bookmark.bind(None, container_id, annotations_manager, data, onclick))
     container.appendChild(E.div(button))
     sd = get_session_data()
-    control, select = create_select(_('Change how the bookmarks are sorted'), sd.get('bookmarks_sort') or 'name',
-        name=_('Title'), pos=_('Position in book'), timestamp=_('Date'))
-    container.appendChild(E.div(E.label(_('Sort by:'), for_=ensure_id(select)), ' ', control))
+    sort_by = sd.get('bookmarks_sort')
+    if sort_by is not 'pos' and sort_by is not 'timestamp':
+        sort_by = 'title'
+    control, select = create_select(_('Change how the bookmarks are sorted'), sort_by,
+        {'title': _('Title'), 'pos': _('Position in book'), 'timestamp': _('Date')})
+    container.appendChild(E.div(style='margin-top: 1ex', E.label(_('Sort by:'), for_=ensure_id(select)), ' ', control))
     rows = E.div()
     container.appendChild(rows)
 

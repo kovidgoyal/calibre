@@ -102,7 +102,7 @@ Contains: Search for the entered text anywhere
 Whole words: Search for whole words that equal the entered text
 
 Regex: Interpret the entered text as a regular expression'''),
-        mode, contains=_('Contains'), word=_('Whole words'), regex=_('Regex'))
+        mode, {'contains': _('Contains'), 'word': _('Whole words'), 'regex': _('Regex')})
         ss.setAttribute('name', 'mode')
         ss.addEventListener('change', def (ev):
             get_session_data().set('book_search_mode', ev.target.value)

@@ -62,7 +62,8 @@ def bookmark_actions_use_the_title_after_a_rename():
         window.prompt = def (): return 'Renamed again'
         edit.click()
         assert_equal(live_titles(manager), ['Last', 'Middle', 'Renamed again'])
-        assert_equal(container.querySelector('.item-title').textContent, 'Renamed again')
+        # Renamed rows stay where they are rather than jumping to their sorted position
+        assert_equal([e.textContent for e in container.querySelectorAll('.item-title')], ['Renamed again', 'Last', 'Middle'])
         assert_equal(document.activeElement, edit)
         row_buttons(container.querySelector('li'))[0].click()
         answer_question(True)
@@ -180,6 +181,7 @@ def bookmarks_panel_remembers_sort_order():
             {'title': 'C', 'pos': 'epubcfi(/6/2!/4/2:2)', 'pos_type': 'epubcfi', 'timestamp': '2020-02-01'},
             {'title': 'A', 'pos': '/legacy', 'timestamp': '2020-01-01'},
             {'title': 'B', 'pos': 'epubcfi(/6/2!/4/2:10)', 'pos_type': 'epubcfi', 'timestamp': '2020-03-01'},
+            {'title': 'D', 'pos': 'epubcfi(/6/4!/4/2:2)', 'pos_type': 'epubcfi'},
             {'title': 'Deleted', 'removed': True},
         ])
         container = E.div()
@@ -193,16 +195,26 @@ def bookmarks_panel_remembers_sort_order():
             return [e.textContent for e in container.querySelectorAll('.item-title')]
 
         select = open_panel()
-        assert_equal(titles(), ['A', 'B', 'C'])
+        assert_equal([o.value for o in select.options], ['title', 'pos', 'timestamp'])
+        assert_equal(select.title, 'Change how the bookmarks are sorted')
+        assert_equal(select.value, 'title')
+        assert_equal(titles(), ['A', 'B', 'C', 'D'])
         select.value = 'pos'
         select.dispatchEvent(new Event('change'))
-        assert_equal(titles(), ['C', 'B', 'A'])
+        assert_equal(sd.get('bookmarks_sort'), 'pos')
+        assert_equal(titles(), ['C', 'B', 'D', 'A'])
         select = open_panel()
         assert_equal(select.value, 'pos')
-        assert_equal(titles(), ['C', 'B', 'A'])
+        assert_equal(titles(), ['C', 'B', 'D', 'A'])
         select.value = 'timestamp'
         select.dispatchEvent(new Event('change'))
-        assert_equal(titles(), ['A', 'C', 'B'])
-        assert_equal([b.title for b in manager.all_bookmarks()], ['C', 'A', 'B', 'Deleted'])
+        # Bookmarks without a timestamp sort first
+        assert_equal(titles(), ['D', 'A', 'C', 'B'])
+        assert_equal([b.title for b in manager.all_bookmarks()], ['C', 'A', 'B', 'D', 'Deleted'])
+        # An unknown stored value falls back to sorting by title
+        sd.set('bookmarks_sort', 'bogus')
+        select = open_panel()
+        assert_equal(select.value, 'title')
+        assert_equal(titles(), ['A', 'B', 'C', 'D'])
 
     with_empty_session(run)

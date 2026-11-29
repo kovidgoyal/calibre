@@ -192,7 +192,7 @@ class Choices(ConfigItem):
         options = {}
         for choice, text in item_data.choices:
             options[choice] = text
-        c, select = create_select(item_data.text, '', **options)
+        c, select = create_select(item_data.text, '', options)
         div = E.div(
             id=self.widget_id,
             E.span(item_data.text, class_='label'),

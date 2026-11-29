@@ -183,7 +183,10 @@ def create_search_widget(onsearch, value='', placeholder='', tooltip='', live_se
 
 
 # Select {{{
-def create_select(title, current_value, **options):
+def create_select(title, current_value, options):
+    # options maps values to their displayed text. It is a dict rather than
+    # keyword arguments so that values such as title cannot clash with the
+    # parameters of this function.
     sel = E.select(title=title)
     for value, text in Object.entries(options):
         sel.appendChild(E.option(text, value=value))

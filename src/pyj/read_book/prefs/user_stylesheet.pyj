@@ -68,7 +68,7 @@ def background_widget(sd):
 
 def background_style_widget(sd):
     title = _('Background image style')
-    c, s = create_select(title, sd.get('background_image_style'), scaled=_('Scaled'), tiled=_('Tiled'))
+    c, s = create_select(title, sd.get('background_image_style'), {'scaled': _('Scaled'), 'tiled': _('Tiled')})
     s.setAttribute('name', 'background_image_style')
     return E.div(style='margin-bottom: 1ex', E.label(title + ':\xa0', c))
 

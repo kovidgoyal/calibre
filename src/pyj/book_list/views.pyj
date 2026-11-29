@@ -445,8 +445,8 @@ def populate_book_list_toolbar(toolbar_el, include_sort, on_view_mode_change=Non
     cover_grid_size_control = None
     current_mode = initial_mode or get_view_mode()
     mode_wrap, mode_sel = create_select(
-        _('Change book list mode'), current_mode, cover_grid=_('Cover grid'),
-        details_list=_('Detailed list'), custom_list=_('Custom list'))
+        _('Change book list mode'), current_mode, {'cover_grid': _('Cover grid'),
+        'details_list': _('Detailed list'), 'custom_list': _('Custom list')})
     mode_sel.dataset.currentMode = current_mode
     mode_sel.addEventListener('change', def (ev):
         requested_mode = mode_sel.value
@@ -493,7 +493,7 @@ def populate_book_list_toolbar(toolbar_el, include_sort, on_view_mode_change=Non
             value = library_data.sortable_fields[0][0]
         else:
             value = csf
-        sort_wrap, sort_field_sel = create_select(_('Change how the list is sorted'), value, **options)
+        sort_wrap, sort_field_sel = create_select(_('Change how the list is sorted'), value, options)
         sort_field_sel.addEventListener('change', def (ev):
             f = sort_field_sel.value or ''
             if f:
