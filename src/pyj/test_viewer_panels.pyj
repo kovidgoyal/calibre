@@ -33,18 +33,21 @@ def viewer_book_metadata_shows_epub_accessibility_declarations():
             assert_equal(container.querySelector('section'), None)
             manifest.accessibility_metadata = {}
             overlay.show_metadata()
-            assert_true(container.querySelector('section').textContent.includes('No accessibility information supplied'))
+            text = container.querySelector('section').textContent
+            assert_true(text.includes('No accessibility information supplied'))
+            assert_true(not text.includes('Declared in this book'))
             manifest.accessibility_metadata = {
                 'schema:accessibilitySummary': ['<img src=x> This is an accessibility summary.'],
-                'schema:accessModeSufficient': ['textual, visual', 'auditory'],
+                'schema:accessModeSufficient': ['textual, visual', 'auditory', ',textual,,visual,', ','],
                 'schema:accessibilityFeature': ['alternativeText', 'customFeature'],
             }
             overlay.show_metadata()
             section = container.querySelector('section')
             assert_equal(section.querySelector('h2').textContent, 'Accessibility information')
+            assert_true(section.textContent.includes('Declared in this book'))
             assert_equal(section.querySelector('img'), None)
             assert_equal([x.textContent for x in section.querySelectorAll('dd')], [
-                '<img src=x> This is an accessibility summary.', 'Text, Images', 'Audio',
+                '<img src=x> This is an accessibility summary.', 'Text, Images', 'Audio', 'Text, Images',
                 'Alternative text for images', 'customFeature', 'No hazard information supplied',
             ])
             manifest.accessibility_metadata['schema:accessibilityHazard'] = ['none']

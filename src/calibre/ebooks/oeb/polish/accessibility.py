@@ -464,6 +464,25 @@ def read_accessibility_metadata(container: Container) -> dict[str, list[str]]:
     return ans
 
 
+def declared_accessibility_metadata(container: Container) -> dict[str, list[str]]:
+    """
+    The accessibility properties the book declares, omitting properties
+    without values. EPUB 2 books declare them with
+    ``<meta name="..." content="..."/>`` tags. EPUB 3 books may contain such
+    tags as well, for older reading systems, so they are only used for EPUB 2.
+    """
+    if container.opf_version_parsed.major >= 3:
+        ans = read_accessibility_metadata(container)
+    else:
+        ans = {prop: [] for prop in PROPERTIES}
+        for m in container.opf_xpath('//opf:metadata/opf:meta[@name and @content]'):
+            values = ans.get(m.get('name') or '')
+            val = ' '.join((m.get('content') or '').split())
+            if values is not None and val:
+                values.append(val)
+    return {prop: values for prop, values in ans.items() if values}
+
+
 def set_accessibility_metadata(container: Container, metadata: dict[str, list[str]]) -> bool:
     """
     Replace the values of the accessibility properties in ``metadata``.

@@ -108,31 +108,41 @@ class Structure(BaseTest):
             'schema:accessModeSufficient': ['textual,visual', 'textual'],
             'schema:accessibilityHazard': ['none'],
         }
-        for version, metadata, virtualize in ((3, declared, True), (3, declared, False), (3, {}, True), (2, {}, True)):
-            with self.subTest(version=version, metadata=bool(metadata), virtualize=virtualize):
+        cases = (
+            (3, declared, True, 'epub'),
+            (3, declared, False, 'epub'),
+            (3, declared, True, 'kepub'),
+            (3, {}, True, 'epub'),
+            (2, declared, True, 'epub'),
+            (2, {}, True, 'epub'),
+        )
+        for version, metadata, virtualize, ext in cases:
+            with self.subTest(version=version, metadata=bool(metadata), virtualize=virtualize, ext=ext):
                 container = self.create_epub(content, ver=version)
-                if metadata:
-                    parent = container.opf_xpath('//opf:metadata')[0]
-                    for prop, values in metadata.items():
-                        for value in values:
+                parent = container.opf_xpath('//opf:metadata')[0]
+                for prop, values in metadata.items():
+                    for value in values:
+                        if version == 2:
+                            tag = parent.makeelement(OPF('meta'), name=prop, content=value)
+                        else:
                             tag = parent.makeelement(OPF('meta'), property=prop)
                             tag.text = value
-                            parent.append(tag)
+                        parent.append(tag)
+                if version == 3:
+                    # Neither refinements nor EPUB 2 style tags are declarations for an EPUB 3 book
                     refinement = parent.makeelement(OPF('meta'), property='schema:accessibilitySummary', refines='#uid')
                     refinement.text = 'This is not a declaration for the book.'
                     parent.append(refinement)
-                    container.dirty(container.opf_name)
-                path = Path(self.tdir) / f'accessibility-{next(counter)}.epub'
+                    parent.append(parent.makeelement(OPF('meta'), name='schema:accessibilityHazard', content='flashing'))
+                container.dirty(container.opf_name)
+                path = Path(self.tdir) / f'accessibility-{next(counter)}.{ext}'
                 container.commit(str(path))
                 output = path.with_suffix('')
                 output.mkdir()
                 render(str(path), str(output), virtualize_resources=virtualize)
                 manifest = json.loads((output / 'calibre-book-manifest.json').read_bytes())
                 self.assertEqual(manifest['version'], RENDER_VERSION)
-                if version == 3:
-                    self.assertEqual(manifest['accessibility_metadata'], metadata)
-                else:
-                    self.assertNotIn('accessibility_metadata', manifest)
+                self.assertEqual(manifest['accessibility_metadata'], metadata)
 
     def create_epub(
         self,

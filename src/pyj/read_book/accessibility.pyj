@@ -7,11 +7,11 @@ from gettext import gettext as _
 
 
 def render_accessibility_metadata(metadata):
-    section = E.section(style='margin-top: 1em; overflow-wrap: anywhere',
-        E.h2(_('Accessibility information')), E.p(_('Declared in this EPUB')))
+    section = E.section(style='margin-top: 1em; overflow-wrap: anywhere', E.h2(_('Accessibility information')))
     if not Object.keys(metadata).length:
         section.appendChild(E.p(_('No accessibility information supplied')))
         return section
+    section.appendChild(E.p(_('Declared in this book')))
 
     fields = E.dl()
     modes = {
@@ -66,7 +66,15 @@ def render_accessibility_metadata(metadata):
 
     field(_('Accessibility summary'), metadata['schema:accessibilitySummary'])
     field(_('Access modes'), metadata['schema:accessMode'], modes)
-    sufficient = [', '.join(label_for(modes, x.trim()) for x in val.split(',')) for val in (metadata['schema:accessModeSufficient'] or [])]
+    sufficient = v'[]'
+    for val in (metadata['schema:accessModeSufficient'] or v'[]'):
+        labels = v'[]'
+        for x in val.split(','):
+            x = x.trim()
+            if x:
+                labels.push(label_for(modes, x))
+        if labels.length:
+            sufficient.push(', '.join(labels))
     field(_('Sufficient access modes'), sufficient)
     field(_('Accessibility features'), metadata['schema:accessibilityFeature'], features)
     field(_('Hazards'), metadata['schema:accessibilityHazard'] or [_('No hazard information supplied')], hazards)
