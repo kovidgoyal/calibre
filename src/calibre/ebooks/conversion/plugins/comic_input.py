@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from optparse import Values
 
     from calibre.ebooks.metadata.book.base import Metadata
+    from calibre.ebooks.metadata.toc import TOC
     from calibre.utils.logging import Log
 
 
@@ -268,12 +269,10 @@ class ComicInput(InputFormatPlugin):
             wrappers = comics[0][2]
             if self.for_viewer:
                 wrapper_page_href = href(wrappers[0])
-                for i in range(num_pages_per_comic[0]):
-                    toc.add_item(f'{wrapper_page_href}#page_{i + 1}', None, _('Page') + f' {i + 1}', play_order=i)
-
+                page_hrefs = [f'{wrapper_page_href}#page_{i + 1}' for i in range(num_pages_per_comic[0])]
             else:
-                for i, x in enumerate(wrappers):
-                    toc.add_item(href(x), None, _('Page') + f' {i + 1}', play_order=i)
+                page_hrefs = list(map(href, wrappers))
+            self.add_pages_to_toc(toc, page_hrefs)
         else:
             po = 0
             for num_pages, comic in zip(num_pages_per_comic, comics):
@@ -294,6 +293,11 @@ class ComicInput(InputFormatPlugin):
         with open('metadata.opf', 'wb') as m, open('toc.ncx', 'wb') as n:
             opf.render(m, n, 'toc.ncx')
         return os.path.abspath('metadata.opf')
+
+    def add_pages_to_toc(self, toc: TOC, page_hrefs: list[str]) -> None:
+        """Add entries to toc for a book with a single comic, whose pages are at page_hrefs"""
+        for i, x in enumerate(page_hrefs):
+            toc.add_item(x, None, _('Page') + f' {i + 1}', play_order=i)
 
     def create_wrappers(self, pages: list[str]) -> list[str]:
         from calibre.ebooks.oeb.base import XHTML_NS

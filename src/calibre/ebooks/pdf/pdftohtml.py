@@ -376,31 +376,9 @@ def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = Fa
 
                 i.write(raw.encode('utf-8'))
 
-            cmd = [
-                PDFTOHTML,
-                '-f',
-                '1',
-                '-l',
-                '1',
-                '-xml',
-                '-i',
-                '-enc',
-                'UTF-8',
-                '-noframes',
-                '-p',
-                '-nomerge',
-                '-nodrm',
-                '-q',
-                '-stdout',
-                a(pdfsrc),
-            ]
-            if isbsd:
-                cmd.remove('-nodrm')
-            p = popen(cmd, stdout=subprocess.PIPE)
-            assert p.stdout is not None  # stdout=PIPE
-            rawb = p.stdout.read().strip()
-            if p.wait() == 0 and rawb:
-                parse_outline(rawb, output_dir, pdfsrc)
+            outline = read_outline(a(pdfsrc))
+            if outline is not None:
+                write_outline_as_ncx(outline, output_dir)
 
         try:
             os.remove(pdfsrc)
@@ -458,36 +436,54 @@ def resolve_outline_pages(outline: _Element, pdf_path: str, report: Callable[[st
             report(f'PDF outline entry {item.text!r} links to page {page} but the PDF has only {num_pages} pages, ignoring it')
 
 
-def parse_outline(raw: bytes, output_dir: str, pdf_path: str) -> None:
-    from lxml import etree
-
+def read_outline(pdf_path: str) -> _Element | None:
+    """
+    Return the outline (bookmarks) of the PDF, as output by pdftohtml, with
+    the page attribute of its items set where possible, or None if it has no
+    outline. As there is no safe way to pass non-ASCII paths to pdftohtml,
+    pdf_path should be relative to the current directory and ASCII only.
+    """
+    cmd = [PDFTOHTML, '-f', '1', '-l', '1', '-xml', '-i', '-enc', 'UTF-8', '-noframes', '-p', '-nomerge', '-nodrm', '-q', '-stdout', pdf_path]
+    if isbsd:
+        cmd.remove('-nodrm')
+    p = popen(cmd, stdout=subprocess.PIPE)
+    assert p.stdout is not None  # stdout=PIPE
+    raw = p.stdout.read().strip()
+    if p.wait() != 0 or not raw:
+        return None
     from calibre.utils.xml_parse import safe_xml_fromstring
 
     text = clean_xml_chars(xml_to_unicode(raw, strip_encoding_pats=True, assume_utf8=True)[0])
     outline = safe_xml_fromstring(text).xpath('(//outline)[1]')
-    if outline:
-        from calibre.ebooks.oeb.polish.toc import TOC, create_ncx
+    if not outline:
+        return None
+    resolve_outline_pages(outline[0], pdf_path, prints)
+    return outline[0]
 
-        outline = outline[0]
-        resolve_outline_pages(outline, pdf_path, prints)
-        toc = TOC()
-        count = [0]
 
-        def process_node(node: _Element, toc: TOC) -> None:
-            for child in node.iterchildren('*'):
-                if child.tag == 'outline':
-                    parent = toc.children[-1] if toc.children else toc
-                    process_node(child, parent)
-                elif child.text:
-                    page = child.get('page', '1')
-                    toc.add(child.text, 'index.html', 'p' + page)
-                    count[0] += 1
+def write_outline_as_ncx(outline: _Element, output_dir: str) -> None:
+    from lxml import etree
 
-        process_node(outline, toc)
-        if count[0] > 2:
-            root = create_ncx(toc, (lambda x: x), 'pdftohtml', 'en', 'pdftohtml')
-            with open(os.path.join(output_dir, 'toc.ncx'), 'wb') as f:
-                f.write(etree.tostring(root, pretty_print=True, with_tail=False, encoding='utf-8', xml_declaration=True))
+    from calibre.ebooks.oeb.polish.toc import TOC, create_ncx
+
+    toc = TOC()
+    count = [0]
+
+    def process_node(node: _Element, toc: TOC) -> None:
+        for child in node.iterchildren('*'):
+            if child.tag == 'outline':
+                parent = toc.children[-1] if toc.children else toc
+                process_node(child, parent)
+            elif child.text:
+                page = child.get('page', '1')
+                toc.add(child.text, 'index.html', 'p' + page)
+                count[0] += 1
+
+    process_node(outline, toc)
+    if count[0] > 2:
+        root = create_ncx(toc, (lambda x: x), 'pdftohtml', 'en', 'pdftohtml')
+        with open(os.path.join(output_dir, 'toc.ncx'), 'wb') as f:
+            f.write(etree.tostring(root, pretty_print=True, with_tail=False, encoding='utf-8', xml_declaration=True))
 
 
 def flip_image(img_path: str, flip: str) -> None:

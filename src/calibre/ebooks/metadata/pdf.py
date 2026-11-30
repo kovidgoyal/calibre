@@ -104,10 +104,11 @@ def page_images(
     """
     Render pages first to last of the PDF as images. If last is None, render
     all pages from first to the end. If scale_to is not zero, scale the images
-    so that their longer side is scale_to pixels.
+    so that their longer side is scale_to pixels. As there is no safe way to
+    pass non-ASCII paths to pdftoppm, use relative paths when the absolute
+    paths could contain non-ASCII characters.
     """
     pdftoppm = get_tools()[1]
-    outputdir = os.path.abspath(outputdir)
     page_range = ['-f', str(first)] + ([] if last is None else ['-l', str(last)])
     scale = ['-scale-to', str(scale_to)] if scale_to else []
     try:

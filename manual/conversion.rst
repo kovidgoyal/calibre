@@ -777,7 +777,8 @@ calibre does not extract any text, instead it turns every page of the PDF into
 an image, and makes a book in which every page shows the image of a page of the
 PDF, exactly as it looks in the PDF, just as when converting comics. You can
 control the size of the images, and therefore the size of the resulting book,
-with the :guilabel:`Page image size` setting. The text in the resulting book
+with the :guilabel:`Page image size` setting. The Table of Contents of the
+book is created from the bookmarks of the PDF, if it has any. The text in the resulting book
 cannot be searched, selected or resized, but you can read it on devices and in
 apps that support EPUB, but not PDF, or that sync your reading position only for
 EPUB books.
