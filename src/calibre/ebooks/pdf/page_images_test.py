@@ -191,8 +191,23 @@ class TestPageImages(unittest.TestCase):
             self.assertIn('page-01.jpg', expected)
             # A wrong page count must not lose pages or stop the conversion
             for count in (8, 16):
-                with self.subTest(count=count), patch('calibre.ebooks.metadata.pdf.pdf_page_count', return_value=count):
+                with (
+                    self.subTest(count=count),
+                    patch('calibre.ebooks.metadata.pdf.pdf_page_count', return_value=count),
+                    patch('calibre.ebooks.metadata.pdf.prints'),
+                ):
                     self.assertEqual(render(count + 1), expected)
+            # A thread or process that cannot be started, as with a low limit
+            # on the number of processes, must fall back to one pdftoppm
+            # The output directory is named after max_workers, so each case uses a new one
+            for max_workers, err in ((2, RuntimeError("can't start new thread")), (4, BlockingIOError(11, 'Resource temporarily unavailable'))):
+                with (
+                    self.subTest(err=err),
+                    patch('concurrent.futures.ThreadPoolExecutor', side_effect=err),
+                    patch('calibre.ebooks.metadata.pdf.prints') as prints,
+                ):
+                    self.assertEqual(render(max_workers), expected)
+                    prints.assert_called_once()
 
     def run_in_worker(self, name: str) -> None:
         from calibre.utils.ipc.simple_worker import fork_job

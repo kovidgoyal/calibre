@@ -133,7 +133,8 @@ def pdf_page_count(pdfpath: str) -> int:
     """Return the page count of the PDF from pdfinfo, or 0 if pdfinfo fails."""
     try:
         raw = check_output(get_tools()[0], pdfpath)
-    except OSError, subprocess.CalledProcessError:
+    except (OSError, subprocess.CalledProcessError) as e:
+        prints(f'pdfinfo failed to read the page count of the PDF: {e}')
         return 0
     q = re.search(rb'^Pages:\s*(\d+)', raw, flags=re.MULTILINE)
     return int(q.group(1)) if q is not None else 0
@@ -164,8 +165,10 @@ def render_all_pages(pdfpath: str, outputdir: str = '.', prefix: str = 'page-ima
             futures = [pool.submit(page_images, pdfpath, outputdir, first, last, 'jpeg', prefix, scale_to) for first, last in ranges]
             for future in futures:
                 future.result()
-    except ValueError:
-        # A failed range gets one pdftoppm for all pages, as before
+    except (ValueError, OSError, RuntimeError) as e:
+        # A failed range, or a process or thread that could not be started,
+        # gets one pdftoppm for all pages, as before
+        prints(f'Rendering the PDF pages in parallel failed, rendering them with one pdftoppm process: {e}')
         page_images(pdfpath, outputdir, last=None, prefix=prefix, scale_to=scale_to)
 
 
