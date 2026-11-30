@@ -5,6 +5,8 @@ import fnmatch
 import os
 import re
 import traceback
+import unicodedata
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 from calibre.constants import filesystem_encoding
@@ -27,6 +29,22 @@ IGNORE_AT_TOP_LEVEL = frozenset({
     TRASH_DIR_NAME,
     NOTES_DIR_NAME,
 })
+
+
+def stored_name(parent: str, name: str) -> str:
+    """
+    The name calibre stores for the entry name listed in the folder parent.
+    calibre writes names composed (NFC), but some filesystems, such as HFS+,
+    list them decomposed. The composed name is used when it refers to the same
+    entry, so that such names are not reported as unknown.
+    """
+    composed = unicodedata.normalize('NFC', name)
+    if composed != name:
+        with suppress(OSError):
+            if os.path.samefile(os.path.join(parent, name), os.path.join(parent, composed)):
+                return composed
+    return name
+
 
 '''
 Checks fields:
@@ -107,6 +125,7 @@ class CheckLibrary:
 
         lib = self.src_library_path
         for auth_dir in os.listdir(lib):
+            auth_dir = stored_name(lib, auth_dir)
             if self.ignore_name(auth_dir) or auth_dir in IGNORE_AT_TOP_LEVEL:
                 continue
             auth_path = os.path.join(lib, auth_dir)
@@ -119,6 +138,7 @@ class CheckLibrary:
             found_titles = False
             try:
                 for title_dir in os.listdir(auth_path):
+                    title_dir = stored_name(auth_path, title_dir)
                     if self.ignore_name(title_dir):
                         continue
                     title_path = os.path.join(auth_path, title_dir)
@@ -187,9 +207,10 @@ class CheckLibrary:
 
     def process_book(self, lib: str, book_info: tuple[str, str, str]) -> None:
         db_path, title_dir, book_id = book_info
+        book_dir = os.path.join(lib, db_path)
         filenames = frozenset(
             f
-            for f in os.listdir(os.path.join(lib, db_path))
+            for f in (stored_name(book_dir, x) for x in os.listdir(book_dir))
             if not self.ignore_name(f) and (os.path.splitext(f)[1] not in self.ignore_ext or f == COVER_FILE_NAME)
         )
         book_id = int(book_id)

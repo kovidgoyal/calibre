@@ -3,6 +3,7 @@
 
 import os
 import time
+import unicodedata
 import unittest
 from contextlib import closing
 from io import BytesIO
@@ -13,6 +14,7 @@ from calibre.constants import iswindows
 from calibre.db.errors import BooksNotRemoved
 from calibre.db.tests.base import BaseTest
 from calibre.ptempfile import TemporaryDirectory
+from calibre.utils.config_base import Tweak
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -280,6 +282,120 @@ class FilesystemTest(BaseTest):
         self.assertLessEqual(len(cache.field_for('path', 1)), cache.backend.PATH_LIMIT * 2)
         fpath = cache.format_abspath(1, cache.formats(1)[0])
         self.assertLessEqual(len(fpath), len(cache.backend.library_path) + cache.backend.PATH_LIMIT * 4)
+
+    def test_unicode_library_paths(self) -> None:
+        "Test the allow_unicode_in_library_paths tweak"
+        cl = self.cloned_library
+        cache = self.init_cache(cl)
+        ae, sf = self.assertEqual, cache.set_field
+        orig_data = self.get_filesystem_data(cache, 1)
+
+        def on_disk(book_id: int) -> list[str]:
+            # the path as the filesystem lists it, so it is checked byte for byte
+            author, title = cache.field_for('path', book_id).split('/')
+            self.assertIn(author, os.listdir(cl))
+            self.assertIn(title, os.listdir(os.path.join(cl, author)))
+            return sorted(os.path.basename(cache.format_abspath(book_id, fmt)) for fmt in cache.formats(book_id))
+
+        # By default names are transliterated to ASCII, as always
+        with Tweak('allow_unicode_in_library_paths', False):
+            sf('title', {1: 'Ação'})
+            sf('authors', {1: 'Inês Exemplo'})
+            ae(cache.field_for('path', 1), 'Ines Exemplo/Acao (1)')
+
+        with Tweak('allow_unicode_in_library_paths', True):
+            sf('title', {1: 'Ação e reação'})
+            ae(cache.field_for('path', 1), 'Inês Exemplo/Ação e reação (1)')
+            ae(on_disk(1), ['Ação e reação - Inês Exemplo.fmt1', 'Ação e reação - Inês Exemplo.fmt2'])
+            ae(self.get_filesystem_data(cache, 1), orig_data)
+
+            # Decomposed input is stored composed
+            sf('authors', {1: unicodedata.normalize('NFD', 'Zoë Exemplo')})
+            ae(cache.field_for('path', 1), 'Zoë Exemplo/Ação e reação (1)')
+            on_disk(1)
+
+            # Non-Latin scripts are kept, characters not allowed in file names are not
+            sf('authors', {1: 'Олег Примеров'})
+            sf('title', {1: 'Кто? Я: "нет"'})
+            ae(cache.field_for('path', 1), 'Олег Примеров/Кто_ Я_ _нет_ (1)')
+            on_disk(1)
+            ae(self.get_filesystem_data(cache, 1), orig_data)
+
+            # A new cache on the same library finds everything
+            cache2 = self.init_cache(cl)
+            ae(self.get_filesystem_data(cache2, 1), orig_data)
+
+        # Turning the tweak off goes back to ASCII at the next change
+        with Tweak('allow_unicode_in_library_paths', False):
+            sf('title', {1: 'Ação de volta'})
+            ae(cache.field_for('path', 1), 'Oliegh Primierov/Acao de volta (1)')
+            ae(on_disk(1), ['Acao de volta - Oliegh Primierov.fmt1', 'Acao de volta - Oliegh Primierov.fmt2'])
+            ae(self.get_filesystem_data(cache, 1), orig_data)
+
+    def test_unicode_long_names(self) -> None:
+        "Test that non-ASCII names are kept within the length limits, in bytes"
+        cache = self.init_cache()
+        limit = cache.backend.PATH_LIMIT
+        with Tweak('allow_unicode_in_library_paths', True):
+            # two bytes per character in UTF-8
+            cache.set_field('title', {1: 'ç' * 10000})
+            cache.set_field('authors', {1: 'ã' * 10000})
+            for component in cache.field_for('path', 1).split('/'):
+                self.assertLessEqual(len(component.encode('utf-8')), limit)
+            fpath = cache.format_abspath(1, cache.formats(1)[0])
+            self.assertTrue(os.path.exists(fpath))
+            self.assertLessEqual(len(os.path.basename(fpath).encode('utf-8')), limit * 2)
+            # q with a combining dot above has no composed form: the dot is never cut off its letter
+            cache.set_field('title', {1: 'q̇' * 10000})
+            title_dir = cache.field_for('path', 1).split('/')[1].rpartition(' (')[0]
+            self.assertTrue(title_dir.endswith('q̇'), repr(title_dir[-6:]))
+
+    def test_library_filename(self) -> None:
+        from calibre.utils.filenames import library_filename, truncate_to_bytes
+
+        ae = self.assertEqual
+        ae(library_filename('Inês: Ação?'), 'Ines_ Acao_')
+        ae(library_filename('Inês: Ação?', allow_unicode=True), 'Inês_ Ação_')
+        ae(library_filename(unicodedata.normalize('NFD', 'Zoë'), allow_unicode=True), 'Zoë')
+        ae(library_filename('a\x00b\x7fc\ud800d', allow_unicode=True), 'a_b_c_d')
+        ae(library_filename(' .hidden. ', allow_unicode=True), '_hidden_')
+        ae(truncate_to_bytes('abcdef', 3), 'abc')
+        ae(truncate_to_bytes('ação', 3), 'aç')
+        ae(truncate_to_bytes('日本語', 7), '日本')
+        ae(truncate_to_bytes('aq̇b', 3), 'a')
+
+    def test_check_library_unicode(self) -> None:
+        "Test that Check library accepts non-ASCII folder and file names"
+        from unittest.mock import patch
+
+        from calibre.library import check_library
+        from calibre.library.check_library import CheckLibrary, stored_name
+
+        cl = self.cloned_library
+        cache = self.init_cache(cl)
+        with Tweak('allow_unicode_in_library_paths', True):
+            cache.set_field('authors', {1: 'Inês Exemplo'})
+            cache.set_field('title', {1: 'Ação'})
+        cache.close()
+        db = self.init_legacy(cl)
+        checker = CheckLibrary(cl, db)
+        checker.scan_library([], [])
+        for kind in ('invalid_authors', 'extra_authors', 'invalid_titles', 'extra_titles', 'malformed_paths', 'missing_formats', 'extra_formats'):
+            self.assertEqual(getattr(checker, kind), [], kind)
+
+        # HFS+ lists names decomposed; they are the same entries as the composed names
+        parent = self.mkdtemp()
+        composed = 'Inês'
+        decomposed = unicodedata.normalize('NFD', composed)
+        os.mkdir(os.path.join(parent, decomposed))
+        self.assertEqual(stored_name(parent, decomposed), decomposed)  # different entries on this filesystem
+
+        def samefile(a: str, b: str) -> bool:
+            return unicodedata.normalize('NFC', a) == unicodedata.normalize('NFC', b)
+
+        with patch.object(check_library.os.path, 'samefile', samefile):
+            self.assertEqual(stored_name(parent, decomposed), composed)
+        self.assertEqual(stored_name(parent, 'Ines'), 'Ines')
 
     def test_reserved_names(self) -> None:
         "Test that folders are not created with a windows reserve name"

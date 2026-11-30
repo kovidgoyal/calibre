@@ -631,6 +631,21 @@ calendar_start_day_of_week = 'Default'
 # Example: east_asian_base_language = 'ja'
 east_asian_base_language = ''
 
+#: Keep accents and other non-English characters in library folder names
+# calibre names the folders and files of the books in your library after their
+# title and author, transliterated to plain English (ASCII) characters by
+# default, so that for example "Inês Exemplo" is stored as "Ines Exemplo".
+# Set this to True to keep the characters as they are instead. Characters that
+# are not allowed in file names are still replaced, and names are kept within
+# the same length limits, in bytes, as before. The names are stored in the
+# composed Unicode form (NFC), so the same name is written the same way on
+# every operating system. Books keep their current folders until their title
+# or author changes. Only use this if every program and computer that reads
+# the library folder directly handles such names, for example when the library
+# is synced to other machines.
+# Example: allow_unicode_in_library_paths = True
+allow_unicode_in_library_paths = False
+
 #: Hide AI features
 # Hide AI features throughout the calibre user interface. Note that AI is
 # already opt-in and no AI related code is even loaded until the user configures some

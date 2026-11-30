@@ -11,6 +11,7 @@ import stat
 import sys
 import tempfile
 import time
+import unicodedata
 import uuid
 from contextlib import closing, suppress
 from functools import partial
@@ -66,10 +67,12 @@ from calibre.utils.filenames import (
     is_case_sensitive,
     is_fat_filesystem,
     is_path_inside,
+    library_filename,
     make_long_path_useable,
     path_from_root,
     remove_dir_if_empty,
     samefile,
+    truncate_to_bytes,
 )
 from calibre.utils.formatter_functions import compile_user_template_functions, formatter_functions, load_user_template_functions, unload_user_template_functions
 from calibre.utils.icu import lower as icu_lower
@@ -1885,14 +1888,26 @@ class DB:
         if self.is_deletable(path):
             rmtree_with_retry(path)
 
+    def library_name(self, text: str, limit: int | None = None) -> str:
+        """
+        Make text safe for use as a folder or file name in this library,
+        shortened to limit characters (bytes in UTF-8 when non-ASCII characters
+        are allowed, see the allow_unicode_in_library_paths tweak).
+        """
+        if not tweaks.get('allow_unicode_in_library_paths', False):
+            ans = ascii_filename(text)
+            return ans if limit is None else ans[:limit]
+        ans = library_filename(text, allow_unicode=True)
+        return ans if limit is None else truncate_to_bytes(ans, limit)
+
     def construct_path_name(self, book_id: int | str, title: str, author: str) -> str:
         """
         Construct the directory name for this book based on its metadata.
         """
         book_id = BOOK_ID_PATH_TEMPLATE.format(book_id)
         l = self.PATH_LIMIT - (len(book_id) // 2) - 2
-        author = ascii_filename(author)[:l]
-        title = ascii_filename(title.lstrip())[:l].rstrip()
+        author = self.library_name(author, l)
+        title = self.library_name(title.lstrip(), l).rstrip()
         if not title:
             title = 'Unknown'[:l]
         try:
@@ -1901,7 +1916,7 @@ class DB:
         except IndexError:
             author = ''
         if not author:
-            author = ascii_filename(_('Unknown'))
+            author = self.library_name(_('Unknown'))
         if author.upper() in WINDOWS_RESERVED_NAMES:
             author += 'w'
         return f'{author}/{title}{book_id}'
@@ -1918,15 +1933,15 @@ class DB:
         l = (self.PATH_LIMIT - (extlen // 2) - 2) if iswindows else ((self.PATH_LIMIT - extlen - 2) // 2)
         if l < 5:
             raise ValueError(f'Extension length too long: {extlen}')
-        author = ascii_filename(author)[:l]
-        title = ascii_filename(title.lstrip())[:l].rstrip()
+        author = self.library_name(author, l)
+        title = self.library_name(title.lstrip(), l).rstrip()
         if not title:
             title = 'Unknown'[:l]
         name = title + ' - ' + author
         while name.endswith('.'):
             name = name[:-1]
         if not name:
-            name = ascii_filename(_('Unknown'))
+            name = self.library_name(_('Unknown'))
         return name
 
     # Database layer API {{{
@@ -2448,13 +2463,14 @@ class DB:
             current_fname = formats_field.format_fname(book_id, fmt)
             current_fmt_path = self.format_abspath(book_id, fmt, current_fname, current_path, do_file_rename=False)
             if current_fmt_path:
-                existing_format_filenames[os.path.basename(current_fmt_path)] = fmt
+                # composed, as some filesystems (HFS+) list names decomposed
+                existing_format_filenames[unicodedata.normalize('NFC', os.path.basename(current_fmt_path))] = fmt
 
         def transform_format_filenames(src_path: str, dest_path: str) -> str:
             src_dir, src_filename = os.path.split(os.path.abspath(src_path))
             if src_dir != spath:
                 return dest_path
-            fmt = existing_format_filenames.get(src_filename)
+            fmt = existing_format_filenames.get(unicodedata.normalize('NFC', src_filename))
             if not fmt:
                 return dest_path
             return os.path.join(os.path.dirname(dest_path), fname + '.' + fmt)

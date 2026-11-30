@@ -8,6 +8,7 @@ import ntpath
 import os
 import shutil
 import time
+import unicodedata
 from contextlib import closing, suppress
 from math import ceil
 from typing import IO, TYPE_CHECKING, Any, overload
@@ -39,6 +40,40 @@ def ascii_filename(orig: str | bytes, substitute: str | bytes = '_') -> str:
     orig = ascii_text(orig).replace('?', '_')
     ans = ''.join(x if ord(x) >= 32 else substitute for x in orig)
     return sanitize_file_name(ans, substitute=substitute)
+
+
+def library_filename(orig: str | bytes, substitute: str | bytes = '_', allow_unicode: bool = False) -> str:
+    """
+    Make a title or author safe for use as a folder or file name inside a
+    calibre library. Without allow_unicode this is :func:`ascii_filename`. With
+    it, the characters are kept, composed (NFC) so that the same name is always
+    written the same way.
+    """
+    if not allow_unicode:
+        return ascii_filename(orig, substitute)
+    if isinstance(orig, bytes):
+        orig = orig.decode(filesystem_encoding, 'replace')
+    if isinstance(substitute, bytes):
+        substitute = substitute.decode(filesystem_encoding)
+    orig = unicodedata.normalize('NFC', orig)
+    # control characters and lone surrogates cannot be in a file name
+    ans = ''.join(substitute if ord(x) < 32 or ord(x) == 127 or 0xD800 <= ord(x) <= 0xDFFF else x for x in orig)
+    return sanitize_file_name(ans, substitute=substitute)
+
+
+def truncate_to_bytes(text: str, limit: int) -> str:
+    """
+    Shorten text from the end to at most limit bytes in UTF-8, without
+    separating a character from its combining marks. For ASCII text this is
+    text[:limit]. A character never takes more UTF-16 code units than UTF-8
+    bytes, so the result also fits in limit on Windows and macOS.
+    """
+    ans = text[:limit]
+    while ans and len(ans.encode('utf-8')) > limit:
+        ans = ans[:-1]
+    while ans and len(ans) < len(text) and unicodedata.combining(text[len(ans)]):
+        ans = ans[:-1]
+    return ans
 
 
 def shorten_component[T: (str, bytes)](s: T, by_what: int) -> T:
