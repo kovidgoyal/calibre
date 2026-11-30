@@ -18,6 +18,7 @@ from calibre.utils.localization import _
 if TYPE_CHECKING:
     from optparse import Values
 
+    from calibre.ebooks.metadata.book.base import Metadata
     from calibre.utils.logging import Log
 
 
@@ -160,10 +161,21 @@ class ComicInput(InputFormatPlugin):
             raise ValueError(f'{stream.name} has no comics')
         return comics
 
-    def get_pages(self, comic: str, tdir2: str) -> list[str]:
-        from calibre.ebooks.comic.input import extract_comic, find_pages, process_pages
+    def extract_pages(self, comic: str) -> str:
+        """Extract the images of the pages of the comic into a new temporary directory and return its path"""
+        from calibre.ebooks.comic.input import extract_comic
 
-        tdir = extract_comic(comic)
+        return extract_comic(comic)
+
+    def read_metadata(self, stream: IO[bytes]) -> Metadata:
+        from calibre.ebooks.metadata import MetaInformation
+
+        return MetaInformation(os.path.basename(stream.name).rpartition('.')[0], [_('Unknown')])
+
+    def get_pages(self, comic: str, tdir2: str) -> list[str]:
+        from calibre.ebooks.comic.input import find_pages, process_pages
+
+        tdir = self.extract_pages(comic)
         new_pages = find_pages(tdir, sort_on_mtime=self.opts.no_sort, verbose=self.opts.verbose)
         thumbnail = None
         if not new_pages:
@@ -191,7 +203,6 @@ class ComicInput(InputFormatPlugin):
         return self._images
 
     def convert(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> str:
-        from calibre.ebooks.metadata import MetaInformation
         from calibre.ebooks.metadata.opf2 import OPFCreator
         from calibre.ebooks.metadata.toc import TOC
 
@@ -201,6 +212,7 @@ class ComicInput(InputFormatPlugin):
             comics_ = self.get_comics_from_collection(stream)
         else:
             comics_ = [['Comic', os.path.abspath(stream.name)]]
+        mi = self.read_metadata(stream)
         stream.close()
         comics = []
         num_pages_per_comic = []
@@ -223,7 +235,6 @@ class ComicInput(InputFormatPlugin):
         if not comics:
             raise ValueError(f'No comic pages found in {stream.name}')
 
-        mi = MetaInformation(os.path.basename(stream.name).rpartition('.')[0], [_('Unknown')])
         opf = OPFCreator(os.getcwd(), mi)
         entries = []
 

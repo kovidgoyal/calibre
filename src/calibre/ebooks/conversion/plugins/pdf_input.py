@@ -4,15 +4,48 @@ import os
 from typing import IO, TYPE_CHECKING
 
 from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation
+from calibre.ebooks.conversion.plugins.comic_input import ComicInput
+from calibre.ptempfile import PersistentTemporaryDirectory
 from calibre.utils.localization import _
 from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
     from optparse import Values
 
+    from calibre.ebooks.metadata.book.base import Metadata
     from calibre.utils.logging import Log
 
-ENGINES = 'calibre', 'pdftohtml'
+ENGINES = 'calibre', 'pdftohtml', 'images'
+
+
+class PDFPagesInput(ComicInput):
+    """
+    Used by the images engine of PDF Input. Treats a PDF as a comic, by
+    rendering its pages as images instead of extracting images from an archive.
+    Not a plugin that is registered with calibre.
+    """
+
+    name = 'PDF Pages Input'
+    file_types = {'pdf'}
+
+    def extract_pages(self, comic: str) -> str:
+        import shutil
+
+        from calibre.ebooks.metadata.pdf import page_images
+
+        tdir = PersistentTemporaryDirectory('_pdf_pages')
+        # As in pdftohtml(), use a copy, as there is no safe way to pass
+        # non-ASCII paths to the poppler tools
+        src = os.path.join(tdir, 'src.pdf')
+        shutil.copyfile(comic, src)
+        page_images(src, tdir, last=None, prefix='page', scale_to=max(0, self.opts.pdf_image_size))
+        os.remove(src)
+        return tdir
+
+    def read_metadata(self, stream: IO[bytes]) -> Metadata:
+        from calibre.ebooks.metadata.meta import get_metadata
+
+        return get_metadata(stream, 'pdf')
 
 
 class PDFInput(InputFormatPlugin):
@@ -36,9 +69,20 @@ class PDFInput(InputFormatPlugin):
         OptionRecommendation(
             name='pdf_engine',
             recommended_value='calibre',
-            choices=('calibre', 'pdftohtml'),
-            help=_('The PDF engine to use, the "calibre" engine is recommended as it has automatic header and footer removal. Choices: {}').format(
-                ', '.join(ENGINES)
+            choices=ENGINES,
+            help=_(
+                'The PDF engine to use, the "calibre" engine is recommended as it has automatic header and footer removal.'
+                ' The "images" engine does not extract any text, instead it turns every page into an image, as it looks in the PDF.'
+                ' Use it for scanned books that have no text, or whose layout should not change. Choices: {}'
+            ).format(', '.join(ENGINES)),
+        ),
+        OptionRecommendation(
+            name='pdf_image_size',
+            recommended_value=1600,
+            help=_(
+                'The size, in pixels, of the longer side of the images of the pages.'
+                ' Zero means that the size of the images depends on the size of the pages in the PDF, at 150 pixels per inch.'
+                ' Works only with the images engine. Default: %default'
             ),
         ),
         OptionRecommendation(
@@ -83,9 +127,13 @@ class PDFInput(InputFormatPlugin):
         from calibre.ebooks.metadata.opf2 import OPFCreator
         from calibre.ebooks.pdf.pdftohtml import pdftohtml
 
+        self.opts, self.log = options, log
+        # Plugin instances are re-used, so this must be set for every conversion
+        self.is_image_collection = options.pdf_engine == 'images'
+        if self.is_image_collection:
+            return self.convert_pages_to_images(stream, options, file_ext, log, accelerators)
         log.debug('Converting file to html...')
         # The main html file will be named index.html
-        self.opts, self.log = options, log
         if options.pdf_engine == 'calibre':
             from calibre.ebooks.pdf.reflow import PDFDocument
             from calibre.utils.cleantext import clean_ascii_chars
@@ -126,3 +174,27 @@ class PDFInput(InputFormatPlugin):
                     f.write(raw)
 
         return os.path.join(os.getcwd(), 'metadata.opf')
+
+    def convert_pages_to_images(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> str:
+        log.debug('Converting the pages of the PDF to images...')
+        # Use a new instance as, unlike the Comic Input plugin, it is not shared
+        self.pages_input = pages_input = PDFPagesInput(self.plugin_path)
+        pages_input.report_progress = self.report_progress
+        pages_input.for_viewer = self.for_viewer
+        for opt in pages_input.options:
+            if not hasattr(options, opt.option.name):
+                setattr(options, opt.option.name, opt.recommended_value)
+        # The pages must look as they do in the PDF
+        options.no_process = True
+        # The recommendations of a plugin apply to all its conversions, but
+        # these must apply only when using this engine. They all have level
+        # HIGH, which means that they override the values set by the user.
+        for name, val, level in pages_input.recommendations:
+            if hasattr(options, name):
+                setattr(options, name, val)
+        return pages_input.convert(stream, options, file_ext, log, accelerators)
+
+    def get_images(self) -> list[str]:
+        if self.is_image_collection:
+            return self.pages_input.get_images()
+        return super().get_images()

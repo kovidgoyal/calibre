@@ -255,7 +255,6 @@ class MOBIOutput(OutputFormatPlugin):
         return create_kf8_book(self.oeb, self.opts, resources, for_joint=for_joint)
 
     def write_mobi(self, input_plugin: InputFormatPlugin, output_path: str, kf8: KF8Book | None, resources: Resources) -> None:
-        from calibre.customize.ui import plugin_for_input_format
         from calibre.ebooks.mobi.mobiml import MobiMLizer
         from calibre.ebooks.oeb.transforms.htmltoc import HTMLTOCAdder
         from calibre.ebooks.oeb.transforms.manglecase import CaseMangler
@@ -279,7 +278,7 @@ class MOBIOutput(OutputFormatPlugin):
             self.workaround_fire_bugs(self.oeb.inserted_metadata_jacket)
         mobimlizer = MobiMLizer(ignore_tables=opts.linearize_tables)
         mobimlizer(oeb, opts)
-        write_page_breaks_after_item = input_plugin is not plugin_for_input_format('cbz')
+        write_page_breaks_after_item = not input_plugin.is_image_collection
         from calibre.ebooks.mobi.writer2.main import MobiWriter
 
         writer = MobiWriter(opts, resources, kf8, write_page_breaks_after_item=write_page_breaks_after_item)
