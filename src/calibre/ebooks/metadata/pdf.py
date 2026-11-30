@@ -125,6 +125,50 @@ def page_images(
         raise ValueError(f'Failed to render PDF, pdftoppm errorcode: {e.returncode}')
 
 
+# With fewer pages for each pdftoppm process, the start of the process costs more time than it saves
+MIN_PAGES_PER_PROCESS = 4
+
+
+def pdf_page_count(pdfpath: str) -> int:
+    """Return the page count of the PDF from pdfinfo, or 0 if pdfinfo fails."""
+    try:
+        raw = check_output(get_tools()[0], pdfpath)
+    except OSError, subprocess.CalledProcessError:
+        return 0
+    q = re.search(rb'^Pages:\s*(\d+)', raw, flags=re.MULTILINE)
+    return int(q.group(1)) if q is not None else 0
+
+
+def render_all_pages(pdfpath: str, outputdir: str = '.', prefix: str = 'page-images', scale_to: int = 0, max_workers: int = 0) -> None:
+    """
+    Render all pages of the PDF as JPEG images, as page_images() does with
+    last=None, but with one pdftoppm process for each range of pages. The files
+    are the same, as pdftoppm pads the page number to the digits of the page
+    count of the PDF.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from calibre import detect_ncpus
+
+    # pdfinfo and pdftoppm both use poppler, so they agree on the page count
+    count = pdf_page_count(pdfpath)
+    workers = min(max_workers or detect_ncpus(), count // MIN_PAGES_PER_PROCESS)
+    if workers < 2:
+        page_images(pdfpath, outputdir, last=None, prefix=prefix, scale_to=scale_to)
+        return
+    step = -(-count // workers)
+    # The last range has no last page, so that no page is lost if the count is wrong
+    ranges = [(first, first + step - 1 if first + step <= count else None) for first in range(1, count + 1, step)]
+    try:
+        with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+            futures = [pool.submit(page_images, pdfpath, outputdir, first, last, 'jpeg', prefix, scale_to) for first, last in ranges]
+            for future in futures:
+                future.result()
+    except ValueError:
+        # A failed range gets one pdftoppm for all pages, as before
+        page_images(pdfpath, outputdir, last=None, prefix=prefix, scale_to=scale_to)
+
+
 def is_pdf_encrypted(path_to_pdf: str) -> bool:
     pdfinfo = get_tools()[0]
     raw = check_output(pdfinfo, path_to_pdf)

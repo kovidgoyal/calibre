@@ -43,11 +43,13 @@ class PDFPagesInput(ComicInput):
         ('disable_font_rescaling', True, OptionRecommendation.HIGH),
         # The Table of Contents is created from the outline of the PDF
         ('use_auto_toc', False, OptionRecommendation.HIGH),
+        # The pages are rendered in parallel, so the order of their files in time is not the order of the pages
+        ('no_sort', False, OptionRecommendation.HIGH),
     }
     outline: _Element | None = None
 
     def extract_pages(self, comic: str) -> str:
-        from calibre.ebooks.metadata.pdf import page_images
+        from calibre.ebooks.metadata.pdf import render_all_pages
         from calibre.ebooks.pdf.pdftohtml import read_outline
 
         tdir = PersistentTemporaryDirectory('_pdf_pages')
@@ -55,7 +57,7 @@ class PDFPagesInput(ComicInput):
         # safe way to pass non-ASCII paths to the poppler tools
         shutil.copyfile(comic, os.path.join(tdir, 'src.pdf'))
         with CurrentDir(tdir):
-            page_images('src.pdf', '.', last=None, prefix='page', scale_to=self.opts.pdf_image_size)
+            render_all_pages('src.pdf', '.', prefix='page', scale_to=self.opts.pdf_image_size)
             self.outline = read_outline('src.pdf')
             os.remove('src.pdf')
         return tdir

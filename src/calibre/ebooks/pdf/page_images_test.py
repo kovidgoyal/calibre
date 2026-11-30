@@ -10,9 +10,10 @@ import os
 import re
 import shutil
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
-from calibre.ebooks.metadata.pdf import get_tools, page_images
+from calibre.ebooks.metadata.pdf import get_tools, page_images, render_all_pages
 from calibre.ebooks.pdf.pdftohtml_test import BODY, FULL_PAGE_IMAGE, make_pdf
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.imghdr import identify
@@ -163,6 +164,35 @@ class TestPageImages(unittest.TestCase):
             # The pages of the PDF are 612x792 points
             self.assertEqual(height, 500)
             self.assertAlmostEqual(width, 500 * 612 / 792, delta=1)
+
+    def test_render_all_pages_gives_the_same_files_as_one_pdftoppm(self) -> None:
+        pages = [BODY] * 9 + [FULL_PAGE_IMAGE] * 3
+        with TemporaryDirectory() as tdir:
+            src = os.path.join(tdir, 'test.pdf')
+            make_pdf(src, pages)
+
+            def render(max_workers: int) -> dict[str, bytes]:
+                out = os.path.join(tdir, str(max_workers))
+                os.mkdir(out)
+                if max_workers:
+                    render_all_pages(src, out, prefix='page', scale_to=300, max_workers=max_workers)
+                else:
+                    page_images(src, out, last=None, prefix='page', scale_to=300)
+                ans = {}
+                for x in os.listdir(out):
+                    with open(os.path.join(out, x), 'rb') as f:
+                        ans[x] = f.read()
+                return ans
+
+            expected = render(0)
+            # Three pdftoppm processes, for the pages 1-4, 5-8 and 9-12
+            self.assertEqual(render(3), expected)
+            self.assertEqual(len(expected), len(pages))
+            self.assertIn('page-01.jpg', expected)
+            # A wrong page count must not lose pages or stop the conversion
+            for count in (8, 16):
+                with self.subTest(count=count), patch('calibre.ebooks.metadata.pdf.pdf_page_count', return_value=count):
+                    self.assertEqual(render(count + 1), expected)
 
     def run_in_worker(self, name: str) -> None:
         from calibre.utils.ipc.simple_worker import fork_job
