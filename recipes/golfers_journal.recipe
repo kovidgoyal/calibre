@@ -129,7 +129,7 @@ class GolfersJournal(BasicNewsRecipe):
             html = res.read().decode('utf-8', 'replace')
             if 'customer-logout' not in html and 'woocommerce-MyAccount' not in html:
                 hint = ''
-                if re.search(r'wordfence|verification code|two-factor|2fa', html, re.I):
+                if re.search(r'wordfence|verification code|two-factor|2fa', html, re.IGNORECASE):
                     hint = ' The site asked for two-factor / Wordfence verification, which cannot be answered automatically.'
                 raise ValueError("Failed to log in to The Golfer's Journal. Check your username and password." + hint)
         return br
@@ -276,8 +276,8 @@ class GolfersJournal(BasicNewsRecipe):
         # 2. Otherwise the front cover is uploaded under a predictable name,
         #    e.g. No36-FRONT-925w-CI-Page.webp or TGJ-1-4-Cover-925w.jpg. Names
         #    saying BACK/SIDE-BY-SIDE/SPREAD are the two-page spread, not this.
-        front = re.compile(r'/[^/]*(?:no\.?-?%d|tgj-(?:1-)?%d)[-_.][^/]*(?:front|cover)[^/]*\.(?:jpe?g|png|webp)$' % (num, num), re.I)
-        spread = re.compile(r'back|side-by-side|spread|placeholder', re.I)
+        front = re.compile(r'/[^/]*(?:no\.?-?%d|tgj-(?:1-)?%d)[-_.][^/]*(?:front|cover)[^/]*\.(?:jpe?g|png|webp)$' % (num, num), re.IGNORECASE)
+        spread = re.compile(r'back|side-by-side|spread|placeholder', re.IGNORECASE)
         for url in sorted(set(re.findall(r'https://[^"\'\s]+?\.(?:jpe?g|png|webp)', str(soup)))):
             name = url.rpartition('/')[2]
             if front.search('/' + name) and not spread.search(name):
@@ -463,14 +463,14 @@ class GolfersJournal(BasicNewsRecipe):
         r'\b(words|word|story|stories|text|writing|written|essay|interview|interviews|reporting|as told to|'
         r'photo|photos|photograph|photographs|photography|image|images|caption|captions|'
         r'illustration|illustrations|artwork|art|film|video)\b[^,;]{0,40}?\bby\b[:\s]*',
-        re.I,
+        re.IGNORECASE,
     )
-    _WRITING_ROLE = re.compile(r'word|story|stories|text|writing|written|essay|interview|reporting|as told to', re.I)
+    _WRITING_ROLE = re.compile(r'word|story|stories|text|writing|written|essay|interview|reporting|as told to', re.IGNORECASE)
     # Credits that name an archive, agency or the magazine itself rather than a person.
     _NOT_A_PERSON = re.compile(
         r'courtesy|unless otherwise|getty|archive|associated press|staff|'
         r'golfer.s journal|tgj|usga|lpga|pga|r&a',
-        re.I,
+        re.IGNORECASE,
     )
 
     @classmethod
@@ -496,7 +496,7 @@ class GolfersJournal(BasicNewsRecipe):
             # No named role, so either a bare name ("Tom Coyne") or a one-off
             # credit such as "Excerpted from The Authentic Swing by Steven
             # Pressfield", where the name follows the last "by".
-            parts = re.split(r'\bby\b', text, flags=re.I)
+            parts = re.split(r'\bby\b', text, flags=re.IGNORECASE)
             return cls._clean_byline_names(parts[-1] if len(parts) > 1 else text)
         clauses = []
         for i, m in enumerate(matches):

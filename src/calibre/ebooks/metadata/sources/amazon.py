@@ -477,7 +477,7 @@ class Worker(Thread):  # Get details {{{
                 (?P<index>[0-9.]+) # Series index
                 \s*\)
                 ''',
-            re.X,
+            re.VERBOSE,
         )
 
     def delocalize_datestr(self, raw: str) -> str:
@@ -1449,7 +1449,7 @@ class Amazon(Source):
         if mi.title and mi.series:
             for pat in (r':\s*Book\s+\d+\s+of\s+%s$', r'\(%s\)$', r':\s*%s\s+Book\s+\d+$'):
                 pat = pat % re.escape(mi.series)
-                q = re.sub(pat, '', mi.title, flags=re.I).strip()
+                q = re.sub(pat, '', mi.title, flags=re.IGNORECASE).strip()
                 if q and q != mi.title:
                     mi.title = q
                     break

@@ -76,7 +76,7 @@ class Stores(OrderedDict[str, StorePlugin]):
     def load_cache(self) -> None:
         # Load plugins from on disk cache
         remove = set()
-        pat = re.compile(r'^store_version\s*=\s*(\d+)', re.M)
+        pat = re.compile(r'^store_version\s*=\s*(\d+)', re.MULTILINE)
         for name, src in self.cache_file.items():
             try:
                 key = self.name_rmap[name]

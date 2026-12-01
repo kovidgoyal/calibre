@@ -106,7 +106,7 @@ class TeleramaPremium(BasicNewsRecipe):
     # --- NETTOYAGE ---
     def preprocess_html(self, soup):
         # 1. Suppression doublons structurels
-        for header in soup.find_all(attrs={'class': re.compile(r'article__page-header|header__article', re.I)}):
+        for header in soup.find_all(attrs={'class': re.compile(r'article__page-header|header__article', re.IGNORECASE)}):
             header.decompose()
         for ns in soup.find_all('noscript'):
             ns.decompose()
@@ -146,9 +146,9 @@ class TeleramaPremium(BasicNewsRecipe):
     ]
 
     remove_tags = [
-        dict(attrs={'class': re.compile(r'paywall|premium-banner|banner|pubstack|marketing', re.I)}),
-        dict(attrs={'class': re.compile(r'sharing|social|bookmark|button|btn|openapp|listBtns', re.I)}),
-        dict(attrs={'class': re.compile(r'OUTBRAIN|forecast|overlay', re.I)}),
+        dict(attrs={'class': re.compile(r'paywall|premium-banner|banner|pubstack|marketing', re.IGNORECASE)}),
+        dict(attrs={'class': re.compile(r'sharing|social|bookmark|button|btn|openapp|listBtns', re.IGNORECASE)}),
+        dict(attrs={'class': re.compile(r'OUTBRAIN|forecast|overlay', re.IGNORECASE)}),
         dict(name=['script', 'style', 'nav', 'footer', 'button', 'iframe']),
     ]
 

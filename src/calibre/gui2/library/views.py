@@ -1716,7 +1716,7 @@ class BooksView(TableView):  # {{{
             for row in range(m.rowCount(QModelIndex())):
                 if getattr(m, 'id')(row) in identifiers:
                     rows.add(row)
-        rows = list(sorted(rows))
+        rows = sorted(rows)
         if rows:
             row = rows[0]
             if change_current:

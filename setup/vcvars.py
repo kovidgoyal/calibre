@@ -100,7 +100,7 @@ def query_vcvarsall(is64bit=True):
     plat = 'amd64' if is64bit else 'amd64_x86'
     vcvarsall = find_vcvarsall()
     env = query_process(f'"{vcvarsall}" {plat} & set', is64bit)
-    pat = re.compile(r'vs(\d+)comntools', re.I)
+    pat = re.compile(r'vs(\d+)comntools', re.IGNORECASE)
 
     comn_tools = {}
 

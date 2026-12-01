@@ -205,7 +205,7 @@ class HTMLOutput(OutputFormatPlugin):
                 head = root.xpath('//h:head', namespaces={'h': 'http://www.w3.org/1999/xhtml'})[0]
                 head_content = etree.tostring(head, pretty_print=True, encoding='unicode')
                 head_content = re.sub(r'\<\/?head.*\>', '', head_content)
-                head_content = re.sub(re.compile(r'\<style.*\/style\>', re.M | re.S), '', head_content)
+                head_content = re.sub(re.compile(r'\<style.*\/style\>', re.MULTILINE | re.DOTALL), '', head_content)
                 head_content = re.sub(r'<(title)([^>]*)/>', r'<\1\2></\1>', head_content)
 
                 # get & clean HTML <BODY>-data

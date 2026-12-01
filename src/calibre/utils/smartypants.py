@@ -369,7 +369,7 @@ if TYPE_CHECKING:
     import unittest
 
 # style added by Kovid
-tags_to_skip_regex = re.compile(r'<(/)?(style|pre|code|kbd|script|math)[^>]*>', re.I)
+tags_to_skip_regex = re.compile(r'<(/)?(style|pre|code|kbd|script|math)[^>]*>', re.IGNORECASE)
 self_closing_regex = re.compile(r'/\s*>$')
 
 # internal functions below here

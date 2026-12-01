@@ -225,8 +225,8 @@ class MobiReader:
             self.processed_html = strip_encoding_declarations(self.processed_html)
             # These trip up the html5 parser causing all content to be placed
             # under the <guide> tag
-            self.processed_html = re.sub(r'<metadata>.+?</metadata>', '', self.processed_html, flags=re.I)
-            self.processed_html = re.sub(r'<guide>.+?</guide>', '', self.processed_html, flags=re.I)
+            self.processed_html = re.sub(r'<metadata>.+?</metadata>', '', self.processed_html, flags=re.IGNORECASE)
+            self.processed_html = re.sub(r'<guide>.+?</guide>', '', self.processed_html, flags=re.IGNORECASE)
             try:
                 root = parse(self.processed_html, maybe_xhtml=False, keep_doctype=False, sanitize_names=True)
             except Exception:

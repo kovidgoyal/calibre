@@ -201,7 +201,7 @@ def get_output_formats(preferred_output_format: str | None) -> list[str]:
         if pfo and pfo not in fmts and pfo in all_formats:
             fmts.append(pfo)
     else:
-        fmts = list(sorted(all_formats, key=lambda x: {'EPUB': '!A', 'AZW3': '!B', 'MOBI': '!C'}.get(x.upper(), x)))
+        fmts = sorted(all_formats, key=lambda x: {'EPUB': '!A', 'AZW3': '!B', 'MOBI': '!C'}.get(x.upper(), x))
     return fmts
 
 

@@ -780,7 +780,7 @@ url_pattern = r'\b(?:{})://[^{}]{{3,}}'.format('|'.join(url_prefixes), url_delim
 
 @lru_cache(maxsize=2)
 def url_pat() -> re.Pattern[str]:
-    return re.compile(url_pattern, flags=re.I)
+    return re.compile(url_pattern, flags=re.IGNORECASE)
 
 
 closing_bracket_map = {'(': ')', '[': ']', '{': '}', '<': '>', '*': '*', '"': '"', "'": "'"}

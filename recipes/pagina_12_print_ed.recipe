@@ -33,7 +33,7 @@ class Pagina12(BasicNewsRecipe):
     masthead_url = 'http://www.pagina12.com.ar/commons/imgs/logo-home.gif'
     no_stylesheets = True
 
-    preprocess_regexps = [(re.compile(r'<!DOCTYPE[^>]+>', re.I), lambda m: '')]
+    preprocess_regexps = [(re.compile(r'<!DOCTYPE[^>]+>', re.IGNORECASE), lambda m: '')]
 
     def get_cover_url(self):
         soup = self.index_to_soup('http://www.pagina12.com.ar/diario/principal/diario/index.html')

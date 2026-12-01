@@ -39,14 +39,14 @@ def _detag(tag: Tag | str | None) -> str:
 
 
 def _metadata_from_table(soup: Soup, searchfor: str) -> str | None:
-    td = soup.find('td', text=re.compile(searchfor, flags=re.I))
+    td = soup.find('td', text=re.compile(searchfor, flags=re.IGNORECASE))
     if td is None:
         return None
     td = td.parent
     assert td is not None  # an element found in the soup always has a parent
     # there appears to be multiple ways of structuring the metadata
     # on the home page. cue some nasty special-case hacks...
-    if re.match(r'^\s*' + searchfor + r'\s*$', td.decode_contents(), flags=re.I):
+    if re.match(r'^\s*' + searchfor + r'\s*$', td.decode_contents(), flags=re.IGNORECASE):
         meta = _detag(td.findNextSibling('td'))
         return re.sub(r'^:', '', meta).strip()
     else:
@@ -55,7 +55,7 @@ def _metadata_from_table(soup: Soup, searchfor: str) -> str | None:
 
 
 def _metadata_from_span(soup: Soup, searchfor: str) -> str | None:
-    span = soup.find('span', {'class': re.compile(searchfor, flags=re.I)})
+    span = soup.find('span', {'class': re.compile(searchfor, flags=re.IGNORECASE)})
     if span is None:
         return None
     # this metadata might need some cleaning up still :/
@@ -99,7 +99,7 @@ def _get_cover(soup: Soup, rdr: CHMReader) -> bytes | None:
     ans = None
     try:
         # find() returning None raises the TypeError handled below
-        ans = cast('str', soup.find('img', alt=re.compile(r'cover', flags=re.I))['src'])  # ty: ignore[not-subscriptable]
+        ans = cast('str', soup.find('img', alt=re.compile(r'cover', flags=re.IGNORECASE))['src'])  # ty: ignore[not-subscriptable]
     except TypeError:
         # meeehh, no handy alt-tag goodness, try some hackery
         # the basic idea behind this is that in general, the cover image

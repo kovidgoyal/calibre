@@ -117,7 +117,7 @@ def readvar(name):
     global qraw
     if qraw is None:
         qraw = subprocess.check_output([QMAKE, '-query']).decode('utf-8')
-    return re.search(f'^{name}:(.+)$', qraw, flags=re.M).group(1).strip()
+    return re.search(f'^{name}:(.+)$', qraw, flags=re.MULTILINE).group(1).strip()
 
 
 qt = {x: readvar(y) for x, y in {'libs': 'QT_INSTALL_LIBS', 'plugins': 'QT_INSTALL_PLUGINS', 'version_str': 'QT_VERSION'}.items()}

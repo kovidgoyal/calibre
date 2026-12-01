@@ -957,7 +957,7 @@ class CreateCustomColumn(QDialog):
                 self.simple_error('', _('The colors box must be empty or contain the same number of items as the value box'))
                 return
             for tc in c:
-                if tc not in QColor.colorNames() and not re.match(r'#(?:[0-9a-f]{3}){1,4}', tc, re.I):
+                if tc not in QColor.colorNames() and not re.match(r'#(?:[0-9a-f]{3}){1,4}', tc, re.IGNORECASE):
                     self.simple_error('', _('The color {0} is unknown').format(tc))
                     return
             display_dict = {'enum_values': l, 'enum_colors': c}

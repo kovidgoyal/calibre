@@ -35,15 +35,15 @@ class AnimalPolitico(BasicNewsRecipe):
             articles.append({'title': title, 'author': author, 'url': url})
         ans = {}
         for article in articles:
-            if re.match(r'https?://www\.animalpolitico\.com/elsabueso/.', article['url'], re.I):
+            if re.match(r'https?://www\.animalpolitico\.com/elsabueso/.', article['url'], re.IGNORECASE):
                 ans.setdefault('El Sabueso', []).append(article)
-            elif re.match(r'https?://www\.animalpolitico\.com/.', article['url'], re.I):
+            elif re.match(r'https?://www\.animalpolitico\.com/.', article['url'], re.IGNORECASE):
                 ans.setdefault('Noticias', []).append(article)
-            elif re.match(r'https?://www\.animalgourmet\.com/.', article['url'], re.I):
+            elif re.match(r'https?://www\.animalgourmet\.com/.', article['url'], re.IGNORECASE):
                 ans.setdefault('Comida', []).append(article)
 
         return [(sec, ans[sec]) for sec in sorted(ans)]
 
     def populate_article_metadata(self, article, soup, first):
-        if re.match(r'https?://www\.animalpolitico\.com/.', article.url, re.I):
+        if re.match(r'https?://www\.animalpolitico\.com/.', article.url, re.IGNORECASE):
             article.formatted_date = self.tag_to_string(soup.find(**classes('ap_single_first')).find(**classes('ap_single_first_info_date')))

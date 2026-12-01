@@ -133,7 +133,7 @@ class TestInvisibleText(unittest.TestCase):
                 raw = f.read()
             images = sorted(x for x in os.listdir(out) if x != index)
         if as_xml:
-            return re.findall(r'<page [^>]*/>|<page .*?</page>', raw, flags=re.S), images, commands, raw
+            return re.findall(r'<page [^>]*/>|<page .*?</page>', raw, flags=re.DOTALL), images, commands, raw
         return re.split(r'<a id="p\d+"></a>', raw)[1:], images, commands, raw
 
     def page_ranges_run(self, commands: list[list[str]]) -> list[str]:

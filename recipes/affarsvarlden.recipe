@@ -44,7 +44,7 @@ class Affarsvarlden(BasicNewsRecipe):
                         if str(item.get('isAccessibleForFree', '')).lower() == 'false':
                             self.abort_article('Artikeln kräver prenumeration.')
         text = ' '.join(soup.get_text(' ', strip=True).split())
-        if re.search(r'(?:logga in|prenumerera|bli prenumerant) för att (?:fortsätta )?läsa', text, re.I):
+        if re.search(r'(?:logga in|prenumerera|bli prenumerant) för att (?:fortsätta )?läsa', text, re.IGNORECASE):
             self.abort_article('Artikeln kräver prenumeration.')
         return raw_html
 

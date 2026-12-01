@@ -350,7 +350,7 @@ def create_include_symlinks(path, include_root, include_files):
     "Create symlinks for include entries in header files whose case does not match"
     with open(path, 'rb') as f:
         src = f.read()
-    for m in re.finditer(rb'^#include\s+([<"])(.+?)[>"]', src, flags=re.M):
+    for m in re.finditer(rb'^#include\s+([<"])(.+?)[>"]', src, flags=re.MULTILINE):
         spec = m.group(2).decode().replace('\\', '/')
         lspec = spec.lower()
         if spec == lspec:

@@ -45,7 +45,7 @@ class LeParisienPremium(BasicNewsRecipe):
             soup = self.index_to_soup('https://www.kiosque.leparisien.fr/')
 
             # On cherche l'image avec la classe 'main-image'
-            img = soup.find('img', class_=re.compile(r'main-image', re.I))
+            img = soup.find('img', class_=re.compile(r'main-image', re.IGNORECASE))
 
             if img and img.has_attr('src'):
                 url = img['src']

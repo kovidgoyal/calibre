@@ -135,7 +135,7 @@ def parse(
     # especially doctypes, preserve the original linenumbers by inserting
     # newlines at the start
     pre = raw[:2048]
-    for match in re.finditer(r'<\s*html', pre, flags=re.I):
+    for match in re.finditer(r'<\s*html', pre, flags=re.IGNORECASE):
         newlines = raw.count('\n', 0, match.start())
         raw = ('\n' * newlines) + raw[match.start() :]
         break

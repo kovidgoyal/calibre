@@ -31,7 +31,7 @@ def common_user_agents():
         ua = ua.strip()
         if len(ua) > 25 and 'python' not in ua:
             ans[ua] = count
-    return ans, list(sorted(ans, reverse=True, key=ans.__getitem__))
+    return ans, sorted(ans, reverse=True, key=ans.__getitem__)
 
 
 def all_desktop_platforms(user_agents):

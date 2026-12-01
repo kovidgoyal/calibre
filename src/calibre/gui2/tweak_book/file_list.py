@@ -1211,7 +1211,7 @@ class FileList(QTreeWidget, OpenWithHandler):
     def selectedIndexes(self) -> list[QModelIndex]:
         ans = QTreeWidget.selectedIndexes(self)
         if self.ordered_selected_indexes:
-            ans = list(sorted(ans, key=lambda idx: idx.row()))
+            ans = sorted(ans, key=lambda idx: idx.row())
         return ans
 
     def item_double_clicked(self, item: QTreeWidgetItem, column: int) -> None:

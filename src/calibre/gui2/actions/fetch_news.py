@@ -85,11 +85,9 @@ class FetchNewsAction(InterfaceAction):
         except Exception:
             keep_issues = 0
         if keep_issues > 0:
-            ids_with_tag = list(
-                sorted(
-                    self.gui.current_db.tags_older_than(arg['title'], None, must_have_tag=_('News')),
-                    reverse=True,
-                )
+            ids_with_tag = sorted(
+                self.gui.current_db.tags_older_than(arg['title'], None, must_have_tag=_('News')),
+                reverse=True,
             )
             ids_to_delete = ids_with_tag[keep_issues:]
             if ids_to_delete:

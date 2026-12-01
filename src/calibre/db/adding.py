@@ -53,7 +53,7 @@ def path_ok(path: str) -> bool:
 def compile_glob(pat: str) -> re.Pattern[str]:
     import fnmatch
 
-    return re.compile(fnmatch.translate(pat), flags=re.I)
+    return re.compile(fnmatch.translate(pat), flags=re.IGNORECASE)
 
 
 def compile_rule(rule: Mapping[str, str]) -> CompiledRule:

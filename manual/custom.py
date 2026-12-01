@@ -23,7 +23,7 @@ def warn(*a):
     getLogger(__name__).warning(*a)
 
 
-include_pat = re.compile(r'^.. include:: (\S+.rst)', re.M)
+include_pat = re.compile(r'^.. include:: (\S+.rst)', re.MULTILINE)
 
 
 @lru_cache(2)

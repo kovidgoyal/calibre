@@ -391,7 +391,7 @@ class SearchFilter(SearchQueryParser):
                     if query == t:
                         return True
                 elif matchkind == self.REGEXP_MATCH:
-                    if re.search(query, t, re.I | re.UNICODE):
+                    if re.search(query, t, re.IGNORECASE | re.UNICODE):
                         return True
                 elif matchkind == self.CONTAINS_MATCH:
                     if query in t:

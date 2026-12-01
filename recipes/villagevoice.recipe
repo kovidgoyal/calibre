@@ -30,7 +30,7 @@ class VillageVoice(BasicNewsRecipe):
     # village voice breaks the article up into multiple pages, so
     # parse page and grab the print url
 
-    url_regex = re.compile(r'\/content\/printVersion\/\d+', re.I)
+    url_regex = re.compile(r'\/content\/printVersion\/\d+', re.IGNORECASE)
 
     def print_version(self, url):
         if url in self.seen_urls:

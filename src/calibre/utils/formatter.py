@@ -1428,7 +1428,7 @@ class _Interpreter:
         val = self.expr(prog.expression_list[0])
         for i in range(1, len(prog.expression_list) - 1, 2):
             v = self.expr(prog.expression_list[i])
-            if re.search(v, val, flags=re.I):
+            if re.search(v, val, flags=re.IGNORECASE):
                 res = self.expr(prog.expression_list[i + 1])
                 if self.break_reporter:
                     self.break_reporter(prog.node_name, res, prog.line_number)
@@ -1503,7 +1503,7 @@ class _Interpreter:
     def do_node_contains(self, prog: ContainsNode) -> str:
         v = self.expr(prog.value_expression)
         t = self.expr(prog.test_expression)
-        if re.search(t, v, flags=re.I):
+        if re.search(t, v, flags=re.IGNORECASE):
             res = self.expr(prog.match_expression)
         else:
             res = self.expr(prog.not_match_expression)
@@ -1518,15 +1518,15 @@ class _Interpreter:
         '<=': lambda x, y: strcmp(x, y) <= 0,
         '>': lambda x, y: strcmp(x, y) > 0,
         '>=': lambda x, y: strcmp(x, y) >= 0,
-        'in': lambda x, y: re.search(x, y, flags=re.I),
-        'inlist': lambda x, y: list(filter(partial(re.search, x, flags=re.I), [v.strip() for v in y.split(',') if v.strip()])),
+        'in': lambda x, y: re.search(x, y, flags=re.IGNORECASE),
+        'inlist': lambda x, y: list(filter(partial(re.search, x, flags=re.IGNORECASE), [v.strip() for v in y.split(',') if v.strip()])),
     }
 
     def do_inlist_field(self, left: str, right: str, prog: StringCompareNode) -> str:
         res = getattr(self.parent_book, right, None)
         if res is None or not isinstance(res, (list, tuple, set, dict)):
             self.error(_("Field '{0}' is either not a field or not a list").format(right), prog.line_number)
-        pat = re.compile(left, flags=re.I)
+        pat = re.compile(left, flags=re.IGNORECASE)
         if isinstance(res, dict):  # identifiers
             for k, v in res.items():
                 if re.search(pat, f'{k}:{v}'):

@@ -60,7 +60,7 @@ def extract_member(path_or_stream: str | IO[bytes], match: re.Pattern[str] | Non
     if iswindows and name is not None:
         name = name.replace(os.sep, '/')
     if match is None:
-        match = re.compile(r'\.(jpg|jpeg|gif|png)\s*$', re.I)
+        match = re.compile(r'\.(jpg|jpeg|gif|png)\s*$', re.IGNORECASE)
 
     def is_match(fname: str) -> bool:
         if iswindows:

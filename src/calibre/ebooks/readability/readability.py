@@ -43,15 +43,15 @@ def tounicode(tree_or_node: HtmlElement, **kwargs: object) -> str:
 REGEXES = {
     'unlikelyCandidatesRe': re.compile(
         r'combx|comment|community|disqus|extra|foot|header|menu|remark|rss|shoutbox|sidebar|sponsor|ad-break|agegate|pagination|pager|popup|tweet|twitter',
-        re.I,
+        re.IGNORECASE,
     ),
-    'okMaybeItsACandidateRe': re.compile(r'and|article|body|column|main|shadow', re.I),
-    'positiveRe': re.compile(r'article|body|content|entry|hentry|main|page|pagination|post|text|blog|story', re.I),
+    'okMaybeItsACandidateRe': re.compile(r'and|article|body|column|main|shadow', re.IGNORECASE),
+    'positiveRe': re.compile(r'article|body|content|entry|hentry|main|page|pagination|post|text|blog|story', re.IGNORECASE),
     'negativeRe': re.compile(
         r'combx|comment|com-|contact|foot|footer|footnote|masthead|media|meta|outbrain|promo|related|scroll|shoutbox|sidebar|sponsor|shopping|tags|tool|widget',
-        re.I,
+        re.IGNORECASE,
     ),
-    'divToPElementsRe': re.compile(r'<(a|blockquote|dl|div|img|ol|p|pre|table|ul)', re.I),
+    'divToPElementsRe': re.compile(r'<(a|blockquote|dl|div|img|ol|p|pre|table|ul)', re.IGNORECASE),
     # 'replaceBrsRe': re.compile(r'(<br[^>]*>[ \n\r\t]*){2,}',re.I),
     # 'replaceFontsRe': re.compile(r'<(/?)font[^>]*>',re.I),
     # 'trimRe': re.compile(r'^\s+|\s+$/'),

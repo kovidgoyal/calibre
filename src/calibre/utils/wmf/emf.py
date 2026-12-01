@@ -84,7 +84,7 @@ class EMF:
         self.func_map.get(rtype, self.handle_unknown)(rtype, size, record)
 
     def to_png(self) -> bytes:
-        bmps = list(sorted(self.bitmaps, key=len))
+        bmps = sorted(self.bitmaps, key=len)
         bmp = bmps[-1]
         return to_png(bmp)
 

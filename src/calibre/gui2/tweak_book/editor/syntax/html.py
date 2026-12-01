@@ -41,7 +41,7 @@ space_chars = ' \t\r\n\u000c'
 attribute_name_pat = re.compile(rf'''[^{space_chars}"'/><=]+''')
 self_closing_pat = re.compile(r'/\s*>')
 unquoted_val_pat = re.compile(rf'''[^{space_chars}'"=<>`]+''')
-cdata_close_pats = {x: re.compile(rf'</{x}', flags=re.I) for x in cdata_tags}
+cdata_close_pats = {x: re.compile(rf'</{x}', flags=re.IGNORECASE) for x in cdata_tags}
 nbsp_pat = re.compile(r'[\xa0\u2000-\u200A\u202F\u205F\u3000\u2011-\u2015\uFE58\uFE63\uFF0D]+')  # special spaces and hyphens
 
 NORMAL = 0

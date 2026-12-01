@@ -525,7 +525,7 @@ class KINDLE2(KINDLE):
                 path = '/mnt/us/' + book.lpath
                 h = hashlib.sha1(as_bytes(path)).hexdigest()
                 if h in path_map:
-                    book.device_collections = list(sorted(path_map[h]))
+                    book.device_collections = sorted(path_map[h])
 
     def post_open_callback(self) -> None:
         try:

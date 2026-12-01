@@ -79,7 +79,7 @@ def comment(path_or_stream: str | bytes | IO[bytes]) -> str:
 
 
 def extract_member(
-    path_or_stream: str | bytes | IO[bytes], match: re.Pattern[str] | None = re.compile(r'\.(jpg|jpeg|gif|png)\s*$', re.I), name: str | None = None
+    path_or_stream: str | bytes | IO[bytes], match: re.Pattern[str] | None = re.compile(r'\.(jpg|jpeg|gif|png)\s*$', re.IGNORECASE), name: str | None = None
 ) -> tuple[str, bytes] | None:
     from unrardll import extract_member
 

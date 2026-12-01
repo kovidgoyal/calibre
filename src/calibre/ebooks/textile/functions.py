@@ -198,20 +198,20 @@ class Textile:
     ]
     glyph_defaults = [
         (re.compile(r'(\d+\'?\"?)( ?)x( ?)(?=\d+)'), r'\1\2&#215;\3'),  # dimension sign
-        (re.compile(r'(\d+)\'(\s)', re.I), r'\1&#8242;\2'),  # prime
-        (re.compile(r'(\d+)\"(\s)', re.I), r'\1&#8243;\2'),  # prime-double
+        (re.compile(r'(\d+)\'(\s)', re.IGNORECASE), r'\1&#8242;\2'),  # prime
+        (re.compile(r'(\d+)\"(\s)', re.IGNORECASE), r'\1&#8243;\2'),  # prime-double
         (
             re.compile(r'\b([A-Z][A-Z0-9]{2,})\b(?:[(]([^)]*)[)])'),
             r'<acronym title="\2">\1</acronym>',
         ),  # 3+ uppercase acronym
         (re.compile(r'\b([A-Z][A-Z\'\-]+[A-Z])(?=[\s.,\)>])'), r'<span class="caps">\1</span>'),  # 3+ uppercase
         (re.compile(r'\b(\s{0,1})?\.{3}'), r'\1&#8230;'),  # ellipsis
-        (re.compile(r'^[\*_-]{3,}$', re.M), r'<hr />'),  # <hr> scene-break
+        (re.compile(r'^[\*_-]{3,}$', re.MULTILINE), r'<hr />'),  # <hr> scene-break
         (re.compile(r'(^|[^-])--([^-]|$)'), r'\1&#8212;\2'),  # em dash
         (re.compile(r'\s-(?:\s|$)'), r' &#8211; '),  # en dash
-        (re.compile(r'\b( ?)[([]TM[])]', re.I), r'\1&#8482;'),  # trademark
-        (re.compile(r'\b( ?)[([]R[])]', re.I), r'\1&#174;'),  # registered
-        (re.compile(r'\b( ?)[([]C[])]', re.I), r'\1&#169;'),  # copyright
+        (re.compile(r'\b( ?)[([]TM[])]', re.IGNORECASE), r'\1&#8482;'),  # trademark
+        (re.compile(r'\b( ?)[([]R[])]', re.IGNORECASE), r'\1&#174;'),  # registered
+        (re.compile(r'\b( ?)[([]C[])]', re.IGNORECASE), r'\1&#169;'),  # copyright
     ]
 
     def __init__(self, restricted: bool = False, lite: bool = False, noimage: bool = False) -> None:
@@ -322,12 +322,12 @@ class Textile:
             style.append(m.group(1).rstrip(';') + ';')
             matched = matched.replace(m.group(0), '')
 
-        m = re.search(r'\[([^\]]+)\]', matched, re.U)
+        m = re.search(r'\[([^\]]+)\]', matched, re.UNICODE)
         if m:
             lang = m.group(1)
             matched = matched.replace(m.group(0), '')
 
-        m = re.search(r'\(([^()]+)\)', matched, re.U)
+        m = re.search(r'\(([^()]+)\)', matched, re.UNICODE)
         if m:
             aclass = m.group(1)
             matched = matched.replace(m.group(0), '')
@@ -384,7 +384,7 @@ class Textile:
         True
 
         """
-        r = re.compile(r'<(p|blockquote|div|form|table|ul|ol|pre|h\d)[^>]*?>.*</\1>', re.S).sub('', text.strip()).strip()
+        r = re.compile(r'<(p|blockquote|div|form|table|ul|ol|pre|h\d)[^>]*?>.*</\1>', re.DOTALL).sub('', text.strip()).strip()
         r = re.compile(r'<(hr|br)[^>]*?/>').sub('', r)
         return '' != r
 
@@ -395,7 +395,7 @@ class Textile:
         '\t<table>\n\t\t<tr>\n\t\t\t<td>one</td>\n\t\t\t<td>two</td>\n\t\t\t<td>three</td>\n\t\t</tr>\n\t\t<tr>\n\t\t\t<td>a</td>\n\t\t\t<td>b</td>\n\t\t\t<td>c</td>\n\t\t</tr>\n\t</table>\n\n'
         """
         text = text + '\n\n'
-        pattern = re.compile(rf'^(?:table(_?{self.s}{self.a}{self.c})\. ?\n)?^({self.a}{self.c}\.? ?\|.*\|)\n\n', re.S | re.M | re.U)
+        pattern = re.compile(rf'^(?:table(_?{self.s}{self.a}{self.c})\. ?\n)?^({self.a}{self.c}\.? ?\|.*\|)\n\n', re.DOTALL | re.MULTILINE | re.UNICODE)
         return pattern.sub(self.fTable, text)
 
     def fTable(self, match: re.Match[str]) -> str:
@@ -434,7 +434,7 @@ class Textile:
         >>> t.lists("* one\\n* two\\n* three")
         '\\t<ul>\\n\\t\\t<li>one</li>\\n\\t\\t<li>two</li>\\n\\t\\t<li>three</li>\\n\\t</ul>'
         '''
-        pattern = re.compile(rf'^([#*]+{self.c} .*)$(?![^#*])', re.U | re.M | re.S)
+        pattern = re.compile(rf'^([#*]+{self.c} .*)$(?![^#*])', re.UNICODE | re.MULTILINE | re.DOTALL)
         return pattern.sub(self.fList, text)
 
     def fList(self, match: re.Match[str]) -> str:
@@ -447,7 +447,7 @@ class Textile:
             except IndexError:
                 nextline = ''
 
-            m = re.search(rf'^([#*]+)({self.a}{self.c}) (.*)$', line, re.S)
+            m = re.search(rf'^([#*]+)({self.a}{self.c}) (.*)$', line, re.DOTALL)
             if m:
                 tl, atts, content = m.groups()
                 nl = ''
@@ -480,7 +480,7 @@ class Textile:
             return 'u'
 
     def doPBr(self, in_: str) -> str:
-        return re.compile(r'<(p)([^>]*?)>(.*)(</\1>)', re.S).sub(self.doBr, in_)
+        return re.compile(r'<(p)([^>]*?)>(.*)(</\1>)', re.DOTALL).sub(self.doBr, in_)
 
     def doBr(self, match: re.Match[str]) -> str:
         if self.html_type == 'html':
@@ -509,7 +509,7 @@ class Textile:
         anon = False
         for line in paragraphs:
             pattern = rf'^({tre})({self.a}{self.c})\.(\.?)(?::(\S+))? (.*)$'
-            match = re.search(pattern, line, re.S)
+            match = re.search(pattern, line, re.DOTALL)
             if match:
                 if ext:
                     out.append(out.pop() + c1)
@@ -670,7 +670,7 @@ class Textile:
         text = re.sub(r'"\Z', '" ', text)
 
         result = []
-        for line in re.compile(r'(<.*?>)', re.U).split(text):
+        for line in re.compile(r'(<.*?>)', re.UNICODE).split(text):
             if not re.search(r'<.*>', line):
                 rules = []
                 if re.search(r'{.+?}', line):
@@ -687,7 +687,7 @@ class Textile:
         text = re.sub(r'"\Z', '" ', text)
 
         result = []
-        for line in re.compile(r'(<.*?>)', re.U).split(text):
+        for line in re.compile(r'(<.*?>)', re.UNICODE).split(text):
             if not re.search(r'<.*>', line):
                 rules = []
                 if re.search(r'{.+?}', line):
@@ -709,7 +709,7 @@ class Textile:
         """
         what is this for?
         """
-        pattern = re.compile(r'(?:(?<=^)|(?<=\s))\[(.+)\]((?:http(?:s?)://|/)\S+)(?=\s|$)', re.U)
+        pattern = re.compile(r'(?:(?<=^)|(?<=\s))\[(.+)\]((?:http(?:s?)://|/)\S+)(?=\s|$)', re.UNICODE)
         text = pattern.sub(self.refs, text)
         return text
 
@@ -818,7 +818,7 @@ class Textile:
             (?=<|\s|$)
         '''
 
-        text = re.compile(pattern, re.X).sub(self.fLink, text)
+        text = re.compile(pattern, re.VERBOSE).sub(self.fLink, text)
 
         return text
 
@@ -872,7 +872,7 @@ class Textile:
                 {qtag}
                 (?:$|([\]}}])|(?={self.pnct}{{1,2}}|\s))
             ''',
-                re.X,
+                re.VERBOSE,
             )
             text = pattern.sub(self.fSpan, text)
         return text
@@ -921,7 +921,7 @@ class Textile:
             (?::(\S+))?        # optional href
             (?:[\]}}]|(?=\s|$)) # lookahead: space or end of string
         ''',
-            re.U | re.X,
+            re.UNICODE | re.VERBOSE,
         )
         return pattern.sub(self.fImage, text)
 
@@ -985,7 +985,7 @@ class Textile:
     def doSpecial(self, text: str, start: str, end: str, method: Callable[[re.Match[str]], str] | None = None) -> str:
         if method is None:
             method = self.fSpecial
-        pattern = re.compile(rf'(^|\s|[\[({{>]){re.escape(start)}(.*?){re.escape(end)}(\s|$|[\])}}])?', re.M | re.S)
+        pattern = re.compile(rf'(^|\s|[\[({{>]){re.escape(start)}(.*?){re.escape(end)}(\s|$|[\])}}])?', re.MULTILINE | re.DOTALL)
         return pattern.sub(method, text)
 
     def fSpecial(self, match: re.Match[str]) -> str:

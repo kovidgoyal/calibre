@@ -67,7 +67,7 @@ def sort_key(filename: str) -> tuple[bytes, bytes]:
 
 
 def extract_member(
-    filename: str | ZipStream, match: re.Pattern[str] = re.compile(r'\.(jpg|jpeg|gif|png)\s*$', re.I), sort_alphabetically: bool = False
+    filename: str | ZipStream, match: re.Pattern[str] = re.compile(r'\.(jpg|jpeg|gif|png)\s*$', re.IGNORECASE), sort_alphabetically: bool = False
 ) -> tuple[str, bytes] | None:
     zf = zipfile.ZipFile(filename)
     names = list(zf.namelist())

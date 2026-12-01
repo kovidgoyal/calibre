@@ -319,7 +319,7 @@ class Tweaks(QAbstractListModel, AdaptSQP):  # {{{
         matches = self.parse(query)
         if not matches:
             return ROOT
-        matches = list(sorted(matches))
+        matches = sorted(matches)
         return self.index(matches[0])
 
     def find_next(self, idx: QModelIndex, query: str, backwards: bool = False) -> QModelIndex:
@@ -334,7 +334,7 @@ class Tweaks(QAbstractListModel, AdaptSQP):  # {{{
             return self.find(query)
         if len(matches) == 1:
             return ROOT
-        matches = list(sorted(matches))
+        matches = sorted(matches)
         i = matches.index(loc)
         if backwards:
             ans = i - 1 if i - 1 >= 0 else len(matches) - 1

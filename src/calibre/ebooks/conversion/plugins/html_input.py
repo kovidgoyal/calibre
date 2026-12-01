@@ -29,7 +29,7 @@ def sanitize_file_name(x: str) -> str:
     for ch in '?&=;#/\\':
         ans = ans.replace(ch, '_')
         q = quote(ch, safe='')
-        ans = re.sub(f'\\{q}', '_', ans, flags=re.I)
+        ans = re.sub(f'\\{q}', '_', ans, flags=re.IGNORECASE)
     ans = ans.strip().rstrip('.')
     ans, ext = ans.rpartition('.')[::2]
     return (ans.strip() + '.' + ext.strip()).rstrip('.')

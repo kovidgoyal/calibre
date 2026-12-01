@@ -2288,7 +2288,7 @@ struct html_entity { const char *name, *val; }
 
     with open(__file__, 'r+b') as f:
         raw = f.read().decode('utf-8')
-        pat = re.compile(r'^# ENTITY_DATA {{{.+?^# }}}', flags=re.M | re.DOTALL)
+        pat = re.compile(r'^# ENTITY_DATA {{{.+?^# }}}', flags=re.MULTILINE | re.DOTALL)
         raw = pat.sub(lambda m: '# ENTITY_DATA {{{\n' + '\n'.join(lines) + '\n# }}}', raw)
         f.seek(0), f.truncate(), f.write(raw.encode('utf-8'))
 

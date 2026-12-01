@@ -272,7 +272,7 @@ class ViewAction(InterfaceAction):
         if not all_fmts:
             error_dialog(self.gui, _('Format unavailable'), _('Selected books have no formats'), show=True)
             return
-        d = ChooseFormatDialog(self.gui, _('Choose the format to view'), list(sorted(all_fmts)), show_open_with=True)
+        d = ChooseFormatDialog(self.gui, _('Choose the format to view'), sorted(all_fmts), show_open_with=True)
         self.gui.book_converted.connect(d.book_converted)
         if d.exec() == QDialog.DialogCode.Accepted:
             formats = [[x.upper() for x in db.new_api.formats(book_id)] for book_id in book_ids]

@@ -14,7 +14,7 @@ htmlstrip = re.compile(
     + f'= *(?:{non_space}|{single_quoted}|{double_quoted})'  # value
     + '([^>]*)'  # postfix
     '>',  # end
-    re.I,
+    re.IGNORECASE,
 )
 
 

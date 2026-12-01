@@ -209,7 +209,7 @@ class BugType(Enum):
 
 
 class CrashReportBase:
-    def __init__(self, metadata: Mapping, data: str, filename: str = None) -> None:
+    def __init__(self, metadata: Mapping, data: str, filename: str | None = None) -> None:
         self.filename = filename
         self._metadata = metadata
         self._data = data

@@ -728,13 +728,13 @@ def compile_srv() -> None:
         base_css = f.read()
     with open(os.path.join(base, 'src', 'pyj', 'book_list', 'constants.pyj')) as f:
         constants = f.read()
-    m = re.search(r"^cs_top_bar_host_id = '(.+?)'", constants, flags=re.M)
+    m = re.search(r"^cs_top_bar_host_id = '(.+?)'", constants, flags=re.MULTILINE)
     assert m is not None
     cs_top_bar_host_id = m.group(1)
-    m = re.search(r"^book_list_container_id = '(.+?)'", constants, flags=re.M)
+    m = re.search(r"^book_list_container_id = '(.+?)'", constants, flags=re.MULTILINE)
     assert m is not None
     book_list_container_id = m.group(1)
-    m = re.search(r"^read_book_container_id = '(.+?)'", constants, flags=re.M)
+    m = re.search(r"^read_book_container_id = '(.+?)'", constants, flags=re.MULTILINE)
     assert m is not None
     read_book_container_id = m.group(1)
     base_css = base_css.replace('CS_TOP_BAR_HOST_ID', cs_top_bar_host_id)
@@ -743,7 +743,7 @@ def compile_srv() -> None:
     rapydscript_dir = os.path.join(base, 'src', 'pyj')
     rb = os.path.join(base, 'src', 'calibre', 'srv', 'render_book.py')
     with open(rb, 'rb') as f:
-        rv_m = re.search(rb'^RENDER_VERSION\s+=\s+(\d+)', f.read(), re.M)
+        rv_m = re.search(rb'^RENDER_VERSION\s+=\s+(\d+)', f.read(), re.MULTILINE)
         assert rv_m is not None
         rv = str(int(rv_m.group(1)))
     mathjax_version = json.loads(P('mathjax/manifest.json', data=True, allow_user_override=False))['etag']

@@ -155,7 +155,7 @@ def get_decoded_raw(name: str) -> tuple[str | bytes, str | None]:
         if syntax in {'html', 'xml'}:
             raw = xml_to_unicode(raw, verbose=True)[0]
         else:
-            m = re.search(rb'coding[:=]\s*([-\w.]+)', raw[:1024], flags=re.I)
+            m = re.search(rb'coding[:=]\s*([-\w.]+)', raw[:1024], flags=re.IGNORECASE)
             if m is not None and m.group(1) != '8bit':
                 enc = m.group(1)
                 if enc == b'unicode':

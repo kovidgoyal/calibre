@@ -105,7 +105,7 @@ class PoetryMagazine(BasicNewsRecipe):
 
     def issue_cover(self, soup):
         h1 = soup.find('h1')
-        img = h1.find_previous('img', src=re.compile(r'cover', re.I)) if h1 is not None else None
+        img = h1.find_previous('img', src=re.compile(r'cover', re.IGNORECASE)) if h1 is not None else None
         if img is not None:
             return RESIZE_RE.sub('/', img['src'])
         og = soup.find('meta', attrs={'property': 'og:image', 'content': True})

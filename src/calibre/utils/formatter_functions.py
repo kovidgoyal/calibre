@@ -925,7 +925,7 @@ the ``value`` in order.[/] If a ``pattern`` matches then the value of the field 
         while i < len(args):
             if i + 1 >= len(args):
                 return formatter.vformat('{' + args[i].strip() + '}', [], kwargs)  # ty: ignore[no-matching-overload]
-            if re.search(args[i], val, flags=re.I):
+            if re.search(args[i], val, flags=re.IGNORECASE):
                 return formatter.vformat('{' + args[i + 1].strip() + '}', [], kwargs)  # ty: ignore[no-matching-overload]
             i += 2
 
@@ -967,7 +967,7 @@ the pattern matches the value, otherwise returns ``text_if_not_match``.
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         val, test, value_if_present, value_if_not = args
-        if re.search(test, val, flags=re.I):
+        if re.search(test, val, flags=re.IGNORECASE):
             return value_if_present
         else:
             return value_if_not
@@ -997,7 +997,7 @@ match is returned.
         while i < len(args):
             if i + 1 >= len(args):
                 return args[i]
-            if re.search(args[i], val, flags=re.I):
+            if re.search(args[i], val, flags=re.IGNORECASE):
                 return args[i + 1]
             i += 2
 
@@ -1107,7 +1107,7 @@ Aliases: in_list(), list_contains()
             fv = args[i + 1]
             if l:
                 for v in l:
-                    if re.search(sf, v, flags=re.I):
+                    if re.search(sf, v, flags=re.IGNORECASE):
                         return fv
             i += 2
 
@@ -1193,7 +1193,7 @@ return ``found_val``, otherwise return ``not_found_val``. If ``found_val`` and
         for candidate in l:
             i, __, v = candidate.partition(':')
             if v and i == id_:
-                if not regexp or re.search(regexp, v, flags=re.I):
+                if not regexp or re.search(regexp, v, flags=re.IGNORECASE):
                     return candidate if fv_is_id else fv
         return nfv
 
@@ -1216,7 +1216,7 @@ expressions[/URL].
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         val, pattern, replacement = args
-        return re.sub(pattern, replacement, val, flags=re.I)
+        return re.sub(pattern, replacement, val, flags=re.IGNORECASE)
 
 
 class BuiltinReGroup(BuiltinFormatterFunction):
@@ -1263,7 +1263,7 @@ program: re_group(field('series'), "(\S* )(.*)", "{$:uppercase()}", "{$}")'}
                         res += gv
             return res
 
-        return re.sub(pattern, repl, val, flags=re.I)
+        return re.sub(pattern, repl, val, flags=re.IGNORECASE)
 
 
 class BuiltinSwapAroundComma(BuiltinFormatterFunction):
@@ -1282,7 +1282,7 @@ no comma in the ``value`` then the function returns the value unchanged.
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         (val,) = args
-        return re.sub(r'^(.*?),\s*(.*$)', r'\2 \1', val, flags=re.I).strip()
+        return re.sub(r'^(.*?),\s*(.*$)', r'\2 \1', val, flags=re.IGNORECASE).strip()
 
 
 class BuiltinIfempty(BuiltinFormatterFunction):
@@ -1386,7 +1386,7 @@ Aliases: ``list_count_matching()``, ``count_matching()``
         value, pattern, sep = args
         res = 0
         for v in [x.strip() for x in value.split(sep) if x.strip()]:
-            if re.search(pattern, v, flags=re.I):
+            if re.search(pattern, v, flags=re.IGNORECASE):
                 res += 1
         return str(res)
 
@@ -1774,7 +1774,7 @@ Examples:
 '''
         )
 
-    period_pattern = re.compile(r'(?<=[^\.\s])\.(?=[^\.\s])', re.U)
+    period_pattern = re.compile(r'(?<=[^\.\s])\.(?=[^\.\s])', re.UNICODE)
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         val, start_index, end_index = args
@@ -2510,7 +2510,7 @@ apply the replacement before adding the item to the returned list.
         l = [l.strip() for l in src_list.split(separator) if l.strip()]
         res = []
         for item in l:
-            if re.search(include_re, item, flags=re.I) is not None:
+            if re.search(include_re, item, flags=re.IGNORECASE) is not None:
                 if opt_replace:
                     item = re.sub(include_re, opt_replace, item)
                 for i in [t.strip() for t in item.split(separator) if t.strip()]:
@@ -2560,8 +2560,8 @@ uses ``re_group(item, search_re, template ...)`` when doing the replacements.
                             newval += gv
                 return newval
 
-            if re.search(include_re, item, flags=re.I) is not None:
-                item = re.sub(search_re, repl, item, flags=re.I)
+            if re.search(include_re, item, flags=re.IGNORECASE) is not None:
+                item = re.sub(search_re, repl, item, flags=re.IGNORECASE)
                 for i in [t.strip() for t in item.split(separator) if t.strip()]:
                     if i not in res:
                         res.append(i)

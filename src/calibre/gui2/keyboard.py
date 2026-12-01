@@ -421,7 +421,7 @@ class ConfigModel(SearchQueryParser, QAbstractItemModel):
         matches = self.parse(query)
         if not matches:
             return ROOT
-        matches = list(sorted(matches))
+        matches = sorted(matches)
         c, p = matches[0]
         cat_idx = self.index(c, 0)
         if p == -1:
@@ -443,7 +443,7 @@ class ConfigModel(SearchQueryParser, QAbstractItemModel):
             return self.find(query)
         if len(matches) == 1:
             return ROOT
-        matches = list(sorted(matches))
+        matches = sorted(matches)
         i = matches.index(loc)
         if backwards:
             ans = i - 1 if i - 1 >= 0 else len(matches) - 1

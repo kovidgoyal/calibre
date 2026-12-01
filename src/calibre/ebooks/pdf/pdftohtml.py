@@ -365,9 +365,9 @@ def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = Fa
                 # versions of pdftohtml >= 0.20 output self closing <br> tags, this
                 # breaks the pdf heuristics regexps, so replace them
                 raw = raw.replace('<br/>', '<br>')
-                raw = re.sub(r'<a\s+name=(\d+)', r'<a id="\1"', raw, flags=re.I)
-                raw = re.sub(r'<a id="(\d+)"', r'<a id="p\1"', raw, flags=re.I)
-                raw = re.sub(r'<a href="index.html#(\d+)"', r'<a href="#p\1"', raw, flags=re.I)
+                raw = re.sub(r'<a\s+name=(\d+)', r'<a id="\1"', raw, flags=re.IGNORECASE)
+                raw = re.sub(r'<a id="(\d+)"', r'<a id="p\1"', raw, flags=re.IGNORECASE)
+                raw = re.sub(r'<a href="index.html#(\d+)"', r'<a href="#p\1"', raw, flags=re.IGNORECASE)
                 raw = xml_replace_entities(raw)
                 raw = re.sub(r'[\u00a0\u2029]', ' ', raw)
                 # pdftohtml outputs the text of a line in visual order, which
@@ -497,7 +497,7 @@ def flip_image(img_path: str, flip: str) -> None:
 
 
 def flip_images(raw: str) -> str:
-    for match in re.finditer(r'<IMG[^>]+/?>', raw, flags=re.I):
+    for match in re.finditer(r'<IMG[^>]+/?>', raw, flags=re.IGNORECASE):
         img = match.group()
         m = re.search(r'class="(x|y|xy)flip"', img)
         if m is None:
@@ -510,7 +510,7 @@ def flip_images(raw: str) -> str:
         if not os.path.exists(img):
             continue
         flip_image(img, flip)
-    raw = re.sub(r'<STYLE.+?</STYLE>\s*', '', raw, flags=re.I | re.DOTALL)
+    raw = re.sub(r'<STYLE.+?</STYLE>\s*', '', raw, flags=re.IGNORECASE | re.DOTALL)
 
     counter = 0
 
@@ -519,5 +519,5 @@ def flip_images(raw: str) -> str:
         counter += 1
         return m.group(1).rstrip('/') + f' alt="Image {counter}"/>'
 
-    raw = re.sub(r'(<IMG[^>]+)/?>', add_alt, raw, flags=re.I)
+    raw = re.sub(r'(<IMG[^>]+)/?>', add_alt, raw, flags=re.IGNORECASE)
     return raw

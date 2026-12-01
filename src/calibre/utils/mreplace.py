@@ -30,7 +30,7 @@ class MReplace(UserDict):
                 if self.case_sensitive:
                     self.regex = re.compile(self.re)
                 else:
-                    self.regex = re.compile(self.re, re.I)
+                    self.regex = re.compile(self.re, re.IGNORECASE)
 
     def __call__(self, mo: re.Match[str] | re.Match[bytes]) -> str | bytes:
         return self[mo.string[mo.start() : mo.end()]]

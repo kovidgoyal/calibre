@@ -531,7 +531,7 @@ _devid_pat: re.Pattern[str] | None = None
 def devid_pat() -> re.Pattern[str]:
     global _devid_pat
     if _devid_pat is None:
-        _devid_pat = re.compile(r'VID_([a-f0-9]{4})&PID_([a-f0-9]{4})&REV_([a-f0-9:]{4})', re.I)
+        _devid_pat = re.compile(r'VID_([a-f0-9]{4})&PID_([a-f0-9]{4})&REV_([a-f0-9:]{4})', re.IGNORECASE)
     return _devid_pat
 
 
@@ -1180,7 +1180,7 @@ def develop() -> None:  # {{{
     drive_letters: set[str] = set()
     pprint(usb_devices)
     print()
-    devplugins = list(sorted(device_plugins(), key=lambda x: x.__class__.__name__))
+    devplugins = sorted(device_plugins(), key=lambda x: x.__class__.__name__)
     for dev in devplugins:
         dev.startup()
     for dev in devplugins:

@@ -144,7 +144,7 @@ def CALIBRE(name: str) -> str:
     return f'{{{CALIBRE_NS}}}{name}'
 
 
-_css_url_re = re.compile(r'url\s*\([\'"]{0,1}(.*?)[\'"]{0,1}\)', re.I)
+_css_url_re = re.compile(r'url\s*\([\'"]{0,1}(.*?)[\'"]{0,1}\)', re.IGNORECASE)
 _css_import_re = re.compile(r'@import "(.*?)"')
 _archive_re = re.compile(r'[^ ]+')
 

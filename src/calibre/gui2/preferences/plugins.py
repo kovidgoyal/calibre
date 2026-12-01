@@ -129,7 +129,7 @@ class PluginModel(QAbstractItemModel, AdaptSQP):  # {{{
         matches = self.parse(query)
         if not matches:
             return QModelIndex()
-        matches = list(sorted(matches))
+        matches = sorted(matches)
         c, p = matches[0]
         cat_idx = self.index(c, 0, QModelIndex())
         if p == -1:
@@ -151,7 +151,7 @@ class PluginModel(QAbstractItemModel, AdaptSQP):  # {{{
             return self.find(query)
         if len(matches) == 1:
             return QModelIndex()
-        matches = list(sorted(matches))
+        matches = sorted(matches)
         i = matches.index(loc)
         if backwards:
             ans = i - 1 if i - 1 >= 0 else len(matches) - 1

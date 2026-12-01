@@ -103,7 +103,7 @@ class TheBeliever(BasicNewsRecipe):
             raw = resp.read()
             if 'thebeliever.net' not in resp.geturl():
                 reason = ''
-                for m in re.findall(rb'<div[^>]*class="[^"]*(?:flash|error|alert)[^"]*"[^>]*>(.*?)</div>', raw, re.S):
+                for m in re.findall(rb'<div[^>]*class="[^"]*(?:flash|error|alert)[^"]*"[^>]*>(.*?)</div>', raw, re.DOTALL):
                     reason = ' '.join(re.sub(r'<[^>]+>', ' ', m.decode('utf-8', 'replace')).split())
                     reason = reason.rstrip('.')
                     if reason:
@@ -322,4 +322,4 @@ class TheBeliever(BasicNewsRecipe):
         if not article.author:
             byline = soup.find(**classes('bel-byline'))
             if byline is not None:
-                article.author = re.sub(r'^\s*by\s+', '', self.tag_to_string(byline), flags=re.I).strip()
+                article.author = re.sub(r'^\s*by\s+', '', self.tag_to_string(byline), flags=re.IGNORECASE).strip()
