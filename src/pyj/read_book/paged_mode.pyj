@@ -67,11 +67,33 @@ def handle_rtl_body(body_style):
         document.documentElement.style.overflow = 'visible'
 
 
-def create_page_div(elem):
+def create_page_div():
     div = E('blank-page-div', ' \n    ')
     document.body.appendChild(div)
     set_important_css(div, break_before='column', break_inside='avoid', display='block', white_space='pre', background_color='transparent',
             background_image='none', border_width='0', float='none', position='static')
+
+
+def update_page_divs(cps):
+    # Blank pages are added at the end of the document so that the last screen
+    # is always full when there is more than one page per screen. The number
+    # of pages per screen can change after the first layout, for example on
+    # font size or window orientation changes, so this is done on every layout.
+    existing = document.getElementsByTagName('blank-page-div')
+    num = cps - 1 if cps > 1 and not doc_fits_in_single_screen else 0
+    if existing.length is not num:
+        for div in Array.from (existing):
+            div.remove()
+        if num > 0:
+            elems = document.querySelectorAll('body > *')
+            if elems.length is 1:
+                # Workaround for the case when the content is wrapped in a
+                # 100% height <div>. This causes the generated page divs to
+                # not be in the correct location, at least in WebKit. See
+                # https://bugs.launchpad.net/bugs/1594657 for an example.
+                elems[0].style.height = 'auto'
+            for i in range(num):
+                create_page_div()
 
 
 def size_page_divs():
@@ -94,7 +116,7 @@ def in_paged_mode():
 
 
 col_size = screen_inline = screen_block = cols_per_screen = gap = col_and_gap = last_scrolled_to_column = 0
-is_full_screen_layout = False
+is_full_screen_layout = doc_fits_in_single_screen = False
 
 
 def get_number_of_cols(dont_return_integer):
@@ -110,9 +132,10 @@ def get_number_of_cols(dont_return_integer):
 
 def reset_paged_mode_globals():
     nonlocal _in_paged_mode, col_size, col_and_gap, screen_block, gap, screen_inline, is_full_screen_layout, cols_per_screen, last_scrolled_to_column
+    nonlocal doc_fits_in_single_screen
     scroll_viewport.reset_globals()
     col_size = screen_inline = screen_block = cols_per_screen = gap = col_and_gap = last_scrolled_to_column = 0
-    is_full_screen_layout = _in_paged_mode = False
+    is_full_screen_layout = _in_paged_mode = doc_fits_in_single_screen = False
     resize_manager.reset()
 
 
@@ -266,7 +289,7 @@ scroll_resize_bug_watcher = ScrollResizeBugWatcher()
 
 
 def layout(is_single_page, on_resize):
-    nonlocal _in_paged_mode, col_size, col_and_gap, screen_block, gap, screen_inline, is_full_screen_layout, cols_per_screen
+    nonlocal _in_paged_mode, col_size, col_and_gap, screen_block, gap, screen_inline, is_full_screen_layout, cols_per_screen, doc_fits_in_single_screen
     line_height(True)
     rem_size(True)
     body_style = window.getComputedStyle(document.body)
@@ -277,7 +300,9 @@ def layout(is_single_page, on_resize):
         handle_rtl_body(body_style)
         # Check if the current document is a full screen layout like
         # cover, if so we treat it specially.
-        single_screen = scroll_viewport.document_block_size() < (scroll_viewport.block_size() + 75)
+        # This can only be measured before the column layout is applied, so
+        # it is remembered for subsequent layouts.
+        single_screen = doc_fits_in_single_screen = scroll_viewport.document_block_size() < (scroll_viewport.block_size() + 75)
         first_layout = True
         svgs = document.getElementsByTagName('svg')
         has_svg = svgs.length > 0
@@ -287,18 +312,7 @@ def layout(is_single_page, on_resize):
             # Needed for some stupidly coded fixed layout EPUB comics, see for
             # instance: https://bugs.launchpad.net/calibre/+bug/1667357
             imgs[0].style.zIndex = '0'
-        if not single_screen and cps > 1:
-            num = cps - 1
-            elems = document.querySelectorAll('body > *')
-            if elems.length is 1:
-                # Workaround for the case when the content is wrapped in a
-                # 100% height <div>. This causes the generated page divs to
-                # not be in the correct location, at least in WebKit. See
-                # https://bugs.launchpad.net/bugs/1594657 for an example.
-                elems[0].style.height = 'auto'
-            while num > 0:
-                num -= 1
-                create_page_div()
+    update_page_divs(cps)
 
     n = cols_per_screen = cps
     # Calculate the column size so that cols_per_screen columns fit exactly in
