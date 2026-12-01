@@ -706,16 +706,14 @@ class Editor(QMainWindow):
         c = self.editor.cursorForPosition(pos)
         origc = QTextCursor(c)
         current_cursor = self.editor.textCursor()
+        rewrite_target: SentenceTarget | None = None
         if (gc := self.editor.grammar_checker) is not None:
             gpos = c.position()
             if (gi := gc.issue_at(gpos) or (gc.issue_at(gpos - 1) if gpos > 0 else None)) is not None:
                 self.add_grammar_actions(m, gc, gi)
             if gc.enabled and gc.missing_languages:
                 self.add_grammar_download_actions(m, gc)
-            if (target := gc.sentence_target(gpos)) is not None:
-                vp = self.editor.viewport()
-                assert vp is not None
-                self.add_rewrite_action(m, gc, target, vp.mapToGlobal(pos))
+            rewrite_target = gc.sentence_target(gpos)
         r = self.editor.syntax_range_for_cursor(c)
         origr = self.editor.syntax_range_for_point(pos)
         if (r is None or not r.format.property(SPELL_PROPERTY)) and c.positionInBlock() > 0 and not current_cursor.hasSelection():
@@ -765,6 +763,11 @@ class Editor(QMainWindow):
                         for dic in sorted(dics, key=lambda x: primary_sort_key(x.name)):
                             dmenu.addAction(dic.name, partial(self._nuke_word, dic.name, word, locale))
                 m.addSeparator()
+
+        if gc is not None and rewrite_target is not None:
+            vp = self.editor.viewport()
+            assert vp is not None
+            self.add_rewrite_action(m, gc, rewrite_target, vp.mapToGlobal(pos))
 
         if origr is not None and origr.format.property(LINK_PROPERTY):
             href = self.editor.text_for_range(origc.block(), origr)
