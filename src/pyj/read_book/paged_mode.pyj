@@ -70,9 +70,21 @@ def handle_rtl_body(body_style):
 def create_page_div(elem):
     div = E('blank-page-div', ' \n    ')
     document.body.appendChild(div)
-    # the min-height is needed to get firefox to always insert a column break before this div
     set_important_css(div, break_before='column', break_inside='avoid', display='block', white_space='pre', background_color='transparent',
-            background_image='none', border_width='0', float='none', position='static', min_height='100vh')
+            background_image='none', border_width='0', float='none', position='static')
+
+
+def size_page_divs():
+    # A block size equal to the column block size is needed to get firefox to
+    # always insert a column break before these divs. Use px rather than
+    # viewport units, as the latter can differ fractionally from the
+    # dimensions used for the column layout. This is re-applied on every
+    # layout so that it stays correct after resizes.
+    for div in document.getElementsByTagName('blank-page-div'):
+        if scroll_viewport.vertical_writing_mode:
+            set_important_css(div, min_height='0', min_width=screen_block + 'px')
+        else:
+            set_important_css(div, min_width='0', min_height=screen_block + 'px')
 
 _in_paged_mode = False
 
@@ -162,9 +174,9 @@ def fit_images():
 
     for img_tag in block_limited_images:
         if scroll_viewport.vertical_writing_mode:
-            set_important_css(img_tag, break_before='always', max_width='100vw')
+            set_important_css(img_tag, break_before='always', max_width=maxb + 'px')
         else:
-            set_important_css(img_tag, break_before='always', max_height='100vh')
+            set_important_css(img_tag, break_before='always', max_height=maxb + 'px')
         set_elem_data(img_tag, 'block-limited', True)
 
 
@@ -308,7 +320,7 @@ def layout(is_single_page, on_resize):
     col_and_gap = col_size + gap
 
     set_important_css(document.body, column_gap=gap + 'px', column_width=col_size + 'px', column_rule='0px inset blue',
-        min_width='0', max_width='none', min_height='0', max_height='100vh', column_fill='auto',
+        min_width='0', max_width='none', min_height='0', max_height=scroll_viewport.height() + 'px', column_fill='auto',
         margin='0', border_width='0', padding='0', box_sizing='content-box',
         width=scroll_viewport.width() + 'px', height=scroll_viewport.height() + 'px', overflow_wrap='break-word'
     )
@@ -316,6 +328,7 @@ def layout(is_single_page, on_resize):
     # above the columns, which causes them to effectively be added to the
     # page margins (the margin collapse algorithm)
     document.body.style.setProperty('-webkit-margin-collapse', 'separate')
+    size_page_divs()
     c = first_child(document.body)
     if c:
         # Remove page breaks on the first few elements to prevent blank pages
@@ -347,7 +360,7 @@ def layout(is_single_page, on_resize):
             cols_per_screen = 1
             col_size = screen_inline
             col_and_gap = col_size + gap
-            document.body.style.columnWidth = f'100vw'
+            document.body.style.columnWidth = col_size + 'px'
 
     def check_column_sizes():
         nc = get_number_of_cols(True)
