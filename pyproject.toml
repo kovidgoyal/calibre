@@ -242,6 +242,7 @@ ignore = [
     'map-without-explicit-strict',
     'module-import-not-at-top-of-file',
     'mutable-class-default',
+    'no-self-use',
     'pass-statement-stub-body',
     'raise-vanilla-args',
     'raise-vanilla-class',
