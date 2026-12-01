@@ -154,6 +154,15 @@ class TestPageImages(unittest.TestCase):
             page_images(src, tdir, last=None, prefix='page')
             self.assertEqual(sorted(x for x in os.listdir(tdir) if x.endswith('.jpg')), ['page-1.jpg', 'page-2.jpg', 'page-3.jpg'])
 
+    def test_page_images_singlefile_name_does_not_depend_on_page_count(self) -> None:
+        with TemporaryDirectory() as tdir:
+            src = os.path.join(tdir, 'test.pdf')
+            # pdftoppm pads the page numbers in the names to the digits of the page count
+            make_pdf(src, [BODY] * 10)
+            page_images(src, tdir, prefix='page')
+            page_images(src, tdir, prefix='single', image_format='png', singlefile=True)
+            self.assertEqual(sorted(x for x in os.listdir(tdir) if x.endswith(('.jpg', '.png'))), ['page-01.jpg', 'single.png'])
+
     def test_page_images_are_scaled_so_that_their_longer_side_has_the_given_size(self) -> None:
         with TemporaryDirectory() as tdir:
             src = os.path.join(tdir, 'test.pdf')

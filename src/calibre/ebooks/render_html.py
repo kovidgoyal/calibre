@@ -198,9 +198,11 @@ def main(path_to_html: str, tdir: str, image_format: str = 'jpeg', root: str = '
     renderer.break_cycles()
     del renderer
     if ret == 0:
-        page_images('rendered.pdf', image_format=image_format)
+        # Use singlefile as otherwise the name of the image depends on the
+        # number of pages in the PDF
+        page_images('rendered.pdf', image_format=image_format, singlefile=True)
         ext = {'jpeg': 'jpg'}.get(image_format, image_format)
-        atomic_rename('page-images-1.' + ext, 'rendered.' + image_format)
+        atomic_rename('page-images.' + ext, 'rendered.' + image_format)
     return ret == 0
 
 

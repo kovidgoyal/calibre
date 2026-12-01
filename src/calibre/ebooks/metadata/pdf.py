@@ -99,7 +99,14 @@ def read_info(outputdir: str, get_cover: bool) -> dict[str, str | bytes] | None:
 
 
 def page_images(
-    pdfpath: str, outputdir: str = '.', first: int = 1, last: int | None = 1, image_format: str = 'jpeg', prefix: str = 'page-images', scale_to: int = 0
+    pdfpath: str,
+    outputdir: str = '.',
+    first: int = 1,
+    last: int | None = 1,
+    image_format: str = 'jpeg',
+    prefix: str = 'page-images',
+    scale_to: int = 0,
+    singlefile: bool = False,
 ) -> None:
     """
     Render pages first to last of the PDF as images. If last is None, render
@@ -107,9 +114,16 @@ def page_images(
     so that their longer side is scale_to pixels. As there is no safe way to
     pass non-ASCII paths to pdftoppm, use relative paths when the absolute
     paths could contain non-ASCII characters.
+
+    The images are named prefix-N.ext where N is the page number, padded with
+    zeros to the number of digits of the page count of the PDF. If singlefile
+    is True, only the page first is rendered, to an image named prefix.ext
+    regardless of the page count.
     """
     pdftoppm = get_tools()[1]
     page_range = ['-f', str(first)] + ([] if last is None else ['-l', str(last)])
+    if singlefile:
+        page_range.append('-singlefile')
     scale = ['-scale-to', str(scale_to)] if scale_to else []
     try:
         check_call(
