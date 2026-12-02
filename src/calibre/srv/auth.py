@@ -365,8 +365,6 @@ class AuthController:
                         if not nonce_is_stale:
                             data.username = da.username
                             return
-                log_msg = f'Failed login attempt from: {data.remote_addr}'
-                self.ban_list.failed(ban_key)
             elif self.prefer_basic_auth and scheme == 'basic':
                 try:
                     un, pw = decode_basic_credentials(rest.strip()).partition(':')[::2]
@@ -377,10 +375,13 @@ class AuthController:
                 if self.check(un, pw):
                     data.username = un
                     return
-                log_msg = f'Failed login attempt from: {data.remote_addr}'
-                self.ban_list.failed(ban_key)
             else:
                 raise HTTPSimpleResponse(http.client.BAD_REQUEST, 'Unsupported authentication method')
+            # Browsers keep sending an expired nonce until they get a new one,
+            # so the right password with it is not a failed login
+            if not nonce_is_stale:
+                log_msg = f'Failed login attempt from: {data.remote_addr}'
+                self.ban_list.failed(ban_key)
 
         if self.prefer_basic_auth:
             raise HTTPAuthRequired(f'Basic realm="{self.realm}", charset="UTF-8"', log=log_msg)
