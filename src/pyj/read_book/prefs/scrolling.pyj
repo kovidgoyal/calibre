@@ -79,7 +79,7 @@ def create_scrolling_panel(container, apply_func, cancel_func):
                 ans.lastChild.selected = True
         return E.label('for'=name, text, title=title or ''), ans
 
-    animations = [('none', _('None')), ('slide', _('Slide')), ('cover', _('Cover')), ('fade', _('Fade'))]
+    animations = [('none', _('None')), ('slide', _('Slide')), ('cover', _('Cover and slide')), ('fade', _('Fade'))]
     if runtime.is_standalone_viewer:
         animations.push(('flip', _('Page curl')))
 
