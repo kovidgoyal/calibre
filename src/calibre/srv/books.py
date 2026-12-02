@@ -131,7 +131,10 @@ def last_access_path(entry: str) -> str:
 
 def mark_in_use(ctx: Context, base: str) -> None:
     # Called after a file from the rendered book at base has been opened, to
-    # stop clean_final() from deleting the book while it is being read.
+    # stop clean_final() from deleting the book while it is being read. The
+    # viewer always fetches the manifest, which marks the book as in use,
+    # before fetching files, so this only matters for downloads lasting longer
+    # than TOUCH_INTERVAL and for other clients.
     try:
         path = last_access_path(base)
         if time.time() - os.path.getmtime(path) < TOUCH_INTERVAL:
@@ -149,13 +152,19 @@ def mark_in_use(ctx: Context, base: str) -> None:
             ctx.log.warn(f'Failed to mark rendered book {base!r} as in use, it may be removed from the cache while being read: {e}')
 
 
-def clean_final(interval: float = CLEAN_INTERVAL) -> None:
+def clean_final(interval: float = CLEAN_INTERVAL) -> str | None:
+    # Must be called with cache_lock held. Moves books that have not been
+    # accessed for interval seconds into a trash directory and returns it, so
+    # that the caller can delete it after releasing cache_lock, as there may
+    # be very many of them.
     global last_final_clean_time
     now = time.time()
     if now - last_final_clean_time < interval:
-        return
+        return None
     last_final_clean_time = now
-    fdir = os.path.join(books_cache_dir(), 'f')
+    base = books_cache_dir()
+    fdir = os.path.join(base, 'f')
+    trash: str | None = None
     for x in os.listdir(fdir):
         path = os.path.join(fdir, x)
         try:
@@ -164,7 +173,15 @@ def clean_final(interval: float = CLEAN_INTERVAL) -> None:
             continue
         if now - tm >= interval:
             # This book has not been accessed for a long time, delete it
-            safe_remove(path)
+            if trash is None:
+                # Any leftovers from a crash are removed by queue_job() at startup
+                trash = tempfile.mkdtemp('', 'trash-', os.path.join(base, 's'))
+            try:
+                os.rename(path, os.path.join(trash, x))
+            except OSError:
+                # Can fail on Windows if a file in it is open
+                safe_remove(path)
+    return trash
 
 
 def rename_with_retry(a: str, b: str, sleep_time: float = 1) -> None:
@@ -179,6 +196,7 @@ def rename_with_retry(a: str, b: str, sleep_time: float = 1) -> None:
 
 
 def job_done(job: Job) -> None:
+    trash: str | None = None
     with cache_lock:
         bhash, pathtoebook, tdir = cast('tuple[str, str, str]', job.data)
         queued_jobs.pop(bhash, None)
@@ -188,7 +206,6 @@ def job_done(job: Job) -> None:
             safe_remove(tdir, False)
         else:
             try:
-                clean_final()
                 dest = os.path.join(books_cache_dir(), 'f', bhash)
                 safe_remove(dest, False)
                 rename_with_retry(tdir, dest)
@@ -196,6 +213,11 @@ def job_done(job: Job) -> None:
                 import traceback
 
                 failed_jobs[bhash] = (False, traceback.format_exc())
+            # Done after the book is in place so that a failure here does not
+            # fail rendering, errors are logged by the job manager
+            trash = clean_final()
+    if trash is not None:
+        safe_remove(trash, False)
 
 
 @endpoint('/book-manifest/{book_id}/{fmt}', postprocess=json, types={'book_id': int})
@@ -257,9 +279,9 @@ def book_file(ctx: Context, rd: RequestData, book_id: int, fmt: str, size: int, 
         ans = rd.filesystem_file_with_custom_etag(open(mpath, 'rb'), bhash, name)  # ruff: ignore[open-file-with-context-handler]
     except OSError as e:
         # Opening a directory fails with EACCES on Windows
-        if e.errno not in (errno.ENOENT, errno.EISDIR, errno.ENOTDIR) and not os.path.isdir(mpath):
-            raise
-        raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
+        if e.errno in (errno.ENOENT, errno.EISDIR, errno.ENOTDIR) or os.path.isdir(mpath):
+            raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
+        raise
     mark_in_use(ctx, base)
     return ans
 

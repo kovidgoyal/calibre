@@ -475,7 +475,9 @@ class ContentTest(LibraryBaseTest):
                     os.utime(mpath if manifest else path, (old, old))
                 return name
 
-            entry('expired'), entry('orphaned', manifest=False)
+            os.mkdir(os.path.join(tdir, 's'))
+            entry('expired')
+            entry('orphaned', manifest=False)
             keep = [entry('fresh', expired=False), entry('fresh-orphan', manifest=False, expired=False)]
             # a book still being downloaded is kept even though it was opened long ago
             db = server.handler.router.ctx.library_broker.get(None)
@@ -514,8 +516,15 @@ class ContentTest(LibraryBaseTest):
             decoy = os.path.join(tdir, 'expired')
             os.mkdir(decoy)
             with CurrentDir(tdir):
-                books.clean_final(interval=60)
+                trash = books.clean_final(interval=60)
             self.ae(sorted(os.listdir(fdir)), sorted(keep))
             self.assertTrue(os.path.exists(decoy))
+            # expired entries are moved to a trash directory for deletion without holding the lock
+            assert trash is not None
+            self.ae(os.path.dirname(trash), os.path.join(tdir, 's'))
+            self.assertIn('expired', os.listdir(trash))
+            self.assertIn('stray-old', os.listdir(trash))
+            # cleaning is rate limited
+            self.assertIsNone(books.clean_final(interval=60))
 
     # }}}
