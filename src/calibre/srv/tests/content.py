@@ -444,3 +444,61 @@ class ContentTest(LibraryBaseTest):
         self.ae(len(lrc.get_recently_read('user')), lrc.limit)
 
     # }}}
+
+    def test_clean_render_cache(self) -> None:  # {{{
+        from unittest.mock import patch
+
+        from calibre import CurrentDir
+        from calibre.ptempfile import TemporaryDirectory
+        from calibre.srv import books
+
+        with (
+            self.create_server() as server,
+            TemporaryDirectory() as tdir,
+            patch.object(books, 'books_cache_dir', return_value=tdir),
+            patch.object(books, 'last_final_clean_time', 0),
+        ):
+            fdir = os.path.join(tdir, 'f')
+            old = time.time() - 120
+
+            def entry(name: str, manifest: bool = True, expired: bool = True) -> str:
+                path = os.path.join(fdir, name)
+                os.makedirs(path)
+                with open(os.path.join(path, 'index.html'), 'w') as f:
+                    f.write('x')
+                mpath = os.path.join(path, 'calibre-book-manifest.json')
+                if manifest:
+                    with open(mpath, 'w') as f:
+                        f.write('{}')
+                if expired:
+                    os.utime(mpath if manifest else path, (old, old))
+                return name
+
+            entry('expired'), entry('orphaned', manifest=False)
+            keep = [entry('fresh', expired=False), entry('fresh-orphan', manifest=False, expired=False)]
+            # a book still being downloaded is kept even though it was opened long ago
+            db = server.handler.router.ctx.library_broker.get(None)
+            conn = server.connect()
+
+            def book_file(size: int, name: str, status: int) -> None:
+                conn.request('GET', f'/book-file/1/EPUB/{size}/1/{name}')
+                r = conn.getresponse()
+                r.read()
+                self.ae(r.status, status)
+
+            keep.append(entry(books.book_hash(db.library_id, 1, 'EPUB', 1, 1)))
+            book_file(1, 'index.html', http.client.OK)
+            keep.append(entry(books.book_hash(db.library_id, 1, 'EPUB', 2, 1), manifest=False))
+            book_file(2, 'index.html', http.client.OK)
+            # requests for files that do not exist do not keep a book
+            entry(books.book_hash(db.library_id, 1, 'EPUB', 3, 1))
+            book_file(3, 'missing.html', http.client.NOT_FOUND)
+            # a same named directory in the working directory must not be touched
+            decoy = os.path.join(tdir, 'expired')
+            os.mkdir(decoy)
+            with CurrentDir(tdir):
+                books.clean_final(interval=60)
+            self.ae(sorted(os.listdir(fdir)), sorted(keep))
+            self.assertTrue(os.path.exists(decoy))
+
+    # }}}
