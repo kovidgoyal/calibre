@@ -457,6 +457,7 @@ class ContentTest(LibraryBaseTest):
             TemporaryDirectory() as tdir,
             patch.object(books, 'books_cache_dir', return_value=tdir),
             patch.object(books, 'last_final_clean_time', 0),
+            patch.object(books, 'TOUCH_INTERVAL', 30),
         ):
             fdir = os.path.join(tdir, 'f')
             old = time.time() - 120
@@ -493,6 +494,22 @@ class ContentTest(LibraryBaseTest):
             # requests for files that do not exist do not keep a book
             entry(books.book_hash(db.library_id, 1, 'EPUB', 3, 1))
             book_file(3, 'missing.html', http.client.NOT_FOUND)
+            # requests for directories are not found and do not keep a book
+            os.mkdir(os.path.join(fdir, entry(books.book_hash(db.library_id, 1, 'EPUB', 4, 1)), 'images'))
+            book_file(4, 'images', http.client.NOT_FOUND)
+            # a recently accessed book is not touched again on every request
+            recent = os.path.join(fdir, entry(books.book_hash(db.library_id, 1, 'EPUB', 5, 1), expired=False), 'calibre-book-manifest.json')
+            keep.append(os.path.basename(os.path.dirname(recent)))
+            recent_mtime = time.time() - 10
+            os.utime(recent, (recent_mtime, recent_mtime))
+            book_file(5, 'index.html', http.client.OK)
+            self.ae(os.path.getmtime(recent), recent_mtime)
+            # stray files are removed once expired
+            for name in ('stray-old', 'stray-new'):
+                with open(os.path.join(fdir, name), 'w') as f:
+                    f.write('x')
+            os.utime(os.path.join(fdir, 'stray-old'), (old, old))
+            keep.append('stray-new')
             # a same named directory in the working directory must not be touched
             decoy = os.path.join(tdir, 'expired')
             os.mkdir(decoy)

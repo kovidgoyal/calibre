@@ -6,7 +6,6 @@ import json as jsonlib
 import os
 import tempfile
 import time
-from contextlib import suppress
 from functools import partial
 from hashlib import sha256
 from threading import Lock, RLock
@@ -111,21 +110,46 @@ def queue_job(ctx: Context, copy_format_to: Callable[[IO[bytes]], object], bhash
 
 
 last_final_clean_time: float = 0
+# Rendered books not accessed for this long are deleted from the cache
+CLEAN_INTERVAL: float = 24 * 60 * 60
+# Mark a book as in use at most once every this many seconds while its files
+# are being downloaded, to avoid a filesystem write for every file
+TOUCH_INTERVAL: float = CLEAN_INTERVAL / 24
 
 
 def last_access_path(entry: str) -> str:
     # The mtime of the manifest is the last time the book was opened. Entries
     # left without one by a failed force reload or an incomplete delete use
-    # the mtime of their directory instead.
+    # their own mtime instead, as do stray files.
     mpath = os.path.join(entry, 'calibre-book-manifest.json')
     try:
         os.stat(mpath)
-    except FileNotFoundError:
+    except FileNotFoundError, NotADirectoryError:
         return entry
     return mpath
 
 
-def clean_final(interval: float = 24 * 60 * 60) -> None:
+def mark_in_use(ctx: Context, base: str) -> None:
+    # Called after a file from the rendered book at base has been opened, to
+    # stop clean_final() from deleting the book while it is being read.
+    try:
+        path = last_access_path(base)
+        if time.time() - os.path.getmtime(path) < TOUCH_INTERVAL:
+            # Recently marked, far from expiry, no need to take the lock
+            return
+        # Serialize with clean_final() which runs under cache_lock so that a
+        # book cannot be deleted between its expiry check and its removal
+        # after having been marked here
+        with cache_lock:
+            os.utime(path, None)
+    except FileNotFoundError:
+        pass  # the book was deleted after the file was opened, nothing to keep
+    except OSError as e:
+        if ctx.log is not None:
+            ctx.log.warn(f'Failed to mark rendered book {base!r} as in use, it may be removed from the cache while being read: {e}')
+
+
+def clean_final(interval: float = CLEAN_INTERVAL) -> None:
     global last_final_clean_time
     now = time.time()
     if now - last_final_clean_time < interval:
@@ -229,16 +253,14 @@ def book_file(ctx: Context, rd: RequestData, book_id: int, fmt: str, size: int, 
         mpath = path_from_root(base, name)
     except ValueError:
         raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
-    with cache_lock:
-        try:
-            ans = rd.filesystem_file_with_custom_etag(open(mpath, 'rb'), bhash, name)  # ruff: ignore[open-file-with-context-handler]
-        except OSError as e:
-            if e.errno != errno.ENOENT:
-                raise
-            raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
-        # Mark the book as in use so clean_final() does not delete it while it is being downloaded
-        with suppress(OSError):
-            os.utime(last_access_path(base), None)
+    try:
+        ans = rd.filesystem_file_with_custom_etag(open(mpath, 'rb'), bhash, name)  # ruff: ignore[open-file-with-context-handler]
+    except OSError as e:
+        # Opening a directory fails with EACCES on Windows
+        if e.errno not in (errno.ENOENT, errno.EISDIR, errno.ENOTDIR) and not os.path.isdir(mpath):
+            raise
+        raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
+    mark_in_use(ctx, base)
     return ans
 
 
