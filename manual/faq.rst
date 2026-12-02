@@ -829,16 +829,6 @@ There can be several causes for this:
       Safe mode and see if it works. A known culprit is the `Sunshine
       <https://github.com/LizardByte/Sunshine>`__ screen sharing software.
 
-    * If you get an error about calibre not being able to open a file because it is in use by another program, do the following:
-
-       * Uninstall calibre
-       * Reboot your computer
-       * Re-install calibre. But do not start calibre from the installation wizard.
-       * Temporarily disable your antivirus program (disconnect from the Internet before doing so, to be safe)
-       * Look inside the folder you chose for your calibre library. If you see a file named metadata.db, delete it.
-       * Start calibre
-       * From now on you should be able to start calibre normally.
-
     * If you get an error about a Python function terminating unexpectedly after upgrading calibre, first uninstall calibre, then delete the folders (if they exist)
       :file:`C:\\Program Files\\Calibre` and :file:`C:\\Program Files\\Calibre2`. Now re-install and you should be fine.
     * If you get an error in the :guilabel:`Welcome wizard` on an initial run of calibre, try choosing a folder like :file:`C:\\library` as the calibre library (calibre sometimes
