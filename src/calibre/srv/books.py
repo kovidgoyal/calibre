@@ -6,6 +6,7 @@ import json as jsonlib
 import os
 import tempfile
 import time
+from contextlib import suppress
 from functools import partial
 from hashlib import sha256
 from threading import Lock, RLock
@@ -112,6 +113,18 @@ def queue_job(ctx: Context, copy_format_to: Callable[[IO[bytes]], object], bhash
 last_final_clean_time: float = 0
 
 
+def last_access_path(entry: str) -> str:
+    # The mtime of the manifest is the last time the book was opened. Entries
+    # left without one by a failed force reload or an incomplete delete use
+    # the mtime of their directory instead.
+    mpath = os.path.join(entry, 'calibre-book-manifest.json')
+    try:
+        os.stat(mpath)
+    except FileNotFoundError:
+        return entry
+    return mpath
+
+
 def clean_final(interval: float = 24 * 60 * 60) -> None:
     global last_final_clean_time
     now = time.time()
@@ -120,13 +133,14 @@ def clean_final(interval: float = 24 * 60 * 60) -> None:
     last_final_clean_time = now
     fdir = os.path.join(books_cache_dir(), 'f')
     for x in os.listdir(fdir):
+        path = os.path.join(fdir, x)
         try:
-            tm = os.path.getmtime(os.path.join(fdir, x, 'calibre-book-manifest.json'))
+            tm = os.path.getmtime(last_access_path(path))
         except OSError:
             continue
         if now - tm >= interval:
             # This book has not been accessed for a long time, delete it
-            safe_remove(x)
+            safe_remove(path)
 
 
 def rename_with_retry(a: str, b: str, sleep_time: float = 1) -> None:
@@ -215,12 +229,17 @@ def book_file(ctx: Context, rd: RequestData, book_id: int, fmt: str, size: int, 
         mpath = path_from_root(base, name)
     except ValueError:
         raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
-    try:
-        return rd.filesystem_file_with_custom_etag(open(mpath, 'rb'), bhash, name)
-    except OSError as e:
-        if e.errno != errno.ENOENT:
-            raise
-        raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
+    with cache_lock:
+        try:
+            ans = rd.filesystem_file_with_custom_etag(open(mpath, 'rb'), bhash, name)  # ruff: ignore[open-file-with-context-handler]
+        except OSError as e:
+            if e.errno != errno.ENOENT:
+                raise
+            raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
+        # Mark the book as in use so clean_final() does not delete it while it is being downloaded
+        with suppress(OSError):
+            os.utime(last_access_path(base), None)
+    return ans
 
 
 @endpoint('/book-get-last-read-position/{library_id}/{+which}', postprocess=json)
