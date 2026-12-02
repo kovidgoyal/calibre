@@ -307,10 +307,13 @@ remove all non-breaking-space entities, or may include false positive matches re
     line-unwrap factor can be reduced if you want to 'force' calibre to unwrap lines.
 
 :guilabel:`Line-unwrap factor`
-    This option controls the algorithm calibre uses to remove hard line breaks. For example, if the value of this
-    option is 0.4, that means calibre will remove hard line breaks from the end of lines whose lengths are less
-    than the length of 40% of all lines in the document. If your document only has a few line breaks which need
-    correction, then this value should be reduced to somewhere between 0.1 and 0.2.
+    This option controls the algorithm calibre uses to remove hard line breaks. calibre uses it to compute a
+    threshold line length from the distribution of line lengths in the document. For example, if the value of
+    this option is 0.4, the threshold is the length at roughly the 40th percentile of line lengths. A hard line
+    break is removed only if the line before it is at least as long as this threshold and does not end with
+    sentence ending punctuation. Shorter lines are assumed to be genuine paragraph endings and are left alone.
+    Lowering this value causes more lines to be unwrapped. If your document only has a few line breaks which
+    need correction, then this value should be reduced to somewhere between 0.1 and 0.2.
 
 :guilabel:`Detect and markup unformatted chapter headings and sub headings`
     If your document does not have chapter headings and titles formatted differently from the rest of the text,
@@ -733,7 +736,11 @@ TXT input supports a number of options to differentiate how paragraphs are detec
         expression to "//h:h1" is the easiest way to have a proper table of contents generated from a TXT document.
         You can learn more about the Markdown syntax at `daringfireball <https://daringfireball.net/projects/markdown/syntax>`_.
 
-    :guilabel:`Formatting style: None`
+    :guilabel:`Formatting style: Textile`
+        Process the document using the Textile markup language. You can learn more about the Textile syntax at
+        `textile-lang <https://textile-lang.com>`_.
+
+    :guilabel:`Formatting style: plain`
         Applies no special formatting to the text, the document is converted to HTML with no other changes.
 
 .. _pdfconversion:
