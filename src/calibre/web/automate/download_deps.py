@@ -520,6 +520,26 @@ class Installer:
             return False
         return os.path.isdir(version_dir) and self.is_complete(version_dir)
 
+    def is_present(self) -> bool:
+        """Whether some version is installed, so that using this dependency
+        does not need anything to be downloaded. Does not lock anything or
+        create any files, so it is cheap enough to call from the GUI thread,
+        but the answer can be out of date by the time it is acted upon."""
+        try:
+            with open(os.path.join(self.install_dir, METADATA_FILE_NAME), 'rb') as f:
+                metadata = read_metadata(f)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            # On Windows the metadata file cannot be read while another process
+            # has it locked, so look for a complete install directly
+            try:
+                names = os.listdir(self.install_dir)
+            except OSError:
+                return False
+            return any(self.is_installed(x) for x in names)
+        return self.is_installed(metadata.get('version', ''))
+
     def remove_unused_versions(self, keep: str) -> None:
         """Remove all versions other than keep that are not in use. Those that
         are in use are tried again on the next call."""
@@ -963,6 +983,19 @@ def use_camoufox(allow_prerelease: bool = False) -> tuple[Install, VersionLock |
     if (sc := system_camoufox()) is not None:
         return Install(sc.binary, system_camoufox_version(sc)), None
     return camoufox_installer.use(allow_prerelease=allow_prerelease)
+
+
+def camoufox_download_needed() -> bool:
+    """Whether using camoufox means first downloading it, as calibre was not
+    built to use a system camoufox and none has been downloaded yet. Downloads
+    nothing itself, see :meth:`Installer.is_present`."""
+    try:
+        sc = system_camoufox()
+    except OSError, ValueError:
+        # A broken system camoufox specification causes camoufox_install()
+        # to fail, rather than to download anything
+        return False
+    return sc is None and not camoufox_installer.is_present()
 
 
 live: ModuleType | None = None
