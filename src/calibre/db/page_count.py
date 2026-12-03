@@ -14,7 +14,7 @@ import apsw
 from calibre.constants import cache_dir
 from calibre.customize.ui import all_input_formats
 from calibre.db.constants import Pages
-from calibre.library.page_count import Server
+from calibre.library.page_count import PageCountAborted, Server, timeout_for_file
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.config import prefs
 from calibre.utils.date import utcnow
@@ -123,6 +123,8 @@ class MaintainPageCounts(Thread):
             return
         try:
             pages = self.count_book(db, book_id, server)
+        except PageCountAborted:
+            return None
         except Exception as e:
             import traceback
 
@@ -192,7 +194,9 @@ class MaintainPageCounts(Thread):
                 self.note_format_size(db, book_id, fmt, fmt_size)
                 try:
                     self.count_callback(fmt_file)
-                    pages = server.count_pages(fmt_file)
+                    pages = server.count_pages(fmt_file, timeout=timeout_for_file(fmt_file), abort=self.shutdown_event.is_set)
+                except PageCountAborted:
+                    raise
                 except Exception as e:
                     import traceback
 

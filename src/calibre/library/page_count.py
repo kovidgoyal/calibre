@@ -9,6 +9,9 @@ from contextlib import closing, suppress
 from math import ceil
 from multiprocessing import Pipe
 from operator import itemgetter
+from queue import Queue
+from threading import Event, Thread
+from time import monotonic
 from typing import TYPE_CHECKING, Self
 
 from lxml import etree
@@ -28,7 +31,7 @@ from calibre.utils.logging import DevNull
 from calibre_extensions.speedup import barename, get_num_of_significant_chars
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from unittest import TestCase
 
     from lxml.etree import _Element
@@ -222,6 +225,23 @@ def count_pages(pathtoebook: str, executor: Executor | None = None) -> int:
                 return count_pages_oeb(pathtoebook, tdir, executor=executor)
 
 
+class PageCountTimeout(TimeoutError):
+    pass
+
+
+class PageCountAborted(Exception):
+    pass
+
+
+def timeout_for_file(path: str) -> float:
+    "Generous per-book time limit, scaled by file size, so that pathological books cannot block counting forever"
+    try:
+        sz = os.path.getsize(path)
+    except OSError:
+        sz = 0
+    return 120 + 20 * sz / (1024 * 1024)
+
+
 class Server:
     ALGORITHM = 4
 
@@ -243,31 +263,55 @@ class Server:
             self.worker = start_pipe_worker(cmd, pass_fds=(write_pipe.fileno(),), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.tasks_run_by_worker = 0
 
-    def shutdown_worker(self) -> None:
+    def shutdown_worker(self, kill: bool = False) -> None:
         if self.worker is not None:
             w, self.worker = self.worker, None
             self.read_pipe.close()
             w_stdin = w.stdin
             assert w_stdin is not None
-            w_stdin.close()
-            if w.wait(1) is None:
+            with suppress(OSError):
+                w_stdin.close()
+            if not kill:
+                with suppress(subprocess.TimeoutExpired):
+                    w.wait(1)
+            if w.returncode is None:
                 w.kill()
                 w.wait()
 
-    def count_pages(self, path: str) -> int | tuple[str, str]:
+    def count_pages(self, path: str, timeout: float | None = None, abort: Callable[[], bool] | None = None) -> int | tuple[str, str]:
+        """
+        Count pages in the specified file. If timeout is not None and counting
+        takes longer than timeout seconds, the worker is killed and
+        PageCountTimeout is raised. If abort is specified, it is called
+        periodically and if it returns True the worker is killed and
+        PageCountAborted is raised.
+        """
         self.ensure_worker()
         encoded_path = path.encode().hex() + os.linesep
         worker = self.worker
         assert worker is not None
         stdin = worker.stdin
         assert stdin is not None
-        stdin.write(encoded_path.encode())
-        stdin.flush()
-        self.tasks_run_by_worker += 1
         try:
+            stdin.write(encoded_path.encode())
+            stdin.flush()
+            self.tasks_run_by_worker += 1
+            deadline = None if timeout is None else monotonic() + timeout
+            while True:
+                if abort is not None and abort():
+                    raise PageCountAborted(f'Counting pages in {path} was aborted')
+                wait_for = 0.1
+                if deadline is not None:
+                    if (remaining := deadline - monotonic()) <= 0:
+                        raise PageCountTimeout(f'Counting pages in {path} took longer than {timeout:.1f} seconds')
+                    wait_for = min(wait_for, remaining)
+                if self.read_pipe.poll(wait_for):
+                    break
+                if worker.poll() is not None:
+                    raise ChildProcessError(f'Page counting worker process exited with code: {worker.returncode}')
             return eintr_retry_call(self.read_pipe.recv)
-        except Exception:
-            self.shutdown_worker()
+        except BaseException:
+            self.shutdown_worker(kill=True)
             raise
 
     def __enter__(self) -> Self:
@@ -277,12 +321,36 @@ class Server:
         self.shutdown_worker()
 
 
+def read_requests(requests: Queue[str | None], busy: Event, stdin_closed: Event) -> None:
+    # Read requests in a thread so that if the parent process dies while we
+    # are busy counting pages, we exit immediately rather than lingering as an
+    # orphan until counting finishes. Temporary files are cleaned up by
+    # safe_atexit even on abrupt exit.
+    for line in sys.stdin:
+        requests.put(line)
+    # The main thread sets busy before checking stdin_closed and we set
+    # stdin_closed before checking busy, so at least one of us notices the
+    # parent has gone away.
+    stdin_closed.set()
+    requests.put(None)
+    if busy.is_set():
+        os._exit(0)
+
+
 def serve_requests(pipe: Connection) -> None:
     executor = ThreadPoolExecutor()
-    for i, line in enumerate(sys.stdin):
-        path = bytes.fromhex(line.rstrip()).decode()
+    requests: Queue[str | None] = Queue()
+    busy, stdin_closed = Event(), Event()
+    Thread(target=read_requests, args=(requests, busy, stdin_closed), daemon=True, name='ReadRequests').start()
+    i = 0
+    while (line := requests.get()) is not None:
+        busy.set()
+        if stdin_closed.is_set():
+            break  # parent is gone, no one is waiting for the result
+        i += 1
         with TemporaryDirectory(suffix=f'.pc{i}') as base_tdir, override_base_dir(base_tdir):
             try:
+                path = bytes.fromhex(line.rstrip()).decode()
                 result = count_pages(path, executor)
             except Exception as e:
                 import traceback
@@ -290,8 +358,14 @@ def serve_requests(pipe: Connection) -> None:
                 result = str(e), traceback.format_exc()
             try:
                 eintr_retry_call(pipe.send, result)
-            except EOFError:
-                break
+            except EOFError, OSError:
+                # Parent is gone. Exit immediately as the stdin reader
+                # thread may be blocked, which can cause a fatal error during
+                # interpreter shutdown.
+                os._exit(0)
+            # Clear busy before removing the temp dir so that a normal
+            # shutdown by the parent does not interrupt the cleanup
+            busy.clear()
 
 
 def worker_main(pipe_fd: int) -> None:
@@ -325,17 +399,37 @@ def test_line_counting(self: TestCase) -> None:
 def test_page_count(self: TestCase) -> None:
     from calibre.utils.resources import get_path as P
 
-    test_line_counting(self)
     files = (
         P('quick_start/eng.epub'),
         P('quick_start/swe.epub'),
         P('quick_start/fra.epub'),
         P('common-english-words.txt'),
     )
-    with Server(max_jobs_per_worker=2) as s:
+    with TemporaryDirectory() as tdir, Server(max_jobs_per_worker=2) as s:
+        if not iswindows:
+            test_hung_worker(self, s, tdir)
+        # also checks that the server is usable after a hung worker was killed
         for x in files:
             res = s.count_pages(x)
             self.assertIsInstance(res, int, f'Counting pages for {x} failed with result: {res}')
+
+
+def test_hung_worker(self: TestCase, s: Server, tdir: str) -> None:
+    # Opening a FIFO for reading blocks until there is a writer, so the worker hangs
+    fifo = os.path.join(tdir, 'hang.txt')
+    os.mkfifo(fifo)
+
+    def check(exc: type[Exception], timeout: float | None = None, abort: Callable[[], bool] | None = None) -> None:
+        s.ensure_worker()
+        w = s.worker
+        assert w is not None
+        with self.assertRaises(exc):
+            s.count_pages(fifo, timeout=timeout, abort=abort)
+        self.assertIsNone(s.worker)
+        self.assertIsNotNone(w.returncode, 'hung worker was not killed')
+
+    check(PageCountTimeout, timeout=0.01)
+    check(PageCountAborted, abort=lambda: True)
 
 
 def develop() -> None:
