@@ -1567,6 +1567,47 @@ class TestCamoufoxBrowser(unittest.TestCase):
 
         self.run_shared(check)
 
+    def test_new_page_not_answered(self) -> None:
+        "A Browser.newPage that is not answered in time is asked again, and the tab it creates late is closed"
+
+        async def check(browser: camoufox.Browser) -> None:
+            connection = browser.connection
+            real_request = connection.request
+            replies: list[asyncio.Future[dict[str, Any]]] = []
+            held_back: list[asyncio.Future[dict[str, Any]]] = []
+
+            def request(method: str, params: Mapping[str, Any] | None = None, session_id: str = '') -> tuple[int, asyncio.Future[dict[str, Any]]]:
+                message_id, reply = real_request(method, params, session_id)
+                if method != 'Browser.newPage':
+                    return message_id, reply
+                replies.append(reply)
+                if held_back:
+                    return message_id, reply
+                # The browser does create the first tab, but its answer only
+                # arrives after the wait for it has been given up on
+                loop = asyncio.get_running_loop()
+                late: asyncio.Future[dict[str, Any]] = loop.create_future()
+                reply.add_done_callback(lambda f: loop.call_later(1, late.set_result, f.result()))
+                held_back.append(late)
+                return message_id, late
+
+            before = set(browser.open_pages)
+            with patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.5), patch.object(connection, 'request', request):
+                page = await browser.new_page(timeout=30)
+            self.assertGreaterEqual(len(replies), 2)
+            # Every attempt that was given up on is answered eventually, after
+            # which the tabs they created are closed
+            await asyncio.wait_for(asyncio.gather(*replies, *held_back), 30)
+            # The browser reports a tab as attached before it answers the
+            # request that created it, so closing it has begun by now
+            self.assertFalse(browser.abandoned_targets)
+            await asyncio.wait_for(asyncio.gather(*browser.closing_abandoned), 30)
+            self.assertEqual(set(browser.open_pages) - before, {page})
+            self.assertEqual(await browser.popup_pages(), ())
+            self.assertEqual(await page.evaluate('1 + 1'), 2)
+
+        self.run_shared(check)
+
     def test_javascript_errors(self) -> None:
         async def check(browser: camoufox.Browser) -> None:
             page = browser.page

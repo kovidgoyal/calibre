@@ -83,6 +83,11 @@ INPUT_TIMEOUT = 20.0  # seconds, for a single input event
 INPUT_DIAGNOSTIC_TIMEOUT = INPUT_TIMEOUT  # seconds, for each question asked of a browser that stopped accepting input
 LAUNCH_TIMEOUT = 180.0  # seconds, the first launch has to create a fresh profile
 CLOSE_TIMEOUT = 20.0  # seconds to wait for the browser to exit before killing it
+# Browser.newPage has been seen, on Windows, to never be answered at all, while
+# asking again gets a new tab as usual, see Browser.new_page(). It is normally
+# answered well within a second, so this is a long wait for it, but a short one
+# compared to the time the caller is willing to wait in all.
+NEW_PAGE_ATTEMPT_TIMEOUT = 15.0  # seconds
 PROFILE_REMOVE_TIMEOUT = 30.0  # seconds to keep trying to delete the profile directory, see remove_profile_dir()
 MAX_TRACKED_REQUESTS = 2048  # per page, bounds the memory used to map URLs to network requests
 # A wait that the page itself times out needs the reply to arrive after its own
@@ -1355,10 +1360,24 @@ class Connection:
         self.transport.send(message)
         return self.message_id
 
-    async def send(self, method: str, params: Mapping[str, Any] | None = None, session_id: str = '', timeout: float = DEFAULT_TIMEOUT) -> dict[str, Any]:
+    def request(self, method: str, params: Mapping[str, Any] | None = None, session_id: str = '') -> tuple[int, asyncio.Future[dict[str, Any]]]:
+        """Send a command, returning its id and a future for the message that
+        answers it, which stays registered until that message arrives."""
         future: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         message_id = self.send_nowait(method, params, session_id)
         self.replies[message_id] = future
+        return message_id, future
+
+    @staticmethod
+    def result_of(method: str, message: Mapping[str, Any]) -> dict[str, Any]:
+        """The result carried by the message that answers method, raising the error it carries instead, if any."""
+        if (error := message.get('error')) is not None:
+            raise ProtocolError(method, error.get('message') or 'Unknown error', error.get('data') or '')
+        # A method with no return value produces a message with no result at all
+        return message.get('result') or {}
+
+    async def send(self, method: str, params: Mapping[str, Any] | None = None, session_id: str = '', timeout: float = DEFAULT_TIMEOUT) -> dict[str, Any]:
+        message_id, future = self.request(method, params, session_id)
         try:
             async with asyncio.timeout(timeout):
                 message = await future
@@ -1368,10 +1387,7 @@ class Connection:
             # Also when the wait is cancelled, so that a reply nobody wants any
             # more is not waited for indefinitely
             self.replies.pop(message_id, None)
-        if (error := message.get('error')) is not None:
-            raise ProtocolError(method, error.get('message') or 'Unknown error', error.get('data') or '')
-        # A method with no return value produces a message with no result at all
-        return message.get('result') or {}
+        return self.result_of(method, message)
 
     def close(self) -> None:
         if self.transport is not None:
@@ -3689,6 +3705,11 @@ class Browser:
         self.pages: dict[str, Page] = {}
         self.pending_pages: dict[str, asyncio.Future[Page]] = {}
         self.new_pages: list[Page] = []
+        # Tabs asked for by a Browser.newPage that was given up on, which the
+        # browser created after all, and which are closed when they attach,
+        # see request_new_page()
+        self.abandoned_targets: set[str] = set()
+        self.closing_abandoned: set[asyncio.Task[None]] = set()
         # Held for the whole of a mouse gesture, and by which task, see Mouse.gesture()
         self.mouse_lock = asyncio.Lock()
         self.mouse_lock_holder: asyncio.Task[Any] | None = None
@@ -3807,7 +3828,10 @@ class Browser:
                 page = Page(self, params['sessionId'], info['targetId'], info.get('openerId') or '')
                 self.pages[info['targetId']] = page
                 self.connection.event_handlers[page.session_id] = page.handle_event
-                if (future := self.pending_pages.pop(info['targetId'], None)) is not None and not future.done():
+                if info['targetId'] in self.abandoned_targets:
+                    self.abandoned_targets.discard(info['targetId'])
+                    self.close_abandoned(page)
+                elif (future := self.pending_pages.pop(info['targetId'], None)) is not None and not future.done():
                     future.set_result(page)
                 else:
                     self.new_pages.append(page)
@@ -3849,8 +3873,7 @@ class Browser:
         automated browser away, so tabs are addressed by their handle rather
         than by being focused.
         """
-        result = await self.connection.send('Browser.newPage', {'browserContextId': self.browser_context_id}, timeout=timeout)
-        target_id = result['targetId']
+        target_id = (await self.request_new_page(timeout))['targetId']
         page = self.pages.get(target_id)
         if page is None:
             future: asyncio.Future[Page] = asyncio.get_running_loop().create_future()
@@ -3862,6 +3885,60 @@ class Browser:
         if url:
             await page.open(url, wait=wait, timeout=timeout)
         return page
+
+    async def request_new_page(self, timeout: float) -> dict[str, Any]:
+        """Ask the browser for a new tab, asking again if it does not answer.
+
+        Browser.newPage has been seen, on Windows, to never be answered, while
+        asking again works. A request that is given up on can still be answered
+        later, so the tab it creates then is closed, rather than being left
+        open for a popup of some other tab, see abandon_new_page().
+        """
+        method = 'Browser.newPage'
+        deadline = time.monotonic() + timeout
+        attempt = 0
+        while True:
+            attempt += 1
+            remaining = max(0.0, deadline - time.monotonic())
+            wait = min(remaining, NEW_PAGE_ATTEMPT_TIMEOUT)
+            _, reply = self.connection.request(method, {'browserContextId': self.browser_context_id})
+            try:
+                async with asyncio.timeout(wait):
+                    # Shielded so that the reply is still received after the
+                    # wait for it ends, see abandon_new_page()
+                    message = await asyncio.shield(reply)
+            except TimeoutError:
+                reply.add_done_callback(self.abandon_new_page)
+                if wait >= remaining:
+                    raise TimeoutExceeded(f'{method} did not complete in {timeout} seconds, after {attempt} attempts')
+                debug(f'{method} did not complete in {wait} seconds, asking again')
+                continue
+            except BaseException:
+                # Cancelled, which does not stop the browser creating the tab
+                reply.add_done_callback(self.abandon_new_page)
+                raise
+            return self.connection.result_of(method, message)
+
+    def abandon_new_page(self, reply: asyncio.Future[dict[str, Any]]) -> None:
+        """Close the tab created by a Browser.newPage nobody waits for any more."""
+        if reply.cancelled() or reply.exception() is not None:
+            return
+        target_id = (reply.result().get('result') or {}).get('targetId')
+        if not target_id:
+            return
+        if (page := self.pages.get(target_id)) is None:
+            # It is closed once it attaches, see handle_event()
+            self.abandoned_targets.add(target_id)
+        else:
+            self.close_abandoned(page)
+
+    def close_abandoned(self, page: Page) -> None:
+        if page in self.new_pages:
+            self.new_pages.remove(page)
+        debug(f'Closing the tab {page.target_id} from a Browser.newPage that was given up on')
+        task = asyncio.ensure_future(page.close())
+        self.closing_abandoned.add(task)
+        task.add_done_callback(self.closing_abandoned.discard)
 
     async def popup_pages(self, opener: Page | None = None) -> tuple[Page, ...]:
         """Tabs the pages themselves opened, for example by a link with
