@@ -510,9 +510,38 @@ class Quickview(QDialog, Ui_Quickview):
                 self.follow_library_view = follow_library_view
                 gui = self.gui
                 assert gui is not None
+                restrictions_cleared = self.search_hidden_by_restrictions(self.last_search)
+                if restrictions_cleared:
+                    # Clearing the restrictions clears the search box, so this
+                    # must be done before setting the search string
+                    gui.apply_virtual_library()
+                    gui.clear_additional_restriction()
                 gui.search.set_search_string(self.last_search)
+                if restrictions_cleared:
+                    # Delay showing the message as the status bar clears its
+                    # message when the book count changes after the search
+                    msg = _('Virtual library cleared to show all matching books')
+                    QTimer.singleShot(0, partial(gui.status_bar.show_message, msg, 5000, show_notification=False))
             finally:
                 self.follow_library_view = True
+
+    def search_hidden_by_restrictions(self, query: str) -> bool:
+        """
+        Return True if the Virtual library or additional restriction hide some
+        of the books matched by query
+        """
+        db = self.db
+        assert db is not None
+        view = db.data
+        if not view.search_restriction_applied():
+            return False
+        try:
+            all_ids = db.new_api.search(query)
+            visible_ids = view.search_getting_ids(query, view.get_search_restriction(), sort_results=False)
+        except Exception:
+            traceback.print_exc()
+            return False
+        return len(all_ids) > len(visible_ids)
 
     def book_was_changed(self, mi: Metadata) -> None:
         """
