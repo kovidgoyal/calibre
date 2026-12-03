@@ -1941,7 +1941,9 @@ class DeviceBooksModel(BooksModel):  # {{{
         def author_key(x: int) -> bytes | str:
             try:
                 ax = self.db[x].author_sort
-                if not ax:
+                # Metadata uses Unknown as the default author sort, so books
+                # without one would otherwise all sort the same
+                if not ax or ax == self.unknown:
                     raise Exception('')
             except Exception:
                 try:
