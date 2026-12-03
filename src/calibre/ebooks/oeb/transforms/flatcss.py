@@ -35,6 +35,18 @@ if TYPE_CHECKING:
 
 COLLAPSE = re.compile(r'[ \t\r\n\v]+')
 STRIPNUM = re.compile(r'[-0-9]+$')
+ABSOLUTE_LENGTH = re.compile(r'[0-9.](pt|px|in|cm|mm|pc|q)$', re.IGNORECASE)
+
+
+def line_height_scales_with_font(style: Style) -> bool:
+    "Whether the line height of this element scales with its font size, i.e. it is not an absolute length"
+    s: Style | None = style
+    while s is not None:
+        val = s.get('line-height')
+        if val is not None and val != 'inherit':
+            return ABSOLUTE_LENGTH.search(val.strip()) is None
+        s = s._get_parent()
+    return True  # line-height: normal
 
 
 def asfloat(value: object, default: float) -> float:
@@ -524,12 +536,22 @@ class CSSFlattener:
                 except ZeroDivisionError:
                     cssdict['font-size'] = f'{fsize:.1f}pt'
                 psize = fsize
+            else:
+                # The font size is inherited, so it is the rescaled font size
+                # of the parent, not the font size in the source
+                fsize = psize
 
         try:
             minlh = self.context.minimum_line_height / 100.0
             slh = style['line-height']
-            if not is_drop_cap and isinstance(slh, numbers.Number) and slh < minlh * fsize:
-                cssdict['line-height'] = str(minlh)
+            if not is_drop_cap and isinstance(slh, (int, float)):
+                # slh is computed using the font size in the source, relative
+                # line heights scale with the font size when it is rescaled,
+                # absolute ones do not
+                if fsize != font_size and isinstance(font_size, (int, float)) and font_size > 0 and line_height_scales_with_font(style):
+                    slh *= fsize / font_size
+                if slh < minlh * fsize:
+                    cssdict['line-height'] = str(minlh)
         except Exception:
             self.oeb.logger.exception('Failed to set minimum line-height')
 

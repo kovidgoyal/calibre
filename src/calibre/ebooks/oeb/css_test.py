@@ -288,6 +288,51 @@ class ConversionTest(unittest.TestCase):
             # Invalid colors of <font> are dropped
             self.assertNotIn('color:;', css.replace(' ', ''))
 
+    def test_minimum_line_height_with_rescaling(self) -> None:
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.ebooks.oeb.polish.container import get_container
+
+        with TemporaryDirectory() as tdir:
+            src = os.path.join(tdir, 'index.html')
+            with open(src, 'w') as f:
+                f.write(
+                    HTML.format(
+                        head='<style>body { font-size: 12pt } .abs { line-height: 14.4pt } .rel { line-height: 1.3 }</style>',
+                        body='<p class="abs">a</p><div class="abs"><p>b</p></div><p class="rel">c</p>',
+                    )
+                )
+            dest = os.path.join(tdir, 'out.epub')
+            p = Plumber(src, dest, DevNull())
+            p.merge_ui_recommendations([('no_default_epub_cover', True, 1), ('base_font_size', 15, 1)])
+            p.run()
+            c = get_container(dest, tweak_mode=True)
+            css = c.raw_data('stylesheet.css', decode=True)
+            assert isinstance(css, str)
+            (name,) = (n for n, mt in c.mime_map.items() if mt in ('application/xhtml+xml', 'text/html') and 'titlepage' not in n)
+            root = c.parsed(name)
+            assert isinstance(root, etree._Element)
+
+            def line_height(text: str, parent: bool = False) -> str | None:
+                (e,) = root.xpath(f'//*[local-name()="p" and text()="{text}"]')
+                if parent:
+                    e = e.getparent()
+                ans = None
+                for cls in e.get('class', '').split():
+                    rule = css.partition(f'.{cls} {{')[2].partition('}')[0]
+                    for line in rule.splitlines():
+                        k, _, v = line.partition(':')
+                        if k.strip() == 'line-height':
+                            ans = v.strip().rstrip(';')
+                return ans
+
+            # Absolute line heights do not scale with the font size, so must be
+            # increased to the minimum line height, even when the font size is
+            # inherited
+            self.assertEqual(line_height('a'), '1.2')
+            self.assertEqual(line_height('b', parent=True), '1.2')
+            # Relative line heights scale with the font size and must not be reduced
+            self.assertEqual(line_height('c'), '1.3')
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
