@@ -1130,6 +1130,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.gui2.geometry import find_tests
 
         a(find_tests())
+        from calibre.gui2.dialogs.disabled_confirmations import find_tests
+
+        a(find_tests())
         if iswindows:
             from calibre.utils.windows.wintest import find_tests
 

@@ -118,7 +118,14 @@ class ConfirmMerge(Dialog):
         gprefs.set(self.save_alternate_cover_cb.objectName(), self.save_alternate_cover_cb.isChecked())
 
     def toggle(self) -> None:
-        dynamic[confirm_config_name(self.conf_name)] = self.confirm.isChecked()
+        from calibre.gui2.dialogs.disabled_confirmations import PromptKind, forget_disabled_confirmation, remember_disabled_confirmation
+
+        show_again = self.confirm.isChecked()
+        dynamic[confirm_config_name(self.conf_name)] = show_again
+        if show_again:
+            forget_disabled_confirmation(dynamic, PromptKind.again, self.conf_name)
+        else:
+            remember_disabled_confirmation(dynamic, PromptKind.again, self.conf_name, self.windowTitle(), self.msg)
 
     def sizeHint(self) -> QSize:
         ans = Dialog.sizeHint(self)

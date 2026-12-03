@@ -267,7 +267,7 @@ If not checked, the values can be Yes or No.</string>
         </sizepolicy>
        </property>
        <property name="text">
-        <string>Reset all disabled &amp;confirmation dialogs</string>
+        <string>Manage disabled &amp;confirmation dialogs...</string>
        </property>
       </widget>
      </item>

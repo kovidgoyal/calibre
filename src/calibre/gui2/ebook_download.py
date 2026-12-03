@@ -8,10 +8,9 @@ from typing import TYPE_CHECKING
 
 from mechanize import MozillaCookieJar
 
-from calibre import browser
+from calibre import browser, confirm_config_name
 from calibre.ebooks import BOOK_EXTENSIONS
 from calibre.gui2 import Dispatcher, gprefs
-from calibre.gui2.dialogs.message_box import MessageBox
 from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.ptempfile import PersistentTemporaryDirectory
 from calibre.utils.filenames import ascii_filename
@@ -32,30 +31,24 @@ if TYPE_CHECKING:
     from calibre.web import DownloadResponse
 
 
-class DownloadInfo(MessageBox):
-    def __init__(self, filename: str, parent: QWidget | None = None) -> None:
-        MessageBox.__init__(
-            self,
-            MessageBox.INFO,
-            _('Downloading book'),
-            _('The book {0} will be downloaded and added to your calibre library automatically.').format(filename),
-            show_copy_button=False,
-            parent=parent,
-        )
-        self.toggle_checkbox.setChecked(True)
-        self.toggle_checkbox.setVisible(True)
-        self.toggle_checkbox.setText(_('Show this message again'))
-        self.toggle_checkbox.toggled.connect(self.show_again_changed)
-        self.resize_needed.emit()
-
-    def show_again_changed(self) -> None:
-        gprefs.set('show_get_books_download_info', self.toggle_checkbox.isChecked())
-
-
 def show_download_info(filename: str, parent: QWidget | None = None) -> None:
-    if not gprefs.get('show_get_books_download_info', True):
-        return
-    DownloadInfo(filename, parent).exec()
+    from calibre.gui2 import dynamic
+    from calibre.gui2.dialogs.confirm_delete import confirm
+
+    name = 'get_books_download_info'
+    if gprefs.get('show_get_books_download_info') is False:
+        # Migrate the setting from older calibre versions
+        dynamic[confirm_config_name(name)] = False
+        del gprefs['show_get_books_download_info']
+    confirm(
+        _('The book {0} will be downloaded and added to your calibre library automatically.').format(filename),
+        name,
+        parent,
+        pixmap='dialog_information.png',
+        title=_('Downloading book'),
+        show_cancel_button=False,
+        confirm_msg=_('&Show this message again'),
+    )
 
 
 def get_download_filename(response: DownloadResponse) -> str:

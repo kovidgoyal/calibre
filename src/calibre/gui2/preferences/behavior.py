@@ -11,7 +11,7 @@ from calibre.constants import iswindows
 from calibre.customize.ui import all_input_formats, available_output_formats
 from calibre.ebooks import BOOK_EXTENSIONS
 from calibre.ebooks.oeb.iterator import is_supported
-from calibre.gui2 import config, dynamic, gprefs, info_dialog
+from calibre.gui2 import config, info_dialog
 from calibre.gui2.actions.choose_library import get_change_library_action_plugin
 from calibre.gui2.preferences import ConfigWidgetBase, Setting, get_move_count, test_widget
 from calibre.gui2.preferences.behavior_ui import Ui_Form
@@ -187,15 +187,10 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
     # }}}
 
     def reset_confirmation_dialogs(self, *args: object) -> None:
-        from calibre.gui2.tweak_book import tprefs
-        from calibre.gui2.viewer.config import vprefs
+        from calibre.gui2.dialogs.disabled_confirmations import calibre_sources, manage_disabled_confirmations, reenabled_message
 
-        for confloc in (dynamic, vprefs, tprefs):
-            for key in confloc.keys():
-                if key.endswith('_again') and confloc[key] is False:
-                    confloc[key] = True
-        gprefs['questions_to_auto_skip'] = []
-        info_dialog(self, _('Done'), _('Confirmation dialogs have all been reset'), show=True)
+        if count := manage_disabled_confirmations(calibre_sources(), self):
+            info_dialog(self, _('Done'), reenabled_message(count), show=True)
 
 
 if __name__ == '__main__':

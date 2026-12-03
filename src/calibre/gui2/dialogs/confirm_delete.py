@@ -84,6 +84,8 @@ class Dialog(QDialog):
 
         self.name = name
         self.config_set = config_set
+        self.title_text = self.windowTitle()
+        self.msg_text = msg
 
         self.resize(self.sizeHint())
         standard_btn = bb.button(standard_button)
@@ -100,7 +102,14 @@ class Dialog(QDialog):
         self.accept()
 
     def toggle(self, *args: object) -> None:
-        self.config_set[confirm_config_name(self.name)] = self.again.isChecked()
+        from calibre.gui2.dialogs.disabled_confirmations import PromptKind, forget_disabled_confirmation, remember_disabled_confirmation
+
+        show_again = self.again.isChecked()
+        self.config_set[confirm_config_name(self.name)] = show_again
+        if show_again:
+            forget_disabled_confirmation(self.config_set, PromptKind.again, self.name)
+        else:
+            remember_disabled_confirmation(self.config_set, PromptKind.again, self.name, self.title_text, self.msg_text)
 
 
 @overload

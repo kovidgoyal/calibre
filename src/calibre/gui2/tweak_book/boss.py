@@ -1125,7 +1125,17 @@ class Boss(QObject):
         cb = QCheckBox(_('Show this popup again'))
         k.addWidget(cb)
         cb.setChecked(True)
-        connect_lambda(cb.toggled, d, lambda d, checked: tprefs.set('skip_ask_to_show_current_diff_for_' + name, not checked))
+
+        def show_again_toggled(checked: bool) -> None:
+            from calibre.gui2.dialogs.disabled_confirmations import PromptKind, forget_disabled_confirmation, remember_disabled_confirmation
+
+            tprefs.set('skip_ask_to_show_current_diff_for_' + name, not checked)
+            if checked:
+                forget_disabled_confirmation(tprefs, PromptKind.diff, name)
+            else:
+                remember_disabled_confirmation(tprefs, PromptKind.diff, name, title, msg)
+
+        cb.toggled.connect(show_again_toggled)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, d)
         k.addWidget(bb)
         bb.accepted.connect(d.accept)

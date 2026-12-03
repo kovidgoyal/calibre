@@ -1025,8 +1025,11 @@ def question_dialog(
         raise Aborted()
 
     if skip_dialog_name is not None and not d.toggle_checkbox.isChecked():
+        from calibre.gui2.dialogs.disabled_confirmations import PromptKind, remember_disabled_confirmation
+
         auto_skip.add(skip_dialog_name)
         prefs.set('questions_to_auto_skip', list(auto_skip))
+        remember_disabled_confirmation(prefs, PromptKind.question, skip_dialog_name, title, msg)
 
     return ret
 
