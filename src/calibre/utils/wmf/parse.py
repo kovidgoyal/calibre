@@ -155,14 +155,14 @@ class WMF:
                 self.log.debug('WMF Record:', size, func)
             self.records.append((func, params))
 
-        for rec in self.records:
-            if not hasattr(rec[0], 'split'):
+        for name, params in self.records:
+            if not isinstance(name, str):
                 continue
-            f = getattr(self, rec[0], None)
+            f = getattr(self, name, None)
             if callable(f):
-                f(rec[1])
+                f(params)
             elif self.verbose > 2:
-                self.log.debug('Ignoring record:', rec[0])
+                self.log.debug('Ignoring record:', name)
 
         self.has_raster_image = len(self.bitmaps) > 0
 
