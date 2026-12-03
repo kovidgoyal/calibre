@@ -8,6 +8,7 @@ import unittest
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
+from unittest.mock import patch
 
 from kgcss import RuleType, Stylesheet
 from lxml import etree
@@ -306,11 +307,14 @@ class ConversionTest(unittest.TestCase):
             dest = os.path.join(tdir, 'out.epub')
             p = Plumber(src, dest, DevNull())
             p.merge_ui_recommendations([('no_default_epub_cover', True, 1), *recommendations])
-            if renderer_base_font_size is not None:
+            if renderer_base_font_size is None:
+                p.run()
+            else:
                 # Simulate an output format whose renderer has a different
-                # default font size, such as PDF
-                p.output_plugin.renderer_base_font_size = lambda opts: renderer_base_font_size  # ty: ignore[invalid-assignment]
-            p.run()
+                # default font size, such as PDF. The plugin object is shared,
+                # so the patch must be undone.
+                with patch.object(p.output_plugin, 'renderer_base_font_size', return_value=renderer_base_font_size):
+                    p.run()
             c = get_container(dest, tweak_mode=True)
             stylesheet = c.raw_data('stylesheet.css', decode=True)
             assert isinstance(stylesheet, str)
@@ -319,8 +323,8 @@ class ConversionTest(unittest.TestCase):
             assert isinstance(root, etree._Element)
 
         def prop(text: str, name: str) -> str | None:
-            if text == 'body':
-                (e,) = root.xpath('//*[local-name()="body"]')
+            if text in ('html', 'body', 'h1'):
+                (e,) = root.xpath(f'//*[local-name()="{text}"]')
             else:
                 (e,) = root.xpath(f'//*[local-name()="p" and text()="{text.rstrip("/")}"]')
                 if text.endswith('/'):
@@ -365,6 +369,29 @@ class ConversionTest(unittest.TestCase):
         prop = self.flattened_css(css, body, [('base_font_size', 12, 1)], renderer_base_font_size=15)
         self.assertEqual(prop('body', 'font-size'), '0.8em')
         self.assertEqual(prop('a', 'line-height'), '15pt')
+        # With font rescaling disabled, font sizes are not changed, so line heights should not be either
+        css = 'body { font-size: 12pt } p { font-size: 11pt; line-height: 14pt }'
+        prop = self.flattened_css(css, '<p>a</p>', [('disable_font_rescaling', True, 1)], renderer_base_font_size=15)
+        self.assertEqual(prop('a', 'line-height'), '14pt')
+
+    def test_inherited_line_height(self) -> None:
+        # Unitless line heights are inherited as is, so are relative to the
+        # font size of the element and must not be reduced to the minimum
+        css = 'body { font-size: 12pt; line-height: 1.5 } h1 { font-size: 24pt }'
+        prop = self.flattened_css(css, '<h1>h</h1><p>a</p>', [])
+        self.assertIsNone(prop('h1', 'line-height'))
+        # em line heights are inherited as an absolute length
+        css = 'body { font-size: 12pt; line-height: 1.5em } h1 { font-size: 24pt }'
+        prop = self.flattened_css(css, '<h1>h</h1><p>a</p>', [])
+        self.assertEqual(prop('h1', 'line-height'), '1.2')
+
+    def test_html_font_size(self) -> None:
+        # The font size of body is relative to the font size of html
+        css = 'html { font-size: 24pt } body { font-size: 12pt }'
+        prop = self.flattened_css(css, '<p>a</p>', [])
+        html_size, body_size = prop('html', 'font-size'), prop('body', 'font-size')
+        assert html_size is not None and body_size is not None
+        self.assertAlmostEqual(float(html_size[:-2]) * float(body_size[:-2]), 1)
 
 
 def find_tests() -> unittest.TestSuite:

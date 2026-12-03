@@ -430,17 +430,23 @@ class TestStyles(BaseTest):
         # atLeast line heights must scale with the font size, otherwise lines
         # overlap when the font size is changed, for example by PDF Output
         from calibre.ebooks.docx.block_styles import ParagraphStyle, read_spacing
+        from calibre.ebooks.docx.char_styles import RunStyle
         from calibre.ebooks.docx.styles import resolve_line_height_at_least
 
         w = self.namespace.namespaces['w']
 
-        def line_height(spacing: str, font_size: float | None = None) -> str | None:
+        def line_height(spacing: str, font_size: float | None = None, run_font_sizes: tuple[float, ...] = ()) -> str | None:
             ppr = etree.fromstring(f'<w:pPr xmlns:w="{w}"><w:spacing {spacing}/></w:pPr>')
             style = ParagraphStyle(self.namespace)
             read_spacing(ppr, style, self.namespace.XPath, self.namespace.get)
             if font_size is not None:
                 style.font_size = font_size
-            resolve_line_height_at_least(style, 12)
+            run_styles = []
+            for sz in run_font_sizes:
+                rs = RunStyle(self.namespace)
+                rs.font_size = sz
+                run_styles.append(rs)
+            resolve_line_height_at_least(style, 12, run_styles)
             return style.css.get('line-height')
 
         self.assertIsNone(line_height('w:line="288" w:lineRule="atLeast"'))
@@ -448,6 +454,9 @@ class TestStyles(BaseTest):
         self.assertEqual(line_height('w:line="384" w:lineRule="atLeast"', font_size=8), '2.4')
         self.assertEqual(line_height('w:line="288" w:lineRule="exact"'), '14.4pt')
         self.assertEqual(line_height('w:line="360"'), '1.5')
+        # Runs with different font sizes cannot use a relative line height
+        self.assertEqual(line_height('w:line="480" w:lineRule="atLeast"', run_font_sizes=(16,)), '24pt')
+        self.assertIsNone(line_height('w:line="480" w:lineRule="atLeast"', run_font_sizes=(20,)))
 
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering

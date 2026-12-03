@@ -116,7 +116,7 @@ class Style:
             self.character_style.resolve_based_on(parent.character_style)
 
 
-def resolve_line_height_at_least(block_style: ParagraphStyle, body_font_size: float) -> None:
+def resolve_line_height_at_least(block_style: ParagraphStyle, body_font_size: float, run_styles: Sequence[RunStyle] = ()) -> None:
     # An atLeast line height in Word means the line is at least that tall
     # but grows to fit its contents. Using it as a fixed CSS line height
     # causes lines to overlap when the font size is changed, for example
@@ -131,8 +131,14 @@ def resolve_line_height_at_least(block_style: ParagraphStyle, body_font_size: fl
         fs = body_font_size
     if fs <= 0:
         return
-    ratio = lh / fs
-    block_style.line_height = f'{ratio:.3g}' if ratio > 1.2 else inherit
+    sizes = {fs} | {rs.font_size for rs in run_styles if isinstance(rs.font_size, (int, float)) and rs.font_size > 0}
+    ratio = lh / max(sizes)
+    if ratio <= 1.2:
+        block_style.line_height = inherit
+    elif len(sizes) == 1:
+        block_style.line_height = f'{ratio:.3g}'
+    # else: the runs have different font sizes, a relative line height would
+    # be applied to each of them, so keep the absolute line height
 
 
 class Styles:
@@ -427,8 +433,8 @@ class Styles:
         if fs is not None:
             self.body_font_size = f'{fs:.3g}pt'
         body_font_size = float(self.body_font_size[:-2])
-        for s in block_styles:
-            resolve_line_height_at_least(s, body_font_size)
+        for p, runs in layers.items():
+            resolve_line_height_at_least(self.resolve_paragraph(p), body_font_size, [self.resolve_run(r) for r in runs])
 
         color = promote_most_common(block_styles, 'color', self.body_color, inherit_means='currentColor')
         if color is not None:

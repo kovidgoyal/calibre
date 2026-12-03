@@ -1372,6 +1372,10 @@ class Plumber:
         # The font size used by the renderer of the output format for the root
         # element, if different from the base font size of the output profile
         rbase = self.output_plugin.renderer_base_font_size(self.opts)
+        if self.opts.disable_font_rescaling:
+            # Font sizes are left as is, so there is no mapping that needs
+            # to account for the renderer
+            rbase = None
         if fbase < 1e-4:
             fbase = float(self.opts.dest.fbase)
             # Font sizes are mapped relative to the output profile, and the

@@ -38,15 +38,15 @@ STRIPNUM = re.compile(r'[-0-9]+$')
 ABSOLUTE_LENGTH = re.compile(r'[0-9.](pt|px|in|cm|mm|pc|q)$', re.IGNORECASE)
 
 
-def line_height_scales_with_font(style: Style) -> bool:
-    "Whether the line height of this element scales with its font size, i.e. it is not an absolute length"
+def declared_line_height(style: Style) -> tuple[Style | None, str]:
+    "The style that declares the line height used by this element and the declared value"
     s: Style | None = style
     while s is not None:
-        val = s.get('line-height')
-        if val is not None and val != 'inherit':
-            return ABSOLUTE_LENGTH.search(val.strip()) is None
+        val = (s.get('line-height') or '').strip()
+        if val and val != 'inherit':
+            return s, val
         s = s._get_parent()
-    return True  # line-height: normal
+    return None, 'normal'
 
 
 def asfloat(value: object, default: float) -> float:
@@ -380,6 +380,30 @@ class CSSFlattener:
         self.oeb.logger.info(f'Source base font size is {sbase:0.5f}pt')
         return sbase
 
+    def rendered_line_height(self, style: Style, slh: float, font_size: float, rendered_fsize: float) -> float:
+        """
+        Convert the line height slh, computed from the font sizes in the source,
+        to the line height that is actually rendered when font sizes are
+        rescaled. Absolute line heights are not rescaled, unitless ones are
+        relative to the rendered font size of the element and em/% ones to the
+        rendered font size of the element they are declared on.
+        """
+        declared_on, val = declared_line_height(style)
+        if ABSOLUTE_LENGTH.search(val) is not None:
+            return slh
+        if val != 'normal':
+            try:
+                return float(val) * rendered_fsize
+            except ValueError:
+                pass
+            if declared_on is not None and declared_on is not style:
+                sfs = declared_on.fontSize
+                if isinstance(sfs, (int, float)) and sfs > 0:
+                    rfs = sfs if self.context.disable_font_rescaling else self.fmap[sfs]
+                    return slh * rfs * self.render_scale / sfs
+                return slh
+        return slh * rendered_fsize / font_size
+
     def clean_edges(self, cssdict: dict[str, str], style: Style, fsize: float) -> None:
         assert self.sbase is not None
         slineh = self.sbase * 1.26
@@ -415,10 +439,11 @@ class CSSFlattener:
         psize: float,
         item_id: str,
         recurse: bool = True,
-    ) -> None:
+    ) -> float:
+        "Flatten the CSS of node, returns the rescaled font size of node"
         node_tag = node.tag
         if not isinstance(node_tag, str) or namespace(node_tag) not in (XHTML_NS, SVG_NS):
-            return
+            return psize
         tag = barename(node_tag)
         style = stylizer.style(node)
         cssdict = style.cssdict()
@@ -556,14 +581,10 @@ class CSSFlattener:
         try:
             minlh = self.context.minimum_line_height / 100.0
             slh = style['line-height']
-            if not is_drop_cap and isinstance(slh, (int, float)):
-                # slh is computed using the font size in the source, relative
-                # line heights scale with the font size when it is rescaled,
-                # absolute ones do not
+            if not is_drop_cap and isinstance(slh, (int, float)) and isinstance(font_size, (int, float)) and font_size > 0:
                 rendered_fsize = fsize * self.render_scale
-                if rendered_fsize != font_size and isinstance(font_size, (int, float)) and font_size > 0 and line_height_scales_with_font(style):
-                    slh *= rendered_fsize / font_size
-                if slh < minlh * rendered_fsize:
+                slh = self.rendered_line_height(style, slh, font_size, rendered_fsize)
+                if slh < minlh * rendered_fsize - 1e-6:  # allow for floating point rounding
                     cssdict['line-height'] = str(minlh)
         except Exception:
             self.oeb.logger.exception('Failed to set minimum line-height')
@@ -654,6 +675,7 @@ class CSSFlattener:
         if recurse:
             for child in node:
                 self.flatten_node(child, stylizer, names, styles, pseudo_styles, psize, item_id)
+        return psize
 
     def flatten_head(self, item: Manifest.Item, href: str, global_href: str | None) -> None:
         html = item.data
@@ -753,7 +775,8 @@ class CSSFlattener:
                 self.specializer(item, stylizer)
             fsize = self.root_font_size or float(self.context.dest.fbase)
             assert isinstance(html, etree._Element)  # self.items are all (X)HTML documents
-            self.flatten_node(html, stylizer, names, styles, pseudo_styles, fsize, item.id, recurse=False)
+            # The font size of body is relative to the font size of html
+            fsize = self.flatten_node(html, stylizer, names, styles, pseudo_styles, fsize, item.id, recurse=False)
             body = html.find(XHTML('body'))
             assert body is not None  # parse_html() ensures there is a <body>
             self.flatten_node(body, stylizer, names, styles, pseudo_styles, fsize, item.id)
