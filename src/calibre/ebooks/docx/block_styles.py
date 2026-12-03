@@ -235,7 +235,7 @@ def read_justification(parent: _Element, dest: ParagraphStyle, XPath: XPathFunc,
 
 
 def read_spacing(parent: _Element, dest: ParagraphStyle, XPath: XPathFunc, get: AttrGetter) -> None:
-    padding_top = padding_bottom = line_height = inherit
+    padding_top = padding_bottom = line_height = line_height_at_least = inherit
     for s in XPath('./w:spacing')(parent):
         a, al, aa = get(s, 'w:after'), get(s, 'w:afterLines'), get(s, 'w:afterAutospacing')
         pb = None if aa in {'on', '1', 'true'} else simple_float(al, 0.02) if al is not None else simple_float(a, 0.05) if a is not None else None
@@ -252,10 +252,15 @@ def read_spacing(parent: _Element, dest: ParagraphStyle, XPath: XPathFunc, get: 
             lh = simple_float(l, 0.05) if lr in {'exact', 'atLeast'} else simple_float(l, 1 / 240.0)
             if lh is not None:
                 line_height = '{:.3g}{}'.format(lh, 'pt' if lr in {'exact', 'atLeast'} else '')
+                # CSS has no minimum line height, so an atLeast line height is
+                # converted to a font size relative one once the font size is
+                # known, see Styles.cascade()
+                line_height_at_least = lh if lr == 'atLeast' else None
 
     dest.margin_top = padding_top
     dest.margin_bottom = padding_bottom
     dest.line_height = line_height
+    dest.line_height_at_least = line_height_at_least
 
 
 def read_shd(parent: _Element, dest: ParagraphStyle | RunStyle | CellStyle | TableStyle, XPath: XPathFunc, get: AttrGetter) -> None:
@@ -425,6 +430,7 @@ class ParagraphStyle:
         'text_indent',
         'text_align',
         'line_height',
+        'line_height_at_least',
         'background_color',
         'numbering_id',
         'numbering_level',
@@ -477,6 +483,7 @@ class ParagraphStyle:
     text_indent: str | Inherit
     text_align: str | Inherit
     line_height: str | Inherit
+    line_height_at_least: float | Inherit | None
     background_color: str | Inherit
     numbering_id: str | Inherit | None
     numbering_level: int | Inherit
@@ -497,7 +504,7 @@ class ParagraphStyle:
     border_bottom_width = border_bottom_style = border_bottom_color = padding_bottom = inherit
     border_between_width = border_between_style = border_between_color = padding_between = inherit
     margin_left = margin_top = margin_right = margin_bottom = inherit
-    text_indent = text_align = line_height = background_color = inherit
+    text_indent = text_align = line_height = line_height_at_least = background_color = inherit
     numbering_id = numbering_level = font_family = font_size = inherit
     color = frame = cs_font_size = cs_font_family = inherit
 

@@ -426,6 +426,29 @@ class TestStyles(BaseTest):
         read_indent(ppr, style, self.namespace.XPath, self.namespace.get)
         self.assertEqual(style.margin_left, '2em')
 
+    def test_line_height_at_least(self) -> None:
+        # atLeast line heights must scale with the font size, otherwise lines
+        # overlap when the font size is changed, for example by PDF Output
+        from calibre.ebooks.docx.block_styles import ParagraphStyle, read_spacing
+        from calibre.ebooks.docx.styles import resolve_line_height_at_least
+
+        w = self.namespace.namespaces['w']
+
+        def line_height(spacing: str, font_size: float | None = None) -> str | None:
+            ppr = etree.fromstring(f'<w:pPr xmlns:w="{w}"><w:spacing {spacing}/></w:pPr>')
+            style = ParagraphStyle(self.namespace)
+            read_spacing(ppr, style, self.namespace.XPath, self.namespace.get)
+            if font_size is not None:
+                style.font_size = font_size
+            resolve_line_height_at_least(style, 12)
+            return style.css.get('line-height')
+
+        self.assertIsNone(line_height('w:line="288" w:lineRule="atLeast"'))
+        self.assertEqual(line_height('w:line="384" w:lineRule="atLeast"'), '1.6')
+        self.assertEqual(line_height('w:line="384" w:lineRule="atLeast"', font_size=8), '2.4')
+        self.assertEqual(line_height('w:line="288" w:lineRule="exact"'), '14.4pt')
+        self.assertEqual(line_height('w:line="360"'), '1.5')
+
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering
 

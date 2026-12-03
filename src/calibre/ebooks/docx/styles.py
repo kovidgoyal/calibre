@@ -116,6 +116,25 @@ class Style:
             self.character_style.resolve_based_on(parent.character_style)
 
 
+def resolve_line_height_at_least(block_style: ParagraphStyle, body_font_size: float) -> None:
+    # An atLeast line height in Word means the line is at least that tall
+    # but grows to fit its contents. Using it as a fixed CSS line height
+    # causes lines to overlap when the font size is changed, for example
+    # by the default font size setting in PDF Output. So use a font size
+    # relative line height instead, dropping it entirely when it is no
+    # larger than the normal line height.
+    lh = block_style.line_height_at_least
+    if not isinstance(lh, float):
+        return
+    fs = block_style.font_size
+    if not isinstance(fs, (int, float)):
+        fs = body_font_size
+    if fs <= 0:
+        return
+    ratio = lh / fs
+    block_style.line_height = f'{ratio:.3g}' if ratio > 1.2 else inherit
+
+
 class Styles:
     """
     Collection of all styles defined in the document. Used to get the final styles applicable to elements in the document markup.
@@ -407,6 +426,9 @@ class Styles:
         fs = promote_most_common(block_styles, 'font_size', int(self.body_font_size[:2]))
         if fs is not None:
             self.body_font_size = f'{fs:.3g}pt'
+        body_font_size = float(self.body_font_size[:-2])
+        for s in block_styles:
+            resolve_line_height_at_least(s, body_font_size)
 
         color = promote_most_common(block_styles, 'color', self.body_color, inherit_means='currentColor')
         if color is not None:
