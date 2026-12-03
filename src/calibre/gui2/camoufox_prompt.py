@@ -1,0 +1,81 @@
+#!/usr/bin/env python
+# License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+
+"""Asking the user for permission before downloading the Camoufox browser,
+which is used by some metadata sources and stores, see :mod:`calibre.web.automate`."""
+
+from enum import Enum, auto
+from typing import TYPE_CHECKING
+
+from qt.core import QMessageBox, Qt
+
+from calibre.utils.localization import _
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from qt.core import QWidget
+
+
+class Choice(Enum):
+    download = auto()
+    do_without = auto()
+    cancel = auto()
+
+
+# Set once the user agrees to camoufox being downloaded, so that they are not
+# asked again while the download, which takes a while, is still in progress
+download_approved = False
+
+
+def camoufox_download_needed() -> bool:
+    from calibre.web.automate import download_deps
+    from calibre.web.automate.metadata import deps
+
+    # Live versions of download_deps older than this calibre lack the function
+    check: Callable[[], bool] = getattr(deps(), 'camoufox_download_needed', download_deps.camoufox_download_needed)
+    return check()
+
+
+def ask_to_download_camoufox(parent: QWidget | None, needed_by: str, alternative: str, do_without_text: str) -> Choice:
+    """Ask the user for permission to download the Camoufox browser, unless it
+    is already installed or the user already agreed to it being downloaded.
+
+    needed_by is HTML saying what needs the browser and why, alternative is a
+    sentence describing what happens if the user chooses to do without the
+    browser and do_without_text is the text of the button for that choice.
+    Must be called in the GUI thread.
+    """
+    global download_approved
+    if download_approved or not camoufox_download_needed():
+        return Choice.download
+    d = QMessageBox(parent)
+    d.setIcon(QMessageBox.Icon.Question)
+    d.setWindowTitle(_('Download the Camoufox browser?'))
+    d.setTextFormat(Qt.TextFormat.RichText)
+    d.setText('<p>' + needed_by)
+    d.setInformativeText(
+        '<p>'
+        + _(
+            'Camoufox is a modified version of the Firefox browser that calibre runs invisibly in the background.'
+            ' It is not installed yet, so calibre must download it. The download is over a gigabyte in size'
+            ' and is installed separately from any other browsers you have. Until the download completes, the browser cannot be used.'
+        )
+        + '<p>'
+        + _('Do you want to download Camoufox?')
+        + ' '
+        + alternative
+    )
+    download_button = d.addButton(_('&Download Camoufox'), QMessageBox.ButtonRole.AcceptRole)
+    do_without_button = d.addButton(do_without_text, QMessageBox.ButtonRole.DestructiveRole)
+    cancel_button = d.addButton(QMessageBox.StandardButton.Cancel)
+    d.setDefaultButton(download_button)
+    d.setEscapeButton(cancel_button)
+    d.exec()
+    clicked = d.clickedButton()
+    if clicked is download_button:
+        download_approved = True
+        return Choice.download
+    if clicked is do_without_button:
+        return Choice.do_without
+    return Choice.cancel

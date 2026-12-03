@@ -28,7 +28,6 @@ from qt.core import (
     QLabel,
     QListView,
     QMenu,
-    QMessageBox,
     QModelIndex,
     QObject,
     QPalette,
@@ -128,74 +127,33 @@ def metadata_job_env() -> dict[str, str]:
     return env_for_metadata_jobs()
 
 
-# Set once the user agrees to camoufox being downloaded, so that they are not
-# asked again while the download, which takes a while, is still in progress
-camoufox_download_approved = False
-
-
-def camoufox_download_needed() -> bool:
-    from calibre.web.automate import download_deps
-    from calibre.web.automate.metadata import deps
-
-    # Live versions of download_deps older than this calibre lack the function
-    check: Callable[[], bool] = getattr(deps(), 'camoufox_download_needed', download_deps.camoufox_download_needed)
-    return check()
-
-
 def confirm_camoufox_download(parent: QWidget | None, capabilities: Iterable[str]) -> bool:
     """Ask the user for permission to download the Camoufox browser, if any of
     the enabled metadata sources with the specified capabilities need it and it
     is not already installed. The user can instead choose to disable those
     sources. Returns False if the user cancelled, in which case no metadata
     should be downloaded. Must be called in the GUI thread."""
-    global camoufox_download_approved
-    if camoufox_download_approved:
-        return True
+    from calibre.gui2.camoufox_prompt import Choice, ask_to_download_camoufox
+
     sources = [p for p in metadata_plugins(capabilities) if p.uses_camoufox_worker and p.is_configured()]
-    if not sources or not camoufox_download_needed():
+    if not sources:
         return True
-    names = ', '.join(sorted(p.name for p in sources))
-    d = QMessageBox(parent)
-    d.setIcon(QMessageBox.Icon.Question)
-    d.setWindowTitle(_('Download the Camoufox browser?'))
-    d.setText(
-        '<p>'
-        + ngettext(
+    names = prepare_string_for_xml(', '.join(sorted(p.name for p in sources)))
+    n = len(sources)
+    choice = ask_to_download_camoufox(
+        parent,
+        ngettext(
             'The metadata source <b>{0}</b> needs the Camoufox web browser, as the website it downloads from blocks other automated access.',
             'The metadata sources <b>{0}</b> need the Camoufox web browser, as the websites they download from block other automated access.',
-            len(sources),
-        ).format(prepare_string_for_xml(names))
+            n,
+        ).format(names),
+        ngettext('Or you can disable the source that needs it.', 'Or you can disable the sources that need it.', n),
+        ngettext('D&isable the source', 'D&isable the sources', n),
     )
-    d.setInformativeText(
-        '<p>'
-        + _(
-            'Camoufox is a modified version of the Firefox browser that calibre runs invisibly in the background.'
-            ' It is not installed yet, so calibre must download it. The download is over a gigabyte in size'
-            ' and is installed separately from any other browsers you have. The sources that need it are not used until the download completes.'
-        )
-        + '<p>'
-        + ngettext(
-            'Do you want to download Camoufox? You can, instead, disable the source that needs it.',
-            'Do you want to download Camoufox? You can, instead, disable the sources that need it.',
-            len(sources),
-        )
-    )
-    d.setTextFormat(Qt.TextFormat.RichText)
-    download_button = d.addButton(_('&Download Camoufox'), QMessageBox.ButtonRole.AcceptRole)
-    disable_button = d.addButton(ngettext('D&isable the source', 'D&isable the sources', len(sources)), QMessageBox.ButtonRole.DestructiveRole)
-    cancel_button = d.addButton(QMessageBox.StandardButton.Cancel)
-    d.setDefaultButton(download_button)
-    d.setEscapeButton(cancel_button)
-    d.exec()
-    clicked = d.clickedButton()
-    if clicked is download_button:
-        camoufox_download_approved = True
-        return True
-    if clicked is disable_button:
+    if choice is Choice.do_without:
         for p in sources:
             disable_plugin(p)
-        return True
-    return False
+    return choice is not Choice.cancel
 
 
 # }}}

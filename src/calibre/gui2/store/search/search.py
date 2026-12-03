@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from qt.core import QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QIcon, QLabel, QMenu, QSize, QStyle, Qt, QTabWidget, QTimer, QVBoxLayout, QWidget
 
+from calibre import prepare_string_for_xml
 from calibre.gui2 import JSONConfig, error_dialog, info_dialog
 from calibre.gui2.dialogs.choose_format import ChooseFormatDialog
 from calibre.gui2.ebook_download import show_download_info
@@ -18,7 +19,7 @@ from calibre.gui2.store.search.download_thread import CacheUpdateThreadPool, Sea
 from calibre.gui2.store.search.models import Matches
 from calibre.gui2.store.search.search_ui import Ui_Dialog
 from calibre.utils.filenames import ascii_filename
-from calibre.utils.localization import _
+from calibre.utils.localization import _, ngettext
 
 if TYPE_CHECKING:
     from qt.core import QModelIndex
@@ -225,6 +226,8 @@ class SearchDialog(QDialog, Ui_Dialog):
         if not query.strip():
             error_dialog(self, _('No query'), _('You must enter a title, author or keyword to search for.'), show=True)
             return
+        if not self.confirm_camoufox_download():
+            return
         self.searching = True
         self.search.setText(self.STOP_TEXT)
         # Give the query to the results model so it can do
@@ -250,6 +253,35 @@ class SearchDialog(QDialog, Ui_Dialog):
         self.hang_check = 0
         self.checker.start(100)
         self.pi.startAnimation()
+
+    def confirm_camoufox_download(self) -> bool:
+        """Ask the user for permission to download the Camoufox browser, if any
+        of the selected stores need it and it is not already installed. The user
+        can instead choose to not search those stores. Returns False if the user
+        cancelled, in which case nothing should be searched."""
+        from calibre.gui2.camoufox_prompt import Choice, ask_to_download_camoufox
+
+        names = sorted(
+            (n for n, cbox in self.store_checks.items() if cbox.isChecked() and (store := self.gui.istores.get(n)) is not None and store.uses_camoufox_worker),
+            key=lambda x: x.lower(),
+        )
+        if not names:
+            return True
+        n = len(names)
+        choice = ask_to_download_camoufox(
+            self,
+            ngettext(
+                'The store <b>{0}</b> needs the Camoufox web browser to search, as its website blocks other automated access.',
+                'The stores <b>{0}</b> need the Camoufox web browser to search, as their websites block other automated access.',
+                n,
+            ).format(prepare_string_for_xml(', '.join(names))),
+            ngettext('Or you can skip the store that needs it, for now.', 'Or you can skip the stores that need it, for now.', n),
+            ngettext('S&kip the store', 'S&kip the stores', n),
+        )
+        if choice is Choice.do_without:
+            for name in names:
+                self.store_checks[name].setChecked(False)
+        return choice is not Choice.cancel
 
     def clean_query(self, query: str) -> bytes:
         query = query.lower()
