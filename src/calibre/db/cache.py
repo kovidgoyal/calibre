@@ -219,6 +219,9 @@ class Cache:
 
     EventType = EventType
     fts_indexing_sleep_time: float = 4  # seconds
+    # Tests that do not need page counts set this to False to avoid starting
+    # a worker process to count pages whenever an ebook format is added
+    maintain_page_counts_in_background: bool = True
     server_library_id: str = ''
 
     def __init__(self, backend: DB, library_database_instance: LibraryDatabase | None = None) -> None:
@@ -226,7 +229,8 @@ class Cache:
         self.is_doing_rebuild_or_vacuum = False
         self.backend = backend
         self.maintain_page_counts = MaintainPageCounts(self)
-        self.maintain_page_counts.start()
+        if self.maintain_page_counts_in_background:
+            self.maintain_page_counts.start()
         # We want templates to have access to LibraryDatabase if we have it,
         # otherwise this instance (Cache)
         self.database_instance = weakref.ref(self) if library_database_instance is None else weakref.ref(library_database_instance)

@@ -3,7 +3,7 @@
 
 import random
 import time
-from threading import Thread
+from threading import Event, Thread, Timer
 from typing import TYPE_CHECKING
 
 from calibre.db.locking import LockingError, RWLockWrapper, SHLock
@@ -107,16 +107,21 @@ class TestLock(BaseTest):
         lock = SHLock()
         self.assertRaises(LockingError, lock.release)
 
-        def get_lock(shared: bool) -> None:
-            lock.acquire(shared=shared)
-            time.sleep(1)
-            lock.release()
+        for shared in (True, False):
+            acquired, may_release = Event(), Event()
 
-        threads = [Thread(target=get_lock, args=(x,)) for x in (True, False)]
-        for t in threads:
-            t.daemon = True
+            def get_lock(shared: bool = shared, acquired: Event = acquired, may_release: Event = may_release) -> None:
+                lock.acquire(shared=shared)
+                acquired.set()
+                may_release.wait(15)
+                lock.release()
+
+            t = Thread(target=get_lock, daemon=True)
             t.start()
+            self.assertTrue(acquired.wait(15))
+            # a lock held by another thread cannot be released
             self.assertRaises(LockingError, lock.release)
+            may_release.set()
             t.join(15)
             self.assertFalse(t.is_alive())
         self.assertFalse(lock.is_shared)
@@ -125,33 +130,42 @@ class TestLock(BaseTest):
     def test_acquire(self) -> None:
         lock = SHLock()
 
-        def get_lock(shared: bool) -> None:
-            lock.acquire(shared=shared)
-            time.sleep(1)
-            lock.release()
+        def hold_lock(shared: bool) -> tuple[Thread, Event]:
+            acquired, may_release = Event(), Event()
 
-        shared = Thread(target=get_lock, args=(True,))
-        shared.daemon = True
-        shared.start()
-        time.sleep(0.1)
+            def get_lock() -> None:
+                lock.acquire(shared=shared)
+                acquired.set()
+                may_release.wait(15)
+                lock.release()
+
+            t = Thread(target=get_lock, daemon=True)
+            t.start()
+            self.assertTrue(acquired.wait(15))
+            return t, may_release
+
+        shared, may_release = hold_lock(True)
         self.assertTrue(lock.acquire(shared=True, blocking=False))
         lock.release()
         self.assertFalse(lock.acquire(shared=False, blocking=False))
+        # a blocking acquire waits for the other thread to release the lock,
+        # which it does only after the acquire has started blocking
+        Timer(0.05, may_release.set).start()
         lock.acquire(shared=False)
-        shared.join(1)
+        self.assertTrue(may_release.is_set())
+        shared.join(15)
         self.assertFalse(shared.is_alive())
         lock.release()
         self.assertTrue(lock.acquire(shared=False, blocking=False))
         lock.release()
 
-        exclusive = Thread(target=get_lock, args=(False,))
-        exclusive.daemon = True
-        exclusive.start()
-        time.sleep(0.1)
+        exclusive, may_release = hold_lock(False)
         self.assertFalse(lock.acquire(shared=False, blocking=False))
         self.assertFalse(lock.acquire(shared=True, blocking=False))
+        Timer(0.05, may_release.set).start()
         lock.acquire(shared=True)
-        exclusive.join(1)
+        self.assertTrue(may_release.is_set())
+        exclusive.join(15)
         self.assertFalse(exclusive.is_alive())
         lock.release()
         lock.acquire(shared=False)

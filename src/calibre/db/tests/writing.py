@@ -2,6 +2,7 @@
 # License: GPLv3 Copyright: 2013, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
+import time
 from functools import partial
 from io import BytesIO
 from typing import TYPE_CHECKING, NamedTuple
@@ -477,10 +478,11 @@ class WritingTest(BaseTest):
             ae(sf('tags', {1: 'tag1', 2: 'tag1,tag2', 3: 'XXX'}), {1, 2, 3})
             ae(cache.set_link_map('authors', {'author1': 'link1'}), {1, 2, 3})
             ae(cache.set_link_map('tags', {'XXX': 'YYY', 'tag2': 'link2'}), {2, 3})
-            count = 6
-            while cache.dirty_queue_length() and count > 0:
-                mb.join(2)
-                count -= 1
+            # poll, rather than waiting for the backup thread, which does not
+            # exit until stopped
+            deadline = time.monotonic() + 12
+            while cache.dirty_queue_length() and time.monotonic() < deadline:
+                mb.join(0.01)
             af(cache.dirty_queue_length())
         finally:
             mb.stop()
@@ -1239,8 +1241,6 @@ class WritingTest(BaseTest):
     def test_changed_events(self) -> None:  # {{{
         def ae(l: object, r: object) -> None:
             # We need to sleep a bit to allow events to happen on its thread
-            import time
-
             st = time.monotonic()
             while time.monotonic() - st < 1:
                 time.sleep(0.01)

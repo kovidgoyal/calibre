@@ -46,7 +46,10 @@ class BaseTest(unittest.TestCase):
         for x in self.objects_to_close:
             x.close()
         self.objects_to_close = []
-        gc.collect(), gc.collect()
+        if iswindows:
+            # Release file handles held by unreachable objects, so that the
+            # library can be deleted. This is slow, so it is only done where needed.
+            gc.collect(), gc.collect()
         for x in self.paths_to_remove:
             try:
                 shutil.rmtree(x)

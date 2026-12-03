@@ -107,11 +107,13 @@ class IPCLockTest(unittest.TestCase):
 
     def test_single_instance(self) -> None:
         release_mutex = create_single_instance_mutex('test')
-        for i in range(5):
+        # Twice, to check that a failed attempt to get the mutex leaves it
+        # held, and a successful one releases it
+        for i in range(2):
             child = run_worker('calibre.utils.test_lock', 'other2')
             self.assertEqual(child.wait(), 0)
         release_mutex()
-        for i in range(5):
+        for i in range(2):
             child = run_worker('calibre.utils.test_lock', 'other2')
             self.assertEqual(child.wait(), 1)
         child = run_worker('calibre.utils.test_lock', 'other3')

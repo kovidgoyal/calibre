@@ -36,6 +36,9 @@ class FTSAPITest(BaseTest):
 
         self.orig_sleep_time = Cache.fts_indexing_sleep_time
         Cache.fts_indexing_sleep_time = 0
+        # Page counts are not needed and counting them needs a slow worker process
+        self.orig_maintain_page_counts = Cache.maintain_page_counts_in_background
+        Cache.maintain_page_counts_in_background = False
         set_ui_language('en')
         self.libraries_to_close = []
 
@@ -46,6 +49,7 @@ class FTSAPITest(BaseTest):
         from calibre_extensions.sqlite_extension import set_ui_language
 
         Cache.fts_indexing_sleep_time = self.orig_sleep_time
+        Cache.maintain_page_counts_in_background = self.orig_maintain_page_counts
         set_ui_language('en')
 
     def new_library(self) -> Cache:

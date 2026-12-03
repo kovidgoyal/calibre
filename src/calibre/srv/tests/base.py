@@ -14,6 +14,7 @@ from io import BytesIO
 from threading import Thread
 from typing import TYPE_CHECKING, Self, Unpack
 
+from calibre.constants import iswindows
 from calibre.srv.utils import ServerLog
 from calibre.utils.resources import get_image_path as I
 from calibre.utils.resources import get_path as P
@@ -83,21 +84,31 @@ class BaseTest(SimpleTest):
 
 class LibraryBaseTest(BaseTest):
     def setUp(self) -> None:
+        from calibre.db.cache import Cache
         from calibre.utils.recycle_bin import nuke_recycle
 
+        # The server tests do not use page counts, and counting them needs a
+        # worker process, which is slow to start and stop
+        self.orig_maintain_page_counts = Cache.maintain_page_counts_in_background
+        Cache.maintain_page_counts_in_background = False
         nuke_recycle()
         self.library_path = self.mkdtemp()
         self.objects_to_close = []
         self.create_db(self.library_path)
 
     def tearDown(self) -> None:
+        from calibre.db.cache import Cache
         from calibre.utils.recycle_bin import restore_recyle
 
         restore_recyle()
         for x in self.objects_to_close:
             x.close()
         self.objects_to_close = []
-        gc.collect(), gc.collect()
+        Cache.maintain_page_counts_in_background = self.orig_maintain_page_counts
+        if iswindows:
+            # Release file handles held by unreachable objects, so that the
+            # library can be deleted. This is slow, so it is only done where needed.
+            gc.collect(), gc.collect()
         try:
             shutil.rmtree(self.library_path)
         except OSError:

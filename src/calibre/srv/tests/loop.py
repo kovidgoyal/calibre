@@ -299,7 +299,9 @@ class LoopTest(BaseTest):
             return jm.job_status(jid)[0]
 
         # Start jobs
-        job_id1 = jm.start_job('simple test', 'calibre.srv.jobs', 'sleep_test', args=(1.0,))
+        # Jobs 2 and 3 are checked to be waiting as soon as they are started, so
+        # job 1 does not need to run for long to keep them waiting
+        job_id1 = jm.start_job('simple test', 'calibre.srv.jobs', 'sleep_test', args=(0.1,))
         job_id2 = jm.start_job('t2', 'calibre.srv.jobs', 'sleep_test', args=(3,))
         job_id3 = jm.start_job('err test', 'calibre.srv.jobs', 'error_test')
 
@@ -315,7 +317,7 @@ class LoopTest(BaseTest):
         self.assertEqual(status, 'finished')
         self.assertFalse(was_aborted)
         self.assertFalse(tb)
-        self.assertEqual(result, 1.0)
+        self.assertEqual(result, 0.1)
 
         # Job 2
         job_id = job_id2
