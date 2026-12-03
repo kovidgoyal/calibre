@@ -5,11 +5,12 @@ import json
 import os
 import posixpath
 import sys
+import time
 import traceback
 from io import BytesIO
 from typing import IO, TYPE_CHECKING, Literal, NamedTuple, cast, overload
 
-from calibre import prints
+from calibre import human_readable, prints
 from calibre.constants import iswindows, numeric_version
 from calibre.devices.errors import PathError
 from calibre.devices.mtp.base import debug
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from qt.core import QWidget
 
     from calibre.devices.interface import BookList as _BookList
-    from calibre.devices.interface import DeviceInformation, DriveInfo
+    from calibre.devices.interface import DeviceInformation, DriveInfo, ProgressReporter
     from calibre.devices.kindle.driver import APNXOpts
     from calibre.devices.mtp.books import BookList
     from calibre.devices.mtp.filesystem_cache import ListEntry as FSListEntry
@@ -52,6 +53,24 @@ class MTPInvalidSendPathError(PathError):
     def __init__(self, folder: str) -> None:
         PathError.__init__(self, f'Trying to send to ignored folder: {folder}')
         self.folder = folder
+
+
+class UploadProgress:
+    """Report progress while a single file is uploaded, throttled so as not to flood the GUI."""
+
+    def __init__(self, report_progress: ProgressReporter, num_done: int, total: int, title: str, interval: float = 0.5) -> None:
+        self.report_progress = report_progress
+        self.num_done, self.total, self.title, self.interval = num_done, total, title, interval
+        self.last_report = time.monotonic()
+
+    def __call__(self, written: int, size: int) -> None:
+        now = time.monotonic()
+        if now - self.last_report < self.interval:
+            return
+        self.last_report = now
+        frac = min(1.0, written / size) if size > 0 else 1.0
+        msg = _('Transferring {0} to device ({1} of {2})').format(self.title, human_readable(written), human_readable(size))
+        self.report_progress((self.num_done + frac) / self.total, msg)
 
 
 class ListEntry(NamedTuple):
@@ -614,7 +633,7 @@ class MTP_DEVICE(BASE):
                 sz = stream.tell()
                 stream.seek(pos)
                 relpath = parent.mtp_relpath + (path[-1].lower(),)
-                mtp_file = self.put_file(parent, path[-1], stream, sz)
+                mtp_file = self.put_file(parent, path[-1], stream, sz, callback=UploadProgress(self.report_progress, i - 1, total, mi.title))
                 try:
                     self.upload_cover(parent, relpath, storage, mi, stream)
                     # Upload the apnx file

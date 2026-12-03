@@ -12,6 +12,9 @@
 
 namespace wpd {
 
+// Amount of data read from the source stream at a time when writing files to the device
+static const DWORD PUT_FILE_BLOCK_SIZE = 8 * 1024 * 1024;
+
 static int
 pump_waiting_messages() {
     UINT firstMsg = 0, lastMsg = 0;
@@ -989,7 +992,8 @@ put_file(IPortableDevice *device, const wchar_t *parent_id, const wchar_t *name,
     HRESULT hr;
     DWORD bufsize = 0;
     Py_ssize_t bytes_read = 0;
-    ULONG bytes_written = 0, total_written = 0;
+    ULONG bytes_written = 0;
+    unsigned long long total_written = 0;
 
     values = create_object_properties(parent_id, name, WPD_CONTENT_TYPE_GENERIC_FILE, size);
     if (!values) return NULL;
@@ -1027,44 +1031,61 @@ put_file(IPortableDevice *device, const wchar_t *parent_id, const wchar_t *name,
         return NULL;
     }
 
+    if (bufsize == 0) bufsize = 256 * 1024;
+    // Read the source in large blocks and write each block to the device in
+    // chunks of the device's optimal transfer size without holding the GIL.
+    // This avoids pauses between consecutive writes caused by waiting for the
+    // GIL, which can cause flaky device firmware to abort large transfers.
+    const DWORD chunks_per_block = bufsize < PUT_FILE_BLOCK_SIZE ? PUT_FILE_BLOCK_SIZE / bufsize : 1;
+    const Py_ssize_t block_size = (Py_ssize_t)bufsize * (Py_ssize_t)chunks_per_block;
     while (true) {
 #define ABORT           \
     {                   \
         dest->Revert(); \
         return NULL;    \
     }
-        pyobject_raii raw(PyObject_CallMethod(src, "read", "k", bufsize));
+        pyobject_raii raw(PyObject_CallMethod(src, "read", "n", block_size));
         if (!raw) ABORT;
         char *buffer;
         if (PyBytes_AsStringAndSize(raw.ptr(), &buffer, &bytes_read) == -1) ABORT;
-        if (bytes_read > 0) {
-            Py_BEGIN_ALLOW_THREADS;
-            hr = dest->Write(buffer, (ULONG)bytes_read, &bytes_written);
-            Py_END_ALLOW_THREADS;
-            if (hr == STG_E_MEDIUMFULL) {
-                PyErr_SetString(WPDError, "Cannot write to device as it is full");
-                ABORT;
-            }
-            if (hr == STG_E_ACCESSDENIED) {
-                PyErr_SetExcFromWindowsErr(WPDError, ERROR_ACCESS_DENIED);
-                ABORT;
-            }
-            if (hr == STG_E_WRITEFAULT) {
-                PyErr_SetString(WPDError, "Cannot write to file as there was a disk I/O error");
-                ABORT;
-            }
-            if (FAILED(hr)) {
-                hresult_set_exc("Cannot write to file", hr);
-                ABORT;
-            }
-            if (bytes_written != bytes_read) {
-                PyErr_SetString(WPDError, "Writing to file failed, not all bytes were written");
-                ABORT;
-            }
-            total_written += bytes_written;
-            if (callback != NULL) { pyobject_raii r(PyObject_CallFunction(callback, "kK", total_written, size)); }
-        }
         if (bytes_read == 0) { break; }
+        Py_ssize_t offset = 0;
+        hr = S_OK;
+        Py_BEGIN_ALLOW_THREADS;
+        while (offset < bytes_read) {
+            const Py_ssize_t remaining = bytes_read - offset;
+            const ULONG chunk_size = remaining < (Py_ssize_t)bufsize ? (ULONG)remaining : (ULONG)bufsize;
+            bytes_written = 0;
+            hr = dest->Write(buffer + offset, chunk_size, &bytes_written);
+            if (FAILED(hr) || bytes_written != chunk_size) break;
+            offset += bytes_written;
+        }
+        Py_END_ALLOW_THREADS;
+        if (hr == STG_E_MEDIUMFULL) {
+            PyErr_SetString(WPDError, "Cannot write to device as it is full");
+            ABORT;
+        }
+        if (hr == STG_E_ACCESSDENIED) {
+            PyErr_SetExcFromWindowsErr(WPDError, ERROR_ACCESS_DENIED);
+            ABORT;
+        }
+        if (hr == STG_E_WRITEFAULT) {
+            PyErr_SetString(WPDError, "Cannot write to file as there was a disk I/O error");
+            ABORT;
+        }
+        if (FAILED(hr)) {
+            hresult_set_exc("Cannot write to file", hr);
+            ABORT;
+        }
+        if (offset != bytes_read) {
+            PyErr_SetString(WPDError, "Writing to file failed, not all bytes were written");
+            ABORT;
+        }
+        total_written += (unsigned long long)bytes_read;
+        if (callback != NULL) {
+            pyobject_raii r(PyObject_CallFunction(callback, "KK", total_written, size));
+            if (!r) ABORT;
+        }
 #undef ABORT
     }
     Py_BEGIN_ALLOW_THREADS;
@@ -1074,7 +1095,10 @@ put_file(IPortableDevice *device, const wchar_t *parent_id, const wchar_t *name,
         hresult_set_exc("Failed to write data to file, commit failed", hr);
         return NULL;
     }
-    if (callback != NULL) Py_XDECREF(PyObject_CallFunction(callback, "kK", total_written, size));
+    if (callback != NULL) {
+        pyobject_raii r(PyObject_CallFunction(callback, "KK", total_written, size));
+        if (!r) return NULL;
+    }
 
     com_wchar_raii newid;
     Py_BEGIN_ALLOW_THREADS;
