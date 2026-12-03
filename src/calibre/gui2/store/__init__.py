@@ -59,6 +59,11 @@ class StorePlugin:  # {{{
 
     minimum_calibre_version = (0, 9, 14)
 
+    #: If set to True this store searches using the Camoufox browser shared
+    #: with the metadata sources, see :mod:`calibre.web.automate.metadata`,
+    #: which the user is asked for permission to download, if needed, before searching
+    uses_camoufox_worker = False
+
     # Set by the GUI when loading the plugin
     plugin_path: str | None
     installation_type: PluginInstallationType | None

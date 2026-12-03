@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, cast
 
 from qt.core import (
     QAction,
+    QApplication,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -48,13 +49,13 @@ from qt.core import (
     pyqtSignal,
 )
 
-from calibre import force_unicode
+from calibre import force_unicode, prepare_string_for_xml
 from calibre.gui2 import config as gconf
 from calibre.gui2 import error_dialog, gprefs
 from calibre.gui2.search_box import SearchBox2
 from calibre.utils.config import JSONConfig
 from calibre.utils.date import utcnow
-from calibre.utils.localization import _, canonicalize_lang, get_lang
+from calibre.utils.localization import _, canonicalize_lang, get_lang, ngettext
 from calibre.utils.network import internet_connected
 from calibre.web.feeds.recipes.model import RecipeModel
 
@@ -78,6 +79,52 @@ if TYPE_CHECKING:
 @lru_cache(2)
 def sprefs() -> JSONConfig:
     return JSONConfig('recipe-scheduler')
+
+
+def confirm_camoufox_download(recipe_model: RecipeModel, urns: Sequence[str], scheduling: bool = False, parent: QWidget | None = None) -> list[str] | None:
+    """Ask the user for permission to download the Camoufox browser, if any of
+    the specified recipes need it and it is not already installed. Must only
+    be used for downloads, or scheduling, the user asked for, never for
+    scheduled downloads, which happen in the background.
+
+    Returns the recipes to go ahead with, which omits those that need the
+    browser if the user chose to do without them, or None if the user cancelled.
+    """
+    from calibre.gui2.camoufox_prompt import Choice, ask_to_download_camoufox, prompt_needed
+
+    if not prompt_needed():
+        return list(urns)
+    titles: dict[str, str] = {}
+    for urn in urns:
+        recipe = recipe_model.recipe_from_urn(urn)
+        # browser_type is recorded in the recipe collection when it is built
+        if recipe is not None and recipe.get('browser_type') == 'camoufox':
+            titles[urn] = recipe.get('title') or urn
+    if not titles:
+        return list(urns)
+    n = len(titles)
+    needed_by = ngettext(
+        'The news source <b>{0}</b> needs the Camoufox web browser to download, as its website blocks other automated access.',
+        'The news sources <b>{0}</b> need the Camoufox web browser to download, as their websites block other automated access.',
+        n,
+    ).format(prepare_string_for_xml(', '.join(sorted(titles.values(), key=lambda x: x.lower()))))
+    if scheduling:
+        needed_by += ' ' + _('Scheduled downloads happen in the background, so permission to download the browser is needed now.')
+        alternative = ngettext('Or you can leave it unscheduled.', 'Or you can leave them unscheduled.', n)
+        do_without_text = _("Do&n't schedule")
+    else:
+        alternative = ngettext('Or you can skip downloading the news source that needs it.', 'Or you can skip downloading the news sources that need it.', n)
+        do_without_text = ngettext('S&kip the news source', 'S&kip the news sources', n)
+    if parent is None:
+        from calibre.gui2.ui import get_gui
+
+        parent = QApplication.activeModalWidget() or get_gui()
+    choice = ask_to_download_camoufox(parent, needed_by, alternative, do_without_text)
+    if choice is Choice.cancel:
+        return None
+    if choice is Choice.do_without:
+        return [urn for urn in urns if urn not in titles]
+    return list(urns)
 
 
 def convert_day_time_schedule(val: DayTimeSchedule) -> DaysSchedule:
@@ -492,12 +539,11 @@ class SchedulerDialog(QDialog):
         return QDialog.reject(self)
 
     def download_clicked(self, *args: object) -> None:
-        self.commit()
         if self.commit() and self.current_urn:
             self.download.emit(self.current_urn)
 
     def download_all_clicked(self, *args: object) -> None:
-        if self.commit() and self.commit():
+        if self.commit():
             self.download.emit(None)
 
     @property
@@ -529,6 +575,13 @@ class SchedulerDialog(QDialog):
                 recipe_model.set_account_info(urn, un, pw)
             else:
                 recipe_model.clear_account_info(urn)
+
+        if self.schedule.isChecked() and urn not in recipe_model.scheduled_urns():
+            allowed = confirm_camoufox_download(recipe_model, (urn,), scheduling=True, parent=self)
+            if allowed is None:
+                return False
+            if not allowed:
+                self.schedule.setChecked(False)
 
         if self.schedule.isChecked():
             csw = self.schedule_stack.currentWidget()
@@ -709,7 +762,7 @@ class Scheduler(QObject):
                 ac = QAction(arg['title'], m)
                 ac.setIcon(self.recipe_model.favicon_for_urn(arg['urn']))
                 m.addAction(ac)
-                ac.triggered.connect(partial(self.download, arg['urn']))
+                ac.triggered.connect(partial(self.download_clicked, arg['urn']))
             m.addSeparator()
             ac = QAction(_('Clear this list'), m)
             ac.setIcon(QIcon.ic('trash.png'))
@@ -818,13 +871,19 @@ class Scheduler(QObject):
         finally:
             self.lock.unlock()
 
-    def download_clicked(self, urn: str | None) -> bool | None:
-        if urn is not None:
-            return self.download(urn)
-        for urn in self.recipe_model.scheduled_urns():
-            assert urn is not None  # every scheduled recipe has an id
-            if not self.download(urn):
-                break
+    def download_clicked(self, urn: str | None) -> bool:
+        """Download the specified recipe or, if None, all scheduled recipes, at
+        the request of the user, who is first asked for permission to download
+        the Camoufox browser, if needed. Returns False if there is no internet
+        connection."""
+        urns: list[str] = []
+        if urn is None:
+            for x in self.recipe_model.scheduled_urns():
+                assert x is not None  # every scheduled recipe has an id
+                urns.append(x)
+        else:
+            urns.append(urn)
+        return all(self.download(x) for x in confirm_camoufox_download(self.recipe_model, urns) or ())
 
     def download_all_scheduled(self) -> None:
         self.download_clicked(None)

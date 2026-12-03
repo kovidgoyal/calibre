@@ -146,7 +146,7 @@ def split_jobs(ids: Iterable[int], batch_size: int = 100) -> list[list[int]]:
 
 
 def start_download(gui: Main, ids: Sequence[int], callback: Callable[[ThreadedJob], object], ensure_fields: Collection[str] | None = None) -> None:
-    from calibre.gui2.metadata.single_download import watch_for_browser_failures
+    from calibre.gui2.metadata.single_download import confirm_camoufox_download, watch_for_browser_failures
 
     watch_for_browser_failures()
     d = ConfirmDialog(ids, gui)
@@ -155,6 +155,9 @@ def start_download(gui: Main, ids: Sequence[int], callback: Callable[[ThreadedJo
     assert d_b is not None
     d_b.clicked.disconnect()
     if ret != QDialog.DialogCode.Accepted:
+        return
+    capabilities = [c for c, wanted in (('identify', d.identify), ('cover', d.covers)) if wanted]
+    if not confirm_camoufox_download(gui, capabilities):
         return
     tf = PersistentTemporaryFile('_metadata_bulk.log')
     tf.close()

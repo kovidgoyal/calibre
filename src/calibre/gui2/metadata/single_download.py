@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2011, Kovid Goyal <kovid@kovidgoyal.net>
 
-from calibre.utils.localization import _
+from calibre.utils.localization import _, ngettext
 
 DEBUG_DIALOG = False
 
@@ -52,8 +52,8 @@ from qt.core import (
     pyqtSignal,
 )
 
-from calibre import force_unicode
-from calibre.customize.ui import metadata_plugins
+from calibre import force_unicode, prepare_string_for_xml
+from calibre.customize.ui import disable_plugin, metadata_plugins
 from calibre.db.constants import COVER_FILE_NAME, DATA_DIR_NAME
 from calibre.ebooks.metadata import authors_to_string, rating_to_stars
 from calibre.ebooks.metadata.book.base import Metadata
@@ -71,7 +71,7 @@ from calibre.utils.logging import GUILog as Log
 from calibre.utils.resources import get_image_path as I
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
     from datetime import datetime
     from types import EllipsisType
 
@@ -125,6 +125,35 @@ def metadata_job_env() -> dict[str, str]:
     if (notifier := browser_failure_notifier) is not None:
         session_worker.on_launch_failure = notifier.failed.emit
     return env_for_metadata_jobs()
+
+
+def confirm_camoufox_download(parent: QWidget | None, capabilities: Iterable[str]) -> bool:
+    """Ask the user for permission to download the Camoufox browser, if any of
+    the enabled metadata sources with the specified capabilities need it and it
+    is not already installed. The user can instead choose to disable those
+    sources. Returns False if the user cancelled, in which case no metadata
+    should be downloaded. Must be called in the GUI thread."""
+    from calibre.gui2.camoufox_prompt import Choice, ask_to_download_camoufox
+
+    sources = [p for p in metadata_plugins(capabilities) if p.uses_camoufox_worker and p.is_configured()]
+    if not sources:
+        return True
+    names = prepare_string_for_xml(', '.join(sorted(p.name for p in sources)))
+    n = len(sources)
+    choice = ask_to_download_camoufox(
+        parent,
+        ngettext(
+            'The metadata source <b>{0}</b> needs the Camoufox web browser, as the website it downloads from blocks other automated access.',
+            'The metadata sources <b>{0}</b> need the Camoufox web browser, as the websites they download from block other automated access.',
+            n,
+        ).format(names),
+        ngettext('Or you can disable the source that needs it.', 'Or you can disable the sources that need it.', n),
+        ngettext('D&isable the source', 'D&isable the sources', n),
+    )
+    if choice is Choice.do_without:
+        for p in sources:
+            disable_plugin(p)
+    return choice is not Choice.cancel
 
 
 # }}}
@@ -1345,6 +1374,8 @@ class FullFetch(QDialog):  # {{{
             QDialog.accept(self)
 
     def start(self, title: str | None = None, authors: Sequence[str] | None = None, identifiers: dict[str, str] | None = None) -> int:
+        if not confirm_camoufox_download(self.parentWidget(), ('identify', 'cover')):
+            return QDialog.DialogCode.Rejected.value
         if identifiers is None:
             identifiers = {}
         self.title, self.authors = title, authors
@@ -1403,6 +1434,8 @@ class CoverFetch(QDialog):  # {{{
         QDialog.accept(self)
 
     def start(self, title: str | None, authors: Sequence[str] | None, identifiers: dict[str, str]) -> int:
+        if not confirm_camoufox_download(self.parentWidget(), ('cover',)):
+            return QDialog.DialogCode.Rejected.value
         book = Metadata(title, authors)
         book.identifiers = identifiers
         self.covers_widget.start(book, self.current_cover, title, authors, {})

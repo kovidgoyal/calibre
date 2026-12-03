@@ -133,6 +133,8 @@ class TestDownloadDeps(unittest.TestCase):
 
     def test_download_deps_install(self) -> None:
         i = self.installer
+        self.assertFalse(i.is_present())
+        self.assertFalse(os.path.exists(i.install_dir))  # checking must not create anything
         install = i()
         self.assertEqual(install.version, '1.0')
         with open(install.path) as f:
@@ -149,8 +151,10 @@ class TestDownloadDeps(unittest.TestCase):
 
         # A removed install must be re-installed
         shutil.rmtree(i.version_dir('1.0'))
+        self.assertFalse(i.is_present())
         self.assertEqual(i().version, '1.0')
         self.assertEqual(i.num_of_installs, 2)
+        self.assertTrue(i.is_present())
 
         # Corrupted metadata must not be fatal
         with open(i.metadata_path, 'wb') as f:
@@ -563,6 +567,7 @@ class TestDownloadDeps(unittest.TestCase):
 
     def test_download_deps_system_camoufox(self) -> None:
         self.assertIsNone(dd.system_camoufox())
+        self.assertTrue(dd.camoufox_download_needed())
         cdir = os.path.join(self.tdir, 'system', 'camoufox')
         os.makedirs(cdir)
         binary, resource_dir = os.path.join(cdir, 'camoufox-bin'), os.path.join(self.tdir, 'system', 'share')
@@ -576,9 +581,11 @@ class TestDownloadDeps(unittest.TestCase):
         for bad in ([], {'binary': binary}, {'binary': binary, 'resource_dir': 1}):
             write_spec(bad)
             self.assertRaises(ValueError, dd.system_camoufox)
+            self.assertFalse(dd.camoufox_download_needed())  # camoufox_install() fails without downloading
         write_spec({'binary': binary, 'resource_dir': resource_dir})
         sc = dd.system_camoufox()
         self.assertEqual(sc, dd.SystemCamoufox(binary, resource_dir))
+        self.assertFalse(dd.camoufox_download_needed())
         self.assertRaises(ValueError, dd.camoufox_install)  # no application.ini
         with open(os.path.join(cdir, 'application.ini'), 'w') as f:
             f.write('; A comment\n[App]\nVendor=Camoufox\nVersion=152.0.4-beta.31\n\n[Gecko]\nMinVersion=152.0.4\n')
