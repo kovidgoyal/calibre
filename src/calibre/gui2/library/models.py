@@ -1970,7 +1970,9 @@ class DeviceBooksModel(BooksModel):  # {{{
             self.sorted_map = list(range(len(self.db)))
             self.sorted_map.sort(key=keygen_fn, reverse=descending)
         self.sorted_on = (self.column_map[column], not descending)
-        self.sort_history.insert(0, self.sorted_on)
+        # Earlier sorts on the same column have no effect on the order, so
+        # drop them, which also bounds the history to one entry per column
+        self.sort_history = [self.sorted_on] + [x for x in self.sort_history if x[0] != cname]
         if hasattr(keygen, 'db'):
             setattr(keygen, 'db', None)
         if reset:

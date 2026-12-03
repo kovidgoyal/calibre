@@ -55,6 +55,8 @@ from calibre.utils.config import prefs, tweaks
 from calibre.utils.icu import primary_sort_key
 from calibre.utils.localization import _
 
+DEVICE_DEFAULT_SORT_PREF = 'device_view_default_sort'
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from types import EllipsisType
@@ -618,6 +620,12 @@ class BooksView(TableView):  # {{{
             self.sort_by_column_and_order(idx, True)
         elif action == 'descending':
             self.sort_by_column_and_order(idx, False)
+        elif action == 'set_default_sort':
+            if isinstance(view, DeviceBooksView):
+                view.set_current_sort_as_default()
+        elif action == 'clear_default_sort':
+            if isinstance(view, DeviceBooksView):
+                view.clear_default_sort()
         elif action == 'defaults':
             if isinstance(view, PinTableView):
                 view.apply_state(view.get_default_state())
@@ -708,6 +716,14 @@ class BooksView(TableView):  # {{{
             ac = a if self._model.sorted_on[1] else d
             ac.setCheckable(True)
             ac.setChecked(True)
+        if isinstance(view, DeviceBooksView):
+            ans.addAction(
+                QIcon.ic('sort.png'),
+                _('Use current sort as default for devices'),
+                partial(handler, action='set_default_sort'),
+            )
+            if gprefs.get(DEVICE_DEFAULT_SORT_PREF):
+                ans.addAction(_('Clear default sort for devices'), partial(handler, action='clear_default_sort'))
         if col not in ('ondevice', 'inlibrary') and (
             not self._model.is_custom_column(col)
             or (self._model.custom_columns[col]['datatype'] != 'bool' or self._model.custom_columns[col]['display'].get('bools_show_text', False))
@@ -1218,26 +1234,33 @@ class BooksView(TableView):  # {{{
                         db.new_api.set_pref(name, ans)
         return ans
 
+    def sort_history_at_startup(self) -> SortHistory | None:
+        # Returns the sort to apply when restoring state, overriding the saved
+        # sort, or None to use the saved sort
+        if tweaks['sort_columns_at_startup'] is None:
+            return None
+        sh: SortHistory = []
+        try:
+            for c, d in tweaks['sort_columns_at_startup']:
+                if not isinstance(d, bool):
+                    d = d == 0
+                sh.append((c, d))
+        except Exception:
+            # Ignore invalid tweak values as users seem to often get them
+            # wrong
+            print('Ignoring invalid sort_columns_at_startup tweak, with error:')
+            import traceback
+
+            traceback.print_exc()
+        return sh
+
     def restore_state(self) -> None:
         old_state = self.get_old_state()
         if old_state is None:
             old_state = self.get_default_state()
         max_levels = 3
 
-        if tweaks['sort_columns_at_startup'] is not None:
-            sh = []
-            try:
-                for c, d in tweaks['sort_columns_at_startup']:
-                    if not isinstance(d, bool):
-                        d = d == 0
-                    sh.append((c, d))
-            except Exception:
-                # Ignore invalid tweak values as users seem to often get them
-                # wrong
-                print('Ignoring invalid sort_columns_at_startup tweak, with error:')
-                import traceback
-
-                traceback.print_exc()
+        if (sh := self.sort_history_at_startup()) is not None:
             old_state['sort_history'] = sh
             max_levels = max(3, len(sh))
 
@@ -1962,6 +1985,23 @@ class DeviceBooksView(BooksView):  # {{{
         name = str(self.objectName())
         if name:
             gprefs.set(name + ' books view state', state)
+
+    def sort_history_at_startup(self) -> SortHistory | None:
+        # A default sort set by the user overrides both the last used sort
+        # and the sort_columns_at_startup tweak
+        if ds := gprefs.get(DEVICE_DEFAULT_SORT_PREF):
+            try:
+                return [(str(c), bool(o)) for c, o in ds]
+            except Exception:
+                print('Ignoring invalid default sort for device views:', ds)
+        return BooksView.sort_history_at_startup(self)
+
+    def set_current_sort_as_default(self) -> None:
+        sh = self.cleanup_sort_history(self.device_model.sort_history)[:3]
+        gprefs.set(DEVICE_DEFAULT_SORT_PREF, sh)
+
+    def clear_default_sort(self) -> None:
+        del gprefs[DEVICE_DEFAULT_SORT_PREF]
 
     def set_database(self, db: BookList) -> None:  # ty: ignore[incompatible-method-override]
         self.device_model.set_database(db)
