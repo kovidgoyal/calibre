@@ -376,6 +376,8 @@ class TestStyles(BaseTest):
             '<html><head><title>Styles</title></head><body>'
             '<p>Spaced: <span style="letter-spacing: 2pt">wide</span> text</p>'
             '<p>Border: <span style="border: 1pt solid red">one</span><span style="border: 1pt solid red; font-weight: bold">two</span> after</p>'
+            '<table><tr><td style="vertical-align: top">cell<sup>sup</sup></td></tr></table>'
+            '<p style="vertical-align: top">block</p>'
             '</body></html>'
         )
         with TemporaryDirectory() as tdir:
@@ -387,7 +389,21 @@ class TestStyles(BaseTest):
             plumber.run()
             with ZipFile(docx) as zf:
                 styles = etree.fromstring(zf.read('word/styles.xml'))
+                document = etree.fromstring(zf.read('word/document.xml'))
             self.assertIn('40', self.xpath('//w:rPr/w:spacing/@w:val', styles))
+
+            def vert_align(text: str) -> str:
+                run = self.xpath(f'//w:r[w:t="{text}"]', document)[0]
+                para = run.getparent()
+                for style_id in self.xpath('w:rPr/w:rStyle/@w:val', run) + self.xpath('w:pPr/w:pStyle/@w:val', para):
+                    if vals := self.xpath(f'//w:style[@w:styleId="{style_id}"]/w:rPr/w:vertAlign/@w:val', styles):
+                        return vals[0]
+                return 'baseline'
+
+            # vertical-align on table cells and blocks must not make their text superscript
+            self.assertEqual(vert_align('cell'), 'baseline')
+            self.assertEqual(vert_align('block'), 'baseline')
+            self.assertEqual(vert_align('sup'), 'superscript')
             plumber = Plumber(str(docx), str(htmlz), DevNull())
             plumber.run()
             with ZipFile(htmlz) as zf:
