@@ -1997,7 +1997,20 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 with self.assertRaisesRegex(camoufox.Error, 'did not select everything'):
                     await page.fill('#text', 'never')
 
-        self.run_shared(check)
+        # How long keys and mouse buttons are held down and the pauses around
+        # shift are fixed lengths, rather than ones that scale with the typing
+        # speed, and they make up most of the time this test takes, so they are
+        # shortened here. What is checked is which keys a page sees and in what
+        # order, and the gaps between keystrokes, which come from the typing
+        # speed instead.
+        with (
+            patch.object(camoufox, 'CLICK_DWELL', (0.005, 0.015)),
+            patch.object(camoufox, 'KEY_DWELL', (0.005, 0.015)),
+            patch.object(camoufox, 'KEY_REPEAT_INTERVAL', (0.01, 0.02)),
+            patch.object(camoufox, 'SHIFT_LEAD', (0.005, 0.015)),
+            patch.object(camoufox, 'SHIFT_TRAIL', (0.005, 0.01)),
+        ):
+            self.run_shared(check)
 
     def test_typing_text_that_is_not_on_the_keyboard(self) -> None:
         base = self.server.base

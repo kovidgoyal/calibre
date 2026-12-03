@@ -22,15 +22,18 @@ PAGES = BODY, FULL_PAGE_IMAGE, BODY
 HAS_PDFTOPPM = bool(shutil.which(get_tools()[1]))
 
 
-def run_conversion_check(name: str) -> list[str]:
+def run_conversion_checks(names: list[str]) -> dict[str, list[str]]:
     # Runs in a worker process, as conversion creates a QApplication, which
-    # tests must not do, see TestPageImages.run_in_worker()
+    # tests must not do, see TestPageImagesConversion.setUpClass()
     from calibre.utils.run_tests import init_env
 
     init_env()
-    result = unittest.TestResult()
-    ConversionChecks(name).run(result)
-    return [tb for test, tb in result.errors + result.failures]
+    ans = {}
+    for name in names:
+        result = unittest.TestResult()
+        ConversionChecks(name).run(result)
+        ans[name] = [tb for test, tb in result.errors + result.failures]
+    return ans
 
 
 class ConversionChecks(unittest.TestCase):
@@ -218,40 +221,53 @@ class TestPageImages(unittest.TestCase):
                     self.assertEqual(render(max_workers), expected)
                     prints.assert_called_once()
 
-    def run_in_worker(self, name: str) -> None:
+
+@unittest.skipUnless(HAS_PDFTOPPM, 'pdftoppm is not available')
+class TestPageImagesConversion(unittest.TestCase):
+    # All the conversions are run in a single worker process, as starting one
+    # for each is slow, so keep the tests of this class in one test runner worker
+    max_parallel_workers = 1
+    results: dict[str, list[str]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
         from calibre.utils.ipc.simple_worker import fork_job
 
-        errors = fork_job('calibre.ebooks.pdf.page_images_test', 'run_conversion_check', (name,), no_output=True)['result']
-        if errors:
+        names = [n for n in dir(ConversionChecks) if n.startswith('check_')]
+        cls.results = fork_job('calibre.ebooks.pdf.page_images_test', 'run_conversion_checks', (names,), no_output=True)['result']
+
+    def check_passed(self, name: str) -> None:
+        if errors := self.results[name]:
             self.fail('\n'.join(errors))
 
     def test_every_page_becomes_a_page_of_the_book_showing_its_image(self) -> None:
-        self.run_in_worker('check_every_page_becomes_a_page_of_the_book_showing_its_image')
+        self.check_passed('check_every_page_becomes_a_page_of_the_book_showing_its_image')
 
     def test_outline_of_the_pdf_becomes_the_table_of_contents(self) -> None:
-        self.run_in_worker('check_outline_of_the_pdf_becomes_the_table_of_contents')
+        self.check_passed('check_outline_of_the_pdf_becomes_the_table_of_contents')
 
     def test_pages_are_the_table_of_contents_of_pdfs_without_outline(self) -> None:
-        self.run_in_worker('check_pages_are_the_table_of_contents_of_pdfs_without_outline')
+        self.check_passed('check_pages_are_the_table_of_contents_of_pdfs_without_outline')
 
     def test_negative_size_of_page_images_is_an_error(self) -> None:
-        self.run_in_worker('check_negative_size_of_page_images_is_an_error')
+        self.check_passed('check_negative_size_of_page_images_is_an_error')
 
     def test_size_of_page_images_can_be_changed(self) -> None:
-        self.run_in_worker('check_size_of_page_images_can_be_changed')
+        self.check_passed('check_size_of_page_images_can_be_changed')
 
     def test_cover_does_not_replace_the_first_page(self) -> None:
-        self.run_in_worker('check_cover_does_not_replace_the_first_page')
+        self.check_passed('check_cover_does_not_replace_the_first_page')
 
     def test_pdf_to_pdf(self) -> None:
-        self.run_in_worker('check_pdf_to_pdf')
+        self.check_passed('check_pdf_to_pdf')
 
     def test_images_engine_does_not_affect_later_conversions(self) -> None:
-        self.run_in_worker('check_images_engine_does_not_affect_later_conversions')
+        self.check_passed('check_images_engine_does_not_affect_later_conversions')
 
 
 def find_tests() -> unittest.TestSuite:
-    return unittest.defaultTestLoader.loadTestsFromTestCase(TestPageImages)
+    load = unittest.defaultTestLoader.loadTestsFromTestCase
+    return unittest.TestSuite((load(TestPageImages), load(TestPageImagesConversion)))
 
 
 if __name__ == '__main__':

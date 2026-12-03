@@ -38,7 +38,7 @@ from calibre.utils.logging import DevNull
 from calibre.utils.resources import get_image_path
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterator, Mapping, Sequence
     from unittest.suite import TestSuite
 else:
     TestSuite = object
@@ -463,7 +463,20 @@ def story_to_epub(
     return path
 
 
+if TYPE_CHECKING:
+    # The state, path, images and portraits of a book to export
+    ExportJob = tuple[GameState, str, Mapping[int, bytes] | None, Mapping[str, Mapping[str, str]] | None]
+
+
+def export_books_for_tests(jobs: Sequence[ExportJob]) -> None:
+    # Run in a worker process by the tests, as generating the cover needs a
+    # QApplication, see find_tests()
+    for state, path, images, portraits in jobs:
+        story_to_epub(state, path, images, portraits)
+
+
 def find_tests() -> TestSuite:  # {{{
+    import shutil
     import tempfile
     import unittest
 
@@ -508,119 +521,129 @@ def find_tests() -> TestSuite:  # {{{
 
     class TestCYOAEpub(unittest.TestCase):
         ae = unittest.TestCase.assertEqual
+        # The books are all written by a single worker process, as starting one
+        # is slow, so keep the tests of this class in one test runner worker
+        max_parallel_workers = 1
+        tdir: str
+        states: dict[str, GameState]
 
-        def export(self, state: GameState, tdir: str, **kw: object) -> EpubContainer:
-            # The book is written in a worker process, as generating its cover
-            # needs a QApplication and tests must not create one in the test
-            # process: it outlives the test and can deadlock the process at exit.
+        @classmethod
+        def setUpClass(cls) -> None:
+            # The books are written in a worker process, as generating their
+            # covers needs a QApplication and tests must not create one in the
+            # test process: it outlives the test and can deadlock the process at exit.
+            from base64 import standard_b64encode
+
             from calibre.utils.ipc.simple_worker import fork_job
 
-            path = os.path.join(tdir, 'book.epub')
-            fork_job('calibre.gui2.cyoa.epub', 'story_to_epub', args=(state, path), kwargs=kw, no_output=True)
-            ans = get_container(path, log=DevNull())
+            cls.tdir = tempfile.mkdtemp(prefix='cyoa-epub-test-')
+            state = make_state()
+            webp, png = make_image(), make_image('PNG')
+            books: dict[str, tuple[GameState, Mapping[int, bytes] | None, Mapping[str, Mapping[str, str]] | None]] = {
+                'plain': (state, None, None),
+                'webp_images': (state, {1: webp, 3: webp}, {PROTAGONIST_ID: {'mime': 'image/png', 'data': 'not base64 at all'}}),
+                'png_portrait': (state, None, {PROTAGONIST_ID: {'mime': 'image/png', 'data': standard_b64encode(png).decode('ascii')}}),
+                'no_turns': (make_state(0), None, None),
+            }
+            cls.states = {name: book[0] for name, book in books.items()}
+            jobs: list[ExportJob] = [(st, os.path.join(cls.tdir, f'{name}.epub'), images, portraits) for name, (st, images, portraits) in books.items()]
+            try:
+                fork_job('calibre.gui2.cyoa.epub', 'export_books_for_tests', args=(jobs,), no_output=True)
+            except BaseException:
+                shutil.rmtree(cls.tdir, ignore_errors=True)
+                raise
+
+        @classmethod
+        def tearDownClass(cls) -> None:
+            shutil.rmtree(cls.tdir, ignore_errors=True)
+
+        def book(self, name: str) -> tuple[GameState, EpubContainer]:
+            # A new container for each test, so that tests cannot affect each other
+            ans = get_container(os.path.join(self.tdir, f'{name}.epub'), log=DevNull())
             assert isinstance(ans, EpubContainer)
-            return ans
+            return self.states[name], ans
 
         def test_cyoa_epub_structure(self) -> None:
-            state = make_state()
-            with tempfile.TemporaryDirectory() as tdir:
-                c = self.export(state, tdir)
-                # An EPUB 3 with a nav document and no leftover EPUB 2 bits
-                self.ae('3.0', c.opf_version)
-                self.ae(1, len(tuple(c.manifest_items_with_property('nav'))))
-                self.assertFalse([n for n in c.name_path_map if n.endswith('.ncx')])
-                self.assertFalse(c.exists(PLACEHOLDER_NAME))
-                # One file per chapter, after the cover, the prologue and the cast
-                self.ae(2, len(state.chapter_titles))
-                self.ae([TITLEPAGE_NAME, PROLOGUE_NAME, CAST_NAME, 'text/chapter-001.xhtml', 'text/chapter-002.xhtml'], [n for n, linear in c.spine_names])
-                # Every spine item is in the table of contents, in order
-                nav = c.raw_data([n for n in c.name_path_map if n.endswith('nav.xhtml')][0])
-                for title in (_('Prologue'), _('Dramatis personae'), *state.chapter_titles):
-                    self.assertIn(escape(title), nav)
+            state, c = self.book('plain')
+            # An EPUB 3 with a nav document and no leftover EPUB 2 bits
+            self.ae('3.0', c.opf_version)
+            self.ae(1, len(tuple(c.manifest_items_with_property('nav'))))
+            self.assertFalse([n for n in c.name_path_map if n.endswith('.ncx')])
+            self.assertFalse(c.exists(PLACEHOLDER_NAME))
+            # One file per chapter, after the cover, the prologue and the cast
+            self.ae(2, len(state.chapter_titles))
+            self.ae([TITLEPAGE_NAME, PROLOGUE_NAME, CAST_NAME, 'text/chapter-001.xhtml', 'text/chapter-002.xhtml'], [n for n, linear in c.spine_names])
+            # Every spine item is in the table of contents, in order
+            nav = c.raw_data([n for n in c.name_path_map if n.endswith('nav.xhtml')][0])
+            for title in (_('Prologue'), _('Dramatis personae'), *state.chapter_titles):
+                self.assertIn(escape(title), nav)
 
         def test_cyoa_epub_landmarks(self) -> None:
             from calibre.ebooks.oeb.polish.toc import get_landmarks
 
-            state = make_state()
-            with tempfile.TemporaryDirectory() as tdir:
-                c = self.export(state, tdir)
-                self.ae(
-                    [
-                        {'dest': PROLOGUE_NAME, 'frag': '', 'type': 'frontmatter', 'title': _('Prologue')},
-                        {'dest': 'text/chapter-001.xhtml', 'frag': '', 'type': 'bodymatter', 'title': _('Start of the story')},
-                    ],
-                    get_landmarks(c),
-                )
+            c = self.book('plain')[1]
+            self.ae(
+                [
+                    {'dest': PROLOGUE_NAME, 'frag': '', 'type': 'frontmatter', 'title': _('Prologue')},
+                    {'dest': 'text/chapter-001.xhtml', 'frag': '', 'type': 'bodymatter', 'title': _('Start of the story')},
+                ],
+                get_landmarks(c),
+            )
 
         def test_cyoa_epub_content(self) -> None:
-            state = make_state()
-            with tempfile.TemporaryDirectory() as tdir:
-                c = self.export(state, tdir)
-                prologue = c.raw_data(PROLOGUE_NAME)
-                assert isinstance(prologue, str)  # HTML files are decoded
-                self.assertIn('<b>perpetual</b>', prologue.replace('<strong>', '<b>').replace('</strong>', '</b>'))
-                cast = c.raw_data(CAST_NAME)
-                for name in ('Ada', 'Marlo'):
-                    self.assertIn(name, cast)
-                self.assertIn(_('The character you play'), cast)
-                chapter = c.raw_data('text/chapter-001.xhtml')
-                assert isinstance(chapter, str)  # HTML files are decoded
-                self.assertIn('Turn 1: the mist', chapter)
-                self.assertIn('Take step 2', chapter)  # the action that led to the second turn
-                # The divider separates the turns of a chapter, so a chapter
-                # of three turns has two of them
-                self.ae(2, chapter.count('class="divider"'))
+            c = self.book('plain')[1]
+            prologue = c.raw_data(PROLOGUE_NAME)
+            assert isinstance(prologue, str)  # HTML files are decoded
+            self.assertIn('<b>perpetual</b>', prologue.replace('<strong>', '<b>').replace('</strong>', '</b>'))
+            cast = c.raw_data(CAST_NAME)
+            for name in ('Ada', 'Marlo'):
+                self.assertIn(name, cast)
+            self.assertIn(_('The character you play'), cast)
+            chapter = c.raw_data('text/chapter-001.xhtml')
+            assert isinstance(chapter, str)  # HTML files are decoded
+            self.assertIn('Turn 1: the mist', chapter)
+            self.assertIn('Take step 2', chapter)  # the action that led to the second turn
+            # The divider separates the turns of a chapter, so a chapter
+            # of three turns has two of them
+            self.ae(2, chapter.count('class="divider"'))
 
         def test_cyoa_epub_images(self) -> None:
-            state = make_state()
-            webp, png = make_image(), make_image('PNG')
-            with tempfile.TemporaryDirectory() as tdir:
-                c = self.export(state, tdir, images={1: webp, 3: webp}, portraits={PROTAGONIST_ID: {'mime': 'image/png', 'data': 'not base64 at all'}})
-                # WebP is not an EPUB 3 core media type, so it is converted
-                self.assertFalse([n for n in c.name_path_map if n.endswith('.webp')])
-                self.ae(['images/scene-001.jpg', 'images/scene-003.jpg'], sorted(n for n in c.name_path_map if n.startswith('images/scene-')))
-                self.assertIn('images/scene-001.jpg', c.raw_data('text/chapter-001.xhtml'))
-                # An unusable portrait costs its picture, not the book
-                self.assertFalse([n for n in c.name_path_map if n.startswith('images/portrait-')])
-            with tempfile.TemporaryDirectory() as tdir:
-                from base64 import standard_b64encode
-
-                portraits = {PROTAGONIST_ID: {'mime': 'image/png', 'data': standard_b64encode(png).decode('ascii')}}
-                c = self.export(state, tdir, portraits=portraits)
-                self.ae(['images/portrait-protagonist.png'], [n for n in c.name_path_map if n.startswith('images/portrait-')])
-                self.assertIn('images/portrait-protagonist.png', c.raw_data(CAST_NAME))
+            c = self.book('webp_images')[1]
+            # WebP is not an EPUB 3 core media type, so it is converted
+            self.assertFalse([n for n in c.name_path_map if n.endswith('.webp')])
+            self.ae(['images/scene-001.jpg', 'images/scene-003.jpg'], sorted(n for n in c.name_path_map if n.startswith('images/scene-')))
+            self.assertIn('images/scene-001.jpg', c.raw_data('text/chapter-001.xhtml'))
+            # An unusable portrait costs its picture, not the book
+            self.assertFalse([n for n in c.name_path_map if n.startswith('images/portrait-')])
+            c = self.book('png_portrait')[1]
+            self.ae(['images/portrait-protagonist.png'], [n for n in c.name_path_map if n.startswith('images/portrait-')])
+            self.assertIn('images/portrait-protagonist.png', c.raw_data(CAST_NAME))
 
         def test_cyoa_epub_metadata(self) -> None:
-            state = make_state()
-            with tempfile.TemporaryDirectory() as tdir:
-                c = self.export(state, tdir)
-                mi = c.mi
-                self.ae('Mist City', mi.title)
-                self.ae([username()], list(mi.authors))
-                self.ae(state.world.world_description, mi.comments)
-                self.ae([CYOA_TAG], list(mi.tags))
+            state, c = self.book('plain')
+            mi = c.mi
+            self.ae('Mist City', mi.title)
+            self.ae([username()], list(mi.authors))
+            self.ae(state.world.world_description, mi.comments)
+            self.ae([CYOA_TAG], list(mi.tags))
 
         def test_cyoa_epub_cover(self) -> None:
             from calibre.ebooks.oeb.polish.cover import find_cover_image, find_cover_page
 
-            state = make_state()
-            with tempfile.TemporaryDirectory() as tdir:
-                c = self.export(state, tdir)
-                # The generated cover is in the book, marked as its cover and
-                # wrapped in the page the book opens with
-                self.ae(COVER_NAME, find_cover_image(c, strict=True))
-                self.ae(TITLEPAGE_NAME, find_cover_page(c))
-                self.assertIn(COVER_NAME, c.raw_data(TITLEPAGE_NAME))
-                self.assertTrue(c.raw_data(COVER_NAME, decode=False))
+            c = self.book('plain')[1]
+            # The generated cover is in the book, marked as its cover and
+            # wrapped in the page the book opens with
+            self.ae(COVER_NAME, find_cover_image(c, strict=True))
+            self.ae(TITLEPAGE_NAME, find_cover_page(c))
+            self.assertIn(COVER_NAME, c.raw_data(TITLEPAGE_NAME))
+            self.assertTrue(c.raw_data(COVER_NAME, decode=False))
 
         def test_cyoa_epub_no_turns(self) -> None:
             # A game the player has not yet played a turn of still makes a
             # book: the world and the cast it starts with
-            state = make_state(0)
-            with tempfile.TemporaryDirectory() as tdir:
-                c = self.export(state, tdir)
-                self.ae([TITLEPAGE_NAME, PROLOGUE_NAME, CAST_NAME], [n for n, linear in c.spine_names])
-                self.assertIn('Marlo', c.raw_data(CAST_NAME))
+            c = self.book('no_turns')[1]
+            self.ae([TITLEPAGE_NAME, PROLOGUE_NAME, CAST_NAME], [n for n, linear in c.spine_names])
+            self.assertIn('Marlo', c.raw_data(CAST_NAME))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestCYOAEpub)
 

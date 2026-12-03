@@ -210,17 +210,33 @@ class TestJXL(unittest.TestCase):
             self.assertRaises(NotImage, image_from_data, data)
 
     def test_reading_damaged_jxl_images_is_safe(self) -> None:
-        # Every truncation and a flip of every bit of the fixtures must fail
-        # or produce some image, never crash
+        # Truncations and bit flips of the fixtures must fail or produce some
+        # image, never crash. Trying every one of them is slow, so all those in
+        # the headers at the start, where parsing branches the most, are tried
+        # along with a sample of the rest. The sample is the same every time so
+        # that failures can be reproduced.
+        import random
+
         from qt.core import QImage
 
+        from calibre_extensions import jxl
+
+        self.assertTrue(jxl.register_jxl_image_format())
+        rng = random.Random(1)
+        header_size, sample_size = 8, 24
         for data in (STILL_JXL, CONTAINER_JXL, ANIMATION_JXL, ROTATED_JXL, GRAY_ALPHA_JXL):
-            for i in range(len(data)):
-                QImage.fromData(data[:i], 'jxl')
-                for bit in range(8):
-                    damaged = bytearray(data)
-                    damaged[i] ^= 1 << bit
-                    QImage.fromData(bytes(damaged), 'jxl')
+            # The undamaged image must be readable, or this test checks nothing
+            self.assertFalse(QImage.fromData(data, 'jxl').isNull())
+            rest = range(header_size, len(data))
+            lengths = [*range(min(header_size, len(data))), *rng.sample(rest, min(sample_size, len(rest)))]
+            flips = [(i, bit) for i in range(min(header_size, len(data))) for bit in range(8)]
+            flips += rng.sample([(i, bit) for i in rest for bit in range(8)], min(sample_size, 8 * len(rest)))
+            for length in lengths:
+                QImage.fromData(data[:length], 'jxl')
+            for i, bit in flips:
+                damaged = bytearray(data)
+                damaged[i] ^= 1 << bit
+                QImage.fromData(bytes(damaged), 'jxl')
 
     def test_reading_respects_allocation_limit(self) -> None:
         from qt.core import QBuffer, QByteArray, QImage, QImageReader, QIODevice

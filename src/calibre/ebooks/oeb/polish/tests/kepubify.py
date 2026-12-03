@@ -12,6 +12,7 @@ from calibre.ebooks.oeb.polish.kepubify import (
     is_probably_a_title_page,
     kepubify_html_data,
     kepubify_parsed_html,
+    kepubify_path,
     serialize_html,
     unkepubify_path,
 )
@@ -20,16 +21,21 @@ from calibre.ebooks.oeb.polish.tests.base import BaseTest, get_book_for_kepubify
 from calibre.utils.ipc.simple_worker import fork_job
 
 
+def kepubify_paths(paths: list[str], opts: Options) -> list[str]:
+    return [kepubify_path(path, opts=opts, allow_overwrite=True) for path in paths]
+
+
 class KepubifyTests(BaseTest):
     def test_kepubify(self) -> None:
-        def b(has_cover: bool = True, epub_version: str = '3') -> None:
-            path = get_book_for_kepubify(has_cover=has_cover, epub_version=epub_version)
-            opts = Options()._replace(remove_widows_and_orphans=True, remove_at_page_rules=True)
-            # Run in a worker process as generating the dummy cover for books
-            # without one needs a QApplication, which tests must not create
-            outpath = fork_job(
-                'calibre.ebooks.oeb.polish.kepubify', 'kepubify_path', args=(path,), kwargs={'opts': opts, 'allow_overwrite': True}, no_output=True
-            )['result']
+        variants = [(has_cover, epub_version) for has_cover in (True, False) for epub_version in '23']
+        paths = [get_book_for_kepubify(has_cover=has_cover, epub_version=epub_version) for has_cover, epub_version in variants]
+        opts = Options()._replace(remove_widows_and_orphans=True, remove_at_page_rules=True)
+        # Run in a worker process as generating the dummy cover for books
+        # without one needs a QApplication, which tests must not create. A
+        # single worker for all the books, as starting one is slow.
+        outpaths = fork_job('calibre.ebooks.oeb.polish.tests.kepubify', 'kepubify_paths', args=(paths, opts), no_output=True)['result']
+
+        def b(path: str, outpath: str, has_cover: bool) -> None:
             c = get_container(outpath, tweak_mode=True, ebook_cls=EpubContainer)
             spine_names = tuple(n for n, is_linear in c.spine_names)
             cname = 'titlepage.xhtml' if has_cover else f'{DUMMY_TITLE_PAGE_NAME}.xhtml'
@@ -56,9 +62,9 @@ class KepubifyTests(BaseTest):
                 if mt in OEB_DOCS or mt in OEB_STYLES or name.endswith('.opf'):
                     self.assertEqual(expected.open(name, 'rb').read(), actual.open(name, 'rb').read())
 
-        for has_cover in (True, False):
-            for epub_version in '23':
-                b(has_cover, epub_version)
+        for (has_cover, epub_version), path, outpath in zip(variants, paths, outpaths, strict=True):
+            with self.subTest(has_cover=has_cover, epub_version=epub_version):
+                b(path, outpath, has_cover)
 
     def test_is_probably_a_title_page(self) -> None:
         import os
