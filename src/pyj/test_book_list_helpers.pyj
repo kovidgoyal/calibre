@@ -18,6 +18,10 @@ class FakeSessionData:
         self.data[key] = value
         return True
 
+    def set_bulk(self, changes):
+        for key in Object.keys(changes):
+            self.set(key, changes[key])
+
 
 def with_empty_session(proceed):
     previous = get_session_data()

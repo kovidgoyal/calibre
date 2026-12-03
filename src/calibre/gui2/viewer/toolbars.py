@@ -435,18 +435,24 @@ class ActionsToolBar(ToolBar):
         self.default_color_schemes = data['default_color_schemes']
 
     def populate_profiles_menu(self) -> None:
-        from calibre.gui2.viewer.config import load_viewer_profiles
+        from calibre.gui2.viewer.config import get_session_pref, load_viewer_profiles
 
         m = self.profiles_menu
         m.clear()
         self.profiles = load_viewer_profiles('viewer:')
         self.profiles['__default__'] = {}
+        current = get_session_pref('current_reader_profile', default='', group=None)
+        if current not in self.profiles or current == '__default__':
+            current = ''
 
         def a(name: str, display_name: str = '') -> None:
             a = m.addAction(display_name or name)
             assert a is not None
             a.setObjectName(f'profile-switch-action:{name}')
             a.triggered.connect(self.profile_switch_triggered)
+            if name == current:
+                a.setCheckable(True)
+                a.setChecked(True)
 
         a('__default__', _('Restore settings to defaults'))
         m.addSeparator()
@@ -455,6 +461,11 @@ class ActionsToolBar(ToolBar):
                 continue
             a(profile_name)
         m.addSeparator()
+        if current:
+            update_action = m.addAction(_('Save current settings to the profile: {}').format(current))
+            assert update_action is not None
+            update_action.setObjectName(f'profile-update-action:{current}')
+            update_action.triggered.connect(self.profile_update_triggered)
         save_profile_action = m.addAction(_('Save current settings as a profile'))
         assert save_profile_action is not None
         save_profile_action.triggered.connect(self.save_profile)
@@ -475,6 +486,12 @@ class ActionsToolBar(ToolBar):
         profile = self.profiles[key]
         self.web_view.profile_op('apply-profile', key, profile)
 
+    def profile_update_triggered(self) -> None:
+        sender = self.sender()
+        assert sender is not None
+        key = sender.objectName().partition(':')[-1]
+        self.web_view.profile_op('request-save', key, {})
+
     def profile_delete_triggerred(self) -> None:
         sender = self.sender()
         assert sender is not None
@@ -482,6 +499,7 @@ class ActionsToolBar(ToolBar):
         from calibre.gui2.viewer.config import save_viewer_profile
 
         save_viewer_profile(key, None, 'viewer:')
+        self.web_view.profile_op('profile-deleted', key, {})
 
     def save_profile(self) -> None:
         name, ok = QInputDialog.getText(self, _('Enter name of profile to create'), _('&Name of profile'))

@@ -708,9 +708,9 @@ class WebView(QWebEngineView):
             save_viewer_profile(profile_name, settings, 'viewer:')
             self.execute_when_ready('profile_response', 'save-profile', profile_name)
         elif which == 'apply-profile':
-            self.execute_when_ready('profile_response', 'apply-profile', settings)
-        elif which == 'request-save':
-            self.execute_when_ready('profile_response', 'request-save', profile_name)
+            self.execute_when_ready('profile_response', 'apply-profile', settings, profile_name)
+        elif which in ('request-save', 'profile-deleted'):
+            self.execute_when_ready('profile_response', which, profile_name)
         elif which == 'apply-profile-to-viewer-ui':
             toolbar_actions = None
             s = settings.get('__standalone_extra_settings__', {})

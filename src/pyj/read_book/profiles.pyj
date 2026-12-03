@@ -11,7 +11,9 @@ from book_list.top_bar import create_top_bar
 from dom import clear, create_live_region, set_live_region_text, unique_id
 from modals import question_dialog
 from read_book.globals import ui_operations
-from session import apply_reader_profile, settings_for_reader_profile
+from session import (
+    apply_reader_profile, current_reader_profile, forget_current_reader_profile, set_current_reader_profile, settings_for_reader_profile
+)
 from widgets import create_button
 
 
@@ -24,6 +26,7 @@ def save_profile(container_id, hide_panel):
     settings = settings_for_reader_profile(sd)
     set_live_region_text(container.querySelector('.profile-save-status'), '', False)
     ui_operations.save_profile(name, settings, def ():
+        set_current_reader_profile(get_session_data(), name)
         container = document.getElementById(container_id)
         if container:
             r = container.querySelector('.saved_msg')
@@ -43,6 +46,7 @@ def use_profile(container_id, profile_name, profile_data):
         return
     sd = get_session_data()
     apply_reader_profile(sd, profile_data)
+    set_current_reader_profile(sd, profile_name)
     if ui_operations.apply_profile:
         ui_operations.apply_profile(profile_data)
     container.dispatchEvent(new Event('settings_changed'))
@@ -55,6 +59,7 @@ def delete_profile(container_id, profile_name, li):
         def (ok):
             if ok:
                 ui_operations.save_profile(profile_name, None, def ():
+                    forget_current_reader_profile(get_session_data(), profile_name)
                     load_profiles(container_id, row_index)
                 )
     )
@@ -65,6 +70,11 @@ def got_all_profiles(container_id, focus_row, all_profiles):
     if not container:
         return
     all_profiles['__default__'] = {}
+    current = current_reader_profile(get_session_data(), all_profiles)
+    name_input = container.querySelector('input[name=profile_name]')
+    if current and name_input and not name_input.value:
+        # Pre-fill the name so that the current profile can be updated with a single click
+        name_input.value = current
     names = list_wrap(Object.keys(all_profiles))
     names.pysort(def (x): return '' if x is '__default__' else x.toLowerCase();)
     pl = container.querySelector('.profiles_list_container')
@@ -81,7 +91,9 @@ def got_all_profiles(container_id, focus_row, all_profiles):
             side_actions = []
         else:
             side_actions = [create_side_action('trash', delete_profile.bind(None, container_id, name), _('Delete this profile'))]
-        items.push(create_item(display_name, action=use_profile.bind(None, container_id, name, all_profiles[name]), side_actions=side_actions))
+        subtitle = _('Current profile') if name is current else None
+        items.push(create_item(
+            display_name, action=use_profile.bind(None, container_id, name, all_profiles[name]), side_actions=side_actions, subtitle=subtitle))
     create_item_list(pl.lastChild, items)
     if focus_row is not None:
         # Keep keyboard focus near the deleted profile

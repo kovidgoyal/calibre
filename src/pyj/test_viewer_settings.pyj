@@ -10,7 +10,9 @@ from read_book.prefs.keyboard import create_keyboard_panel
 from read_book.prefs.user_stylesheet import create_user_stylesheet_panel, commit_user_stylesheet
 from read_book.profiles import create_profiles_panel
 from read_book.word_actions import create_word_actions_panel
-from session import session_defaults
+from session import (
+    current_reader_profile, forget_current_reader_profile, session_defaults, set_current_reader_profile, settings_for_reader_profile
+)
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_true, test
 
@@ -262,5 +264,43 @@ def stylesheet_editor_has_a_name_help_and_preserves_edits():
         other_help = document.getElementById(other_input.getAttribute('aria-describedby'))
         assert_true(other.contains(other_help))
         assert_true(other_help is not help)
+
+    with_settings(run)
+
+
+@test
+def current_profile_is_tracked_prefilled_and_never_saved_in_profiles():
+    def run(parent, sd):
+        previous_get, previous_apply = ui_operations.get_all_profiles, ui_operations.apply_profile
+        profiles = {'Alpha': {'base_font_size': 21}, 'Beta': {'base_font_size': 25}}
+        ui_operations.get_all_profiles = def (proceed): proceed(window.structuredClone(profiles))
+        ui_operations.apply_profile = None
+        try:
+            # A stale name that no longer exists is ignored
+            set_current_reader_profile(sd, 'Gone')
+            assert_equal(current_reader_profile(sd, profiles), None)
+            set_current_reader_profile(sd, 'Beta')
+            assert_equal(current_reader_profile(sd, profiles), 'Beta')
+            assert_true(settings_for_reader_profile(sd).current_reader_profile is undefined)
+            create_profiles_panel(parent, def (): pass;, def (): pass;)
+            assert_equal(parent.querySelector('input[name=profile_name]').value, 'Beta')
+            subtitles = parent.querySelectorAll('.item-subtitle')
+            assert_equal(subtitles.length, 1)
+            assert_equal(subtitles[0].textContent, _('Current profile'))
+            assert_true(subtitles[0].closest('li').textContent.indexOf('Beta') > -1)
+            # Applying a profile makes it current without changing the setting itself
+            for action in parent.querySelectorAll('.item-primary-action'):
+                if action.textContent.indexOf('Alpha') > -1:
+                    action.click()
+            assert_equal(sd.get('current_reader_profile'), 'Alpha')
+            assert_equal(sd.get('base_font_size'), 21)
+            forget_current_reader_profile(sd, 'Beta')
+            assert_equal(sd.get('current_reader_profile'), 'Alpha')
+            forget_current_reader_profile(sd, 'Alpha')
+            assert_equal(sd.get('current_reader_profile'), None)
+            set_current_reader_profile(sd, '__default__')
+            assert_equal(sd.get('current_reader_profile'), None)
+        finally:
+            ui_operations.get_all_profiles, ui_operations.apply_profile = previous_get, previous_apply
 
     with_settings(run)

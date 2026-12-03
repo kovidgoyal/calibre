@@ -95,6 +95,8 @@ all_settings = {
     'cite_text_template': {'default': '[{text}]({url})', 'category': 'read_book'},
     'cite_hl_template': {'default': '[{text}]({url})', 'category': 'read_book'},
     'tts_bar_position': {'default': 'float', 'category': 'read_book', 'is_local': False, 'disallowed_in_profile': False},
+    # The name of the reader profile that was last applied or saved, used to allow saving back to it
+    'current_reader_profile': {'default': None, 'category': 'read_book', 'is_local': True, 'disallowed_in_profile': True},
 }
 
 defaults = {}
@@ -312,6 +314,23 @@ def apply_reader_profile(sd, profile):
     def filter_func(setting_name, metadata, is_set, curval):
         return metadata.category is 'read_book' and not metadata.disallowed_in_profile
     apply_profile(sd, profile, filter_func)
+
+
+def current_reader_profile(sd, all_profiles):
+    # Return the name of the current reader profile if it is still present in all_profiles
+    name = sd.get('current_reader_profile')
+    if name and name is not '__default__' and Object.prototype.hasOwnProperty.call(all_profiles, name):
+        return name
+    return None
+
+
+def set_current_reader_profile(sd, name):
+    sd.set('current_reader_profile', None if not name or name is '__default__' else name)
+
+
+def forget_current_reader_profile(sd, name):
+    if sd.get('current_reader_profile') is name:
+        sd.set('current_reader_profile', None)
 
 
 default_interface_data = {
