@@ -1584,7 +1584,12 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 if held_back:
                     return message_id, reply
                 # The browser does create the first tab, but its answer only
-                # arrives after the wait for it has been given up on
+                # arrives after the wait for it has been given up on. Only
+                # this first attempt is given the short timeout, retries wait
+                # long enough for the real browser to answer, even on slow CI
+                # machines, where newPage can take longer than the short
+                # timeout, making every retry time out as well.
+                camoufox.NEW_PAGE_ATTEMPT_TIMEOUT = 30
                 loop = asyncio.get_running_loop()
                 late: asyncio.Future[dict[str, Any]] = loop.create_future()
                 reply.add_done_callback(lambda f: loop.call_later(1, late.set_result, f.result()))
