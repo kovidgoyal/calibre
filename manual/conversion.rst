@@ -115,8 +115,10 @@ in the document larger and vice versa. When you set the base font size, for best
 also set the font size key.
 
 Normally, calibre will automatically choose a base font size appropriate to the output profile you
-have chosen (see :ref:`page-setup`). However, you can override this here in case the default is
-not suitable for you.
+have chosen (see :ref:`page-setup`). For PDF output, the :guilabel:`Default font size` from the
+:guilabel:`PDF Output` section is used instead. However, you can override this here in case the
+default is not suitable for you. When you do, it takes precedence over the :guilabel:`Default font size`
+for PDF output.
 
 The :guilabel:`Font size key` option lets you control how non-base font sizes are rescaled.
 The font rescaling algorithm works using a font size key, which is simply a comma-separated

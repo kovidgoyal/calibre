@@ -166,8 +166,18 @@ class CSSFlattener:
         page_break_on_body: bool = False,
         specializer: Callable[[Manifest.Item, Stylizer], object] | None = None,
         transform_css_rules: Sequence[SerializedRule] = (),
+        root_font_size: float | None = None,
+        renderer_base_font_size: float | None = None,
     ) -> None:
         self.fbase = fbase
+        # The font size in pts of the root element that font sizes in the
+        # output are made relative to, defaults to the base font size of the
+        # output profile
+        self.root_font_size = root_font_size
+        # The font size in pts the renderer actually uses for the root element,
+        # when it is different from root_font_size, all font sizes are
+        # rendered scaled by renderer_base_font_size / root_font_size
+        self.renderer_base_font_size = renderer_base_font_size
         self.transform_css_rules: list[Rule] = []
         if transform_css_rules:
             from calibre.ebooks.css_transform_rules import compile_rules
@@ -192,6 +202,8 @@ class CSSFlattener:
         oeb.logger.info('Flattening CSS and remapping font sizes...')
         self.context = self.opts = context
         self.oeb = oeb
+        root_font_size = self.root_font_size or float(context.dest.fbase)
+        self.render_scale = (self.renderer_base_font_size / root_font_size) if self.renderer_base_font_size else 1.0
         self.items = list(self.oeb.spine)
         titlepage = self.oeb.guide.get('titlepage')
         if titlepage is not None:
@@ -548,9 +560,10 @@ class CSSFlattener:
                 # slh is computed using the font size in the source, relative
                 # line heights scale with the font size when it is rescaled,
                 # absolute ones do not
-                if fsize != font_size and isinstance(font_size, (int, float)) and font_size > 0 and line_height_scales_with_font(style):
-                    slh *= fsize / font_size
-                if slh < minlh * fsize:
+                rendered_fsize = fsize * self.render_scale
+                if rendered_fsize != font_size and isinstance(font_size, (int, float)) and font_size > 0 and line_height_scales_with_font(style):
+                    slh *= rendered_fsize / font_size
+                if slh < minlh * rendered_fsize:
                     cssdict['line-height'] = str(minlh)
         except Exception:
             self.oeb.logger.exception('Failed to set minimum line-height')
@@ -563,7 +576,7 @@ class CSSFlattener:
 
         if cssdict:
             if self.lineh and self.fbase and tag not in ('body', 'html'):
-                self.clean_edges(cssdict, style, psize)
+                self.clean_edges(cssdict, style, psize * self.render_scale)
             if 'display' in cssdict and cssdict['display'] == 'in-line':
                 cssdict['display'] = 'inline'
             if self.unfloat and 'float' in cssdict and cssdict.get('display', 'none') != 'none':
@@ -577,7 +590,7 @@ class CSSFlattener:
             if 'vertical-align' in cssdict and cssdict['vertical-align'] == 'sup':
                 cssdict['vertical-align'] = 'super'
         if self.lineh and 'line-height' not in cssdict and tag != 'html':
-            lineh = self.lineh / psize
+            lineh = self.lineh / (psize * self.render_scale)
             cssdict['line-height'] = f'{lineh:0.5f}em'
 
         if (self.context.remove_paragraph_spacing or self.context.insert_blank_line) and tag in ('p', 'div'):
@@ -738,7 +751,7 @@ class CSSFlattener:
             stylizer = self.stylizers[item]
             if self.specializer is not None:
                 self.specializer(item, stylizer)
-            fsize = self.context.dest.fbase
+            fsize = self.root_font_size or float(self.context.dest.fbase)
             assert isinstance(html, etree._Element)  # self.items are all (X)HTML documents
             self.flatten_node(html, stylizer, names, styles, pseudo_styles, fsize, item.id, recurse=False)
             body = html.find(XHTML('body'))

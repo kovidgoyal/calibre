@@ -407,6 +407,19 @@ class OutputFormatPlugin(Plugin):
         """
         pass
 
+    def renderer_base_font_size(self, opts: Values) -> float | None:
+        """
+        The font size, in pts, that the renderer for this output format uses
+        for text with no specified font size. Return None, the default, if it
+        is the base font size of the output profile, as is the case for e-book
+        readers. When not None and the user has not specified a base font size,
+        this is the size of the bulk of the text in the output. When the user
+        has specified a base font size, font sizes in the output are made
+        relative to this size so that the bulk of the text is rendered at
+        the specified base font size.
+        """
+        return None
+
     def specialize_css_for_output(self, log: Log, opts: Values, item: Manifest.Item, stylizer: Stylizer) -> None:
         """
         Can be used to make changes to the CSS during the CSS flattening

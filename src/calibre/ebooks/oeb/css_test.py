@@ -16,6 +16,8 @@ from calibre.ebooks.oeb.base import CSS_MIME, XHTML_MIME, OEBBook, rewrite_links
 from calibre.utils.logging import DevNull
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from calibre.ebooks.oeb.stylizer import Stylizer
 
 HTML = '<html xmlns="http://www.w3.org/1999/xhtml"><head>{head}</head><body>{body}</body></html>'
@@ -288,50 +290,81 @@ class ConversionTest(unittest.TestCase):
             # Invalid colors of <font> are dropped
             self.assertNotIn('color:;', css.replace(' ', ''))
 
-    def test_minimum_line_height_with_rescaling(self) -> None:
+    def flattened_css(
+        self, css: str, body: str, recommendations: list[tuple[str, object, int]], renderer_base_font_size: float | None = None
+    ) -> Callable[[str, str], str | None]:
+        """Convert the HTML to EPUB and return a function to get the value of a
+        CSS property for the element whose text, or with a trailing /, whose
+        child's text is the specified text"""
         from calibre.ebooks.conversion.plumber import Plumber
         from calibre.ebooks.oeb.polish.container import get_container
 
         with TemporaryDirectory() as tdir:
             src = os.path.join(tdir, 'index.html')
             with open(src, 'w') as f:
-                f.write(
-                    HTML.format(
-                        head='<style>body { font-size: 12pt } .abs { line-height: 14.4pt } .rel { line-height: 1.3 }</style>',
-                        body='<p class="abs">a</p><div class="abs"><p>b</p></div><p class="rel">c</p>',
-                    )
-                )
+                f.write(HTML.format(head=f'<style>{css}</style>', body=body))
             dest = os.path.join(tdir, 'out.epub')
             p = Plumber(src, dest, DevNull())
-            p.merge_ui_recommendations([('no_default_epub_cover', True, 1), ('base_font_size', 15, 1)])
+            p.merge_ui_recommendations([('no_default_epub_cover', True, 1), *recommendations])
+            if renderer_base_font_size is not None:
+                # Simulate an output format whose renderer has a different
+                # default font size, such as PDF
+                p.output_plugin.renderer_base_font_size = lambda opts: renderer_base_font_size  # ty: ignore[invalid-assignment]
             p.run()
             c = get_container(dest, tweak_mode=True)
-            css = c.raw_data('stylesheet.css', decode=True)
-            assert isinstance(css, str)
+            stylesheet = c.raw_data('stylesheet.css', decode=True)
+            assert isinstance(stylesheet, str)
             (name,) = (n for n, mt in c.mime_map.items() if mt in ('application/xhtml+xml', 'text/html') and 'titlepage' not in n)
             root = c.parsed(name)
             assert isinstance(root, etree._Element)
 
-            def line_height(text: str, parent: bool = False) -> str | None:
-                (e,) = root.xpath(f'//*[local-name()="p" and text()="{text}"]')
-                if parent:
+        def prop(text: str, name: str) -> str | None:
+            if text == 'body':
+                (e,) = root.xpath('//*[local-name()="body"]')
+            else:
+                (e,) = root.xpath(f'//*[local-name()="p" and text()="{text.rstrip("/")}"]')
+                if text.endswith('/'):
                     e = e.getparent()
-                ans = None
-                for cls in e.get('class', '').split():
-                    rule = css.partition(f'.{cls} {{')[2].partition('}')[0]
-                    for line in rule.splitlines():
-                        k, _, v = line.partition(':')
-                        if k.strip() == 'line-height':
-                            ans = v.strip().rstrip(';')
-                return ans
+            ans = None
+            for cls in e.get('class', '').split():
+                rule = stylesheet.partition(f'.{cls} {{')[2].partition('}')[0]
+                for line in rule.splitlines():
+                    k, _, v = line.partition(':')
+                    if k.strip() == name:
+                        ans = v.strip().rstrip(';')
+            return ans
 
-            # Absolute line heights do not scale with the font size, so must be
-            # increased to the minimum line height, even when the font size is
-            # inherited
-            self.assertEqual(line_height('a'), '1.2')
-            self.assertEqual(line_height('b', parent=True), '1.2')
-            # Relative line heights scale with the font size and must not be reduced
-            self.assertEqual(line_height('c'), '1.3')
+        return prop
+
+    def test_minimum_line_height_with_rescaling(self) -> None:
+        css = 'body { font-size: 12pt } .abs { line-height: 14.4pt } .rel { line-height: 1.3 }'
+        body = '<p class="abs">a</p><div class="abs"><p>b</p></div><p class="rel">c</p>'
+        prop = self.flattened_css(css, body, [('base_font_size', 15, 1)])
+        # Absolute line heights do not scale with the font size, so must be
+        # increased to the minimum line height, even when the font size is
+        # inherited
+        self.assertEqual(prop('a', 'line-height'), '1.2')
+        self.assertEqual(prop('b/', 'line-height'), '1.2')
+        # Relative line heights scale with the font size and must not be reduced
+        self.assertEqual(prop('c', 'line-height'), '1.3')
+
+    def test_renderer_base_font_size(self) -> None:
+        # The renderer, for example for PDF output, renders the base font size
+        # of the output profile (12pt) at 15pt
+        css = 'body { font-size: 12pt } .abs { line-height: 15pt } .rel { line-height: 1.3 }'
+        body = '<p class="abs">a</p><p class="rel">b</p><p>c</p>'
+        prop = self.flattened_css(css, body, [], renderer_base_font_size=15)
+        self.assertEqual(prop('body', 'font-size'), '1em')
+        # 15pt is less than the minimum line height of the rendered 15pt font
+        self.assertEqual(prop('a', 'line-height'), '1.2')
+        self.assertEqual(prop('b', 'line-height'), '1.3')
+        # Absolute line heights specified by the user are relative to the rendered font size
+        prop = self.flattened_css(css, body, [('line_height', 18, 1)], renderer_base_font_size=15)
+        self.assertEqual(prop('c', 'line-height'), '1.2em')
+        # A user specified base font size is the size of the rendered text
+        prop = self.flattened_css(css, body, [('base_font_size', 12, 1)], renderer_base_font_size=15)
+        self.assertEqual(prop('body', 'font-size'), '0.8em')
+        self.assertEqual(prop('a', 'line-height'), '15pt')
 
 
 def find_tests() -> unittest.TestSuite:

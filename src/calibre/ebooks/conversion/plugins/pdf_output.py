@@ -94,7 +94,15 @@ class PDFOutput(OutputFormatPlugin):
             recommended_value='serif',
             help=_('The type of font family used to render font for which no font family is specified.'),
         ),
-        OptionRecommendation(name='pdf_default_font_size', recommended_value=20, help=_('The default font size (in pixels)')),
+        OptionRecommendation(
+            name='pdf_default_font_size',
+            recommended_value=20,
+            help=_(
+                'The default font size (in pixels). When the base font size in the Look & feel section is zero,'
+                ' this is used as the base font size, i.e. the size of the bulk of the text in the document.'
+                ' When the base font size is set, it is used for the text instead.'
+            ),
+        ),
         OptionRecommendation(
             name='pdf_mono_font_size',
             recommended_value=16,
@@ -214,6 +222,10 @@ class PDFOutput(OutputFormatPlugin):
             help=_('Do not insert the book cover as an image at the start of the document. If you use this option, the book cover will be discarded.'),
         ),
     }
+
+    def renderer_base_font_size(self, opts: Values) -> float | None:
+        # The default font size of the HTML renderer, converted from px to pt
+        return float(opts.pdf_default_font_size) * 0.75
 
     def specialize_options(self, log: Log, opts: Values, input_fmt: str) -> None:
         # Ensure Qt is setup to be used with WebEngine
