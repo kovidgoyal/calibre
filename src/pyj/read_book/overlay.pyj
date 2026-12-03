@@ -643,6 +643,8 @@ class MainOverlay:  # {{{
                 copy_actions.appendChild(ac(_('Copy image'), _('Copy the current image'), def ():
                     self.overlay.hide(), ui_operations.copy_image(self.elements.img)
                 , 'copy'))
+            if self.elements.table?:
+                copy_actions.appendChild(self.view_table_action(ac))
             if copy_actions.childNodes.length:
                 actions_div.appendChild(copy_actions)
 
@@ -681,10 +683,18 @@ class MainOverlay:  # {{{
                     copy_actions.appendChild(ac(_('Copy image'), _('Copy the current image'), def ():
                         self.overlay.hide(), ui_operations.copy_image(self.elements.img)
                     , 'copy'))
+            if self.elements.table?:
+                copy_actions.appendChild(self.view_table_action(ac))
             if copy_actions.childNodes.length:
                 actions_div.appendChild(copy_actions)
 
         return actions_div
+
+    def view_table_action(self, ac):
+        table_index = self.elements.table
+        return ac(_('View table'), _('View the current table in a popup'), def ():
+            self.overlay.hide(), self.overlay.view.show_table(table_index)
+        , 'table')
 
     def create_top_section(self, actions_div):
         return E.div(class_=MAIN_OVERLAY_TS_CLASS,

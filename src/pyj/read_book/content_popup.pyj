@@ -158,14 +158,17 @@ class ContentPopupOverlay:
         def button(icon, text):
             return E.button(svgicon(icon), type='button', title=text, aria_label=text)
 
-        bc = E.div(
-            button('arrow-right', _('Go to this footnote in the main view')),
-            button('close', _('Close the footnotes window')),
-        )
-        bc.firstChild.addEventListener('click', def ():
-                self.hide()
-                self.view.goto_named_destination(self.current_footnote_data.name, self.current_footnote_data.frag)
-        )
+        if self.current_footnote_data.table_index?:
+            bc = E.div(button('close', _('Close the table window')))
+        else:
+            bc = E.div(
+                button('arrow-right', _('Go to this footnote in the main view')),
+                button('close', _('Close the footnotes window')),
+            )
+            bc.firstChild.addEventListener('click', def ():
+                    self.hide()
+                    self.view.goto_named_destination(self.current_footnote_data.name, self.current_footnote_data.frag)
+            )
         bc.lastChild.addEventListener('click', self.hide)
         header.appendChild(bc)
 
@@ -175,7 +178,7 @@ class ContentPopupOverlay:
             done_callback(resource_data)
         load_resources(self.view.book, name, self.loaded_resources, cb)
 
-    def show_footnote(self, data):
+    def prepare_popup(self, data):
         if not self.iframe_wrapper:
             self.create_iframe()
         self.current_footnote_data = data
@@ -185,6 +188,25 @@ class ContentPopupOverlay:
         s.paddingLeft = s.paddingRight = s.paddingBottom = s.paddingTop = '0'
         s.marginLeft = s.marginRight = s.marginBottom = s.marginTop = '0'
         s.borderBottom = s.borderTop = s.borderLeft = s.borderRight = 'solid currentColor 0'
+        return c, header, s
+
+    def show_table(self, name, table_index):
+        c, header, s = self.prepare_popup({'name': name, 'frag': None, 'table_index': table_index, 'title': _('Table')})
+        # Tables can be large, so use as much of the screen as possible,
+        # scrolling within the popup if the table does not fit
+        c.style.width = '95vw'
+        c.style.writingMode = 'horizontal-tb'
+        self.iframe.style.maxHeight = '80vh'
+        self.iframe.style.height = '12ex'
+        s.paddingBottom = s.marginBottom = '1ex'
+        s.borderBottom = 'solid currentColor 2px'
+        self.create_footnote_header(header)
+        self.load_doc(name, self.show_footnote_item)
+        self.iframe_wrapper.send_message('clear', text=_('Loading table, please wait...'))
+
+    def show_footnote(self, data):
+        c, header, s = self.prepare_popup(data)
+        self.iframe.style.maxHeight = '70vh'
         bs = 'solid currentColor 2px'
         if self.current_footnote_data.vertical_writing_mode:
             c.style.width = str(50 // data.cols_per_screen) + 'vw'
@@ -222,7 +244,8 @@ class ContentPopupOverlay:
     def show_footnote_item_stage2(self, resource_data):
         self.iframe_wrapper.send_unencrypted_message('display',
             resource_data=resource_data, book=self.view.book, name=self.current_footnote_data.name,
-            frag=self.current_footnote_data.frag, settings=self.view.currently_showing.settings,
+            frag=self.current_footnote_data.frag, table_index=self.current_footnote_data.table_index,
+            settings=self.view.currently_showing.settings,
             book_storage=get_book_storage(self.view.book))
 
     def on_content_loaded(self, data):

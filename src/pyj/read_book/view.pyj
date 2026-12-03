@@ -698,6 +698,12 @@ class View:
         self.show_content_popup()
         self.content_popup_overlay.show_footnote(data)
 
+    def show_table(self, table_index):
+        if not self.currently_showing.name:
+            return
+        self.show_content_popup()
+        self.content_popup_overlay.show_table(self.currently_showing.name, table_index)
+
     def hide_overlays(self):
         self.overlay.hide()
         self.search_overlay.hide()

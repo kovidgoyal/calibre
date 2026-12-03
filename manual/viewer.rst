@@ -296,6 +296,15 @@ double clicking or long tapping on it. You can also right click on it and
 choose :guilabel:`View image`.
 
 
+Viewing large tables
+----------------------
+
+Tables cannot be reflowed, so in paged mode, large tables can get cut off. To
+see the entire table, right click on it and choose :guilabel:`View table`. This
+will show the table in a popup window that can be scrolled. Alternatively,
+switch to flow mode, in which tables are never cut off.
+
+
 Syncing with a paper edition of the current book
 ----------------------------------------------------
 

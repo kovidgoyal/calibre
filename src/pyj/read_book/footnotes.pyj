@@ -190,6 +190,25 @@ def show_footnote(target, known_anchors):
     window.location.hash = '#' + target
 
 
+def show_table(table_index):
+    tables = document.getElementsByTagName('table')
+    table = tables[table_index]
+    if not table:
+        return
+    for elem in get_parents_and_self(table):
+        elem.do_not_hide = True
+    unhide_tree(table)
+    hide_children(document.body)
+    # Undo any styles that would prevent the table from being displayed at
+    # its natural size, such as those used to fit it into a page
+    for elem in get_parents_and_self(table):
+        if elem is not table:
+            elem.style.setProperty('margin', '0', 'important')
+            elem.style.setProperty('padding', '0', 'important')
+        elem.style.setProperty('max-width', 'none', 'important')
+        elem.style.setProperty('max-height', 'none', 'important')
+
+
 class PopupIframeBoss:
     def __init__(self):
         handlers = {
@@ -204,6 +223,7 @@ class PopupIframeBoss:
         self.blob_url_map = {}
         self.name = None
         self.frag = None
+        self.table_index = None
         self.link_attr = None
 
     def initialize(self, data):
@@ -237,6 +257,7 @@ class PopupIframeBoss:
         self.book_storage.update_from_parent(self.book.key, data.book_storage)
         self.name = data.name
         self.frag = data.frag
+        self.table_index = data.table_index
         self.link_attr = 'data-' + self.book.manifest.link_uid
         spine = self.book.manifest.spine
         index = spine.indexOf(data.name)
@@ -289,8 +310,12 @@ class PopupIframeBoss:
         document.body.textContent = data.text
         self.name = None
         self.frag = None
+        self.table_index = None
 
     def show_only_footnote(self):
+        if self.table_index?:
+            show_table(self.table_index)
+            return
         known_anchors = {}
         ltm = self.book.manifest.link_to_map?[self.name]
         if ltm:

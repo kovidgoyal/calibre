@@ -7,9 +7,14 @@ from read_book.globals import annot_id_uuid_map
 
 def get_elements(x, y):
     nonlocal img_id_counter
-    ans = {'link': None, 'img': None, 'highlight': None, 'crw': None}
+    ans = {'link': None, 'img': None, 'highlight': None, 'crw': None, 'table': None}
+    outermost_table = None
     for elem in document.elementsFromPoint(x, y):
         tl = elem.tagName.toLowerCase()
+        if tl is 'table':
+            # elementsFromPoint() returns elements in z-order, innermost first,
+            # so this ends up as the outermost table at the point
+            outermost_table = elem
         if tl is 'a' and elem.getAttribute('href') and not ans.link:
             ans.link = elem.getAttribute('href')
         elif (tl is 'img' or tl is 'image') and elem.getAttribute('data-calibre-src') and not ans.img:
@@ -19,4 +24,15 @@ def get_elements(x, y):
             annot_id = annot_id_uuid_map[ans.crw]
             if annot_id:
                 ans.highlight = annot_id
+    if outermost_table:
+        ans.table = table_index(outermost_table)
     return ans
+
+
+def table_index(table):
+    # The index of the table among all tables in the document, used to identify
+    # the table when the same document is loaded into a different iframe
+    for i, t in enumerate(document.getElementsByTagName('table')):
+        if t is table:
+            return i
+    return None
