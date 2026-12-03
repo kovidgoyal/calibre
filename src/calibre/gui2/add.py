@@ -744,8 +744,10 @@ def find_tests() -> TestSuite:
             from calibre.db.legacy import LibraryDatabase
             from calibre.ptempfile import TemporaryDirectory
 
-            with TemporaryDirectory('_test_add_dups') as tdir:
-                db = LibraryDatabase(os.path.join(tdir, 'lib'))
+            # Keep the library path as short as possible as there is a library
+            # path length limit on Windows
+            with TemporaryDirectory() as tdir:
+                db = LibraryDatabase(tdir)
                 cache = db.new_api
                 # Use formats that are not ebooks so that the db does not start a
                 # worker process to count their pages
