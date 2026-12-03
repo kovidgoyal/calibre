@@ -733,9 +733,14 @@ class AddAction(InterfaceAction):
                 only_copy_details=True,
             )
 
-        if adder.number_of_books_added > 0 or adder.merged_books:
+        if adder.updated_book_ids:
+            # Existing books the user chose to update in the duplicates dialog
+            self.gui.library_view.model().refresh_ids(adder.updated_book_ids)
+            self.gui.refresh_cover_browser()
+
+        if adder.number_of_books_added > 0 or adder.merged_books or adder.updated_book_ids:
             # The formats of the current book could have changed if
-            # automerge is enabled
+            # automerge is enabled or existing books were updated
             current_idx = self.gui.library_view.currentIndex()
             if current_idx.isValid():
                 self.gui.library_view.model().current_changed(current_idx, current_idx)

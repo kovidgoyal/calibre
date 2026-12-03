@@ -36,7 +36,8 @@ from calibre.utils.ipc.pool import Failure, Pool
 from calibre.utils.localization import _, ngettext
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+    from unittest import TestSuite
 
     from qt.core import QWidget
 
@@ -141,6 +142,9 @@ class Adder(QObject):
         self.added_book_ids = set()
         self.merged_formats_added_to = set()
         self.merged_books = set()
+        # Existing books the user chose to update in the duplicates dialog
+        self.updated_book_ids: set[int] = set()
+        self.replace_formats_on_update = True
         self.added_duplicate_info = set()
         self.pd.show()
 
@@ -512,14 +516,13 @@ class Adder(QObject):
         else:
             self.add_book(mi, cover_path, paths)
 
-    def merge_books(self, mi: Metadata, cover_path: str | None, paths: Sequence[str], identical_book_ids: Iterable[int]) -> None:
+    def merge_books(self, mi: Metadata, cover_path: str | None, paths: Sequence[str], identical_book_ids: Collection[int]) -> None:
         merged_books = self.merged_books
         assert merged_books is not None
         merged_books.add((mi.title, ' & '.join(mi.authors)))
         seen_fmts = set()
         replace = gprefs['automerge'] == 'overwrite'
         cover_removed = False
-        cdata = None
         db = self.db
         assert db is not None
         for identical_book_id in identical_book_ids:
@@ -527,11 +530,7 @@ class Adder(QObject):
             seen_fmts |= ib_fmts
             self.add_formats(identical_book_id, paths, mi, replace=replace)
             self.merged_formats_added_to.add(identical_book_id)
-            if cover_path and not db.field_for('cover', identical_book_id):
-                if cdata is None:
-                    with open(cover_path, 'rb') as f:
-                        cdata = f.read()
-                db.set_cover({identical_book_id: cdata})
+        self.set_cover_if_missing(identical_book_ids, cover_path)
         if gprefs['automerge'] == 'new record':
             incoming_fmts = {path.rpartition(os.extsep)[-1].upper() for path in paths}
             if incoming_fmts.intersection(seen_fmts):
@@ -546,6 +545,50 @@ class Adder(QObject):
                 os.remove(cover_path)
             except Exception:
                 pass
+
+    def set_cover_if_missing(self, book_ids: Iterable[int], cover_path: str | None) -> None:
+        if not cover_path:
+            return
+        db = self.db
+        assert db is not None
+        needs_cover = [book_id for book_id in book_ids if not db.field_for('cover', book_id)]
+        if needs_cover:
+            with open(cover_path, 'rb') as f:
+                cdata = f.read()
+            db.set_cover(dict.fromkeys(needs_cover, cdata))
+
+    def update_existing_book(self, mi: Metadata, cover_path: str | None, paths: Sequence[str], book_id: int, replace: bool) -> None:
+        "Add the formats from an incoming book to the existing book book_id, leaving its metadata unchanged"
+        db = self.db
+        assert db is not None
+        try:
+            if replace:
+                # Remove the formats being replaced first, rather than
+                # overwriting them, so that they go to the trash and can be
+                # restored if the wrong book was chosen.
+                incoming = {p.rpartition(os.extsep)[-1].upper() for p in paths}
+                if self.ignore_opf:
+                    incoming.discard('OPF')
+                to_replace = incoming & {fmt.upper() for fmt in db.formats(book_id)}
+                if to_replace:
+                    db.remove_formats({book_id: to_replace})
+            self.add_formats(book_id, paths, mi, replace=replace)
+            self.updated_book_ids.add(book_id)
+            self.merged_formats_added_to.add(book_id)
+            self.set_cover_if_missing((book_id,), cover_path)
+        except Exception:
+            a = self.report.append
+            a(''), a('-' * 70)
+            a(_('Failed to update the book {0} with the files:').format(db.field_for('title', book_id) or str(book_id)))
+            [a('\t' + f) for f in paths]
+            a(_('With error:')), a(traceback.format_exc())
+        if cover_path:
+            try:
+                os.remove(cover_path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                traceback.print_exc()
 
     def add_book(self, mi: Metadata, cover_path: str | None, paths: Sequence[str]) -> None:
         if DEBUG:
@@ -625,21 +668,24 @@ class Adder(QObject):
             db_inst = dbref()
             assert db_inst is not None
             d = DuplicatesQuestion(db_inst, self.duplicates, pd)
-            duplicates = tuple(d.duplicates)
+            # None as the target means add as a new book
+            to_process: list[tuple[Metadata, str | None, Sequence[str], int | None]] = [(mi, cover, paths, None) for mi, cover, paths in d.duplicates]
+            to_process.extend(d.merges)
+            self.replace_formats_on_update = d.replace_existing_formats
             d.deleteLater()
-            if duplicates:
+            if to_process:
                 self.do_one = self.process_duplicate
-                self.duplicates_to_process = iter(duplicates)
+                self.duplicates_to_process = iter(to_process)
                 pd.title = _('Adding duplicates')
                 pd.msg = ''
-                pd.max, pd.value = len(duplicates), 0
+                pd.max, pd.value = len(to_process), 0
                 self.do_one_signal.emit()
                 return
         self.finish()
 
     def process_duplicate(self) -> None:
         try:
-            mi, cover_path, paths = next(self.duplicates_to_process)
+            mi, cover_path, paths, target_book_id = next(self.duplicates_to_process)
         except StopIteration:
             self.finish()
             return
@@ -647,7 +693,10 @@ class Adder(QObject):
         assert pd is not None
         pd.value += 1
         pd.msg = mi.title
-        self.add_book(mi, cover_path, paths)
+        if target_book_id is None:
+            self.add_book(mi, cover_path, paths)
+        else:
+            self.update_existing_book(mi, cover_path, paths, target_book_id, self.replace_formats_on_update)
         self.do_one_signal.emit()
 
     def finish(self) -> None:
@@ -685,3 +734,48 @@ class Adder(QObject):
     @property
     def number_of_books_added(self) -> int:
         return len(self.added_book_ids)
+
+
+def find_tests() -> TestSuite:
+    import unittest
+
+    class TestAddDuplicates(unittest.TestCase):
+        def test_update_existing_book(self) -> None:
+            from calibre.db.legacy import LibraryDatabase
+            from calibre.ptempfile import TemporaryDirectory
+
+            with TemporaryDirectory('_test_add_dups') as tdir:
+                db = LibraryDatabase(os.path.join(tdir, 'lib'))
+                cache = db.new_api
+                # Use formats that are not ebooks so that the db does not start a
+                # worker process to count their pages
+                ids = cache.add_books([(Metadata('Same', [a]), {'FMT1': BytesIO(b'old ' + a.encode())}) for a in 'AB'])[0]
+                paths = []
+                for name, data in (('new.fmt1', b'new'), ('new.fmt2', b'two')):
+                    paths.append(os.path.join(tdir, name))
+                    with open(paths[-1], 'wb') as f:
+                        f.write(data)
+                # Exercise updating existing books without running a full add,
+                # which needs a GUI
+                adder = Adder.__new__(Adder)
+                QObject.__init__(adder)
+                adder.db, adder.ignore_opf, adder.report = cache, False, []
+                adder.dbref = cast('weakref.ReferenceType[LibraryDatabase | None]', weakref.ref(db))
+                adder.updated_book_ids, adder.merged_formats_added_to = set(), set()
+                replaced, kept = ids
+                mi = Metadata('Same', ['C'])
+                adder.update_existing_book(mi, None, paths, replaced, replace=True)
+                adder.update_existing_book(mi, None, paths, kept, replace=False)
+                try:
+                    self.assertFalse(adder.report)
+                    self.assertEqual(adder.updated_book_ids, {replaced, kept})
+                    formats = {book_id: {fmt: cache.format(book_id, fmt) for fmt in cache.formats(book_id)} for book_id in ids}
+                    self.assertEqual(formats, {replaced: {'FMT1': b'new', 'FMT2': b'two'}, kept: {'FMT1': b'old B', 'FMT2': b'two'}})
+                    # metadata is left unchanged
+                    self.assertEqual([cache.field_for('authors', book_id) for book_id in ids], [('A',), ('B',)])
+                    # replaced formats go to the trash
+                    self.assertEqual([(e.book_id, tuple(e.formats)) for e in cache.list_trash_entries()[1]], [(replaced, ('FMT1',))])
+                finally:
+                    db.close()
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestAddDuplicates)
