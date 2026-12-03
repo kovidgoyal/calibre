@@ -169,7 +169,8 @@ class Resources(Command):  # {{{
         files = [x[1] for x in iterate_over_builtin_recipe_files()]
 
         dest = self.j(self.RESOURCES, 'builtin_recipes.xml')
-        if self.newer(dest, files):
+        # Also re-created when what is recorded about each recipe changes
+        if self.newer(dest, files + [self.j(self.SRC, 'calibre', 'web', 'feeds', 'recipes', 'collection.py')]):
             self.info('\tCreating builtin_recipes.xml')
             xml = serialize_builtin_recipes()
             with open(dest, 'wb') as f:

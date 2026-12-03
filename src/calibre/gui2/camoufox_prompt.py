@@ -37,6 +37,13 @@ def camoufox_download_needed() -> bool:
     return check()
 
 
+def prompt_needed() -> bool:
+    """Whether :func:`ask_to_download_camoufox` would ask the user anything.
+    Useful to avoid the work of finding out what needs the browser when it
+    does not matter."""
+    return not download_approved and camoufox_download_needed()
+
+
 def ask_to_download_camoufox(parent: QWidget | None, needed_by: str, alternative: str, do_without_text: str) -> Choice:
     """Ask the user for permission to download the Camoufox browser, unless it
     is already installed or the user already agreed to it being downloaded.
@@ -47,7 +54,7 @@ def ask_to_download_camoufox(parent: QWidget | None, needed_by: str, alternative
     Must be called in the GUI thread.
     """
     global download_approved
-    if download_approved or not camoufox_download_needed():
+    if not prompt_needed():
         return Choice.download
     d = QMessageBox(parent)
     d.setIcon(QMessageBox.Icon.Question)

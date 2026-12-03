@@ -76,13 +76,16 @@ def serialize_recipe(urn: str, recipe_class: type[BasicNewsRecipe]) -> str:
     if rso:
         options = f' options={quoteattr(json.dumps(rso))}'
     return (
-        '  <recipe id={id} title={title} author={author} language={language} needs_subscription={needs_subscription} description={description}{options}/>'
+        '  <recipe id={id} title={title} author={author} language={language} needs_subscription={needs_subscription}'
+        ' browser_type={browser_type} description={description}{options}/>'
     ).format(
         id=quoteattr(str(urn)),
         title=attr('title', _('Unknown')),
         author=attr('__author__', default_author),
         language=attr('language', 'und', normalize_language),
         needs_subscription=quoteattr(ns),
+        # Lets the GUI know which recipes need the Camoufox browser without compiling them
+        browser_type=attr('browser_type', 'mechanize'),
         description=attr('description', ''),
         options=options,
     )

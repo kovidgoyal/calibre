@@ -50,6 +50,10 @@ class FetchNewsAction(InterfaceAction):
         self.scheduler.delete_old_news.connect(self.gui.library_view.model().delete_books_by_id, type=Qt.ConnectionType.QueuedConnection)
 
     def download_custom_recipe(self, title: str, urn: str) -> None:
+        from calibre.gui2.dialogs.scheduler import confirm_camoufox_download
+
+        if not confirm_camoufox_download(self.scheduler.recipe_model, (urn,)):
+            return
         arg: RecipeFetchArg = {'title': title, 'urn': urn, 'username': None, 'password': None}
         func, args, desc, fmt, temp_files = fetch_scheduled_recipe(arg)
         job = self.gui.job_manager.run_job(Dispatcher(self.custom_recipe_fetched), func, args=args, description=desc)
@@ -74,7 +78,7 @@ class FetchNewsAction(InterfaceAction):
         fname = temp_files[0].name
         if job.failed:
             self.scheduler.recipe_download_failed(arg)
-            return self.gui.job_exception(job, retry_func=partial(self.scheduler.download, arg['urn']))
+            return self.gui.job_exception(job, retry_func=partial(self.scheduler.download_clicked, arg['urn']))
         id = self.gui.library_view.model().add_news(fname, arg)
         assert id is not None
 
