@@ -49,7 +49,7 @@ dependencies = [
 	"pykakasi == 2.3.0",
 	"zeroconf == 0.154.0",
 	"fonttools == 4.68.0",
-	"lxml_html_clean == 0.4.6",
+	"lxml_html_clean == 0.4.7",
 	"PyQt6_sip == 13.13.1",
 	"PyQt6 == 6.12.1",
 	"PyQt6_WebEngine == 6.140.1",
