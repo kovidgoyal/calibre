@@ -849,6 +849,7 @@ static PyMethodDef PDFDoc_methods[] = {
     {"dedup_type3_fonts", (PyCFunction)py_dedup_type3_fonts, METH_VARARGS, "dedup_type3_fonts() -> De-duplicate repeated glyphs in Type3 fonts"},
     {"impose", (PyCFunction)py_impose, METH_VARARGS, "impose() -> impose pages onto each other"},
     {"dedup_images", (PyCFunction)py_dedup_images, METH_VARARGS, "dedup_images() -> Remove duplicated images"},
+    {"blank_images", (PyCFunction)py_blank_images, METH_NOARGS, "blank_images() -> Replace each image with a white image of one pixel"},
     {"page_content_stats",
      (PyCFunction)py_page_content_stats,
      METH_NOARGS,

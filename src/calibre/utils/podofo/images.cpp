@@ -179,3 +179,31 @@ dedup_images(PDFDoc *self, PyObject *args) {
 }
 
 PYWRAP(dedup_images)
+
+static PyObject *
+blank_images(PDFDoc *self, PyObject *args) {
+    // Replaces each image with a white image of one pixel, so that tools that
+    // decode every image, such as pdftohtml, run fast on the document
+    static const char pixel[] = "\xff";
+    unsigned long count = 0;
+    for (auto &k : self->doc->GetObjects()) {
+        if (!k->IsDictionary() || !k->HasStream()) continue;
+        PdfDictionary &dict = k->GetDictionary();
+        if (!dictionary_has_key_name(dict, "Subtype", "Image")) continue;
+        std::vector<std::string> keys;
+        for (const auto &x : dict) {
+            const std::string name(x.first.GetString());
+            if (name != "Type" && name != "Subtype" && name != "Length") keys.push_back(name);
+        }
+        for (const auto &key : keys) dict.RemoveKey(key);
+        dict.AddKey(PdfName("Width"), PdfObject(static_cast<int64_t>(1)));
+        dict.AddKey(PdfName("Height"), PdfObject(static_cast<int64_t>(1)));
+        dict.AddKey(PdfName("BitsPerComponent"), PdfObject(static_cast<int64_t>(8)));
+        dict.AddKey(PdfName("ColorSpace"), PdfName("DeviceGray"));
+        k->MustGetStream().SetData(bufferview(pixel, 1), PdfFilterList());
+        count++;
+    }
+    return Py_BuildValue("k", count);
+}
+
+PYWRAP(blank_images)

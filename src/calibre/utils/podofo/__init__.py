@@ -159,6 +159,20 @@ def get_page_content_stats(path: str) -> list[tuple[int, int, float] | None]:
     return cast('list[tuple[int, int, float] | None]', p.page_content_stats())
 
 
+def blank_images(path: str, dest: str) -> int:
+    """
+    Write a copy of the PDF to dest with each image replaced by a white image of
+    one pixel, so that tools that decode every image, such as pdftohtml, run
+    fast on it. Returns the number of images.
+    """
+    podofo = get_podofo()
+    p = podofo.PDFDoc()
+    p.open(path)
+    ans = cast('int', p.blank_images())
+    p.save(dest)
+    return ans
+
+
 def get_image_count(path: str) -> int:
     podofo = get_podofo()
     p = podofo.PDFDoc()

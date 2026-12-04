@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple, Protocol, Unpack, cast
 
 from calibre import CurrentDir, prints, xml_replace_entities
@@ -156,8 +157,9 @@ def pdftotext_pages(pdf_path: str, pages: Iterable[int]) -> dict[int, _Element] 
 
 
 class RunPdftohtml(Protocol):
-    # Runs pdftohtml for the pages, all if None, writing its output to output
-    def __call__(self, output: str, hidden: bool = False, pages: tuple[int, int] | None = None) -> None: ...
+    # Runs pdftohtml for the pages, all if None, writing its output to output.
+    # With src, it runs for that PDF instead, and extracts no images.
+    def __call__(self, output: str, hidden: bool = False, pages: tuple[int, int] | None = None, src: str | None = None) -> None: ...
 
 
 class FontNumbers:
@@ -195,35 +197,230 @@ def coordinate(elem: _Element, name: str) -> float:
         return 0
 
 
-def set_text_from_pdftotext(page: _Element, text_page: _Element, fonts: FontNumbers) -> None:
+class StyleRun(NamedTuple):
+    # A part of a <text> element of the XML output of pdftohtml in one style,
+    # in its coordinates, with its width a share of that of the element in
+    # proportion to its number of characters
+    top: float
+    bottom: float
+    left: float
+    right: float
+    italic: bool
+    bold: bool
+
+
+def style_parts(elem: _Element, italic: bool, bold: bool, parts: list[tuple[str, bool, bool]]) -> None:
+    # Append the text of elem, a <text> element of pdftohtml or one inside it, to parts as (text, italic, bold)
+    italic = italic or elem.tag == 'i'
+    bold = bold or elem.tag == 'b'
+    if elem.text:
+        parts.append((elem.text, italic, bold))
+    for child in elem:
+        style_parts(child, italic, bold, parts)
+        if child.tail:
+            parts.append((child.tail, italic, bold))
+
+
+def style_runs(page: _Element) -> list[StyleRun]:
+    # The style runs of the <text> elements of page, in the XML output of pdftohtml
+    ans: list[StyleRun] = []
+    for text in page.iterchildren('text'):
+        top, left = coordinate(text, 'top'), coordinate(text, 'left')
+        bottom, width = top + coordinate(text, 'height'), coordinate(text, 'width')
+        parts: list[tuple[str, bool, bool]] = []
+        style_parts(text, False, False, parts)
+        total = sum(len(p[0]) for p in parts) or 1
+        for part, italic, bold in parts:
+            right = left + width * len(part) / total
+            ans.append(StyleRun(top, bottom, left, right, italic, bold))
+            left = right
+    return ans
+
+
+class PageStyles:
+    # The style runs of a page, sorted by their top, to find the run of a word fast
+
+    def __init__(self, runs: list[StyleRun]) -> None:
+        self.runs = sorted(runs, key=lambda r: r.top)
+        self.tops = [r.top for r in self.runs]
+        self.max_height = max((r.bottom - r.top for r in self.runs), default=0)
+
+    def style_at(self, x: float, y: float) -> tuple[bool, bool]:
+        # (italic, bold) of the style run that has the point, in the coordinates of pdftohtml
+        from bisect import bisect_left, bisect_right
+
+        for run in self.runs[bisect_left(self.tops, y - self.max_height) : bisect_right(self.tops, y)]:
+            if run.top <= y <= run.bottom and run.left <= x <= run.right:
+                return run.italic, run.bold
+        return False, False
+
+
+def ocr_text_styles(pdf_path: str, pages: Iterable[int], run: RunPdftohtml) -> dict[int, PageStyles]:
+    """
+    The style runs of the invisible text of pages, by page number, from
+    pdftohtml run on a copy of the PDF whose images are replaced by an image
+    of one pixel, as pdftotext gives no style, and pdftohtml decodes every
+    image, which for JPEG 2000 images is slow. Empty if that fails.
+    """
+    from calibre.utils.podofo import blank_images
+    from calibre.utils.xml_parse import safe_xml_fromstring
+
+    src, output = 'ocr-text.pdf', 'ocr-text.xml'
+    ans: dict[int, PageStyles] = {}
+    try:
+        blank_images(pdf_path, src)
+        for first, last in page_ranges(pages, OCR_PAGE_MAX_GAP):
+            run(output, hidden=True, pages=(first, last), src=src)
+            with open(output, 'rb') as f:
+                root = safe_xml_fromstring(clean_ascii_chars(f.read()))
+            for page in root.iterchildren('page'):
+                ans[int(cast('str', page.get('number')))] = PageStyles(style_runs(page))
+    except Exception as err:
+        prints(f'Failed to find the styles of the invisible text, as made by OCR programs: {err}')
+        return {}
+    finally:
+        for x in (src, output):
+            if os.path.exists(x):
+                os.remove(x)
+    return ans
+
+
+class Word(NamedTuple):
+    # A word of the output of pdftotext, in its coordinates
+    left: float
+    top: float
+    right: float
+    bottom: float
+    text: str
+
+
+# The bottoms of the lines of a row of the page differ by at most this many
+# times the height of the smaller words, as the parts of a line split by
+# pdftotext do not always have the same bottom, but a large initial letter
+# next to the second line of a paragraph is not in its row
+ROW_TOLERANCE = 0.3
+# Two parts of a row are one line if the text crosses the middle of the gap
+# between them on at least this fraction of the other rows with text on both
+# sides of it, which is true for the wide spaces of a justified line but not
+# for a column gutter or the space between the cells of a table
+JOIN_MIN_CROSSINGS = 0.5
+
+
+def word_height(line: list[Word]) -> float:
+    heights = sorted(w.bottom - w.top for w in line)
+    return heights[len(heights) // 2]
+
+
+def is_plain_line(line: list[Word]) -> bool:
+    # Rotated or right to left lines keep the words and lines of pdftotext, as
+    # a join by position would put their words in the wrong order.
+    return all(a.left <= b.left for a, b in pairwise(line)) and max(w.bottom for w in line) - min(w.top for w in line) <= 2 * word_height(line)
+
+
+def rows_of_lines(lines: list[list[Word]]) -> list[list[list[Word]]]:
+    # The lines of pdftotext, each a list of words, put into rows at the same height, each row sorted from left to right
+    def bottom(line: list[Word]) -> float:
+        return max(w.bottom for w in line)
+
+    rows: list[list[list[Word]]] = []
+    first_bottom = first_height = 0.0
+    for line in sorted(lines, key=bottom):
+        if rows and bottom(line) - first_bottom <= ROW_TOLERANCE * min(word_height(line), first_height):
+            rows[-1].append(line)
+        else:
+            rows.append([line])
+            first_bottom, first_height = bottom(line), word_height(line)
+    for row in rows:
+        row.sort(key=lambda line: line[0].left)
+    return rows
+
+
+def join_row(row: list[list[Word]], rows: list[list[list[Word]]]) -> list[list[Word]]:
+    # The lines of row joined at the gaps that the text of the other rows crosses, see JOIN_MIN_CROSSINGS
+    others = [r for r in rows if r is not row]
+
+    def crossed(x: float) -> bool:
+        spanning = [r for r in others if r[0][0].left < x < max(line[-1].right for line in r)]
+        count = sum(1 for r in spanning if any(line[0].left <= x <= line[-1].right for line in r))
+        return bool(spanning) and count >= JOIN_MIN_CROSSINGS * len(spanning)
+
+    ans = [list(row[0])]
+    for line in row[1:]:
+        right = max(w.right for w in ans[-1])
+        if line[0].left <= right or crossed((right + line[0].left) / 2):
+            ans[-1].extend(line)
+        else:
+            ans.append(list(line))
+    return ans
+
+
+def set_text_from_pdftotext(page: _Element, text_page: _Element, fonts: FontNumbers, styles: PageStyles) -> None:
     """
     Replace the <text> elements of page, in the XML output of pdftohtml, with
-    one for each line of text_page, the output of pdftotext for it
+    one for each line of text_page, the output of pdftotext for it, with the
+    italic and bold of styles, see ocr_text_styles()
     """
-    from lxml import etree
-
     for text in page.xpath('descendant::text'):
         parent = text.getparent()
         if parent is not None:
             parent.remove(text)
+    # pdftotext can split a line of the page into lines at large gaps between
+    # words, which the reflow would make into paragraphs, so join_row() puts
+    # the parts of a line together again
+    z = PDFTOHTML_ZOOM
+    lines: list[list[Word]] = []
     for line in text_page.iter():
         if local_name(line) != 'line':
             continue
-        words = [w for w in line if local_name(w) == 'word' and (w.text or '').strip()]
-        if not words:
+        words = [
+            Word(coordinate(w, 'xMin'), coordinate(w, 'yMin'), coordinate(w, 'xMax'), coordinate(w, 'yMax'), word)
+            for w in line
+            if local_name(w) == 'word' and (word := (w.text or '').strip())
+        ]
+        if words:
+            lines.append(words)
+    rows = rows_of_lines([line for line in lines if is_plain_line(line)])
+    for row in rows:
+        for words in join_row(row, rows):
+            add_ocr_text(page, words, fonts, styles, z)
+    for line in lines:
+        if not is_plain_line(line):
+            add_ocr_text(page, line, fonts, styles, z)
+
+
+def add_ocr_text(page: _Element, words: list[Word], fonts: FontNumbers, styles: PageStyles, z: float) -> None:
+    # Add a <text> element for words, a line of pdftotext, to page, with the italic and bold of styles
+    from lxml import etree
+
+    # The size of the font is the height of the words, which, unlike that
+    # of the line, does not include the space between the lines
+    size = max(1, round(word_height(words) * z))
+    left = min(w.left for w in words) * z
+    text = etree.SubElement(page, 'text')
+    text.set('top', str(round(max(w.bottom for w in words) * z - size)))
+    text.set('left', str(round(left)))
+    text.set('width', str(round(max(w.right for w in words) * z - left)))
+    text.set('height', str(size))
+    text.set('font', fonts.number((('color', '#000000'), ('family', 'OCRText'), ('size', str(size))), page))
+    groups: list[tuple[tuple[bool, bool], list[str]]] = []
+    for w in words:
+        style = styles.style_at((w.left + w.right) / 2 * z, (w.top + w.bottom) / 2 * z)
+        if groups and groups[-1][0] == style:
+            groups[-1][1].append(w.text)
+        else:
+            groups.append((style, [w.text]))
+    last: _Element | None = None
+    for i, ((italic, bold), group) in enumerate(groups):
+        s = ' '.join(group) + (' ' if i < len(groups) - 1 else '')
+        if not italic and not bold:
+            if last is None:
+                text.text = (text.text or '') + s
+            else:
+                last.tail = (last.tail or '') + s
             continue
-        # The size of the font is the height of the words, which, unlike that
-        # of the line, does not include the space between the lines
-        heights = sorted(coordinate(w, 'yMax') - coordinate(w, 'yMin') for w in words)
-        size = max(1, round(heights[len(heights) // 2] * PDFTOHTML_ZOOM))
-        left = coordinate(line, 'xMin') * PDFTOHTML_ZOOM
-        text = etree.SubElement(page, 'text')
-        text.set('top', str(round(coordinate(line, 'yMax') * PDFTOHTML_ZOOM - size)))
-        text.set('left', str(round(left)))
-        text.set('width', str(round(coordinate(line, 'xMax') * PDFTOHTML_ZOOM - left)))
-        text.set('height', str(size))
-        text.set('font', fonts.number((('color', '#000000'), ('family', 'OCRText'), ('size', str(size))), page))
-        text.text = ' '.join(cast('str', w.text).strip() for w in words)
+        last = etree.SubElement(text, 'b' if bold else 'i')
+        inner = etree.SubElement(last, 'i') if italic and bold else last
+        inner.text = s
 
 
 def convert_ocr_pages(pdf_path: str, index: str, ocr_pages: OCRPages, run: RunPdftohtml) -> bool:
@@ -240,6 +437,7 @@ def convert_ocr_pages(pdf_path: str, index: str, ocr_pages: OCRPages, run: RunPd
     text_pages = pdftotext_pages(pdf_path, ocr_pages.hidden_text)
     if text_pages is None:
         return False
+    styles = ocr_text_styles(pdf_path, ocr_pages.hidden_text, run)
     other_pages = [num for num in range(1, ocr_pages.page_count + 1) if num not in ocr_pages.scanned]
     root = etree.Element('pdf2xml')
     pages: dict[int, _Element] = {}
@@ -277,7 +475,7 @@ def convert_ocr_pages(pdf_path: str, index: str, ocr_pages: OCRPages, run: RunPd
         page.set('width', str(round(coordinate(text_page, 'width') * PDFTOHTML_ZOOM)))
     for num in sorted(ocr_pages.hidden_text):
         if (page := pages.get(num)) is not None:
-            set_text_from_pdftotext(page, text_pages[num], fonts)
+            set_text_from_pdftotext(page, text_pages[num], fonts, styles.get(num) or PageStyles([]))
     for num in sorted(pages):
         root.append(pages[num])
     if outline is not None:
@@ -309,11 +507,11 @@ def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = Fa
         def a(x: str) -> str:
             return os.path.basename(x)
 
-        def run(output: str, hidden: bool = False, pages: tuple[int, int] | None = None) -> None:
-            cmd = [PDFTOHTML, '-enc', 'UTF-8', '-noframes', '-p', '-nomerge', '-nodrm', a(pdfsrc), output]
+        def run(output: str, hidden: bool = False, pages: tuple[int, int] | None = None, src: str | None = None) -> None:
+            cmd = [PDFTOHTML, '-enc', 'UTF-8', '-noframes', '-p', '-nomerge', '-nodrm', src or a(pdfsrc), output]
             if isbsd:
                 cmd.remove('-nodrm')
-            if no_images:
+            if no_images or src:
                 cmd.append('-i')
             if as_xml:
                 cmd.append('-xml')
@@ -324,7 +522,8 @@ def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = Fa
 
             logf = PersistentTemporaryFile('pdftohtml_log')
             try:
-                p = popen(cmd, stderr=logf._fd, stdout=logf._fd, stdin=subprocess.PIPE)
+                # With src, the output is only a list of the pages, so only the errors go into the log
+                p = popen(cmd, stderr=logf._fd, stdout=subprocess.DEVNULL if src else logf._fd, stdin=subprocess.PIPE)
             except OSError as err:
                 if err.errno == errno.ENOENT:
                     raise ConversionError(_('Could not find pdftohtml, check it is in your PATH'))
