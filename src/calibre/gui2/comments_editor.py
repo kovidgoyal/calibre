@@ -77,6 +77,7 @@ from calibre.gui2 import (
 from calibre.gui2.book_details import resolved_css
 from calibre.gui2.dialogs.progress import ProgressDialog
 from calibre.gui2.flow_toolbar import create_flow_toolbar
+from calibre.gui2.text_find_bar import TextFindBar
 from calibre.gui2.tweak_book.widgets import PlainTextEdit
 from calibre.gui2.widgets import LineEditECM
 from calibre.gui2.widgets2 import to_plain_text
@@ -1734,6 +1735,9 @@ class Editor(QWidget):  # {{{
         self.tabs.addTab(self.code_edit, _('&HTML source'))
         self.tabs.currentChanged[int].connect(self.change_tab)
         self.highlighter = Highlighter(self.code_edit.document())
+        self.find_bar = TextFindBar(self.editor, self)
+        self.find_bar.install_shortcuts(self)
+        self._layout.addWidget(self.find_bar)
         layout = self.layout()
         assert layout is not None
         layout.setContentsMargins(0, 0, 0, 0)
@@ -1821,6 +1825,7 @@ class Editor(QWidget):  # {{{
             if self.source_dirty:
                 self.editor.html = to_plain_text(self.code_edit)
                 self.source_dirty = False
+        self.find_bar.set_target(self.code_edit if index == 1 else self.editor)
 
     @property
     def tab(self) -> str:

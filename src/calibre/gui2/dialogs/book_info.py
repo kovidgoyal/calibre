@@ -39,6 +39,7 @@ from calibre.db.constants import RESOURCE_URL_SCHEME
 from calibre.db.listeners import EventType
 from calibre.gui2 import BOOK_DETAILS_DISPLAY_DEBOUNCE_DELAY, NO_URL_FORMATTING, gprefs, qapplication_or_fail
 from calibre.gui2.book_details import DropMixin, create_open_cover_with_menu, details_context_menu_event, render_html, resolved_css, set_html
+from calibre.gui2.text_find_bar import TextFindBar
 from calibre.gui2.ui import get_gui
 from calibre.gui2.widgets import CoverView
 from calibre.gui2.widgets2 import Dialog, HTMLDisplay
@@ -286,6 +287,9 @@ class BookInfo(QDialog, DropMixin):
         l2.setContentsMargins(0, 0, 0, 0)
         self.c.setLayout(l2)
         l2.addWidget(self.details, 0, 0, 1, -1)
+        self.find_bar = TextFindBar(self.details, self.c)
+        self.find_bar.install_shortcuts(self, Qt.ShortcutContext.WindowShortcut)
+        l2.addWidget(self.find_bar, 1, 0, 1, -1)
         self.splitter.addWidget(self.c)
 
         self.fit_cover = QCheckBox(_('Fit &cover within view'), self)
