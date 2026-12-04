@@ -22,6 +22,7 @@ from calibre.utils.imghdr import what
 from calibre.utils.resources import get_image_path as I
 from calibre_extensions import avif as _avif_plugin  # ruff: ignore[unused-import]  registers the AVIF image format with Qt
 from calibre_extensions import imageops
+from calibre_extensions import jxl as _jxl_plugin  # ruff: ignore[unused-import]  registers the JPEG-XL image format with Qt
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -37,12 +38,6 @@ if TYPE_CHECKING:
         png_compression_level: int
         jpeg_optimized: bool
         jpeg_progressive: bool
-
-
-try:
-    from calibre_extensions import jxl as _jxl_plugin  # ruff: ignore[unused-import]  registers the JPEG-XL image format with Qt
-except ImportError:
-    pass  # for people running from source
 
 
 # Utilities {{{
