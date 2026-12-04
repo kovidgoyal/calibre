@@ -44,7 +44,6 @@ class TheHindufeeds(BasicNewsRecipe):
 
     remove_tags = [
         dict(name='button'),
-        dict(attrs={'target': '_self'}),
         classes(
             'hide-mobile comments-shares share-page editiondetails '
             'breadcrumb related-stories-inline related-topics related-stories '
