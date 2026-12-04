@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from bisect import bisect_left, bisect_right
 from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple, Protocol, Unpack, cast
 
@@ -13,7 +14,7 @@ from calibre import CurrentDir, prints, xml_replace_entities
 from calibre.constants import bundled_binaries_dir, isbsd, iswindows
 from calibre.ebooks import ConversionError, DRMError
 from calibre.ebooks.chardet import xml_to_unicode
-from calibre.ebooks.pdf.bidi import fix_pdftohtml_html
+from calibre.ebooks.pdf.bidi import fix_pdftohtml_html, has_rtl
 from calibre.ptempfile import PersistentTemporaryFile
 from calibre.utils.cleantext import clean_ascii_chars, clean_xml_chars
 from calibre.utils.ipc import eintr_retry_call
@@ -73,6 +74,9 @@ OCR_PAGE_MAX_GAP = 10
 # The positions and sizes in the XML output of pdftohtml are in points
 # multiplied by this
 PDFTOHTML_ZOOM = 1.5
+# The copy of the PDF without images, and the output of pdftohtml for it, from
+# which the styles of the invisible text come, see ocr_text_styles()
+OCR_STYLES_PDF, OCR_STYLES_XML = 'ocr-text.pdf', 'ocr-text.xml'
 
 
 class OCRPages(NamedTuple):
@@ -81,6 +85,9 @@ class OCRPages(NamedTuple):
     # Those of them that are scanned, see OCR_PAGE_MIN_IMAGE_COVERAGE
     scanned: frozenset[int]
     page_count: int
+    # Whether any of the invisible text of those pages is in a font that
+    # pdftohtml shows as bold or italic, see ocr_text_styles()
+    styled: bool
 
 
 def find_ocr_pages(pdf_path: str) -> OCRPages | None:
@@ -94,15 +101,17 @@ def find_ocr_pages(pdf_path: str) -> OCRPages | None:
         return None
     hidden_text: set[int] = set()
     scanned: set[int] = set()
+    styled = False
     for num, page_stats in enumerate(stats, start=1):
         if page_stats is None:
             continue
-        visible, invisible, coverage = page_stats
+        visible, invisible, coverage, styled_invisible = page_stats
         if visible <= OCR_PAGE_MAX_VISIBLE_CHARS and invisible > OCR_PAGE_MIN_HIDDEN_TEXT_FACTOR * visible:
             hidden_text.add(num)
+            styled = styled or styled_invisible > 0
             if coverage >= OCR_PAGE_MIN_IMAGE_COVERAGE:
                 scanned.add(num)
-    return OCRPages(frozenset(hidden_text), frozenset(scanned), len(stats))
+    return OCRPages(frozenset(hidden_text), frozenset(scanned), len(stats), styled)
 
 
 def page_ranges(pages: Iterable[int], max_gap: int = 1) -> list[tuple[int, int]]:
@@ -247,8 +256,6 @@ class PageStyles:
 
     def style_at(self, x: float, y: float) -> tuple[bool, bool]:
         # (italic, bold) of the style run that has the point, in the coordinates of pdftohtml
-        from bisect import bisect_left, bisect_right
-
         for run in self.runs[bisect_left(self.tops, y - self.max_height) : bisect_right(self.tops, y)]:
             if run.top <= y <= run.bottom and run.left <= x <= run.right:
                 return run.italic, run.bold
@@ -260,12 +267,15 @@ def ocr_text_styles(pdf_path: str, pages: Iterable[int], run: RunPdftohtml) -> d
     The style runs of the invisible text of pages, by page number, from
     pdftohtml run on a copy of the PDF whose images are replaced by an image
     of one pixel, as pdftotext gives no style, and pdftohtml decodes every
-    image, which for JPEG 2000 images is slow. Empty if that fails.
+    image, which for JPEG 2000 images is slow. Empty if that fails. Inline
+    images are left as they are, as they are small, and cannot be JPEG 2000.
+    The pages of the copy keep their rotation, as both pdftotext and pdftohtml
+    give the positions of the text of a rotated page as it is shown.
     """
     from calibre.utils.podofo import blank_images
     from calibre.utils.xml_parse import safe_xml_fromstring
 
-    src, output = 'ocr-text.pdf', 'ocr-text.xml'
+    src, output = OCR_STYLES_PDF, OCR_STYLES_XML
     ans: dict[int, PageStyles] = {}
     try:
         blank_images(pdf_path, src)
@@ -299,11 +309,16 @@ class Word(NamedTuple):
 # pdftotext do not always have the same bottom, but a large initial letter
 # next to the second line of a paragraph is not in its row
 ROW_TOLERANCE = 0.3
-# Two parts of a row are one line if the text crosses the middle of the gap
-# between them on at least this fraction of the other rows with text on both
-# sides of it, which is true for the wide spaces of a justified line but not
-# for a column gutter or the space between the cells of a table
-JOIN_MIN_CROSSINGS = 0.5
+# Two parts of a row are one line if a line of the nearest row above and of
+# the nearest row below that have text on both sides of the gap between them
+# spans all of it, which is true for the wide spaces of a justified line, as
+# pdftotext seldom splits two neighboring lines at the same place, but not for
+# a column gutter or the space between the cells of a table, even next to a
+# short line of a column or cell, as the gap then reaches the next column, or
+# next to text as wide as the page, as a single line of a table or of two
+# columns cannot be told apart from a justified line. Rows at most this many
+# rows away are looked at.
+JOIN_MAX_ROWS_AWAY = 8
 
 
 def word_height(line: list[Word]) -> float:
@@ -313,12 +328,17 @@ def word_height(line: list[Word]) -> float:
 
 def is_plain_line(line: list[Word]) -> bool:
     # Rotated or right to left lines keep the words and lines of pdftotext, as
-    # a join by position would put their words in the wrong order.
-    return all(a.left <= b.left for a, b in pairwise(line)) and max(w.bottom for w in line) - min(w.top for w in line) <= 2 * word_height(line)
+    # a join by position would put their words in the wrong order. A right to
+    # left line is known by its letters, as one of a single word is in order.
+    return (
+        all(a.left <= b.left for a, b in pairwise(line))
+        and max(w.bottom for w in line) - min(w.top for w in line) <= 2 * word_height(line)
+        and not has_rtl(''.join(w.text for w in line))
+    )
 
 
 def rows_of_lines(lines: list[list[Word]]) -> list[list[list[Word]]]:
-    # The lines of pdftotext, each a list of words, put into rows at the same height, each row sorted from left to right
+    # The lines of pdftotext, each a list of words, put into rows at the same height, sorted from top to bottom, each row sorted from left to right
     def bottom(line: list[Word]) -> float:
         return max(w.bottom for w in line)
 
@@ -335,22 +355,46 @@ def rows_of_lines(lines: list[list[Word]]) -> list[list[list[Word]]]:
     return rows
 
 
-def join_row(row: list[list[Word]], rows: list[list[list[Word]]]) -> list[list[Word]]:
-    # The lines of row joined at the gaps that the text of the other rows crosses, see JOIN_MIN_CROSSINGS
-    others = [r for r in rows if r is not row]
+class RowExtent(NamedTuple):
+    # The left and right of a row of the page, and the left and right of each of its lines
+    left: float
+    right: float
+    lines: tuple[tuple[float, float], ...]
 
-    def crossed(x: float) -> bool:
-        spanning = [r for r in others if r[0][0].left < x < max(line[-1].right for line in r)]
-        count = sum(1 for r in spanning if any(line[0].left <= x <= line[-1].right for line in r))
-        return bool(spanning) and count >= JOIN_MIN_CROSSINGS * len(spanning)
 
-    ans = [list(row[0])]
-    for line in row[1:]:
-        right = max(w.right for w in ans[-1])
-        if line[0].left <= right or crossed((right + line[0].left) / 2):
-            ans[-1].extend(line)
-        else:
-            ans.append(list(line))
+def join_rows(rows: list[list[list[Word]]]) -> list[list[Word]]:
+    # The lines of rows, sorted from top to bottom, joined at the gaps that the
+    # text of the rows next to them crosses, see JOIN_MAX_ROWS_AWAY
+    extents = [
+        RowExtent(row[0][0].left, max(line[-1].right for line in row), tuple((line[0].left, max(w.right for w in line)) for line in row)) for row in rows
+    ]
+
+    def nearest_spans(start: float, end: float, others: Iterable[RowExtent]) -> bool | None:
+        # Whether a line of the nearest of others with text on both sides of
+        # the gap from start to end spans it, None if there is no such row
+        for extent in others:
+            if extent.left < start and end < extent.right:
+                return any(left <= start and end <= right for left, right in extent.lines)
+        return None
+
+    def crossed(i: int, start: float, end: float) -> bool:
+        above = nearest_spans(start, end, reversed(extents[max(0, i - JOIN_MAX_ROWS_AWAY) : i]))
+        below = nearest_spans(start, end, extents[i + 1 : i + 1 + JOIN_MAX_ROWS_AWAY])
+        found = [c for c in (above, below) if c is not None]
+        return bool(found) and all(found)
+
+    ans: list[list[Word]] = []
+    for i, row in enumerate(rows):
+        current = list(row[0])
+        right = extents[i].lines[0][1]
+        for line, (line_left, line_right) in zip(row[1:], extents[i].lines[1:]):
+            if line_left <= right or crossed(i, right, line_left):
+                current.extend(line)
+            else:
+                ans.append(current)
+                current = list(line)
+            right = max(right, line_right)
+        ans.append(current)
     return ans
 
 
@@ -365,10 +409,10 @@ def set_text_from_pdftotext(page: _Element, text_page: _Element, fonts: FontNumb
         if parent is not None:
             parent.remove(text)
     # pdftotext can split a line of the page into lines at large gaps between
-    # words, which the reflow would make into paragraphs, so join_row() puts
+    # words, which the reflow would make into paragraphs, so join_rows() puts
     # the parts of a line together again
-    z = PDFTOHTML_ZOOM
-    lines: list[list[Word]] = []
+    plain: list[list[Word]] = []
+    other: list[list[Word]] = []
     for line in text_page.iter():
         if local_name(line) != 'line':
             continue
@@ -378,20 +422,18 @@ def set_text_from_pdftotext(page: _Element, text_page: _Element, fonts: FontNumb
             if local_name(w) == 'word' and (word := (w.text or '').strip())
         ]
         if words:
-            lines.append(words)
-    rows = rows_of_lines([line for line in lines if is_plain_line(line)])
-    for row in rows:
-        for words in join_row(row, rows):
-            add_ocr_text(page, words, fonts, styles, z)
-    for line in lines:
-        if not is_plain_line(line):
-            add_ocr_text(page, line, fonts, styles, z)
+            (plain if is_plain_line(words) else other).append(words)
+    for words in join_rows(rows_of_lines(plain)):
+        add_ocr_text(page, words, fonts, styles)
+    for words in other:
+        add_ocr_text(page, words, fonts, styles)
 
 
-def add_ocr_text(page: _Element, words: list[Word], fonts: FontNumbers, styles: PageStyles, z: float) -> None:
+def add_ocr_text(page: _Element, words: list[Word], fonts: FontNumbers, styles: PageStyles) -> None:
     # Add a <text> element for words, a line of pdftotext, to page, with the italic and bold of styles
     from lxml import etree
 
+    z = PDFTOHTML_ZOOM
     # The size of the font is the height of the words, which, unlike that
     # of the line, does not include the space between the lines
     size = max(1, round(word_height(words) * z))
@@ -437,7 +479,7 @@ def convert_ocr_pages(pdf_path: str, index: str, ocr_pages: OCRPages, run: RunPd
     text_pages = pdftotext_pages(pdf_path, ocr_pages.hidden_text)
     if text_pages is None:
         return False
-    styles = ocr_text_styles(pdf_path, ocr_pages.hidden_text, run)
+    styles = ocr_text_styles(pdf_path, ocr_pages.hidden_text, run) if ocr_pages.styled else {}
     other_pages = [num for num in range(1, ocr_pages.page_count + 1) if num not in ocr_pages.scanned]
     root = etree.Element('pdf2xml')
     pages: dict[int, _Element] = {}

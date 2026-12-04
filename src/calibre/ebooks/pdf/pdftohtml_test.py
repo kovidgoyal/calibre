@@ -38,15 +38,16 @@ def lines(count: int, word: str, invisible: bool) -> str:
 
 
 SCANNED = FULL_PAGE_IMAGE + lines(30, 'scanned', True)
+ITALIC = 'BT 3 Tr /F2 11 Tf 60 700 Td (These words are in italics.) Tj ET\n'
 BODY = lines(30, 'body', False)
 
 
-def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0) -> None:
+def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int = 0) -> None:
     """
     Write a PDF whose pages are drawn by the content streams in pages, which
     can use the font F1, its italic F2, the 2x2 image Im1, and the form Fm1,
     which draws Im1 over the left half of the unit square. With an entry in
-    its outline for outline_page, if not 0.
+    its outline for outline_page, if not 0, and every page rotated by rotate.
     """
     first_page = 9
     objs: dict[int, bytes] = {
@@ -66,8 +67,9 @@ def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0) -> None:
         c = content.encode('ascii')
         objs[first_page + 2 * i] = b'<< /Length %d >>\nstream\n%s\nendstream' % (len(c), c)
         objs[first_page + 2 * i + 1] = (
-            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 8 0 R >> /XObject << /Im1 4 0 R /Fm1 5 0 R >> >>'
-            b' /Contents %d 0 R >>' % (first_page + 2 * i)
+            b'<< /Type /Page /Parent 2 0 R /Rotate %d /MediaBox [0 0 612 792] /Resources'
+            b' << /Font << /F1 3 0 R /F2 8 0 R >> /XObject << /Im1 4 0 R /Fm1 5 0 R >> >>'
+            b' /Contents %d 0 R >>' % (rotate, first_page + 2 * i)
         )
     out = b'%PDF-1.4\n'
     offsets: dict[int, int] = {}
@@ -84,20 +86,23 @@ def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0) -> None:
 
 
 class TestPageContentStats(unittest.TestCase):
-    def stats(self, *pages: str) -> list[tuple[int, int, float] | None]:
+    def stats(self, *pages: str) -> list[tuple[int, int, float, int] | None]:
         with TemporaryDirectory() as tdir:
             path = os.path.join(tdir, 'test.pdf')
             make_pdf(path, pages)
             return get_page_content_stats(path)
 
     def test_visible_and_invisible_text(self) -> None:
-        visible, invisible, coverage = self.stats('BT /F1 12 Tf (abc) Tj ET BT 3 Tr [(de) -200 (f)] TJ ET')[0] or (0, 0, 0)
-        self.assertEqual((visible, invisible, coverage), (3, 3, 0))
+        self.assertEqual(self.stats('BT /F1 12 Tf (abc) Tj ET BT 3 Tr [(de) -200 (f)] TJ ET')[0], (3, 3, 0, 0))
+
+    def test_invisible_text_in_an_italic_font_is_counted(self) -> None:
+        page = 'q BT 3 Tr /F1 12 Tf (abc) Tj /F2 12 Tf (de) Tj ET Q BT /F2 12 Tf (fghi) Tj ET'
+        self.assertEqual(self.stats(page)[0], (4, 5, 0, 2))
 
     def test_render_mode_lasts_beyond_text_objects_until_restored(self) -> None:
         # The text rendering mode is part of the graphics state, not of the text object
         page = 'q BT 3 Tr /F1 12 Tf (ab) Tj ET BT (cd) Tj ET Q BT /F1 12 Tf (efg) Tj ET'
-        self.assertEqual(self.stats(page)[0], (3, 4, 0))
+        self.assertEqual(self.stats(page)[0], (3, 4, 0, 0))
 
     def test_image_coverage(self) -> None:
         stats = self.stats(FULL_PAGE_IMAGE, 'q 306 0 0 792 0 0 cm /Im1 Do Q', FULL_PAGE_IMAGE * 2, '')
@@ -121,7 +126,7 @@ class TestPageContentStats(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which(mod.PDFTOHTML) and shutil.which(mod.PDFTOTEXT), 'pdftohtml or pdftotext is not available')
 class TestInvisibleText(unittest.TestCase):
-    def convert(self, pages: Sequence[str], as_xml: bool = True, outline_page: int = 0) -> tuple[list[str], list[str], list[list[str]], str]:
+    def convert(self, pages: Sequence[str], as_xml: bool = True, outline_page: int = 0, rotate: int = 0) -> tuple[list[str], list[str], list[list[str]], str]:
         """
         Convert a PDF with pages drawn by the PDF content in pages, returning
         the output for each page, the names of the images extracted, the
@@ -136,7 +141,7 @@ class TestInvisibleText(unittest.TestCase):
 
         with TemporaryDirectory() as tdir, patch.object(mod, 'popen', spy), patch.object(mod, 'prints'):
             src = os.path.join(tdir, 'test.pdf')
-            make_pdf(src, pages, outline_page)
+            make_pdf(src, pages, outline_page, rotate)
             out = os.path.join(tdir, 'out')
             os.mkdir(out)
             mod.pdftohtml(out, src, False, as_xml=as_xml)
@@ -152,7 +157,7 @@ class TestInvisibleText(unittest.TestCase):
         # The pages that pdftohtml was run for, other than to read the outline
         ans = []
         for cmd in commands:
-            if cmd[0] == 'pdftohtml' and '-stdout' not in cmd and 'ocr-text.pdf' not in cmd:
+            if cmd[0] == 'pdftohtml' and '-stdout' not in cmd and mod.OCR_STYLES_PDF not in cmd:
                 ans.append(f'{cmd[cmd.index("-f") + 1]}-{cmd[cmd.index("-l") + 1]}' if '-f' in cmd else 'all')
         return ans
 
@@ -218,23 +223,35 @@ class TestInvisibleText(unittest.TestCase):
         self.assertEqual(sum(page.count('scanned text') for page in pages), 60)
 
     def test_styles_come_from_a_copy_without_images(self) -> None:
-        pages, images, commands, raw = self.convert([COVER, SCANNED, SCANNED, SCANNED])
-        styles = [c for c in commands if 'ocr-text.pdf' in c]
+        pages, images, commands, raw = self.convert([COVER, SCANNED, SCANNED + ITALIC, SCANNED])
+        styles = [c for c in commands if mod.OCR_STYLES_PDF in c]
         self.assertEqual(len(styles), 1)
         self.assertIn('-hidden', styles[0])
         self.assertIn('-i', styles[0])
         self.assertEqual(styles[0][styles[0].index('-f') + 1 :][:3], ['2', '-l', '4'])
 
+    def test_no_style_pass_without_bold_or_italic_invisible_text(self) -> None:
+        pages, images, commands, raw = self.convert([COVER, SCANNED, SCANNED])
+        self.assertFalse([c for c in commands if mod.OCR_STYLES_PDF in c])
+
     def test_italic_of_invisible_text_is_kept(self) -> None:
-        italic = 'BT 3 Tr /F2 11 Tf 60 700 Td (These words are in italics.) Tj ET\n'
-        pages, images, commands, raw = self.convert([FULL_PAGE_IMAGE + lines(20, 'scanned', True) + italic])
+        pages, images, commands, raw = self.convert([FULL_PAGE_IMAGE + lines(20, 'scanned', True) + ITALIC])
+        self.assertIn('<i>These words are in italics.</i>', pages[0])
+        self.assertNotIn('<i>Line', pages[0])
+
+    def test_italic_of_invisible_text_of_a_rotated_page_is_kept(self) -> None:
+        # The text of a scanned page that is rotated is drawn rotated the other
+        # way, to be upright as shown, which is where pdftotext and pdftohtml put it
+        text = ''.join(f'BT 3 Tr /F1 11 Tf 0 1 -1 0 {300 + 16 * i} 100 Tm (Line {i} of the scanned text.) Tj ET\n' for i in range(10))
+        italic = 'BT 3 Tr /F2 11 Tf 0 1 -1 0 500 100 Tm (These words are in italics.) Tj ET\n'
+        pages, images, commands, raw = self.convert([FULL_PAGE_IMAGE + text + italic], rotate=90)
         self.assertIn('<i>These words are in italics.</i>', pages[0])
         self.assertNotIn('<i>Line', pages[0])
 
     def test_parts_of_a_line_far_apart_are_one_text(self) -> None:
         # pdftotext splits a line at a large gap between its words, as in some justified OCR text
         # The bottoms of the two parts differ a little, as they do in OCR text
-        split = 'BT 3 Tr /F1 11 Tf 60 400 Td (The start of a line) Tj ET BT 3 Tr /F1 11 Tf 450 399.5 Td (and its end.) Tj ET\n'
+        split = 'BT 3 Tr /F1 11 Tf 60 400 Td (The start of a line) Tj ET BT 3 Tr /F1 11 Tf 330 399.5 Td (and its end.) Tj ET\n'
         wide = ''.join(
             f'BT 3 Tr /F1 11 Tf 60 {740 - i * 16} Td (Line {i} of the scanned text of this page, which is as wide as the page.) Tj ET\n' for i in range(20)
         )
@@ -242,18 +259,52 @@ class TestInvisibleText(unittest.TestCase):
         texts = re.findall(r'<text [^>]*>(.*?)</text>', pages[0])
         self.assertIn('The start of a line and its end.', texts)
 
-    def test_right_to_left_line_keeps_the_order_of_pdftotext(self) -> None:
-        # A join or a sort by position would reverse the words of a right to left line
+    def ocr_texts(self, lines: Sequence[Sequence[tuple[float, float, str]]], height: float = 10) -> list[str]:
+        # The texts made from the lines of pdftotext, each of words as (left, bottom, text), with the width of five points a letter
         from lxml import etree
 
         text_page = etree.Element('page')
-        line = etree.SubElement(text_page, 'line')
-        for left, word in ((300, 'first'), (200, 'second'), (100, 'third')):
-            etree.SubElement(line, 'word', xMin=str(left), yMin='50', xMax=str(left + 50), yMax='60').text = word
+        for words in lines:
+            line = etree.SubElement(text_page, 'line')
+            for left, bottom, word in words:
+                etree.SubElement(line, 'word', xMin=str(left), yMin=str(bottom - height), xMax=str(left + 5 * len(word)), yMax=str(bottom)).text = word
         page = etree.Element('page', number='1')
         mod.set_text_from_pdftotext(page, text_page, mod.FontNumbers(), mod.PageStyles([]))
-        self.assertEqual([t.text for t in page.iter('text')], ['first second third'])
-        self.assertEqual((page.find('text').get('left'), page.find('text').get('width')), ('150', '375'))
+        self.texts = list(page.iter('text'))
+        return [''.join(t.itertext()) for t in self.texts]
+
+    def test_right_to_left_line_keeps_the_order_of_pdftotext(self) -> None:
+        # A join or a sort by position would reverse the words of a right to left line
+        self.assertEqual(self.ocr_texts([[(300, 60, 'first'), (200, 60, 'second'), (100, 60, 'third')]]), ['first second third'])
+        self.assertEqual((self.texts[0].get('left'), self.texts[0].get('width')), ('150', '338'))
+        # Even when pdftotext splits it into parts of a single word, known by its letters
+        wide = [[(100, 60 + 14 * i, 'x' * 50)] for i in range(1, 4)]
+        self.assertIn('\u05d0\u05d1', self.ocr_texts([[(300, 60, '\u05d0\u05d1')], [(100, 60, '\u05d2\u05d3')], *wide]))
+
+    def body_rows(self, count: int, top: float, label: str) -> list[list[tuple[float, float, str]]]:
+        # Lines as wide as the page, each of four words, the first count rows of a page from top
+        return [[(60 + 120 * j, top + 14 * i, f'{label}{i}w{j}' + 'x' * 10) for j in range(4)] for i in range(count)]
+
+    def test_lines_of_two_columns_next_to_wide_text_are_not_joined(self) -> None:
+        # The wide text crosses the gutter, but the nearest row of the columns does not
+        columns = [[(60 + 260 * c, 400 + 14 * i, f'c{c}r{i}' + 'x' * 30)] for i in range(4) for c in range(2)]
+        texts = self.ocr_texts(self.body_rows(20, 100, 'body') + columns + self.body_rows(10, 470, 'end'))
+        for i in range(4):
+            self.assertIn(f'c0r{i}' + 'x' * 30, texts)
+            self.assertIn(f'c1r{i}' + 'x' * 30, texts)
+
+    def test_short_line_of_a_column_or_cell_is_not_joined(self) -> None:
+        # The gap after a short line reaches the next column, which the lines next to it do not span
+        rows = [[(60, 100 + 14 * i, 'short' if i == 3 else 'x' * 40)] for i in range(8)]
+        cells = [[(320, 100 + 14 * i, f'{i}.00' + 'y' * 30)] for i in range(8)]
+        texts = self.ocr_texts(rows + cells)
+        self.assertIn('short', texts)
+        self.assertIn('3.00' + 'y' * 30, texts)
+
+    def test_split_line_among_wide_text_is_joined(self) -> None:
+        split = [[(60, 380, 'start'), (100, 380, 'more')], [(400, 380, 'end')]]
+        texts = self.ocr_texts(self.body_rows(20, 100, 'body') + split + self.body_rows(5, 394, 'end'))
+        self.assertIn('start more end', texts)
 
     def test_lines_of_two_columns_are_not_joined(self) -> None:
         # The text of other rows does not cross the gutter between two columns, but it crosses the wide spaces of a justified line

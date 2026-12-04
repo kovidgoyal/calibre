@@ -853,7 +853,8 @@ static PyMethodDef PDFDoc_methods[] = {
     {"page_content_stats",
      (PyCFunction)py_page_content_stats,
      METH_NOARGS,
-     "page_content_stats() -> For each page, (visible characters, invisible characters, fraction of the page covered by images), or None if it cannot be read"},
+     "page_content_stats() -> For each page, (visible characters, invisible characters, fraction of the page covered by images, invisible characters in a bold "
+     "or italic font), or None if it cannot be read"},
     {"delete_pages", (PyCFunction)PDFDoc_delete_pages, METH_VARARGS, "delete_page(page_num, count=1) -> Delete the specified pages from the pdf."},
     {"get_page_box",
      (PyCFunction)PDFDoc_get_page_box,

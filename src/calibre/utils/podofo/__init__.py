@@ -147,16 +147,17 @@ def get_outline(path: str | None = None) -> list[dict[str, object]]:
     return get_outline_and_page_count(path)[0]
 
 
-def get_page_content_stats(path: str) -> list[tuple[int, int, float] | None]:
+def get_page_content_stats(path: str) -> list[tuple[int, int, float, int] | None]:
     """
     For each page of the PDF, the number of characters of visible text, of
-    invisible text, and the fraction of the page covered by images, or None if
-    the page cannot be read
+    invisible text, the fraction of the page covered by images, and the number
+    of characters of invisible text in a font that pdftohtml shows as bold or
+    italic, or None if the page cannot be read
     """
     podofo = get_podofo()
     p = podofo.PDFDoc()
     p.open(path)
-    return cast('list[tuple[int, int, float] | None]', p.page_content_stats())
+    return cast('list[tuple[int, int, float, int] | None]', p.page_content_stats())
 
 
 def blank_images(path: str, dest: str) -> int:
