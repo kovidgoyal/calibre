@@ -2,17 +2,23 @@
 # vim:fileencoding=UTF-8:ts=4:sw=4:sta:et:sts=4:ai
 # License: GPLv3 Copyright: 2008, Kovid Goyal <kovid at kovidgoyal.net>
 
+import builtins
 import os
 import re
 from functools import lru_cache, partial
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
 from epub import EPUBHelpBuilder
+from sphinx import addnodes
 from sphinx.util.console import bold
 from sphinx.util.logging import getLogger
 
 from calibre.linux import cli_index_strings, entry_points
 from calibre.utils.localization import _
+
+if TYPE_CHECKING:
+    from docutils import nodes
 
 
 def info(*a):
@@ -23,6 +29,7 @@ def warn(*a):
     getLogger(__name__).warning(*a)
 
 
+builtin_names = frozenset(dir(builtins))
 include_pat = re.compile(r'^.. include:: (\S+.rst)', re.MULTILINE)
 
 
@@ -415,6 +422,18 @@ def guilabel_role(typ, rawtext, text, *args, **kwargs):
     return GUILabel()(typ, rawtext, text, *args, **kwargs)
 
 
+def fix_builtin_type_refs(app, doctree: nodes.document) -> None:
+    # Sphinx resolves Python cross-references in fuzzy mode whenever the
+    # refspecific attribute is present, even if it is False, which it always
+    # is for references generated from type annotations. This means that
+    # annotations using builtins such as type[X] match every documented
+    # attribute named type, causing "more than one target found" warnings.
+    # Builtins can never refer to documented objects, so use exact matching.
+    for node in doctree.findall(addnodes.pending_xref):
+        if node.get('refdomain') == 'py' and node.hasattr('refspecific') and not node['refspecific'] and node.get('reftarget') in builtin_names:
+            del node['refspecific']
+
+
 def setup_man_pages(app):
     documented_cmds = get_cli_docs()[0]
     man_pages = []
@@ -433,4 +452,5 @@ def setup(app):
     app.add_builder(EPUBHelpBuilder)
     app.connect('source-read', source_read_handler)
     app.connect('html-page-context', add_html_context)
+    app.connect('doctree-read', fix_builtin_type_refs)
     roles.register_local_role('guilabel', guilabel_role)
