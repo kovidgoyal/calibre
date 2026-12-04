@@ -1185,7 +1185,7 @@ class GameWidget(QWidget):
         self.turn_request = (player_input, interesting_event)
         self.streamed_narrative = ''
         self._thinking_start = monotonic()
-        self.input_stack.msg = _('Thinking…')
+        self.input_stack.msg = _('Thinking') + '…'
         self.input_stack.start()
         self._thinking_ticker.start()
         timeout = data.turn_timeout_minutes()
