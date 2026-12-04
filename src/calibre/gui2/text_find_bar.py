@@ -117,7 +117,7 @@ class TextFindBar(QWidget):
             'arrow-up.png', _('Find previous [{}]').format(shortcuts_text(QKeySequence.StandardKey.FindPrevious, 'Shift+Enter')), self.find_previous
         )
         self.next_button = button('arrow-down.png', _('Find next [{}]').format(shortcuts_text(QKeySequence.StandardKey.FindNext, 'Enter')), self.find_next)
-        self.case_sensitive = cs = QCheckBox(_('&Case sensitive'), self)
+        self.case_sensitive = cs = QCheckBox(_('Case sensiti&ve'), self)
         cs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         cs.toggled.connect(self.query_changed)
         l.addWidget(cs)
@@ -150,16 +150,23 @@ class TextFindBar(QWidget):
             self.target.textChanged.disconnect(self.text_changed)
             self.target.setExtraSelections([])
         self.target = target
+        self.matches = []
         target.textChanged.connect(self.text_changed)
-        if self.isVisible():
+        if self.is_open:
             self.update_matches()
 
+    @property
+    def is_open(self) -> bool:
+        # Not isVisible() as that is False when an ancestor is hidden, for
+        # example, when the bar is on an inactive tab
+        return not self.isHidden()
+
     def text_changed(self) -> None:
-        if self.isVisible() and self.input.text():
+        if self.is_open and self.input.text():
             self.refresh_timer.start()
 
     def refresh_after_text_change(self) -> None:
-        if self.isVisible():
+        if self.is_open:
             self.update_matches()
 
     # }}}
@@ -169,7 +176,7 @@ class TextFindBar(QWidget):
             selected = self.target.textCursor().selectedText()
             if selected and ' ' not in selected and '\n' not in selected:
                 self.input.setText(selected)
-        was_visible = self.isVisible()
+        was_visible = self.is_open
         self.setVisible(True)
         self.input.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.input.selectAll()
@@ -249,7 +256,7 @@ class TextFindBar(QWidget):
         self.select_match(idx)
 
     def ensure_visible_with_matches(self) -> None:
-        if not self.isVisible():
+        if not self.is_open:
             self.show_bar()
         elif self.refresh_timer.isActive():
             self.refresh_timer.stop()
