@@ -6,11 +6,13 @@ import os
 import shutil
 from itertools import count
 
-from bypy.constants import is64bit
+from bypy.constants import is64bit, is_arm64
 from bypy.utils import run
 
 WIX = os.path.join(os.environ['USERPROFILE'], r'.dotnet\tools\wix.exe')
-if is64bit:
+if is_arm64:
+    UPGRADE_CODE = 'A7E4B219-9D3E-4C12-8F6A-2E7B1C4D9E81'
+elif is64bit:
     UPGRADE_CODE = '5DD881FF-756B-4097-9D82-8C0F11D521EA'
 else:
     UPGRADE_CODE = 'BEB2A80D-E902-4DAD-ADF9-8BD2DA42CFE1'
@@ -43,13 +45,18 @@ def create_installer(env, compression_level='9'):
         # Virtual Symbol "WixUISupportPerUser" needs to be overridden in WIX V5 https://wixtoolset.org/docs/fivefour/
         template = template.replace('WixUISupportPerUser', 'override WixUISupportPerUser')
 
+    x64_label = ' ARM64' if is_arm64 else (' 64bit' if is64bit else '')
+    wix_util_ca = 'Wix4UtilCA_A64' if is_arm64 else 'Wix4UtilCA_X86'
+    installer_version = '500' if is_arm64 else '300'
     components, smap = get_components_from_files(env)
     wxs = template.format(
         app=calibre_constants['appname'],
         version=calibre_constants['version'],
         upgrade_code=UPGRADE_CODE,
-        x64=' 64bit' if is64bit else '',
-        compression='high',
+        x64=x64_label,
+        wix_util_ca=wix_util_ca,
+        installer_version=installer_version,
+        compression=dcl,
         app_components=components,
         main_app_uid=calibre_constants['MAIN_APP_UID'],
         viewer_app_uid=calibre_constants['VIEWER_APP_UID'],
@@ -73,9 +80,9 @@ def create_installer(env, compression_level='9'):
         f.write(wxs.encode('utf-8'))
     with open(enusf, 'wb') as f:
         f.write(enus.encode('utf-8'))
-    arch = 'x64' if is64bit else 'x86'
-    installer = j(env.dist, '%s%s-%s.msi' % (
-        calibre_constants['appname'], ('-64bit' if is64bit else ''), calibre_constants['version']))
+    arch = 'arm64' if is_arm64 else ('x64' if is64bit else 'x86')
+    arch_suffix = '-arm64' if is_arm64 else ('-64bit' if is64bit else '')
+    installer = j(env.dist, f"{calibre_constants['appname']}{arch_suffix}-{calibre_constants['version']}.msi")
     add_wix_extension('WixToolset.Util.wixext')
     add_wix_extension( 'WixToolset.UI.wixext')
     cmd = [WIX, 'build', '-arch', arch, '-culture', 'en-us', '-loc', enusf, '-dcl', dcl,

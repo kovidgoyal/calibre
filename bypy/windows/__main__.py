@@ -15,7 +15,7 @@ import subprocess
 import sys
 import zipfile
 
-from bypy.constants import CL, LINK, MT, PREFIX, RC, SIGNTOOL, SW, build_dir, python_major_minor_version, worker_env
+from bypy.constants import CL, LINK, MT, PREFIX, RC, SIGNTOOL, SW, build_dir, is_arm64, python_major_minor_version, worker_env
 from bypy.constants import SRC as CALIBRE_DIR
 from bypy.freeze import cleanup_site_packages, extract_extension_modules, freeze_python, path_to_freeze_dir
 from bypy.utils import mkdtemp, py_compile, run, walk
@@ -29,7 +29,7 @@ QT_DLLS, QT_PLUGINS, PYQT_MODULES = iv['QT_DLLS'], iv['QT_PLUGINS'], iv['PYQT_MO
 
 APPNAME, VERSION = calibre_constants['appname'], calibre_constants['version']
 WINVER = VERSION + '.0'
-machine = 'X64'
+machine = 'ARM64' if is_arm64 else 'X64'
 j, d, a, b = os.path.join, os.path.dirname, os.path.abspath, os.path.basename
 create_installer = runpy.run_path(
     j(d(a(__file__)), 'wix.py'), {'calibre_constants': calibre_constants}
@@ -303,7 +303,8 @@ def install_site_py(env):
 
 
 def build_portable_installer(env):
-    zf = a(j(env.dist, 'calibre-portable-%s.zip.lz' % VERSION)).replace(os.sep, '/')
+    arch_suffix = '-arm64' if is_arm64 else ''
+    zf = a(j(env.dist, f'calibre-portable{arch_suffix}-{VERSION}.zip.lz')).replace(os.sep, '/')
     usz = env.portable_uncompressed_size or os.path.getsize(zf)
 
     def cc(src, obj):
@@ -322,7 +323,7 @@ def build_portable_installer(env):
     cc(src, obj)
     cc(xsrc, xobj)
 
-    exe = j(env.dist, 'calibre-portable-installer-%s.exe' % VERSION)
+    exe = j(env.dist, f'calibre-portable-installer{arch_suffix}-{VERSION}.exe')
     printf('Linking', exe)
     manifest = exe + '.manifest'
     with open(manifest, 'wb') as f:
@@ -379,7 +380,8 @@ def build_portable(env):
     os.mkdir(j(base, 'Calibre Library'))
     os.mkdir(j(base, 'Calibre Settings'))
 
-    name = '%s-portable-%s.zip' % (APPNAME, VERSION)
+    arch_suffix = '-arm64' if is_arm64 else ''
+    name = f'{APPNAME}-portable{arch_suffix}-{VERSION}.zip'
     name = j(env.dist, name)
     with zipfile.ZipFile(name, 'w', zipfile.ZIP_STORED) as zf:
         add_dir_to_zip(zf, base, 'Calibre Portable')
@@ -500,7 +502,7 @@ def build_launchers(env, incdir, debug=False):
 
 def copy_crt_and_d3d(env):
     printf('Copying CRT and D3D...')
-    plat = 'x64'
+    plat = 'arm64' if is_arm64 else 'x64'
     for key, val in worker_env.items():
         if 'COMNTOOLS' in key.upper():
             redist_dir = os.path.dirname(os.path.dirname(val.rstrip(os.sep)))
@@ -519,8 +521,9 @@ def copy_crt_and_d3d(env):
         worker_env['WINDOWSSDKDIR'], 'Redist', 'D3D', plat)
     if not os.path.exists(d3d_path):
         raise SystemExit('Windows 10 D3D redistributable not found at: %r' % d3d_path)
-    mesa_path = os.path.join(os.environ['MESA'], '64', 'opengl32sw.dll')
-    if not os.path.exists(mesa_path):
+    mesa_sub = 'arm64' if is_arm64 else '64'
+    mesa_path = os.path.join(os.environ.get('MESA', ''), mesa_sub, 'opengl32sw.dll')
+    if not os.path.exists(mesa_path) and not is_arm64:
         raise SystemExit('Mesa DLLs (opengl32sw.dll) not found at: %r' % mesa_path)
 
     def copy_dll(dll):
@@ -531,7 +534,8 @@ def copy_crt_and_d3d(env):
     for dll in glob.glob(os.path.join(d3d_path, '*.dll')):
         if os.path.basename(dll).lower().startswith('d3dcompiler_'):
             copy_dll(dll)
-    copy_dll(mesa_path)
+    if os.path.exists(mesa_path):
+        copy_dll(mesa_path)
     for dll in glob.glob(os.path.join(sdk_path, '*.dll')):
         copy_dll(dll)
     for dll in glob.glob(os.path.join(vc_path, '*.dll')):

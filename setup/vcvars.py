@@ -3,6 +3,7 @@
 
 import ctypes.wintypes
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -35,11 +36,26 @@ def get_output(*cmd):
     return subprocess.check_output(cmd, encoding='mbcs', errors='strict')
 
 
+def target_arch(is64bit=True):
+    arch = os.environ.get('CALIBRE_WIN_ARCH', '').lower()
+    if not arch:
+        mach = platform.machine().lower()
+        if mach in ('arm64', 'aarch64'):
+            arch = 'arm64'
+        else:
+            arch = 'x64' if is64bit else 'x86'
+    return arch
+
+
 @lru_cache
-def find_visual_studio():
-    path = get_output(
-        find_vswhere(), '-latest', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath', '-products', '*'
-    ).strip()
+def find_visual_studio(arch=None):
+    arch = arch or target_arch()
+    component = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' if arch == 'arm64' else 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+    path = get_output(find_vswhere(), '-latest', '-requires', component, '-property', 'installationPath', '-products', '*').strip()
+    if not path and arch == 'arm64':
+        path = get_output(
+            find_vswhere(), '-latest', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath', '-products', '*'
+        ).strip()
     return os.path.join(path, 'VC', 'Auxiliary', 'Build')
 
 
@@ -49,8 +65,8 @@ def find_msbuild():
     return glob(os.path.join(base_path, 'MSBuild', '*', 'Bin', 'MSBuild.exe'))[0]
 
 
-def find_vcvarsall():
-    productdir = find_visual_studio()
+def find_vcvarsall(arch=None):
+    productdir = find_visual_studio(arch)
     vcvarsall = os.path.join(productdir, 'vcvarsall.bat')
     if os.path.isfile(vcvarsall):
         return vcvarsall
@@ -96,9 +112,14 @@ def query_process(cmd, is64bit):
 
 
 @lru_cache
-def query_vcvarsall(is64bit=True):
-    plat = 'amd64' if is64bit else 'amd64_x86'
-    vcvarsall = find_vcvarsall()
+def query_vcvarsall(is64bit=True, arch=None):
+    arch = arch or target_arch(is64bit)
+    if arch == 'arm64':
+        host_arch = os.environ.get('PROCESSOR_ARCHITECTURE', '').lower()
+        plat = 'arm64' if host_arch == 'arm64' else 'amd64_arm64'
+    else:
+        plat = 'amd64' if is64bit else 'amd64_x86'
+    vcvarsall = find_vcvarsall(arch)
     env = query_process(f'"{vcvarsall}" {plat} & set', is64bit)
     pat = re.compile(r'vs(\d+)comntools', re.IGNORECASE)
 

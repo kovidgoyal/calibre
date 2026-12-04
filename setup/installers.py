@@ -164,6 +164,12 @@ class Win64(BuildInstaller):
     description = 'Build the 64-bit windows calibre installer'
 
 
+class WinArm64(BuildInstaller):
+    OS = 'windows'
+    BITNESS = 'arm64'
+    description = 'Build the 64-bit ARM windows calibre installer'
+
+
 class OSX(BuildInstaller):
     OS = 'macos'
 
@@ -175,12 +181,13 @@ class Linux(BuildInstallers):
 
 class Win(BuildInstallers):
     OS = 'windows'
+    ALL_ARCHES = '64', 'arm64'
 
 
 class BuildDep(Command):
     description = (
         'Build a calibre dependency. For example, build_dep windows expat.'
-        ' Without arguments builds all deps for specified platform. Use linux-arm64 for Linux ARM.'
+        ' Without arguments builds all deps for specified platform. Use linux-arm64 for Linux ARM or windows-arm64 for Windows ARM.'
         ' Use build_dep all somedep to build a dep for all platforms.'
     )
 
@@ -188,7 +195,7 @@ class BuildDep(Command):
         args = opts.cli_args
 
         if args and args[0] == 'all':
-            for x in ('linux', 'linux-arm64', 'macos', 'windows'):
+            for x in ('linux', 'linux-arm64', 'macos', 'windows', 'windows-arm64'):
                 build_dep(x.split() + list(args)[1:])
         else:
             build_dep(args)
