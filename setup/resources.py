@@ -93,22 +93,29 @@ class RapydScript(Command):  # {{{
     def run(self, opts):
         from calibre.utils.rapydscript import compile_all, compile_editor, compile_srv, compile_viewer
 
+        # Put the venv on PATH only while compiling so that rapydscript is
+        # found, and restore it afterwards, otherwise later commands that run
+        # calibre executables (whose shebang is /usr/bin/env python3) would
+        # pick up the venv python instead of the system one.
+        orig_path = os.environ['PATH']
         bin_dir = self.j(self.PROJECT_ROOT, '.venv', 'bin')
         if os.path.exists(bin_dir):
-            os.environ['PATH'] = bin_dir + ':' + os.environ['PATH']
-
-        if opts.only_module:
-            match opts.only_module:
-                case 'editor':
-                    compile_editor()
-                case 'srv':
-                    compile_srv()
-                case 'viewer':
-                    compile_viewer()
-                case _:
-                    raise KeyError(f'Unknown RapydScript --only-module: {opts.only_module}')
-        else:
-            compile_all()
+            os.environ['PATH'] = bin_dir + ':' + orig_path
+        try:
+            if opts.only_module:
+                match opts.only_module:
+                    case 'editor':
+                        compile_editor()
+                    case 'srv':
+                        compile_srv()
+                    case 'viewer':
+                        compile_viewer()
+                    case _:
+                        raise KeyError(f'Unknown RapydScript --only-module: {opts.only_module}')
+            else:
+                compile_all()
+        finally:
+            os.environ['PATH'] = orig_path
 
 
 # }}}

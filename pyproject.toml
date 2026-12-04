@@ -101,6 +101,11 @@ dev = [
     "clang-format >= 23.1.5",
 ]
 
+[tool.uv.pip]
+# Build lxml from source so it uses the system libxml2, same as html5-parser,
+# rather than the copy bundled in the binary wheel.
+no-binary = ["lxml"]
+
 [tool.ruff]
 line-length = 160
 builtins = ['_', 'I', 'P']
