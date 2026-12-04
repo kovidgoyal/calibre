@@ -242,6 +242,19 @@ class TestInvisibleText(unittest.TestCase):
         texts = re.findall(r'<text [^>]*>(.*?)</text>', pages[0])
         self.assertIn('The start of a line and its end.', texts)
 
+    def test_right_to_left_line_keeps_the_order_of_pdftotext(self) -> None:
+        # A join or a sort by position would reverse the words of a right to left line
+        from lxml import etree
+
+        text_page = etree.Element('page')
+        line = etree.SubElement(text_page, 'line')
+        for left, word in ((300, 'first'), (200, 'second'), (100, 'third')):
+            etree.SubElement(line, 'word', xMin=str(left), yMin='50', xMax=str(left + 50), yMax='60').text = word
+        page = etree.Element('page', number='1')
+        mod.set_text_from_pdftotext(page, text_page, mod.FontNumbers(), mod.PageStyles([]))
+        self.assertEqual([t.text for t in page.iter('text')], ['first second third'])
+        self.assertEqual((page.find('text').get('left'), page.find('text').get('width')), ('150', '375'))
+
     def test_lines_of_two_columns_are_not_joined(self) -> None:
         # The text of other rows does not cross the gutter between two columns, but it crosses the wide spaces of a justified line
         columns = ''.join(

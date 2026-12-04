@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple, Protocol, Unpack, cast
 
 from calibre import CurrentDir, prints, xml_replace_entities
@@ -305,23 +306,30 @@ ROW_TOLERANCE = 0.3
 JOIN_MIN_CROSSINGS = 0.5
 
 
+def word_height(line: list[Word]) -> float:
+    heights = sorted(w.bottom - w.top for w in line)
+    return heights[len(heights) // 2]
+
+
+def is_plain_line(line: list[Word]) -> bool:
+    # Rotated or right to left lines keep the words and lines of pdftotext, as
+    # a join by position would put their words in the wrong order.
+    return all(a.left <= b.left for a, b in pairwise(line)) and max(w.bottom for w in line) - min(w.top for w in line) <= 2 * word_height(line)
+
+
 def rows_of_lines(lines: list[list[Word]]) -> list[list[list[Word]]]:
     # The lines of pdftotext, each a list of words, put into rows at the same height, each row sorted from left to right
     def bottom(line: list[Word]) -> float:
         return max(w.bottom for w in line)
 
-    def height(line: list[Word]) -> float:
-        heights = sorted(w.bottom - w.top for w in line)
-        return heights[len(heights) // 2]
-
     rows: list[list[list[Word]]] = []
     first_bottom = first_height = 0.0
     for line in sorted(lines, key=bottom):
-        if rows and bottom(line) - first_bottom <= ROW_TOLERANCE * min(height(line), first_height):
+        if rows and bottom(line) - first_bottom <= ROW_TOLERANCE * min(word_height(line), first_height):
             rows[-1].append(line)
         else:
             rows.append([line])
-            first_bottom, first_height = bottom(line), height(line)
+            first_bottom, first_height = bottom(line), word_height(line)
     for row in rows:
         row.sort(key=lambda line: line[0].left)
     return rows
@@ -338,7 +346,7 @@ def join_row(row: list[list[Word]], rows: list[list[list[Word]]]) -> list[list[W
 
     ans = [list(row[0])]
     for line in row[1:]:
-        right = ans[-1][-1].right
+        right = max(w.right for w in ans[-1])
         if line[0].left <= right or crossed((right + line[0].left) / 2):
             ans[-1].extend(line)
         else:
@@ -370,11 +378,14 @@ def set_text_from_pdftotext(page: _Element, text_page: _Element, fonts: FontNumb
             if local_name(w) == 'word' and (word := (w.text or '').strip())
         ]
         if words:
-            lines.append(sorted(words))
-    rows = rows_of_lines(lines)
+            lines.append(words)
+    rows = rows_of_lines([line for line in lines if is_plain_line(line)])
     for row in rows:
         for words in join_row(row, rows):
             add_ocr_text(page, words, fonts, styles, z)
+    for line in lines:
+        if not is_plain_line(line):
+            add_ocr_text(page, line, fonts, styles, z)
 
 
 def add_ocr_text(page: _Element, words: list[Word], fonts: FontNumbers, styles: PageStyles, z: float) -> None:
@@ -383,13 +394,12 @@ def add_ocr_text(page: _Element, words: list[Word], fonts: FontNumbers, styles: 
 
     # The size of the font is the height of the words, which, unlike that
     # of the line, does not include the space between the lines
-    heights = sorted(w.bottom - w.top for w in words)
-    size = max(1, round(heights[len(heights) // 2] * z))
-    left = words[0].left * z
+    size = max(1, round(word_height(words) * z))
+    left = min(w.left for w in words) * z
     text = etree.SubElement(page, 'text')
     text.set('top', str(round(max(w.bottom for w in words) * z - size)))
     text.set('left', str(round(left)))
-    text.set('width', str(round(words[-1].right * z - left)))
+    text.set('width', str(round(max(w.right for w in words) * z - left)))
     text.set('height', str(size))
     text.set('font', fonts.number((('color', '#000000'), ('family', 'OCRText'), ('size', str(size))), page))
     groups: list[tuple[tuple[bool, bool], list[str]]] = []
