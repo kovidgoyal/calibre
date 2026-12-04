@@ -65,7 +65,7 @@ from calibre.ai.utils import (
 from calibre.constants import cache_dir
 from calibre.utils.localization import _
 
-module_version = 6  # needed for live updates
+module_version = 7  # needed for live updates
 API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 MODELS_URL = f'{API_BASE_URL}/models?pageSize=500'
 
@@ -257,7 +257,9 @@ class Model(NamedTuple):
     def from_dict(cls, x: dict[str, Any]) -> Model:
         caps = AICapabilities.text_to_text
         mid = x['name']
-        if 'embedContent' in x['supportedGenerationMethods']:
+        # The API uses proto3 JSON which omits fields with default values,
+        # so only name is guaranteed to be present
+        if 'embedContent' in x.get('supportedGenerationMethods', ()):
             caps |= AICapabilities.embedding
         family, family_version = '', 0
         name_parts = mid.rpartition('/')[-1].split('-')
@@ -278,12 +280,12 @@ class Model(NamedTuple):
                     caps |= AICapabilities.tts
         pmap = get_model_costs()
         return Model(
-            name=x['displayName'],
+            name=x.get('displayName') or mid.rpartition('/')[-1],
             id=mid,
             description=x.get('description', ''),
-            version=x['version'],
-            context_length=int(x['inputTokenLimit']),
-            output_token_limit=int(x['outputTokenLimit']),
+            version=x.get('version', ''),
+            context_length=int(x.get('inputTokenLimit', 0)),
+            output_token_limit=int(x.get('outputTokenLimit', 0)),
             capabilities=caps,
             family=family,
             family_version=family_version,
