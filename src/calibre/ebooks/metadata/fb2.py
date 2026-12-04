@@ -5,6 +5,7 @@
 
 import os
 import random
+from datetime import date
 from functools import partial
 from string import ascii_letters, digits
 from typing import IO, TYPE_CHECKING
@@ -308,7 +309,7 @@ def _parse_pubdate(root: _Element, mi: Metadata, ctx: Context) -> None:
     year = ctx.XPath('number(//fb:publish-info/fb:year/text())')(root)
     if float.is_integer(year):
         # only year is available, so use 2nd of June
-        mi.pubdate = parse_only_date(str(int(year)))
+        mi.pubdate = parse_only_date(str(date(int(year), 6, 2)))
 
 
 def _parse_language(root: _Element, mi: Metadata, ctx: Context) -> None:
@@ -535,5 +536,10 @@ def find_tests() -> unittest.TestSuite:
             self.assertIsNone(o.publisher)
             self.assertIsNone(o.comments)
             self.assertEqual((o.title, o.authors), ('T', ['A B']))
+
+        def test_fb2_pubdate_from_year(self) -> None:
+            # only the year is stored, the date must not depend on when the file is read
+            d = get_metadata(BytesIO(raw)).pubdate
+            self.assertEqual((d.year, d.month, d.day), (2001, 6, 2))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
