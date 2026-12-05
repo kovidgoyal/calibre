@@ -27,7 +27,7 @@ from calibre.utils.config import prefs, tweaks
 from calibre.utils.icu import numeric_sort_key, sort_key
 from calibre.utils.localization import _, get_lang, lang_code_for_user_manual, lang_map_for_ui, locale_fallbacks, localize_website_link
 from calibre.utils.resources import get_path as P
-from calibre.utils.search_query_parser import ParseException
+from calibre.utils.search_query_parser import ParseException, escape_search_value
 from calibre.utils.serialize import json_dumps
 
 if TYPE_CHECKING:
@@ -370,10 +370,6 @@ def browse_field_map(ctx: Context, db: Cache) -> dict[str, dict[str, object]]:
 def get_browse_fields(ctx: Context, db: Cache) -> tuple[dict[str, object], ...]:
     fields = browse_field_map(ctx, db)
     return tuple(fields[key] for key in category_display_order(db.pref('tag_browser_category_order', ()), tuple(fields)))
-
-
-def escape_search_value(x: object) -> str:
-    return str(x or '').replace('\\', '\\\\').replace('"', '\\"')
 
 
 def category_browse_search_expression(field: str, item: dict) -> str:
