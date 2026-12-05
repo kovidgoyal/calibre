@@ -283,6 +283,14 @@ def book_file(ctx: Context, rd: RequestData, book_id: int, fmt: str, size: int, 
             raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
         raise
     mark_in_use(ctx, base)
+    # The Content-Type is guessed from the file name, which is controlled by
+    # the book, so a book could have a file served as HTML from the server's
+    # origin. These files are only ever fetched by the viewer and converted to
+    # blobs, never rendered directly, so sandbox them unconditionally. This
+    # prevents scripts in a book from opening them in a window that is not
+    # sandboxed and thereby gaining access to the server's origin.
+    rd.outheaders['Content-Security-Policy'] = 'sandbox'
+    rd.outheaders['X-Content-Type-Options'] = 'nosniff'
     return ans
 
 

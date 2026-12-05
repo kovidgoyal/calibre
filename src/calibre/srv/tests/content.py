@@ -488,6 +488,9 @@ class ContentTest(LibraryBaseTest):
                 r = conn.getresponse()
                 r.read()
                 self.ae(r.status, status)
+                if status == http.client.OK:
+                    self.ae(r.getheader('Content-Security-Policy'), 'sandbox')
+                    self.ae(r.getheader('X-Content-Type-Options'), 'nosniff')
 
             keep.append(entry(books.book_hash(db.library_id, 1, 'EPUB', 1, 1)))
             book_file(1, 'index.html', http.client.OK)
