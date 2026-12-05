@@ -3419,18 +3419,19 @@ when shown in Book Details.
             return str(e)
 
 
-class BuiltinSearchFormat(BuiltinFormatterFunction):
+class BuiltinSearchEscape(BuiltinFormatterFunction):
     name = 'search_escape'
     arg_count = 1
     category = STRING_MANIPULATION
-    aliases = ['escape']
 
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``search_escape(value)`` -- Escape the given string into a value usable in a
+``search_escape(value)`` -- escape backslashes and double quotes in ``value``
+so that it can be used inside a double quoted value in the
 [URL href="https://manual.calibre-ebook.com/gui.html#the-search-interface"]
-calibre search syntax[/URL].[/]
+calibre search syntax[/URL].[/] The result must be enclosed in double quotes,
+for example: ``'series:"=' & search_escape($series) & '"'``
 '''
         )
 
@@ -3478,8 +3479,8 @@ program:
     fi;
     str_in_list(vals, ',', $series, 1, '')
 [/CODE]
-The ``search_escape()`` call escapes the series name into a format that it safe
-to use as value for the calibre search engine, and so are searched for correctly.
+The ``search_escape()`` call escapes backslashes and double quotes in the series
+name so that it can be safely used inside the double quoted search value.
 The first time the template runs (the first book checked) it stores the results
 of the database lookups in a ``global`` template variable named ``vals``. These
 results are used to check subsequent books without redoing the lookups.
