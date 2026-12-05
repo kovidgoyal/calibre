@@ -2299,8 +2299,10 @@ Aliases: ``merge_lists()``, ``list_union()``
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         list1, list2, separator = args
-        res = {icu_lower(l.strip()): l.strip() for l in list2.split(separator) if l.strip()}
-        res.update({icu_lower(l.strip()): l.strip() for l in list1.split(separator) if l.strip()})
+        l1 = {icu_lower(l.strip()): l.strip() for l in list1.split(separator) if l.strip()}
+        l2 = {icu_lower(l.strip()): l.strip() for l in list2.split(separator) if l.strip()}
+        # Keep the items of list1 first, in their original order
+        res = l1 | {k: v for k, v in l2.items() if k not in l1}
         if separator == ',':
             separator = ', '
         return separator.join(res.values())
@@ -2512,7 +2514,7 @@ apply the replacement before adding the item to the returned list.
         for item in l:
             if re.search(include_re, item, flags=re.IGNORECASE) is not None:
                 if opt_replace:
-                    item = re.sub(include_re, opt_replace, item)
+                    item = re.sub(include_re, opt_replace, item, flags=re.IGNORECASE)
                 for i in [t.strip() for t in item.split(separator) if t.strip()]:
                     if i not in res:
                         res.append(i)

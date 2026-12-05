@@ -1562,6 +1562,36 @@ class ReadingTest(BaseTest):
 
     # }}}
 
+    def test_template_language(self) -> None:  # {{{
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Title', ['Author One'])
+
+        def t(template: str, expected: str) -> None:
+            self.assertEqual(SafeFormat().safe_format('program: ' + template, {}, 'TEMPLATE ERROR', mi), expected)
+
+        # return inside for loops over range()
+        t("for i in range(5): if i == 3 then return 'found ' & i fi rof; 'not found'", 'found 3')
+        t('def f(lim): for i in range(10): if i * i >=# lim then return i fi rof; -1 fed; f(10)', '4')
+        t("for x in 'a,b': for i in range(3): if i == 1 then return x & i fi rof rof; 'none'", 'a1')
+
+        # for loops over fields that have no value
+        t("r = 'none'; for x in 'series': r = x rof; r", 'none')
+        t("for x in 'publisher': x rof", '')
+
+        # list_union keeps the order of the items, list1 first
+        t("list_union('A, B', 'C, a', ',')", 'A, B, C')
+        t("list_union('a, B', 'b, C', ',')", 'a, B, C')
+        t("list_union('', 'b, a, B', ',')", 'B, a')
+        t("merge_lists('A&B', 'C&b', '&')", 'A&B&C')
+
+        # list_re replaces case insensitively, as it matches
+        t("list_re('Fiction, History', ',', 'fiction', 'Fic')", 'Fic')
+        t(r"list_re('Fiction, history', ',', '^(f|h)', 'X\1')", 'XFiction, Xhistory')
+
+    # }}}
+
     @unittest.skipIf(os.environ.get('CALIBRE_ALLOW_PYTHON_TEMPLATES', '1') != '1', 'Python templates disallowed')
     def test_python_templates(self) -> None:  # {{{
         from calibre.ebooks.metadata.book.formatter import SafeFormat
