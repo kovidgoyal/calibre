@@ -85,7 +85,7 @@ def register_core_properties(c: DOCX, dp_name: str, replacements: dict[str, Byte
         replacements['_rels/.rels'] = BytesIO(xml2str(rels))
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> None:
     from calibre.utils.zipfile import safe_replace
 
     c = DOCX(stream, extract=False)
@@ -107,15 +107,16 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
             ap_raw = None
     finally:
         c.close()
-    update_doc_props(cp, mi, c.namespace)
-    if ap_raw is not None and ap_name is not None:
+    update_doc_props(cp, mi, c.namespace, apply_null=apply_null)
+    if ap_raw is not None and ap_name is not None and (mi.publisher or apply_null):
         ap = safe_xml_fromstring(ap_raw)
         comp = ap.makeelement('{{{}}}Company'.format(c.namespace.namespaces['ep']))
         for child in tuple(ap):
             if child.tag == comp.tag:
                 ap.remove(child)
-        comp.text = mi.publisher
-        ap.append(comp)
+        if mi.publisher:
+            comp.text = mi.publisher
+            ap.append(comp)
         replacements[ap_name] = BytesIO(xml2str(ap))
     stream.seek(0)
     safe_replace(stream, dp_name, BytesIO(xml2str(cp)), extra_replacements=replacements, add_missing=True)
@@ -151,7 +152,7 @@ def find_tests() -> unittest.TestSuite:
         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>'
     )
 
-    def make_docx(rels: str = '', override: str = '', has_core: bool = False) -> BytesIO:
+    def make_docx(rels: str = '', override: str = '', has_core: bool = False, core: str = core, app: str | None = None) -> BytesIO:
         stream = BytesIO()
         with ZipFile(stream, 'w') as zf:
             zf.writestr('[Content_Types].xml', ct_tmpl.format(override))
@@ -159,6 +160,8 @@ def find_tests() -> unittest.TestSuite:
             zf.writestr('word/document.xml', document)
             if has_core:
                 zf.writestr('docProps/core.xml', core)
+            if app is not None:
+                zf.writestr('docProps/app.xml', app)
         stream.seek(0)
         return stream
 
@@ -219,6 +222,57 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(ct.lower().count('docprops/core.xml'), 1)
             stream.seek(0)
             self.assertEqual(get_metadata(stream).title, 'New title')
+
+        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
+            full_core = core.replace(
+                '<dc:subject>Kept</dc:subject>',
+                '<dc:subject>Subject</dc:subject><cp:keywords>Alpha, Beta</cp:keywords>'
+                '<dc:description>Old comments</dc:description><dc:language>fr</dc:language>',
+            )
+            app = '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Old publisher</Company></Properties>'
+            app_rel = (
+                '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"'
+                ' Target="docProps/app.xml"/>'
+            )
+            stream = make_docx(core_rel + app_rel, core_override.format('/docProps/core.xml'), has_core=True, core=full_core, app=app)
+            set_metadata(stream, mi, apply_null=apply_null)
+            stream.seek(0)
+            return get_metadata(stream)
+
+        def test_docx_metadata_clear(self) -> None:
+            mi = Metadata('New title', ['Some Author'])
+            # Null fields keep the values in the file without apply_null
+            o = self.roundtrip(mi)
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, ['Subject', 'Alpha', 'Beta'])
+            self.assertEqual(o.comments, 'Old comments')
+            self.assertEqual(o.languages, ['fra'])
+            self.assertEqual(o.publisher, 'Old publisher')
+            # and are removed with apply_null
+            o = self.roundtrip(mi, apply_null=True)
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, [])
+            self.assertIsNone(o.comments)
+            self.assertEqual(o.languages, [])
+            self.assertIsNone(o.publisher)
+            # Fields that are not null are written
+            mi.tags, mi.comments, mi.languages, mi.publisher = ['Gamma'], 'New comments', ['deu'], 'New publisher'
+            o = self.roundtrip(mi, apply_null=True)
+            self.assertEqual(o.tags, ['Gamma'])
+            self.assertEqual(o.comments, 'New comments')
+            self.assertEqual(o.languages, ['deu'])
+            self.assertEqual(o.publisher, 'New publisher')
+
+        def test_docx_subject_read_as_tag(self) -> None:
+            # A subject that is no longer a tag must not come back as one
+            mi = Metadata('New title', ['Some Author'])
+            mi.tags = ['Alpha', 'Gamma']
+            self.assertEqual(self.roundtrip(mi).tags, ['Alpha', 'Gamma'])
+            # One that still is a tag is kept and not repeated in the keywords
+            mi.tags = ['Alpha', 'Subject']
+            self.assertEqual(self.roundtrip(mi).tags, ['Subject', 'Alpha'])
+            mi.tags = ['Subject']
+            self.assertEqual(self.roundtrip(mi).tags, ['Subject'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestDOCXMetadata)
 

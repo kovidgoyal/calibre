@@ -107,12 +107,17 @@ def create_skeleton(opts: Values | OptionValues, namespaces: dict[str, str] | No
 keyword_separators_table = str.maketrans(dict.fromkeys(KEYWORD_SEPARATORS, '_'))
 
 
-def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespace) -> None:
+def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespace, apply_null: bool = False) -> None:
+    def tag(name: str, ns: str = 'dc') -> str:
+        return f'{{{namespace.namespaces[ns]}}}{name}'
+
+    def removem(name: str, ns: str = 'dc') -> None:
+        for child in tuple(root.iterchildren(tag(name, ns))):
+            root.remove(child)
+
     def setm(name: str, text: str | None = None, ns: str = 'dc') -> etree._Element:
-        ans = root.makeelement(f'{{{namespace.namespaces[ns]}}}{name}')
-        for child in tuple(root):
-            if child.tag == ans.tag:
-                root.remove(child)
+        removem(name, ns)
+        ans = root.makeelement(tag(name, ns))
         ans.text = text
         root.append(ans)
         return ans
@@ -120,13 +125,32 @@ def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespac
     setm('title', mi.title)
     setm('creator', authors_to_string(mi.authors))
     if mi.tags:
-        # Replace separators inside tags so that each tag is read back whole
-        setm('keywords', ', '.join(t.translate(keyword_separators_table) for t in mi.tags), ns='cp')
+        # The subject is read as a tag, so keep it only if it still is one,
+        # and then do not repeat it in the keywords
+        keywords = list(mi.tags)
+        for subject in tuple(root.iterchildren(tag('subject'))):
+            if val := (subject.text or '').strip().replace(',', '_'):
+                if val in keywords:
+                    keywords.remove(val)
+                else:
+                    root.remove(subject)
+        if keywords:
+            # Replace separators inside tags so that each tag is read back whole
+            setm('keywords', ', '.join(t.translate(keyword_separators_table) for t in keywords), ns='cp')
+        else:
+            removem('keywords', ns='cp')
+    elif apply_null:
+        removem('subject')
+        removem('keywords', ns='cp')
     if mi.comments:
         setm('description', mi.comments)
+    elif apply_null:
+        removem('description')
     if mi.languages:
         l = canonicalize_lang(mi.languages[0])
         setm('language', lang_as_iso639_1(l) or l)
+    elif apply_null:
+        removem('language')
 
 
 class DocumentRelationships:
