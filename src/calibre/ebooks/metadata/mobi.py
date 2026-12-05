@@ -392,12 +392,12 @@ class MetadataUpdater:
             # FIXME: Keep a single subject per EXTH field?
             subjects = '; '.join(mi.tags)
             update_exth_record((105, normalize(subjects).encode(self.codec, 'replace')))
-
-            if kindle_pdoc and (kindle_pdoc == '*' or kindle_pdoc in mi.tags):
-                added_501 = True
-                update_exth_record((501, b'PDOC'))
         elif apply_null:
             remove_exth_record(105)
+        # * matches all books, including those without tags
+        if kindle_pdoc and (kindle_pdoc == '*' or kindle_pdoc in (mi.tags or ())):
+            added_501 = True
+            update_exth_record((501, b'PDOC'))
 
         if mi.pubdate:
             update_exth_record((106, str(mi.pubdate).encode(self.codec, 'replace')))
@@ -568,6 +568,7 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
 def find_tests() -> unittest.TestSuite:
     import unittest
     from io import BytesIO
+    from unittest.mock import patch
 
     from calibre.ebooks.metadata.book.base import Metadata
     from calibre.ebooks.oeb.polish.create import create_book
@@ -632,5 +633,18 @@ def find_tests() -> unittest.TestSuite:
             mi.isbn = '1234'
             self.assertEqual(self.roundtrip(mi).isbn, '9780261102217')
             self.assertIsNone(self.roundtrip(mi, apply_null=True).isbn)
+
+        def test_mobi_metadata_personal_doc(self) -> None:
+            def cdetype(mi: Metadata, personal_doc: str) -> list[bytes]:
+                stream = BytesIO(self.raw)
+                with patch('calibre.ebooks.conversion.config.load_defaults', return_value={'personal_doc': personal_doc}):
+                    set_metadata(stream, mi)
+                return MetadataUpdater(stream).original_exth_records[501]
+
+            mi = Metadata('Title', ['A B'])
+            self.assertEqual(cdetype(mi, '[PDOC]'), [b'EBOK'])
+            self.assertEqual(cdetype(mi, '*'), [b'PDOC'])
+            mi.tags = ['[PDOC]']
+            self.assertEqual(cdetype(mi, '[PDOC]'), [b'PDOC'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
