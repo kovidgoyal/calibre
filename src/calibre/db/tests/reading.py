@@ -1586,6 +1586,10 @@ class ReadingTest(BaseTest):
         t("list_union('', 'b, a, B', ',')", 'B, a')
         t("merge_lists('A&B', 'C&b', '&')", 'A&B&C')
 
+        # list_re replaces case insensitively, as it matches
+        t("list_re('Fiction, History', ',', 'fiction', 'Fic')", 'Fic')
+        t(r"list_re('Fiction, history', ',', '^(f|h)', 'X\1')", 'XFiction, Xhistory')
+
     # }}}
 
     @unittest.skipIf(os.environ.get('CALIBRE_ALLOW_PYTHON_TEMPLATES', '1') != '1', 'Python templates disallowed')

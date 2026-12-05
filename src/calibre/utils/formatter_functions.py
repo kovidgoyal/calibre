@@ -2514,7 +2514,7 @@ apply the replacement before adding the item to the returned list.
         for item in l:
             if re.search(include_re, item, flags=re.IGNORECASE) is not None:
                 if opt_replace:
-                    item = re.sub(include_re, opt_replace, item)
+                    item = re.sub(include_re, opt_replace, item, flags=re.IGNORECASE)
                 for i in [t.strip() for t in item.split(separator) if t.strip()]:
                     if i not in res:
                         res.append(i)
