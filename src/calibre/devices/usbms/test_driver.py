@@ -115,8 +115,14 @@ class TestBookDate(TempDirTest):
         self.assertEqual(file_datetime(st), time.gmtime(OLD_TIME))  # ty: ignore[invalid-argument-type] duck typed stat result
 
     def test_missing_file(self) -> None:
-        before = time.gmtime(time.time() - 1)
-        self.assertGreater(Book(self.tdir, 'nope.epub').datetime, before)
+        # struct_time has only one second resolution and the system clock
+        # can be coarse or be adjusted, so only check that the date is
+        # bracketed by the times before and after creating the book.
+        before = time.gmtime()
+        dt = Book(self.tdir, 'nope.epub').datetime
+        after = time.gmtime()
+        self.assertLessEqual(before, dt)
+        self.assertLessEqual(dt, after)
 
     def test_defer_datetime_does_not_touch_the_file(self) -> None:
         self.write('documents/a.epub')
