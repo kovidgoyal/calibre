@@ -536,6 +536,9 @@ class LegacyTest(BaseTest):
             self.assertTrue(bid < legacy.add_catalog(name, 'Something else'))
             self.assertEqual(legacy.add_catalog(name, 'My Catalog'), bid)
             self.assertEqual(old.add_catalog(name, 'My Catalog'), bid)
+            # A title that is only part of an existing catalog's title is a new catalog
+            self.assertTrue(bid < legacy.add_catalog(name, 'Catalog'))
+            self.assertEqual(cache.field_for('title', bid), 'My Catalog')
 
             bid = legacy.add_news(name, {'title': 'Events', 'add_title_tag': True, 'custom_tags': ('one', 'two')})
             self.assertEqual(cache.formats(bid), ('TXT',))
