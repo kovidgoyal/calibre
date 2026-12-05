@@ -1,0 +1,47 @@
+#!/usr/bin/env python
+# License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+
+import unittest
+
+from calibre.utils.formatter_functions import FormatterUserFunction, StoredObjectType, TranslatedStringWithRaw, formatter_functions
+
+
+class TestFormatterFunctionDocs(unittest.TestCase):
+    ae = unittest.TestCase.assertEqual
+
+    def test_builtin_docs_keep_raw_variants(self) -> None:
+        # The documentation viewers and editors rely on the untranslated
+        # variants of the docs of builtin functions
+        for name, func in formatter_functions().get_builtins().items():
+            self.assertIsInstance(func.doc, TranslatedStringWithRaw, f'Failed for: {name}')
+
+    def test_aliases_in_docs(self) -> None:
+        builtins = formatter_functions().get_builtins()
+        doc = builtins['list_union'].doc
+        self.assertIsInstance(doc, TranslatedStringWithRaw)
+        expected = 'items in the returned list.\n\nAliases: ``merge_lists()``, ``list_union()``'
+        for variant in (doc, doc.raw_english, doc.raw_other, doc.formatted_english, doc.formatted_other):
+            self.assertTrue(variant.endswith(expected), variant[-len(expected) * 2 :])
+        self.assertNotIn('Aliases:', builtins['strcmp'].doc)
+
+    def test_append_preserves_format_state(self) -> None:
+        t = TranslatedStringWithRaw('a {0}\n', 'b {0}\n', 'a {0}\n', 'b {0}\n', 'm').format('x')
+        v = t.with_paragraph_appended('E', 'O')
+        self.ae((v, v.raw_english, v.raw_other, v.formatted_english, v.msgid), ('b x\n\nO', 'a {0}\n\nE', 'b {0}\n\nO', 'a x\n\nE', 'm'))
+        self.ae(v.format_again('{0}'), 'x')
+
+    def test_user_function_doc(self) -> None:
+        f = FormatterUserFunction('f', 'some doc\n', 0, 'program:1', StoredObjectType.StoredGPMTemplate)
+        self.ae(f.doc, 'some doc\n')
+        f.aliases = ['g']
+        self.ae(f.doc, 'some doc\n\nAliases: ``g()``, ``f()``')
+
+
+def find_tests() -> unittest.TestSuite:
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)
+
+
+if __name__ == '__main__':
+    from calibre.utils.run_tests import run_tests
+
+    run_tests(find_tests)

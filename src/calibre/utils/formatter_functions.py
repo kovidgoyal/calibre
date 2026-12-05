@@ -106,6 +106,25 @@ class TranslatedStringWithRaw(str):
             return txt.format(*self.saved_args, **self.saved_kwargs)
         return txt
 
+    def with_paragraph_appended(self, english: str, other: str) -> TranslatedStringWithRaw:
+        # Return a copy with a paragraph appended, preserving the untranslated
+        # and unformatted variants as well as the saved format() arguments
+        def a(txt: str, para: str) -> str:
+            return f'{txt.rstrip()}\n\n{para}'
+
+        v = TranslatedStringWithRaw(
+            a(self.raw_english, english),
+            a(self.raw_other, other),
+            a(self.formatted_english, english),
+            a(self.formatted_other, other),
+            self.msgid,
+        )
+        if self.did_format:
+            v.saved_args = self.saved_args
+            v.saved_kwargs = self.saved_kwargs
+            v.did_format = True
+        return v
+
 
 def translate_ffml(txt: str) -> TranslatedStringWithRaw:
     from calibre.utils.ffml_processor import FFMLProcessor
@@ -268,21 +287,27 @@ class FormatterFunction:
     def __doc__getter__(self) -> str:
         return _('No documentation provided')
 
-    def __aliases__getter__(self) -> str:
-        if not self.aliases:
-            return ''
-        return _('Aliases: {}').format(', '.join(f'``{a}()``' for a in self.aliases + [self.name]))
+    def _aliases_paragraph(self, in_english: bool = False) -> str:
+        names = ', '.join(f'``{a}()``' for a in [*self.aliases, self.name])
+        return ('Aliases: {}' if in_english else _('Aliases: {}')).format(names)
 
-    def __doc__string__(self) -> str:
-        return '\n\n'.join(v for v in [self.__doc__getter__(), self.__aliases__getter__()] if v)
+    def _doc_with_aliases(self) -> str:
+        doc = self.__doc__getter__()
+        if not self.aliases:
+            return doc
+        if isinstance(doc, TranslatedStringWithRaw):
+            # Must return a TranslatedStringWithRaw as the documentation
+            # viewers/editors use its untranslated variants
+            return doc.with_paragraph_appended(self._aliases_paragraph(in_english=True), self._aliases_paragraph())
+        return f'{doc.rstrip()}\n\n{self._aliases_paragraph()}'
 
     @property
     def doc(self) -> str:
-        return self.__doc__string__()
+        return self._doc_with_aliases()
 
     @property
     def __doc__(self) -> str:
-        return self.__doc__string__()
+        return self._doc_with_aliases()
 
     @property
     def program_text(self) -> str:
