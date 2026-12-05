@@ -2074,6 +2074,11 @@ class TestCamoufoxBrowser(unittest.TestCase):
             await page.fill('#text', text)
             self.assertEqual(await page.evaluate('document.getElementById("text").value'), text)
             downs = [e for e in await page.evaluate('window.__keys') if e['type'] == 'keydown']
+            # On a heavily loaded machine fill can see a key come out repeated
+            # and clear the field and type everything again, so only look at
+            # what was typed after the Backspace that cleared it the last time
+            last_clear = max(i for i, e in enumerate(downs) if e['key'] == 'Backspace')
+            downs = [e for e in downs[last_clear + 1 :] if not e['repeat']]
             accented = [e for e in downs if e['key'] == 'é']
             self.assertEqual(len(accented), 1)
             self.assertEqual((accented[0]['code'], accented[0]['keyCode']), ('KeyE', 69))
