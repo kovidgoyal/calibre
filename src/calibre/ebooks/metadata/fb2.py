@@ -18,7 +18,7 @@ from calibre.ebooks.metadata import MetaInformation, check_isbn
 from calibre.utils.date import parse_only_date
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.imghdr import identify
-from calibre.utils.localization import _
+from calibre.utils.localization import _, canonicalize_lang, lang_as_iso639_1
 from calibre.utils.xml_parse import safe_xml_fromstring
 from polyglot.binary import as_base64_unicode
 
@@ -387,6 +387,25 @@ def _set_pubdate(publish_info: _Element, mi: Metadata, ctx: Context, apply_null:
     tag.text = strftime('%Y', mi.pubdate)
 
 
+def _set_isbn(publish_info: _Element, mi: Metadata, ctx: Context, apply_null: bool = False) -> None:
+    if mi.is_null('isbn'):
+        if apply_null:
+            ctx.clear_meta_tags(publish_info, 'isbn')
+        return
+    ctx.clear_meta_tags(publish_info, 'isbn')
+    tag = ctx.create_tag(publish_info, 'isbn')
+    tag.text = mi.isbn
+
+
+def _set_language(title_info: _Element, mi: Metadata, ctx: Context) -> None:
+    # lang is a required element so it is only ever updated, never removed.
+    # FB2 uses two letter language codes where they exist.
+    langs = [x for x in map(canonicalize_lang, mi.languages or ()) if x and x != 'und']
+    if langs:
+        tag = ctx.get_or_create(title_info, 'lang')
+        tag.text = lang_as_iso639_1(langs[0]) or langs[0]
+
+
 def _set_tags(title_info: _Element, mi: Metadata, ctx: Context, apply_null: bool = False) -> None:
     if mi.is_null('tags'):
         if apply_null:
@@ -459,6 +478,8 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, upda
     _set_tags(ti, mi, ctx, apply_null)
     _set_authors(ti, mi, ctx)
     _set_title(ti, mi, ctx)
+    _set_language(ti, mi, ctx)
+    _set_isbn(pi, mi, ctx, apply_null)
     _set_publisher(pi, mi, ctx, apply_null)
     _set_pubdate(pi, mi, ctx, apply_null)
     _set_cover(ti, mi, ctx)
@@ -546,5 +567,32 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual((d.year, d.month, d.day), (2001, 6, 2))
             for y in (b'99', b'101'):
                 self.assertIsNone(get_metadata(BytesIO(raw.replace(b'<year>2001<', b'<year>' + y + b'<'))).pubdate)
+
+        def test_fb2_language_and_isbn(self) -> None:
+            def write(data: bytes, mi: Metadata, apply_null: bool = False) -> bytes:
+                stream = BytesIO(data)
+                set_metadata(stream, mi, apply_null=apply_null)
+                return stream.getvalue()
+
+            mi = get_metadata(BytesIO(raw))
+            mi.languages, mi.isbn = ['fra'], '9780306406157'
+            o = get_metadata(BytesIO(write(raw, mi)))
+            self.assertEqual((o.languages, o.isbn), (['fr'], '9780306406157'))
+            # an existing lang is updated, not duplicated, and src-title-info is left alone
+            src = raw.replace(b'</title-info>', b'<lang>ru</lang></title-info><src-title-info><lang>de</lang></src-title-info>')
+            out = write(src, mi)
+            self.assertEqual(out.count(b'<lang>'), 2)
+            self.assertIn(b'<lang>fr</lang>', out)
+            self.assertIn(b'<lang>de</lang>', out)
+            # languages without a two letter code are written as three letter codes
+            mi.languages = ['haw']
+            self.assertIn(b'<lang>haw</lang>', write(src, mi))
+            # values that are not languages leave the existing lang alone
+            mi.languages = ['und', 'not a language']
+            self.assertIn(b'<lang>ru</lang>', write(src, mi))
+            # apply_null removes the ISBN but keeps the required lang
+            mi.languages, mi.isbn = [], ''
+            o = get_metadata(BytesIO(write(out, mi, apply_null=True)))
+            self.assertEqual((o.languages, o.isbn), (['fr'], None))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
