@@ -470,14 +470,14 @@ class Quickview(QDialog, Ui_Quickview):
             mi = db.get_metadata(book_id, index_is_id=True, get_user_categories=False)
             t = mi.get(col)
             if t:
-                self.set_search_text(f'{col}:"={t}"')
+                self.set_search_text(col + ':"=' + t.replace('"', '\\"') + '"')
             else:
                 self.set_search_text(None)
         elif self.fm[col]['is_multiple']:
-            items = [(col + ':"=' + v.strip() + '"') for v in current.text().split(self.fm[col]['is_multiple']['ui_to_list'])]
+            items = [(col + ':"=' + v.strip().replace('"', '\\"') + '"') for v in current.text().split(self.fm[col]['is_multiple']['ui_to_list'])]
             self.set_search_text(' and '.join(items))
         else:
-            self.set_search_text(col + ':"=' + current.text() + '"')
+            self.set_search_text(col + ':"=' + current.text().replace('"', '\\"') + '"')
 
     def tab_pressed(self, in_widget: int, isForward: bool) -> None:
         if isForward:
