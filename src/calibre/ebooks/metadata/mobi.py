@@ -16,6 +16,7 @@ from calibre.utils.imghdr import what
 from calibre.utils.localization import _, canonicalize_lang, lang_as_iso639_1
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Iterable
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -134,7 +135,8 @@ class MetadataUpdater:
             else:
                 raise MobiError('Unable to set metadata on DRM file without EXTH header')
 
-        self.original_exth_records: dict[int, bytes] = {}
+        # An id can occur more than once, for example one record per subject
+        self.original_exth_records: dict[int, list[bytes]] = {}
         if not have_exth:
             self.create_exth()
             self.have_exth = True
@@ -164,12 +166,13 @@ class MetadataUpdater:
         (nitems,) = unpack('>I', exth[8:12])
         pos = 12
         # Store any EXTH fields not specifiable in GUI
+        self.original_exth_records.clear()
         for i in range(nitems):
             id, size = unpack('>II', exth[pos : pos + 8])
             content = exth[pos + 8 : pos + size]
             pos += size
 
-            self.original_exth_records[id] = content
+            self.original_exth_records.setdefault(id, []).append(content)
 
             if id == 106:
                 self.timestamp = content
@@ -333,8 +336,7 @@ class MetadataUpdater:
 
         def update_exth_record(rec: tuple[int, bytes]) -> None:
             recs.append(rec)
-            if rec[0] in self.original_exth_records:
-                self.original_exth_records.pop(rec[0])
+            self.original_exth_records.pop(rec[0], None)
 
         if self.type != b'BOOKMOBI':
             raise MobiError(f"Setting metadata only supported for MOBI files of type 'BOOK'.\n\tThis is a {self.type[0:4]!r} file of type {self.type[4:8]!r}")
@@ -397,7 +399,7 @@ class MetadataUpdater:
         if self.thumbnail_record is not None:
             update_exth_record((202, pack('>I', self.thumbnail_rindex)))
         # Add a 113 record if not present to allow Amazon syncing
-        if 113 not in self.original_exth_records and self.original_exth_records.get(501, None) == b'EBOK' and not added_501 and not share_not_sync:
+        if 113 not in self.original_exth_records and self.original_exth_records.get(501) == [b'EBOK'] and not added_501 and not share_not_sync:
             from uuid import uuid4
 
             update_exth_record((113, str(uuid4()).encode(self.codec)))
@@ -426,7 +428,7 @@ class MetadataUpdater:
 
         # Include remaining original EXTH fields
         for id in sorted(self.original_exth_records):
-            recs.append((id, self.original_exth_records[id]))
+            recs.extend((id, content) for content in self.original_exth_records[id])
         recs = sorted(recs, key=lambda x: (x[0], x[0]))
 
         exth_buf = io.BytesIO()
@@ -542,3 +544,41 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
         except Exception:
             log.exception('Failed to read MOBI cover')
     return mi
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from io import BytesIO
+
+    from calibre.ebooks.metadata.book.base import Metadata
+    from calibre.ebooks.oeb.polish.create import create_book
+    from calibre.ptempfile import TemporaryDirectory
+
+    class Test(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls) -> None:
+            mi = Metadata('Old title', ['A B'])
+            mi.tags = ['Alpha', 'Beta']
+            mi.publisher = 'Old publisher'
+            mi.comments = 'Old comments'
+            mi.languages = ['fra']
+            mi.isbn = '9780261102217'
+            with TemporaryDirectory() as tdir:
+                path = os.path.join(tdir, 'test.azw3')
+                create_book(mi, path, fmt='azw3')
+                with open(path, 'rb') as f:
+                    cls.raw = f.read()
+
+        def roundtrip(self, mi: Metadata) -> Metadata:
+            stream = BytesIO(self.raw)
+            set_metadata(stream, mi)
+            return get_metadata(stream)
+
+        def test_mobi_metadata_keeps_repeated_records(self) -> None:
+            # There is one EXTH record per subject, all of them must be kept
+            self.assertEqual(get_metadata(BytesIO(self.raw)).tags, ['Alpha', 'Beta'])
+            o = self.roundtrip(Metadata('New title', ['A B']))
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, ['Alpha', 'Beta'])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
