@@ -5,25 +5,45 @@
 Edit metadata in RTF files.
 """
 
-import codecs
+import io
 import re
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, NamedTuple
 
 from calibre import force_unicode
-from calibre.ebooks.metadata import MetaInformation
+from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
+from calibre.ebooks.rtf2xml.default_encoding import codec_for_code_page
 from calibre.utils.localization import _
-from polyglot.builtins import int_to_byte
 
 if TYPE_CHECKING:
     import unittest
 
     from calibre.ebooks.metadata.book.base import Metadata
 
-title_pat = re.compile(rb'\{\\info.*?\{\\title(.*?)(?<!\\)\}', re.DOTALL)
-author_pat = re.compile(rb'\{\\info.*?\{\\author(.*?)(?<!\\)\}', re.DOTALL)
-comment_pat = re.compile(rb'\{\\info.*?\{\\subject(.*?)(?<!\\)\}', re.DOTALL)
-tags_pat = re.compile(rb'\{\\info.*?\{\\category(.*?)(?<!\\)\}', re.DOTALL)
-publisher_pat = re.compile(rb'\{\\info.*?\{\\manager(.*?)(?<!\\)\}', re.DOTALL)
+# The control words at the start of the header, such as \ansi and \ansicpg
+header_pat = re.compile(rb'\{\\rtf1?(?:\\[a-zA-Z]+-?\d*\s?)*')
+# The control word that starts a group, ignoring the \* destination marker
+group_name_pat = re.compile(r'(?:\\\*)?\\([a-zA-Z]+)')
+# Control words with an optional numeric parameter and delimiting space, hex
+# escapes, control symbols, group delimiters and runs of text
+token_pat = re.compile(r"\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\(.)|([{}])|([^\\{}]+)", re.DOTALL)
+# Runs of raw 8-bit characters and of other characters
+raw_bytes_pat = re.compile(r'[\x80-\xff]+|[^\x80-\xff]+')
+CONTROL_WORD_TEXT = {
+    'tab': '\t',
+    'line': '\n',
+    'par': '\n',
+    'emdash': '\u2014',
+    'endash': '\u2013',
+    'emspace': '\u2003',
+    'enspace': '\u2002',
+    'qmspace': '\u2005',
+    'bullet': '\u2022',
+    'lquote': '\u2018',
+    'rquote': '\u2019',
+    'ldblquote': '\u201c',
+    'rdblquote': '\u201d',
+}
+CONTROL_SYMBOL_TEXT = {'\\': '\\', '{': '{', '}': '}', '~': '\xa0', '_': '\u2011', '\n': '\n', '\r': '\n'}
 
 
 def get_document_info(stream: IO[bytes]) -> tuple[bytes, int] | tuple[None, int]:
@@ -74,50 +94,176 @@ def get_document_info(stream: IO[bytes]) -> tuple[bytes, int] | tuple[None, int]
     return b''.join(data), pos
 
 
-def detect_codepage(stream: IO[bytes]) -> str | None:
-    pat = re.compile(rb'\\ansicpg(\d+)')
-    match = pat.search(stream.read(512))
-    if match is not None:
-        num = match.group(1)
-        if num == b'0':
-            num = b'1252'
-        try:
-            codec = (b'cp' + num).decode('ascii')
-            codecs.lookup(codec)
-            return codec
-        except Exception:
-            pass
+def detect_codepage(header: bytes) -> str:
+    # The code page is set by \ansicpg, or else by the character set, which is
+    # \ansi (the default), \mac, \pc or \pca, as in RTF Input
+    codec = None
+    if (match := re.search(rb'\\ansicpg(\d+)', header)) is not None and int(match.group(1)):
+        codec = codec_for_code_page(match.group(1).decode('ascii'))
+    if codec is None and (match := re.search(rb'\\(mac|pca|pc)(?![a-zA-Z])', header)) is not None:
+        codec = codec_for_code_page({b'mac': '10000', b'pc': '437', b'pca': '850'}[match.group(1)])
+    return codec or 'cp1252'
+
+
+def txt2rtf(text: str) -> str:
+    buf = io.StringIO()
+    for x in text:
+        val = ord(x)
+        if x in '\\{}':
+            buf.write('\\' + x)
+        elif val == 160:
+            buf.write(r'\~')
+        elif val <= 127:
+            buf.write(x)
+        elif val <= 0xFFFF:
+            # \u takes a signed 16-bit value, ? is the single (\uc1) fallback character
+            buf.write(f'\\u{val - 0x10000 if val > 0x7FFF else val}?')
+        else:
+            # Characters outside the BMP are written as a UTF-16 surrogate pair
+            val -= 0x10000
+            buf.write(f'\\u{(0xD800 | (val >> 10)) - 0x10000}?\\u{(0xDC00 | (val & 0x3FF)) - 0x10000}?')
+    return buf.getvalue()
 
 
 def encode(unistr: str | bytes) -> str:
     if not isinstance(unistr, str):
         unistr = force_unicode(unistr)
-    return ''.join(c if ord(c) < 128 else f'\\u{ord(c)}?' for c in unistr)
+    ans = txt2rtf(unistr)
+    # txt2rtf() writes one fallback character after each \u, the file being
+    # edited may set \uc to a different number
+    return r'\uc1 ' + ans if any(ord(c) > 127 and c != '\xa0' for c in unistr) else ans
 
 
-def decode(raw: str | bytes, codec: str | None) -> str:
+def decode(raw: str, codec: str) -> str:
+    """
+    Decode RTF text. Hex escapes and raw 8-bit characters are bytes in the code
+    page codec. \\uN is a signed or unsigned UTF-16 code unit, characters outside
+    the BMP are surrogate pairs, and it is followed by \\ucN fallback characters
+    that are skipped.
+    """
     # https://en.wikipedia.org/wiki/Rich_Text_Format#Character_encoding
+    ans: list[str] = []
+    pending = bytearray()
+    high_surrogate = 0
+    uc, skip = 1, 0
+    uc_stack: list[int] = []
 
-    def codepage(match: re.Match[str]) -> str:
-        try:
-            return int_to_byte(int(match.group(1), 16)).decode(codec)
-        except ValueError:
-            return '?'
+    def flush_bytes() -> None:
+        if pending:
+            ans.append(pending.decode(codec, 'replace'))
+            pending.clear()
 
-    def uni(match: re.Match[str]) -> str:
-        try:
-            return chr(int(match.group(1)))
-        except Exception:
-            return '?'
+    def flush_surrogate() -> None:
+        nonlocal high_surrogate
+        if high_surrogate:
+            ans.append('\ufffd')
+            high_surrogate = 0
 
-    if isinstance(raw, bytes):
-        raw = raw.decode('ascii', 'replace')
+    def text(x: str) -> None:
+        flush_bytes()
+        flush_surrogate()
+        ans.append(x)
 
-    if codec is not None:
-        raw = re.sub(r"\\'([a-fA-F0-9]{2})", codepage, raw)
+    def code_unit(val: int) -> None:
+        nonlocal high_surrogate
+        flush_bytes()
+        if 0xDC00 <= val <= 0xDFFF and high_surrogate:
+            ans.append(chr(0x10000 + ((high_surrogate - 0xD800) << 10) + (val - 0xDC00)))
+            high_surrogate = 0
+        elif 0xD800 <= val <= 0xDBFF:
+            flush_surrogate()
+            high_surrogate = val
+        else:
+            text('\ufffd' if 0xDC00 <= val <= 0xDFFF else chr(val))
 
-    raw = re.sub(r'\\u([0-9]{3,5}).', uni, raw)
-    return raw
+    for match in token_pat.finditer(raw):
+        word, param, hexbyte, symbol, delim, plain = match.groups()
+        if delim:
+            # Fallback characters do not extend past the end of a group and
+            # \uc applies only to the group it is in
+            skip = 0
+            if delim == '{':
+                uc_stack.append(uc)
+            elif uc_stack:
+                uc = uc_stack.pop()
+            continue
+        if plain is not None:
+            # Line breaks in RTF are not part of the text
+            plain = plain.replace('\r', '').replace('\n', '')
+            if skip:
+                n = min(skip, len(plain))
+                plain, skip = plain[n:], skip - n
+            for chunk in raw_bytes_pat.findall(plain):
+                if chunk[0] >= '\x80':
+                    flush_surrogate()
+                    pending.extend(chunk.encode('latin-1'))
+                else:
+                    text(chunk)
+            continue
+        if skip:
+            # Hex escapes, control words and control symbols each count as one
+            # fallback character
+            skip -= 1
+            continue
+        if word is not None:
+            if word == 'u' and param is not None:
+                code_unit(int(param) % 0x10000)
+                skip = uc
+            elif word == 'uc' and param is not None:
+                uc = int(param)
+            elif word in CONTROL_WORD_TEXT:
+                text(CONTROL_WORD_TEXT[word])
+        elif hexbyte is not None:
+            flush_surrogate()
+            pending.append(int(hexbyte, 16))
+        elif symbol in CONTROL_SYMBOL_TEXT:
+            text(CONTROL_SYMBOL_TEXT[symbol])
+    flush_bytes()
+    flush_surrogate()
+    return ''.join(ans)
+
+
+class Group(NamedTuple):
+    name: str
+    start: int
+    content_start: int
+    end: int
+    parent: str
+
+
+def groups_in(rtf: str) -> list[Group]:
+    """
+    Return the groups in rtf in document order. The name of a group is the
+    control word it starts with and end is the index after its closing brace.
+    """
+    ans: list[Group] = []
+    stack: list[tuple[int, int, str]] = []
+    i = 0
+    while i < len(rtf):
+        c = rtf[i]
+        if c == '\\':
+            i += 2
+            continue
+        if c == '{':
+            m = group_name_pat.match(rtf, i + 1)
+            stack.append((i, m.end() if m else i + 1, m.group(1) if m else ''))
+        elif c == '}' and stack:
+            start, content_start, name = stack.pop()
+            ans.append(Group(name, start, content_start, i + 1, stack[-1][2] if stack else ''))
+        i += 1
+    ans.sort(key=lambda g: g.start)
+    return ans
+
+
+def get_field(info: str, name: str, codec: str) -> str | None:
+    groups = [g for g in groups_in(info) if g.name == name]
+    if not groups:
+        return None
+    # Writers such as LibreOffice put the value in a {\upr} group twice, once
+    # in the code page, where characters not in it are lost, and once in a
+    # {\*\ud} group using \u
+    g = next((g for g in groups if g.parent == 'ud'), groups[0])
+    return decode(info[g.content_start : g.end - 1], codec).strip()
 
 
 def get_metadata(stream: IO[bytes]) -> Metadata:
@@ -127,41 +273,28 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
     stream.seek(0)
     if stream.read(5) != rb'{\rtf':
         return MetaInformation(_('Unknown'))
-    block = get_document_info(stream)[0]
+    block, pos = get_document_info(stream)
     if not block:
         return MetaInformation(_('Unknown'))
 
     stream.seek(0)
-    cpg = detect_codepage(stream)
-    stream.seek(0)
+    head = stream.read(pos + len(block) + 512)
+    # Older versions of calibre inserted the info block before the control
+    # words that set the code page
+    codec = detect_codepage((head[:pos] + head[pos + len(block) :])[:512])
+    info = block.decode('latin-1')
 
-    title_match = title_pat.search(block)
-    if title_match is not None:
-        title = decode(title_match.group(1).strip(), cpg)
-    else:
-        title = _('Unknown')
-    author_match = author_pat.search(block)
-    if author_match is not None:
-        author = decode(author_match.group(1).strip(), cpg)
-    else:
-        author = None
-    mi = MetaInformation(title)
+    mi = MetaInformation(get_field(info, 'title', codec) or _('Unknown'))
+    author = get_field(info, 'author', codec)
     if author:
-        mi.authors = [x.strip() for x in author.split(',')]
-
-    comment_match = comment_pat.search(block)
-    if comment_match is not None:
-        comment = decode(comment_match.group(1).strip(), cpg)
-        mi.comments = comment
-    tags_match = tags_pat.search(block)
-    if tags_match is not None:
-        tags = decode(tags_match.group(1).strip(), cpg)
+        # Older versions of calibre separated authors with commas
+        mi.authors = string_to_authors(author) if '&' in author else [x.strip() for x in author.split(',') if x.strip()]
+    if comments := get_field(info, 'subject', codec):
+        mi.comments = comments
+    if tags := get_field(info, 'category', codec):
         mi.tags = list(filter(None, (x.strip() for x in tags.split(','))))
-    publisher_match = publisher_pat.search(block)
-    if publisher_match is not None:
-        publisher = decode(publisher_match.group(1).strip(), cpg)
+    if publisher := get_field(info, 'manager', codec):
         mi.publisher = publisher
-
     return mi
 
 
@@ -173,7 +306,7 @@ def create_metadata(stream: IO[bytes], options: Metadata) -> None:
     if options.authors:
         au = options.authors
         if not isinstance(au, (str, bytes)):
-            au = ', '.join(au)
+            au = authors_to_string(au)
         author = encode(au)
         md.append(rf'{{\author {author}}}')
     comp = options.comment if hasattr(options, 'comment') else options.comments
@@ -192,7 +325,11 @@ def create_metadata(stream: IO[bytes], options: Metadata) -> None:
         md.append('}')
         stream.seek(0)
         src = stream.read()
-        ans = src[:6] + ''.join(md).encode('ascii') + src[6:]
+        # Put the info group after the control words at the start of the
+        # header, as the code page is looked for there
+        m = header_pat.match(src)
+        idx = m.end() if m else 6
+        ans = src[:idx] + ''.join(md).encode('ascii') + src[idx:]
         stream.seek(0)
         stream.write(ans)
 
@@ -202,44 +339,41 @@ def set_metadata(stream: IO[bytes], options: Metadata) -> None:
     Modify/add RTF metadata in stream
     @param options: Object with metadata attributes title, author, comment, category
     """
-
-    def add_metadata_item(src: str, name: str, val: str) -> str:
-        index = src.rindex('}')
-        return src[:index] + r'{\ '[:-1] + name + ' ' + val + '}}'
-
     src, pos = get_document_info(stream)
     if src is None:
         create_metadata(stream, options)
-    else:
-        src = src.decode('ascii')
-        olen = len(src)
+        return
+    # The info block can contain raw 8-bit characters, keep them unchanged
+    info = src.decode('latin-1')
+    olen = len(src)
 
-        base_pat = r'\{\\name(.*?)(?<!\\)\}'
+    def replace_or_create(info: str, name: str, val: str) -> str:
+        group = rf'{{\{name} {encode(val)}}}'
+        groups = [g for g in groups_in(info) if g.name == name]
+        if not groups:
+            # Add it before the closing brace of the info group
+            return info[:-1] + group + '}' if info.endswith('}') else info + group
+        # Replace every copy of the value, such as the two that LibreOffice writes
+        for g in reversed(groups):
+            info = info[: g.start] + group + info[g.end :]
+        return info
 
-        def replace_or_create(src: str, name: str, val: str) -> str:
-            val = encode(val)
-            pat = re.compile(base_pat.replace('name', name), re.DOTALL)
-            src, num = pat.subn(r'{\\' + name.replace('\\', r'\\') + ' ' + val.replace('\\', r'\\') + '}', src)
-            if num == 0:
-                src = add_metadata_item(src, name, val)
-            return src
-
-        if options.title is not None:
-            src = replace_or_create(src, 'title', options.title)
-        if options.comments is not None:
-            src = replace_or_create(src, 'subject', options.comments)
-        if options.authors is not None:
-            src = replace_or_create(src, 'author', ', '.join(options.authors))
-        if options.tags is not None:
-            src = replace_or_create(src, 'category', ', '.join(options.tags))
-        if options.publisher is not None:
-            src = replace_or_create(src, 'manager', options.publisher)
-        stream.seek(pos + olen)
-        after = stream.read()
-        stream.seek(pos)
-        stream.truncate()
-        stream.write(src.encode('ascii'))
-        stream.write(after)
+    if options.title is not None:
+        info = replace_or_create(info, 'title', options.title)
+    if options.comments is not None:
+        info = replace_or_create(info, 'subject', options.comments)
+    if options.authors is not None:
+        info = replace_or_create(info, 'author', authors_to_string(options.authors))
+    if options.tags is not None:
+        info = replace_or_create(info, 'category', ', '.join(options.tags))
+    if options.publisher is not None:
+        info = replace_or_create(info, 'manager', options.publisher)
+    stream.seek(pos + olen)
+    after = stream.read()
+    stream.seek(pos)
+    stream.truncate()
+    stream.write(info.encode('latin-1'))
+    stream.write(after)
 
 
 def find_tests() -> unittest.TestSuite:
@@ -264,5 +398,52 @@ def find_tests() -> unittest.TestSuite:
         def test_rtf_metadata_truncated(self) -> None:
             # A file that ends inside the info block
             self.assertEqual(get_metadata(BytesIO(rb'{\rtf1\ansi{\info{\title Truncated}{\author A')).title, 'Truncated')
+
+        def test_rtf_metadata_read(self) -> None:
+            def t(rtf: bytes, title: str, authors: list[str] | None = None) -> None:
+                mi = get_metadata(BytesIO(rtf))
+                self.assertEqual(mi.title, title)
+                if authors is not None:
+                    self.assertEqual(mi.authors, authors)
+
+            # LibreOffice: no \ansicpg, so cp1252, and the Unicode copy of values in \upr groups
+            t(rb"{\rtf1\ansi{\info{\upr{\title Caf\'e9 \'3f}{\*\ud{\title Caf\u233\'e9 \u1041\'3f}}}{\author Jos\'e9}}}", 'Café Б', ['José'])
+            # calibre RTF Output: signed \u, surrogate pairs and authors separated by &
+            t(rb'{\rtf1\ansi\ansicpg1252\uc1{\info{\title \u-10916?\u-10179?\u-8704?}{\author A B & C D, Jr.}}}', '한😀', ['A B', 'C D, Jr.'])
+            # TextEdit: unsigned \u, \uc0 and line breaks
+            t(b"{\\rtf1\\ansi\\ansicpg1252\n{\\info\n{\\title Caf\\'e9 \\uc0\\u38263 \\u55357 \\u56832 }}}", 'Café 長😀')
+            # Double byte code pages, \uc2 and raw 8-bit characters
+            t(rb"{\rtf1\ansi\ansicpg932{\info{\title \'82\'a0{\uc2\u12356\'82\'a2}}}}", 'あい')
+            t(b'{\\rtf1\\ansi\\ansicpg1251{\\info{\\title \xc2\xee\xe9\xed\xe0}}}', 'Война')
+            t(rb"{\rtf1\mac{\info{\title Caf\'8e}}}", 'Café')
+            # Escapes, symbols and an unpaired surrogate
+            t(rb'{\rtf1{\info{\title a\}b\{c\\ It\rquote s\~x\u-10179?}}}', 'a}b{c\\ It\N{RIGHT SINGLE QUOTATION MARK}s\xa0x\ufffd')
+            # Authors separated by commas, as older versions of calibre wrote them
+            t(rb'{\rtf1{\info{\author A B, C D}}}', _('Unknown'), ['A B', 'C D'])
+            # An info block before the code page, as older versions of calibre wrote it
+            t(rb'{\rtf1{\info{\title ' + b'x' * 600 + rb"}{\author \'c2}}\ansi\ansicpg1251 text}", 'x' * 600, ['В'])
+
+        def test_rtf_metadata_write(self) -> None:
+            m = Metadata('A {b} c\\', ['Martin Luther King, Jr.', 'Ann 😀'])
+            m.comments = '<p>\\emph{x} and a { brace</p>'
+            for src in (
+                rb'{\rtf1\ansi\ansicpg1251\deff0{\fonttbl{\f0 X;}}text}',
+                rb"{\rtf1\ansi{\info{\upr{\title Caf\'e9}{\*\ud{\title Caf\u233\'e9}}}}text}",
+                b'{\\rtf1\\ansi\\ansicpg1251{\\info{\\title x\\}y}{\\operator \xc2\xee}}text}',
+            ):
+                stream = BytesIO(src)
+                set_metadata(stream, m)
+                raw = stream.getvalue()
+                o = get_metadata(stream)
+                self.assertEqual((o.title, o.authors, o.comments), (m.title, m.authors, m.comments))
+                unescaped = re.sub(rb'\\.', b'', raw)
+                self.assertEqual(unescaped.count(b'{'), unescaped.count(b'}'))
+                self.assertTrue(raw.endswith(b'text}'))
+            # Raw 8-bit characters in the rest of the info block are kept
+            self.assertIn(b'{\\operator \xc2\xee}', raw)
+            # A new info group comes after the control words of the header
+            stream = BytesIO(rb'{\rtf1\ansi\ansicpg1251\deff0{\fonttbl{\f0 X;}}text}')
+            set_metadata(stream, m)
+            self.assertTrue(stream.getvalue().startswith(rb'{\rtf1\ansi\ansicpg1251\deff0{\info{\title '))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
