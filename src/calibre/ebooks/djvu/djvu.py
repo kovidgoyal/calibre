@@ -9,6 +9,7 @@
 import re
 import struct
 import sys
+from collections import Counter
 from typing import IO
 
 # The separators of the hidden text of a page, from the DjVu v3 spec. The
@@ -17,20 +18,23 @@ COLUMN_END = '\013'
 REGION_END = '\035'
 PARAGRAPH_END = '\037'
 LINE_END = '\n'
-# Written after the text of each page. The DjVu text has no page separator, as
-# each page has its own text chunk, so form feed, which the spec does not use.
+# Written after the text of each page. Each page has its own text chunk, so
+# the DjVu text has no page separator, and the spec does not use form feed.
 PAGE_END = '\f'
 # Stripped from the end and the start of the text of a page when deciding
 # whether its last paragraph continues on the next page
 PAGE_EDGE_CHARS = ' \t' + LINE_END + COLUMN_END + REGION_END + PARAGRAPH_END
-# A page whose text ends with one of these continues on the next page if that
-# starts with a lowercase letter. Letters are added in page_continues().
+# A page whose text ends with a letter or one of these continues on the next
+# page if that starts with a lowercase letter, see page_continues()
 CONTINUING_PAGE_END = frozenset(',;-\u2010\xad')
 # A word split by a hyphen or a soft hyphen at the end of a line. The second
 # part is not consumed, so that it can be the first part of the next match.
 LINE_END_HYPHEN = re.compile(r'(?P<first>[^\W\d_]+)(?P<hyphen>[-\u2010\xad])[ \t]*\n[ \t]*(?=(?P<second>[^\W\d_]+))')
 HYPHENATED_WORD = re.compile(r'[^\W\d_]+[-\u2010][^\W\d_]+')
 WORD = re.compile(r'[^\W\d_]+')
+# What ends a paragraph, and the columns and regions it is in
+PARAGRAPH_SEPARATOR = re.compile(f'[{PARAGRAPH_END}{REGION_END}{COLUMN_END}]')
+PAGE_NUMBER_DIGITS = re.compile(r'\d+')
 
 
 class DjvuChunk:
@@ -105,8 +109,9 @@ def page_continues(page: str, next_page: str) -> bool:
     including one cut off by the end of the page, so this is decided from the
     text: the page must end in the middle of a sentence, after a letter, a
     comma, a semicolon or a hyphen, and the next page must start with a
-    lowercase letter. A page that ends with a page number or a running
-    footer, or a next page that starts with a running header, is not joined.
+    lowercase letter. A page that ends with a page number, or a next page
+    that starts with a running header, is not joined. Running footers that
+    end with a letter are found by text_to_paragraphs().
     """
     last, first = page[-1:], next_page[:1]
     return first.islower() and (last.isalpha() or last in CONTINUING_PAGE_END)
@@ -141,25 +146,34 @@ def join_line_end_hyphens(text: str) -> str:
     return LINE_END_HYPHEN.sub(join, text)
 
 
+def last_paragraph(page: str) -> str:
+    """
+    The last paragraph of the text of a page, lowercased, without digits,
+    such as those of page numbers, and with runs of spaces as one, to find
+    a running footer on every page
+    """
+    return ' '.join(PAGE_NUMBER_DIGITS.sub(' ', PARAGRAPH_SEPARATOR.split(page)[-1]).lower().split())
+
+
 def text_to_paragraphs(raw: bytes) -> str:
     """
     Convert the text of a DjVu file, as written by DJVUFile.get_text(), to
     plain text with one paragraph per line and a blank line between
     paragraphs. A paragraph cut off by the end of a page is joined with its
     continuation on the next page, and words hyphenated at the end of a line
-    are joined.
+    are joined. A page whose last paragraph is that of another page too, as
+    a running footer is, does not continue on the next page.
     """
     text = raw.decode('utf-8', 'replace')
+    pages = [p for p in (page.strip(PAGE_EDGE_CHARS) for page in text.split(PAGE_END)) if p]
+    last_paragraphs = Counter(last_paragraph(p) for p in pages)
     parts: list[str] = []
-    prev = ''
-    for page in text.split(PAGE_END):
-        page = page.strip(PAGE_EDGE_CHARS)
-        if not page:
-            continue
-        if parts:
-            parts.append(LINE_END if page_continues(prev, page) else PARAGRAPH_END)
+    for i, page in enumerate(pages):
+        if i:
+            prev = pages[i - 1]
+            footer = last_paragraphs[last_paragraph(prev)] > 1
+            parts.append(LINE_END if not footer and page_continues(prev, page) else PARAGRAPH_END)
         parts.append(page)
-        prev = page
     text = join_line_end_hyphens(''.join(parts))
     return text.replace(LINE_END, ' ').replace(PARAGRAPH_END, '\n\n')
 

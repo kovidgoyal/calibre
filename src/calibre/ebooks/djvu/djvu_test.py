@@ -2,8 +2,23 @@
 # License: GPLv3 Copyright: 2026, Olga Bulat
 
 import unittest
+from base64 import b64decode
+from io import BytesIO
 
-from calibre.ebooks.djvu.djvu import join_line_end_hyphens, text_to_paragraphs
+from calibre.ebooks.djvu.djvu import DJVUFile, join_line_end_hyphens, text_to_paragraphs
+
+# Two pages made with DjVuLibre 3.5.29 (cjb2, djvm and djvused set-txt), their
+# text in paragraph, line and word zones: "First paragraph.", then "It was a
+# fine exam- / ple of a dark and" cut off by the end of the first page and
+# continued by "stormy night." on the second, then "Next para."
+DOCUMENT = b64decode(
+    'QVQmVEZPUk0AAAGMREpWTURJUk0AAAAkgQACAAAAPAAAAQj//+a/ih9lNQ6ifiZay5ZgpEyMBz+2eWglRk9STQAAAMNESlZVSU5G'
+    'TwAAAAoAyADIGAAsARYBU2piegAAAASAtvufVFhUegAAAJn//miIiS5JoTdEh6fVucHKrC54IeUm/8xjEabaijrzett2FO+lpg2w'
+    'RzQM1l7ya42VTmX425K6JDpyMxRwDDjfKLyab9viLmi/4irUtuPZ55qm4gRmGlk16eDqMfHKIWOOuBz3G7uUjnFpIJ+9qvp+9RrN'
+    'zH9lmnOYg5pF6Xm/V22zvvYTyQk/T8XdJ320CBrnHumGrOCo93IARk9STQAAAIhESlZVSU5GTwAAAAoAyADIGAAsARYBU2piegAA'
+    'AASAtvufVFhUegAAAF7//0SIQAlUGLtpd+t4Fk1zDkyk48d6pI5yrhhJy8Q26Ms0mq4dAYogYp9p7Q0KGDgO0UQL/6gseHGciNgv'
+    'rmc6okHZsPlWTMoSw8P/0IMiIPO0AWy1fcNmbzfw4Yc/'
+)
 
 
 def djvu_text(*pages: str) -> bytes:
@@ -33,6 +48,23 @@ class TestTextToParagraphs(unittest.TestCase):
         # The page ends with a page number
         raw = djvu_text('words and\03717\037', 'more words\037')
         self.assertEqual(text_to_paragraphs(raw), 'words and\n\n17\n\nmore words')
+
+    def test_djvu_text_of_a_file(self) -> None:
+        out = BytesIO()
+        DJVUFile(BytesIO(DOCUMENT)).get_text(out)
+        # DjVuLibre ends each line with a space before the line break, which
+        # clean_txt() collapses later
+        paragraphs = [' '.join(p.split()) for p in text_to_paragraphs(out.getvalue()).split('\n\n')]
+        self.assertEqual(paragraphs, ['First paragraph.', 'It was a fine example of a dark and stormy night.', 'Next para.'])
+
+    def test_djvu_running_footer(self) -> None:
+        # A footer that ends with a letter, the same on every page, ends the
+        # page's text rather than joining the next page's
+        raw = djvu_text('The end.\037The Hobbit\037', 'stormy night.\037The Hobbit\037', 'more words.\037')
+        self.assertEqual(text_to_paragraphs(raw), 'The end.\n\nThe Hobbit\n\nstormy night.\n\nThe Hobbit\n\nmore words.')
+        # Its page numbers do not make it differ
+        raw = djvu_text('words and\037Chapter 3 page 12\037', 'more\037Chapter 3 page 13\037', 'more.\037')
+        self.assertEqual(text_to_paragraphs(raw), 'words and\n\nChapter 3 page 12\n\nmore\n\nChapter 3 page 13\n\nmore.')
 
     def test_djvu_empty_pages(self) -> None:
         raw = djvu_text('It was a dark and\037', '', '\037\n', 'stormy night.\037')
