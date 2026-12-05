@@ -163,11 +163,13 @@ raw_options = (
     ),
     _('Fallback to auto-detected interface'),
     'fallback_to_detected_interface',
-    True,
+    False,
     _(
         'If for some reason the server is unable to bind to the interface specified in'
         ' the listen_on option, then it will try to detect an interface that connects'
-        ' to the outside world and bind to that.'
+        ' to the outside world and bind to that. Note that this can expose the server on'
+        ' interfaces you did not intend, for example, when you set listen_on to 127.0.0.1'
+        ' to restrict access to the local machine. Has no effect when listen_on is not set.'
     ),
     _('Zero copy file transfers for increased performance'),
     'use_sendfile',

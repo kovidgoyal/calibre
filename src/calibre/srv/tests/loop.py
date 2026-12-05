@@ -15,6 +15,7 @@ from unittest import skipIf
 from calibre.ptempfile import TemporaryDirectory
 from calibre.srv.pre_activated import has_preactivated_support
 from calibre.srv.tests.base import BaseTest, TestServer
+from calibre.srv.utils import ServerLog
 from calibre.utils.certgen import create_server_cert
 from calibre.utils.monotonic import monotonic
 
@@ -108,6 +109,22 @@ class LoopTest(BaseTest):
         "Test falling back to default interface"
         with TestServer(lambda data: data.path[0] + data.read(), listen_on='1.1.1.1', fallback_to_detected_interface=True) as server:
             self.assertNotEqual('1.1.1.1', server.address[0])
+
+    def test_no_fallback_for_explicit_interface(self) -> None:
+        "Test that binding to an explicit interface does not fall back unless enabled"
+        from calibre.srv.http_response import create_http_handler
+        from calibre.srv.loop import ServerLoop
+        from calibre.srv.opts import Options
+
+        loop = ServerLoop(create_http_handler(lambda data: ''), opts=Options(listen_on='1.1.1.1', port=0), log=ServerLog(level=ServerLog.ERROR))
+        try:
+            with self.assertRaises(OSError) as cm:
+                loop.initialize_socket()
+            self.assertIn('1.1.1.1:', str(cm.exception))
+            self.assertIsNone(loop.socket)
+        finally:
+            loop.close_control_connection()
+            loop.log.close()
 
     @skipIf(True, 'Disabled as it is failing on the build server, need to investigate')
     def test_bonjour(self) -> None:
