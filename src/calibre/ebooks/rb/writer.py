@@ -23,7 +23,7 @@ TEXT_RECORD_SIZE = 4096
 
 
 class TocItem:
-    def __init__(self, name: str, size: int, flags: int) -> None:
+    def __init__(self, name: bytes, size: int, flags: int) -> None:
         self.name = name
         self.size = size
         self.flags = flags
@@ -58,7 +58,8 @@ class RBWriter:
                 flags = 2
             else:
                 flags = 0
-            toc_items.append(TocItem(name.ljust(32, '\x00')[:32], size, flags))
+            # The name field is 32 bytes, so pad/truncate after encoding
+            toc_items.append(TocItem(name.encode('utf-8')[:32].ljust(32, b'\x00'), size, flags))
 
         self.log.debug('Writing file header...')
         out_stream.write(HEADER)
@@ -71,7 +72,7 @@ class RBWriter:
         out_stream.write(struct.pack('<I', page_count))
         offset = out_stream.tell() + (len(toc_items) * 44)
         for item in toc_items:
-            out_stream.write(item.name.encode('utf-8'))
+            out_stream.write(item.name)
             out_stream.write(struct.pack('<I', item.size))
             out_stream.write(struct.pack('<I', offset))
             out_stream.write(struct.pack('<I', item.flags))
@@ -141,14 +142,19 @@ class RBWriter:
         return images
 
     def _info_section(self, metadata: OEBMetadata | None) -> str:
+        def single_line(val: str) -> str:
+            # The info section is one KEY=VALUE per line, so line breaks in
+            # values would truncate them and could inject spurious keys
+            return ' '.join(val.splitlines())
+
         text = 'TYPE=2\n'
         if metadata:
             if len(metadata.title) >= 1:
-                text += f'TITLE={metadata.title[0].value}\n'
+                text += f'TITLE={single_line(metadata.title[0].value)}\n'
             if len(metadata.creator) >= 1:
                 from calibre.ebooks.metadata import authors_to_string
 
-                text += f'AUTHOR={authors_to_string([x.value for x in metadata.creator])}\n'
+                text += f'AUTHOR={single_line(authors_to_string([x.value for x in metadata.creator]))}\n'
         text += f'GENERATOR={__appname__} - {__version__}\n'
         text += 'PARSE=1\n'
         text += 'OUTPUT=1\n'
@@ -161,26 +167,45 @@ def find_tests() -> unittest.TestSuite:
     import unittest
     from pathlib import Path
     from tempfile import TemporaryDirectory
+    from types import SimpleNamespace
+    from typing import cast
 
-    from calibre.ebooks.conversion.plumber import Plumber
+    from calibre.customize.ui import output_profiles
     from calibre.ebooks.metadata.rb import get_metadata
+    from calibre.ebooks.oeb.base import XHTML_MIME, XHTML_NS, OEBBook
     from calibre.ebooks.rb.reader import Reader
     from calibre.utils.logging import DevNull
+
+    def write_rb(title: str, author: str) -> io.BytesIO:
+        oeb = OEBBook(DevNull())
+        oeb.metadata.add('title', title)
+        oeb.metadata.add('creator', author)
+        html = f'<html xmlns="{XHTML_NS}"><head><title>t</title></head><body><p>Hello world</p></body></html>'
+        oeb.spine.add(oeb.manifest.add('i0', 'index.html', XHTML_MIME, data=html))
+        profile = next(x for x in output_profiles() if x.short_name == 'default')
+        opts = SimpleNamespace(inline_toc=False, change_justification='original', output_profile=profile)
+        stream = io.BytesIO()
+        RBWriter(cast('Values', opts), DevNull()).write_content(oeb, stream, oeb.metadata)
+        return stream
 
     class RBOutputTest(unittest.TestCase):
         def test_rb_non_ascii_metadata(self) -> None:
             # The info section is written as UTF-8, its recorded size must be
             # in bytes for the following sections to be found
-            html = '<html><head><title>Café = Crème</title></head><body><p>Hello world</p></body></html>'
+            stream = write_rb('Café = Crème', 'Zoë Ünder')
+            mi = get_metadata(stream)
+            self.assertEqual(mi.title, 'Café = Crème')
+            self.assertEqual(mi.authors, ['Zoë Ünder'])
+            reader = Reader(stream, DevNull())
+            self.assertEqual([x.name for x in reader.toc], [b'info.info', b'index.html', b'index.hidx'])
             with TemporaryDirectory() as tdir:
-                src, dest = Path(tdir) / 'input.html', Path(tdir) / 'output.rb'
-                src.write_text(html, encoding='utf-8')
-                Plumber(str(src), str(dest), DevNull()).run()
-                with dest.open('rb') as stream:
-                    self.assertEqual(get_metadata(stream).title, 'Café = Crème')
-                    out = Path(tdir) / 'out'
-                    out.mkdir()
-                    Reader(stream, DevNull()).extract_content(str(out))
-                self.assertIn('Hello world', (out / 'index.html').read_text(encoding='utf-8'))
+                reader.extract_content(tdir)
+                self.assertIn('Hello world', (Path(tdir) / 'index.html').read_text(encoding='utf-8'))
+
+        def test_rb_multiline_metadata(self) -> None:
+            # Line breaks in values must not split the KEY=VALUE lines
+            mi = get_metadata(write_rb('Foo\nBODY=evil.html', 'A\r\nB'))
+            self.assertEqual(mi.title, 'Foo BODY=evil.html')
+            self.assertEqual(mi.authors, ['A B'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RBOutputTest)
