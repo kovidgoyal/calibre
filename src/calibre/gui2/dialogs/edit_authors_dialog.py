@@ -31,6 +31,7 @@ from calibre.utils.icu import contains, primary_contains, primary_startswith, so
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import upper as icu_upper
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import exact_match_search
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -554,7 +555,7 @@ class EditAuthorsDialog(QDialog, Ui_EditAuthorsDialog):
         row = context_item.row()
         au_item = self.table.item(row, AUTHOR_COLUMN)
         assert au_item is not None
-        get_gui(fail_if_absent=True).search.set_search_string('authors:"={}"'.format(str(au_item.text()).replace(r'"', r'\"')))
+        get_gui(fail_if_absent=True).search.set_search_string(exact_match_search('authors', str(au_item.text())))
 
     def copy_to_clipboard(self) -> None:
         context_item = self.context_item

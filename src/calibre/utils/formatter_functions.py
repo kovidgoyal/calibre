@@ -3423,7 +3423,7 @@ program:
     if !vals then
         all_series = book_values('series', 'series:true', ',', 0);
         for series in all_series:
-            if book_count('series:"=' & series & '"', 0) == 1 then
+            if book_count('series:"=' & re(series, '([\\"])', '\\\1') & '"', 0) == 1 then
                 vals = list_join(',', vals, ',', series, ',')
             fi
         rof;
@@ -3431,7 +3431,9 @@ program:
     fi;
     str_in_list(vals, ',', $series, 1, '')
 [/CODE]
-The first time the template runs (the first book checked) it stores the results
+The ``re()`` call escapes backslashes and double quotes in the series name so
+that names containing them are searched for correctly. The first time the
+template runs (the first book checked) it stores the results
 of the database lookups in a ``global`` template variable named ``vals``. These
 results are used to check subsequent books without redoing the lookups.
 [*] Use the stored template in a template search:

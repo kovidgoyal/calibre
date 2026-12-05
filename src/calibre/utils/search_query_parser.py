@@ -40,6 +40,17 @@ if TYPE_CHECKING:
 # A parse tree is a nested list of the form [op, arg1, arg2] or ['token', location, query]
 type ParseTree = list[Any]
 
+
+def escape_search_value(val: str) -> str:
+    "Escape val for use inside a double quoted search value"
+    return val.replace('\\', '\\\\').replace('"', '\\"')
+
+
+def exact_match_search(location: str, val: str) -> str:
+    "Return a search expression that matches val exactly in location"
+    return f'{location}:"={escape_search_value(val)}"'
+
+
 '''
 This class manages access to the preference holding the saved search queries.
 It exists to ensure that unicode is used throughout, and also to permit

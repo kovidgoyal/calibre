@@ -343,6 +343,7 @@ class ReadingTest(BaseTest):
                 'identifiers:z',
                 # Text tests
                 'title:="Title One"',
+                'title:"=Title One"',
                 'title:~title',
                 '#enum:=one',
                 '#enum:tw',

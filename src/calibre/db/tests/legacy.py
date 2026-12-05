@@ -539,6 +539,11 @@ class LegacyTest(BaseTest):
             # A title that is only part of an existing catalog's title is a new catalog
             self.assertTrue(bid < legacy.add_catalog(name, 'Catalog'))
             self.assertEqual(cache.field_for('title', bid), 'My Catalog')
+            # Titles containing backslashes and quotes must be matched exactly
+            for title in ('Cat\\', 'A "q" \\\\ b'):
+                cid = legacy.add_catalog(name, title)
+                self.assertEqual(legacy.add_catalog(name, title), cid)
+                self.assertEqual(cache.field_for('title', cid), title)
 
             bid = legacy.add_news(name, {'title': 'Events', 'add_title_tag': True, 'custom_tags': ('one', 'two')})
             self.assertEqual(cache.formats(bid), ('TXT',))
