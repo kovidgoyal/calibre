@@ -46,7 +46,7 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
         for line in info:
             if '=' not in line:
                 continue
-            key, value = line.split('=')
+            key, value = line.split('=', 1)
             if key.strip() == 'TITLE':
                 mi.title = value.strip()
             elif key.strip() == 'AUTHOR':

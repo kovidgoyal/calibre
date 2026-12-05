@@ -12,6 +12,7 @@ from calibre.ebooks.rb import HEADER, unique_name
 from calibre.ebooks.rb.rbml import RBMLizer
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.oeb.base import Manifest, OEBBook
@@ -35,7 +36,7 @@ class RBWriter:
         self.name_map: dict[str, str] = {}
 
     def write_content(self, oeb_book: OEBBook, out_stream: IO[bytes], metadata: OEBMetadata | None = None) -> None:
-        info = [('info.info', self._info_section(metadata))]
+        info = [('info.info', self._info_section(metadata).encode('utf-8'))]
         images = self._images(oeb_book.manifest)
         text_size, chunks = self._text(oeb_book)
         chunck_sizes = [len(x) for x in chunks]
@@ -76,7 +77,7 @@ class RBWriter:
             out_stream.write(struct.pack('<I', item.flags))
             offset += item.size
 
-        out_stream.write(info[0][1].encode('utf-8'))
+        out_stream.write(info[0][1])
 
         self.log.debug('Writing compressed RB HTHML...')
         # Compressed text with proper heading
@@ -154,3 +155,32 @@ class RBWriter:
         text += 'BODY=index.html\n'
 
         return text
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from calibre.ebooks.conversion.plumber import Plumber
+    from calibre.ebooks.metadata.rb import get_metadata
+    from calibre.ebooks.rb.reader import Reader
+    from calibre.utils.logging import DevNull
+
+    class RBOutputTest(unittest.TestCase):
+        def test_rb_non_ascii_metadata(self) -> None:
+            # The info section is written as UTF-8, its recorded size must be
+            # in bytes for the following sections to be found
+            html = '<html><head><title>Café = Crème</title></head><body><p>Hello world</p></body></html>'
+            with TemporaryDirectory() as tdir:
+                src, dest = Path(tdir) / 'input.html', Path(tdir) / 'output.rb'
+                src.write_text(html, encoding='utf-8')
+                Plumber(str(src), str(dest), DevNull()).run()
+                with dest.open('rb') as stream:
+                    self.assertEqual(get_metadata(stream).title, 'Café = Crème')
+                    out = Path(tdir) / 'out'
+                    out.mkdir()
+                    Reader(stream, DevNull()).extract_content(str(out))
+                self.assertIn('Hello world', (out / 'index.html').read_text(encoding='utf-8'))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(RBOutputTest)
