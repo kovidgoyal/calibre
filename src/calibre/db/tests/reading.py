@@ -1580,6 +1580,12 @@ class ReadingTest(BaseTest):
         t("r = 'none'; for x in 'series': r = x rof; r", 'none')
         t("for x in 'publisher': x rof", '')
 
+        # list_union keeps the order of the items, list1 first
+        t("list_union('A, B', 'C, a', ',')", 'A, B, C')
+        t("list_union('a, B', 'b, C', ',')", 'a, B, C')
+        t("list_union('', 'b, a, B', ',')", 'B, a')
+        t("merge_lists('A&B', 'C&b', '&')", 'A&B&C')
+
     # }}}
 
     @unittest.skipIf(os.environ.get('CALIBRE_ALLOW_PYTHON_TEMPLATES', '1') != '1', 'Python templates disallowed')
