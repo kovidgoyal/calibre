@@ -281,18 +281,30 @@ def test(return_tests: bool = False) -> unittest.TestSuite | None:
                 )
                 m('one')
 
-            start = memory()
-            for i in range(10):
-                doit(str(i))
-            gc.collect()
-            used10 = memory() - start
-            start = memory()
-            for i in range(100):
-                doit(str(i))
-            gc.collect()
-            used100 = memory() - start
-            if used100 > 0 and used10 > 0:
-                self.assertLessEqual(used100, 2 * used10)
+            def growth(num: int) -> int:
+                gc.collect()
+                start = memory()
+                for i in range(num):
+                    doit(str(i))
+                gc.collect()
+                return memory() - start
+
+            # RSS is measured at page granularity and is noisy, especially on
+            # Windows, so warm up first and then check that a large number of
+            # iterations does not grow memory by more than a fixed amount. A
+            # leak of more than ~130 bytes per iteration exceeds the threshold. Retry
+            # a few times to avoid spurious failures from allocator noise, a
+            # genuine leak will fail every attempt.
+            growth(100)
+            num, threshold = 2000, 256 * 1024
+            results = []
+            for attempt in range(3):
+                used = growth(num)
+                if used < threshold:
+                    break
+                results.append(used)
+            else:
+                self.fail(f'Memory grew by {results} bytes in {num} iterations, probable leak')
 
         def test_non_bmp(self) -> None:
             raw = '_\U0001f431-'
