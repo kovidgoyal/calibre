@@ -1158,10 +1158,10 @@ class _Interpreter:
             v = prog.variable
             f = self.expr(prog.list_field_expr)
             res = getattr(self.parent_book, f, f)
+            ret = ''
             if res is not None:
                 if isinstance(res, str):
                     res = [r.strip() for r in res.split(separator) if r.strip()]
-                ret = ''
                 if self.break_reporter:
                     self.break_reporter("'for' list value", separator.join(res), line_number)
                 try:
@@ -1176,9 +1176,8 @@ class _Interpreter:
                 if self.break_reporter:
                     self.break_reporter("'for' block value", ret, line_number)
             elif self.break_reporter:
-                # Shouldn't get here
+                # The field has no value, for example a book without a series
                 self.break_reporter("'for' list value", '', line_number)
-                ret = ''
             return ret
         except StopException, ValueError, ReturnExecuted:
             raise

@@ -1576,6 +1576,10 @@ class ReadingTest(BaseTest):
         t('def f(lim): for i in range(10): if i * i >=# lim then return i fi rof; -1 fed; f(10)', '4')
         t("for x in 'a,b': for i in range(3): if i == 1 then return x & i fi rof rof; 'none'", 'a1')
 
+        # for loops over fields that have no value
+        t("r = 'none'; for x in 'series': r = x rof; r", 'none')
+        t("for x in 'publisher': x rof", '')
+
     # }}}
 
     @unittest.skipIf(os.environ.get('CALIBRE_ALLOW_PYTHON_TEMPLATES', '1') != '1', 'Python templates disallowed')
