@@ -8,6 +8,7 @@ from struct import pack, unpack
 from typing import IO, TYPE_CHECKING
 
 from calibre.ebooks import normalize
+from calibre.ebooks.metadata import check_isbn
 from calibre.ebooks.mobi import MAX_THUMB_DIMEN, MobiError
 from calibre.ebooks.mobi.langcodes import iana2mobi
 from calibre.ebooks.mobi.utils import rescale_image
@@ -331,12 +332,15 @@ class MetadataUpdater:
             (stop,) = unpack('>I', self.data[offoff + 8 : offoff + 12])
         return StreamSlicer(self.stream, start, stop)
 
-    def update(self, mi: Metadata, asin: str | None = None) -> None:
+    def update(self, mi: Metadata, asin: str | None = None, apply_null: bool = False) -> None:
         mi.title = normalize(mi.title)
 
         def update_exth_record(rec: tuple[int, bytes]) -> None:
             recs.append(rec)
             self.original_exth_records.pop(rec[0], None)
+
+        def remove_exth_record(code: int) -> None:
+            self.original_exth_records.pop(code, None)
 
         if self.type != b'BOOKMOBI':
             raise MobiError(f"Setting metadata only supported for MOBI files of type 'BOOK'.\n\tThis is a {self.type[0:4]!r} file of type {self.type[4:8]!r}")
@@ -365,6 +369,8 @@ class MetadataUpdater:
                 update_exth_record((100, normalize(author).encode(self.codec, 'replace')))
         if mi.publisher:
             update_exth_record((101, normalize(mi.publisher).encode(self.codec, 'replace')))
+        elif apply_null:
+            remove_exth_record(101)
         if mi.comments:
             # Strip user annotations
             a_offset = mi.comments.find('<div class="user_annotations">')
@@ -374,8 +380,14 @@ class MetadataUpdater:
             if ad_offset >= 0:
                 mi.comments = mi.comments[:ad_offset]
             update_exth_record((103, normalize(mi.comments).encode(self.codec, 'replace')))
-        if mi.isbn:
-            update_exth_record((104, mi.isbn.encode(self.codec, 'replace')))
+        elif apply_null:
+            remove_exth_record(103)
+        # Invalid ISBNs are treated as null as they would be ignored when reading
+        isbn = None if mi.is_null('isbn') else check_isbn(mi.isbn)
+        if isbn:
+            update_exth_record((104, isbn.encode(self.codec, 'replace')))
+        elif apply_null:
+            remove_exth_record(104)
         if mi.tags:
             # FIXME: Keep a single subject per EXTH field?
             subjects = '; '.join(mi.tags)
@@ -384,6 +396,8 @@ class MetadataUpdater:
             if kindle_pdoc and (kindle_pdoc == '*' or kindle_pdoc in mi.tags):
                 added_501 = True
                 update_exth_record((501, b'PDOC'))
+        elif apply_null:
+            remove_exth_record(105)
 
         if mi.pubdate:
             update_exth_record((106, str(mi.pubdate).encode(self.codec, 'replace')))
@@ -425,6 +439,8 @@ class MetadataUpdater:
             lang = lang_as_iso639_1(lang) or lang
             if lang:
                 update_exth_record((524, lang.encode(self.codec, 'replace')))
+        elif apply_null:
+            remove_exth_record(524)
 
         # Include remaining original EXTH fields
         for id in sorted(self.original_exth_records):
@@ -445,6 +461,9 @@ class MetadataUpdater:
 
         if not mi.is_null('language'):
             self.record0[92:96] = iana2mobi(mi.language)
+        elif apply_null:
+            # The language is read from the locale when there is no 524 record
+            self.record0[92:96] = iana2mobi(None)
         self.create_exth(exth=exth, new_title=mi.title)
 
         # Fetch updated timestamp, cover_record, thumbnail_record
@@ -477,9 +496,9 @@ class MetadataUpdater:
                 return
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> None:
     mu = MetadataUpdater(stream)
-    mu.update(mi)
+    mu.update(mi, apply_null=apply_null)
 
 
 def get_metadata(stream: IO[bytes]) -> Metadata:
@@ -569,9 +588,9 @@ def find_tests() -> unittest.TestSuite:
                 with open(path, 'rb') as f:
                     cls.raw = f.read()
 
-        def roundtrip(self, mi: Metadata) -> Metadata:
+        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
             stream = BytesIO(self.raw)
-            set_metadata(stream, mi)
+            set_metadata(stream, mi, apply_null=apply_null)
             return get_metadata(stream)
 
         def test_mobi_metadata_keeps_repeated_records(self) -> None:
@@ -580,5 +599,38 @@ def find_tests() -> unittest.TestSuite:
             o = self.roundtrip(Metadata('New title', ['A B']))
             self.assertEqual(o.title, 'New title')
             self.assertEqual(o.tags, ['Alpha', 'Beta'])
+
+        def test_mobi_metadata_clear(self) -> None:
+            mi = Metadata('New title', ['A B'])
+            # Null fields keep the values in the book without apply_null
+            o = self.roundtrip(mi)
+            self.assertEqual(o.tags, ['Alpha', 'Beta'])
+            self.assertEqual(o.publisher, 'Old publisher')
+            self.assertEqual(o.comments, 'Old comments')
+            self.assertEqual(o.languages, ['fra'])
+            # and are removed with apply_null, including the language in the
+            # locale of the MOBI header
+            o = self.roundtrip(mi, apply_null=True)
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, [])
+            self.assertIsNone(o.publisher)
+            self.assertIsNone(o.comments)
+            self.assertEqual(o.languages, [])
+            self.assertIsNone(o.isbn)
+            # The ASIN is kept as Kindles need it
+            self.assertEqual(o.get_identifiers().keys(), {'mobi-asin'})
+            # Fields that are not null are written
+            mi.tags, mi.publisher, mi.comments, mi.languages = ['Gamma'], 'New publisher', 'New comments', ['deu']
+            mi.isbn = '978-0-306-40615-7'
+            o = self.roundtrip(mi, apply_null=True)
+            self.assertEqual(o.tags, ['Gamma'])
+            self.assertEqual(o.publisher, 'New publisher')
+            self.assertEqual(o.comments, 'New comments')
+            self.assertEqual(o.languages, ['deu'])
+            self.assertEqual(o.isbn, '9780306406157')
+            # Invalid ISBNs are treated as null, like when reading
+            mi.isbn = '1234'
+            self.assertEqual(self.roundtrip(mi).isbn, '9780261102217')
+            self.assertIsNone(self.roundtrip(mi, apply_null=True).isbn)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
