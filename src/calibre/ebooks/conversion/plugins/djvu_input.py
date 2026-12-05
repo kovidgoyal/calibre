@@ -25,7 +25,7 @@ class DJVUInput(InputFormatPlugin):
         from calibre.ebooks.txt.processor import convert_basic
 
         stdout = BytesIO()
-        from calibre.ebooks.djvu.djvu import DJVUFile
+        from calibre.ebooks.djvu.djvu import DJVUFile, text_to_paragraphs
 
         x = DJVUFile(stream)
         x.get_text(stdout)
@@ -35,7 +35,7 @@ class DJVUInput(InputFormatPlugin):
                 'The DJVU file contains no text, only images, probably page scans. calibre only supports conversion of DJVU files with actual text in them.'
             )
 
-        html = convert_basic(raw_text.replace(b'\n', b' ').replace(b'\037', b'\n\n'))
+        html = convert_basic(text_to_paragraphs(raw_text))
         # Run the HTMLized text through the html processing plugin.
         from calibre.customize.ui import plugin_for_input_format
 

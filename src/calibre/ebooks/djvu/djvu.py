@@ -6,9 +6,31 @@
 # DjVu v3
 # November 2005
 
+import re
 import struct
 import sys
 from typing import IO
+
+# The separators of the hidden text of a page, from the DjVu v3 spec. The
+# text of a paragraph ends with PARAGRAPH_END, of a line with LINE_END.
+COLUMN_END = '\013'
+REGION_END = '\035'
+PARAGRAPH_END = '\037'
+LINE_END = '\n'
+# Written after the text of each page. The DjVu text has no page separator, as
+# each page has its own text chunk, so form feed, which the spec does not use.
+PAGE_END = '\f'
+# Stripped from the end and the start of the text of a page when deciding
+# whether its last paragraph continues on the next page
+PAGE_EDGE_CHARS = ' \t' + LINE_END + COLUMN_END + REGION_END + PARAGRAPH_END
+# A page whose text ends with one of these continues on the next page if that
+# starts with a lowercase letter. Letters are added in page_continues().
+CONTINUING_PAGE_END = frozenset(',;-\u2010\xad')
+# A word split by a hyphen or a soft hyphen at the end of a line. The second
+# part is not consumed, so that it can be the first part of the next match.
+LINE_END_HYPHEN = re.compile(r'(?P<first>[^\W\d_]+)(?P<hyphen>[-\u2010\xad])[ \t]*\n[ \t]*(?=(?P<second>[^\W\d_]+))')
+HYPHENATED_WORD = re.compile(r'[^\W\d_]+[-\u2010][^\W\d_]+')
+WORD = re.compile(r'[^\W\d_]+')
 
 
 class DjvuChunk:
@@ -59,7 +81,7 @@ class DjvuChunk:
             out.write(b'%s%s [%d]\n' % (self.type, b':' + self.subtype if self.subtype else b'', self.size))
         if txtout and self.type == b'TXTz':
             txtout.write(self.speedup.decompress(self.buf[self.datastart : self.dataend]))
-            txtout.write(b'\037')
+            txtout.write(PAGE_END.encode('ascii'))
         if txtout and self.type == b'TXTa':
             res = self.buf[self.datastart : self.dataend]
             l = 0
@@ -69,11 +91,77 @@ class DjvuChunk:
             if verbose > 0 and out:
                 out.write(b'%d\n' % l)
             txtout.write(res[3 : 3 + l])
-            txtout.write(b'\037')
+            txtout.write(PAGE_END.encode('ascii'))
         if indent >= maxlevel:
             return
         for schunk in self._subchunks:
             schunk.dump(verbose=verbose, indent=indent + 1, out=out, txtout=txtout)
+
+
+def page_continues(page: str, next_page: str) -> bool:
+    """
+    Whether the last paragraph of page continues on next_page, both stripped
+    of PAGE_EDGE_CHARS. Every paragraph of a page ends with PARAGRAPH_END,
+    including one cut off by the end of the page, so this is decided from the
+    text: the page must end in the middle of a sentence, after a letter, a
+    comma, a semicolon or a hyphen, and the next page must start with a
+    lowercase letter. A page that ends with a page number or a running
+    footer, or a next page that starts with a running header, is not joined.
+    """
+    last, first = page[-1:], next_page[:1]
+    return first.islower() and (last.isalpha() or last in CONTINUING_PAGE_END)
+
+
+def join_line_end_hyphens(text: str) -> str:
+    """
+    Join the two parts of a word split at the end of a line by a hyphen or a
+    soft hyphen. A soft hyphen is removed. A hyphen is removed too, as OCR
+    text has no other way to mark where a word was broken, unless the word is
+    a compound: the second part is capitalized, as in Anglo-Saxon, or the
+    hyphenated word occurs on one line elsewhere in the text and the joined
+    word does not. A kept hyphen still joins the parts without a space.
+    """
+    compounds = {w.lower().replace('\u2010', '-') for w in HYPHENATED_WORD.findall(text)}
+    words: set[str] | None = None
+
+    def join(m: re.Match[str]) -> str:
+        nonlocal words
+        first, hyphen, second = m.group('first'), m.group('hyphen'), m.group('second')
+        if hyphen == '\xad':
+            return first
+        if second[0].isupper():
+            return first + hyphen
+        if f'{first}-{second}'.lower() in compounds:
+            if words is None:
+                words = {w.lower() for w in WORD.findall(text)}
+            if (first + second).lower() not in words:
+                return first + hyphen
+        return first
+
+    return LINE_END_HYPHEN.sub(join, text)
+
+
+def text_to_paragraphs(raw: bytes) -> str:
+    """
+    Convert the text of a DjVu file, as written by DJVUFile.get_text(), to
+    plain text with one paragraph per line and a blank line between
+    paragraphs. A paragraph cut off by the end of a page is joined with its
+    continuation on the next page, and words hyphenated at the end of a line
+    are joined.
+    """
+    text = raw.decode('utf-8', 'replace')
+    parts: list[str] = []
+    prev = ''
+    for page in text.split(PAGE_END):
+        page = page.strip(PAGE_EDGE_CHARS)
+        if not page:
+            continue
+        if parts:
+            parts.append(LINE_END if page_continues(prev, page) else PARAGRAPH_END)
+        parts.append(page)
+        prev = page
+    text = join_line_end_hyphens(''.join(parts))
+    return text.replace(LINE_END, ' ').replace(PARAGRAPH_END, '\n\n')
 
 
 class DJVUFile:
