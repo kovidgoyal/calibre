@@ -1231,7 +1231,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter("'for' block value", ret, line_number)
             return ret
-        except StopException, ValueError:
+        except StopException, ValueError, ReturnExecuted:
             raise
         except Exception as e:
             self.error(_("Unhandled exception '{0}'").format(e), line_number)
