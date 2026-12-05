@@ -15,6 +15,8 @@ from calibre.utils.localization import _
 from calibre.utils.zipfile import ZipFile, safe_replace
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -63,7 +65,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
     return mi
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> None:
     replacements = {}
 
     # Get the OPF in the archive.
@@ -94,7 +96,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
         mi.cover = cpath
 
     # Update the metadata.
-    opf.smart_update(mi, replace_metadata=True)
+    opf.smart_update(mi, replace_metadata=True, apply_null=apply_null)
     newopf = io.BytesIO(opf.render())
     safe_replace(stream, opf_path, newopf, extra_replacements=replacements, add_missing=True)
 
@@ -126,3 +128,50 @@ def _write_new_cover(new_cdata: bytes, cpath: str) -> PersistentTemporaryFile:
     new_cover.close()
     save_cover_data_to(new_cdata, new_cover.name)
     return new_cover
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre.ebooks.metadata.book.base import Metadata
+
+    opf = '''<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+<dc:title>Old title</dc:title><dc:creator opf:role="aut">A B</dc:creator>
+<dc:subject>Alpha</dc:subject><dc:subject>Beta</dc:subject><dc:publisher>Old publisher</dc:publisher>
+<dc:description>Old comments</dc:description><dc:language>fr</dc:language>
+<dc:identifier opf:scheme="ISBN">9780261102217</dc:identifier><meta name="calibre:series" content="Old series"/>
+</metadata><manifest/><spine/></package>'''
+
+    class Test(unittest.TestCase):
+        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
+            stream = io.BytesIO()
+            with ZipFile(stream, 'w') as zf:
+                zf.writestr('index.txt', 'text')
+                zf.writestr('metadata.opf', opf)
+            set_metadata(stream, mi, apply_null=apply_null)
+            return get_metadata(stream, extract_cover=False)
+
+        def test_extz_metadata_clear(self) -> None:
+            mi = Metadata('New title', ['A B'])
+            # Null fields keep the values in the book without apply_null
+            o = self.roundtrip(mi)
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, ['Alpha', 'Beta'])
+            self.assertEqual(o.publisher, 'Old publisher')
+            self.assertEqual(o.comments, 'Old comments')
+            self.assertEqual(o.languages, ['fra'])
+            self.assertEqual(o.isbn, '9780261102217')
+            self.assertEqual(o.series, 'Old series')
+            # and are removed with apply_null
+            o = self.roundtrip(mi, apply_null=True)
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, [])
+            self.assertIsNone(o.publisher)
+            self.assertIsNone(o.comments)
+            self.assertEqual(o.languages, [])
+            self.assertIsNone(o.isbn)
+            self.assertIsNone(o.series)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)

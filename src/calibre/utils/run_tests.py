@@ -956,6 +956,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.metadata.mobi import find_tests
 
         a(find_tests())
+        from calibre.ebooks.metadata.extz import find_tests
+
+        a(find_tests())
         from calibre.ebooks.metadata.html import find_tests
 
         a(find_tests())
