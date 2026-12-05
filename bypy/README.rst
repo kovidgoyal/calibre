@@ -82,3 +82,13 @@ Now you can build the calibre Windows installers with::
     ./setup.py win64 --dont-sign
 
 The output will be in :file:`dist`
+
+To build for Windows on ARM, use a separate ARM64 Windows VM, specified by the
+``windows_arm64`` key in :file:`bypy/virtual-machines.conf`, with the ARM64
+build tools installed, as described in :file:`bypy/windows.conf`. Then run::
+
+    ./setup.py build_dep windows-arm64
+    ./setup.py winarm64 --dont-sign
+
+The dependencies will be in :literal:`bypy/b/windows/arm64`. Only the
+``.msi`` installer is built for ARM64, there is no portable build.

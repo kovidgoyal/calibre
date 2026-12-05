@@ -41,7 +41,7 @@ def installer_description(fname):
     if fname.endswith('.txz'):
         return ('ARM' if 'arm64' in fname else 'AMD') + ' 64-bit Linux binary'
     if fname.endswith('.msi'):
-        return 'Windows installer'
+        return 'Windows ARM 64-bit installer' if '-arm64-' in fname else 'Windows installer'
     if fname.endswith('.dmg'):
         return 'macOS dmg'
     if fname.endswith('.exe'):

@@ -1,6 +1,6 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
-<Package Name="{app}{x64}" UpgradeCode="{upgrade_code}" Language="1033" Codepage="1252" Version="{version}" Manufacturer="Kovid Goyal" InstallerVersion="300" Scope="perMachine">
+<Package Name="{app}{x64}" UpgradeCode="{upgrade_code}" Language="1033" Codepage="1252" Version="{version}" Manufacturer="Kovid Goyal" InstallerVersion="{installer_version}" Scope="perMachine">
 
     <SummaryInformation Keywords="Installer" Description="{app} Installer" Manufacturer="Kovid Goyal" />
 
@@ -32,6 +32,11 @@
     </Upgrade>
     <Upgrade Id="BEB2A80D-E902-4DAD-ADF9-8BD2DA42CFE1">
         <UpgradeVersion Maximum="{version}" IncludeMaximum="yes" OnlyDetect="no" Language="1033" MigrateFeatures="yes" Property="THIRTYTWOBITINSTALLFOUND" />
+    </Upgrade>
+    <!-- The x64 and ARM64 installers install to the same folder, so remove any
+        install of the other architecture, regardless of its version -->
+    <Upgrade Id="{other_arch_upgrade_code}">
+        <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Language="1033" MigrateFeatures="yes" Property="OTHERARCHINSTALLFOUND" />
     </Upgrade>
     <CustomAction Id="PreventDowngrading" Error="Newer version of {app} already installed. If you want to downgrade you must uninstall {app} first." />
 
@@ -163,7 +168,7 @@
         RemoveFiles as it uses calibre-debug.exe. -->
     <SetProperty Id="ClearCalibreCaches" Value="&quot;[APPLICATIONFOLDER]calibre-debug.exe&quot; --clear-caches" Before="ClearCalibreCaches" Sequence="execute"
         Condition='REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE' />
-    <CustomAction Id="ClearCalibreCaches" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" BinaryRef="Wix4UtilCA_X86" />
+    <CustomAction Id="ClearCalibreCaches" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" BinaryRef="{wix_util_ca}" />
 
     <!-- Remove the calibre program associations from the per-user registry
         settings of the user running the uninstaller. Impersonated, skipped
@@ -171,14 +176,19 @@
         ClearCalibreCaches above. -->
     <SetProperty Id="UnregisterCalibreDefaultPrograms" Value="&quot;[APPLICATIONFOLDER]calibre-debug.exe&quot; --default-programs=unregister" Before="UnregisterCalibreDefaultPrograms" Sequence="execute"
         Condition='REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE' />
-    <CustomAction Id="UnregisterCalibreDefaultPrograms" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" BinaryRef="Wix4UtilCA_X86" />
+    <CustomAction Id="UnregisterCalibreDefaultPrograms" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" BinaryRef="{wix_util_ca}" />
 
     <InstallExecuteSequence>
         <Custom Action="PreventDowngrading" After="FindRelatedProducts" Condition="NEWPRODUCTFOUND" />
         <Custom Action="OverwriteWixSetDefaultPerMachineFolder" After="WixSetDefaultPerMachineFolder" />
         <Custom Action="ClearCalibreCaches" Before="RemoveFiles" Condition='REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE' />
         <Custom Action="UnregisterCalibreDefaultPrograms" Before="ClearCalibreCaches" Condition='REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE' />
-        <RemoveExistingProducts After="InstallFinalize" />
+        <!-- Remove existing products before installing rather than after, as
+            components such as AddToPath have different GUIDs in the x64 and
+            ARM64 products, so removing the product of the other architecture
+            after installing would undo the changes they make, for example,
+            removing calibre from PATH. -->
+        <RemoveExistingProducts After="InstallValidate" />
     </InstallExecuteSequence>
     <InstallUISequence>
         <Custom Action="PreventDowngrading" After="FindRelatedProducts" Condition="NEWPRODUCTFOUND" />
@@ -205,7 +215,7 @@
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch {app}" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[#{exe_map[calibre]}]" />
-    <CustomAction Id="LaunchApplication" DllEntry="WixShellExec" Impersonate="yes" BinaryRef="Wix4UtilCA_X86" />
+    <CustomAction Id="LaunchApplication" DllEntry="WixShellExec" Impersonate="yes" BinaryRef="{wix_util_ca}" />
 
     <!-- UI -->
     <WixVariable Id="WixUILicenseRtf" Value="{license}" />

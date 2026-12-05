@@ -329,6 +329,7 @@ class Command:
 def installer_names(include_source=True):
     base = f'dist/{__appname__}'
     yield f'{base}-64bit-{__version__}.msi'
+    yield f'{base}-arm64-{__version__}.msi'
     yield f'{base}-{__version__}.dmg'
     yield f'{base}-portable-installer-{__version__}.exe'
     for arch in ('x86_64', 'arm64'):

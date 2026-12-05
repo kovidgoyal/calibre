@@ -15,7 +15,7 @@ import subprocess
 import sys
 import zipfile
 
-from bypy.constants import CL, LINK, MT, PREFIX, RC, SIGNTOOL, SW, build_dir, python_major_minor_version, worker_env
+from bypy.constants import CL, LINK, MT, PREFIX, RC, SIGNTOOL, SW, build_dir, is_arm64, python_major_minor_version, worker_env
 from bypy.constants import SRC as CALIBRE_DIR
 from bypy.freeze import cleanup_site_packages, extract_extension_modules, freeze_python, path_to_freeze_dir
 from bypy.utils import mkdtemp, py_compile, run, walk
@@ -29,7 +29,7 @@ QT_DLLS, QT_PLUGINS, PYQT_MODULES = iv['QT_DLLS'], iv['QT_PLUGINS'], iv['PYQT_MO
 
 APPNAME, VERSION = calibre_constants['appname'], calibre_constants['version']
 WINVER = VERSION + '.0'
-machine = 'X64'
+machine = 'ARM64' if is_arm64 else 'X64'
 j, d, a, b = os.path.join, os.path.dirname, os.path.abspath, os.path.basename
 create_installer = runpy.run_path(
     j(d(a(__file__)), 'wix.py'), {'calibre_constants': calibre_constants}
@@ -500,7 +500,7 @@ def build_launchers(env, incdir, debug=False):
 
 def copy_crt_and_d3d(env):
     printf('Copying CRT and D3D...')
-    plat = 'x64'
+    plat = 'arm64' if is_arm64 else 'x64'
     for key, val in worker_env.items():
         if 'COMNTOOLS' in key.upper():
             redist_dir = os.path.dirname(os.path.dirname(val.rstrip(os.sep)))
@@ -519,9 +519,17 @@ def copy_crt_and_d3d(env):
         worker_env['WINDOWSSDKDIR'], 'Redist', 'D3D', plat)
     if not os.path.exists(d3d_path):
         raise SystemExit('Windows 10 D3D redistributable not found at: %r' % d3d_path)
-    mesa_path = os.path.join(os.environ['MESA'], '64', 'opengl32sw.dll')
-    if not os.path.exists(mesa_path):
-        raise SystemExit('Mesa DLLs (opengl32sw.dll) not found at: %r' % mesa_path)
+    if is_arm64:
+        # Qt does not provide a prebuilt software OpenGL renderer for ARM64, so
+        # it is optional
+        mesa_path = os.path.join(os.environ['MESA'], 'arm64', 'opengl32sw.dll')
+        if not os.path.exists(mesa_path):
+            printf('Mesa DLLs (opengl32sw.dll) not found at: %r, software OpenGL will not be available' % mesa_path)
+            mesa_path = ''
+    else:
+        mesa_path = os.path.join(os.environ['MESA'], '64', 'opengl32sw.dll')
+        if not os.path.exists(mesa_path):
+            raise SystemExit('Mesa DLLs (opengl32sw.dll) not found at: %r' % mesa_path)
 
     def copy_dll(dll):
         shutil.copy2(dll, env.dll_dir)
@@ -531,7 +539,8 @@ def copy_crt_and_d3d(env):
     for dll in glob.glob(os.path.join(d3d_path, '*.dll')):
         if os.path.basename(dll).lower().startswith('d3dcompiler_'):
             copy_dll(dll)
-    copy_dll(mesa_path)
+    if mesa_path:
+        copy_dll(mesa_path)
     for dll in glob.glob(os.path.join(sdk_path, '*.dll')):
         copy_dll(dll)
     for dll in glob.glob(os.path.join(vc_path, '*.dll')):
@@ -566,8 +575,9 @@ def main():
     if not args.skip_tests:
         run_tests(os.path.join(env.base, 'calibre-debug.exe'), env.base)
     create_installer(env, args.compression_level)
-    build_portable(env)
-    build_portable_installer(env)
+    if not is_arm64:
+        build_portable(env)
+        build_portable_installer(env)
     if args.sign_installers:
         print(f'Signed {len(signatures)} files')
 

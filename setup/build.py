@@ -21,7 +21,7 @@ from setup import SRC, Command, isbsd, isfreebsd, ishaiku, islinux, ismacos, isw
 
 isunix = islinux or ismacos or isbsd or ishaiku
 
-py_lib = os.path.join(sys.prefix, 'libs', 'python{}{}.lib'.format(*sys.version_info[:2]))
+py_lib = os.path.join(sys.base_prefix, 'libs', 'python{}{}.lib'.format(*sys.version_info[:2]))
 
 
 class CompileCommand(NamedTuple):
@@ -355,7 +355,11 @@ def init_env(debug=False, sanitize=False, compiling_for='native'):
             ldflags.append('/libpath:' + 'bypy/b/windows/64/pkg/python/private/python/libs')
         else:
             cflags.extend('-I' + x for x in get_python_include_paths())
-            ldflags.append('/LIBPATH:' + os.path.join(sysconfig.get_config_var('prefix'), 'libs'))
+            # Use base_prefix so that building inside a virtualenv works, as
+            # the import libraries are only present in the base installation
+            ldflags.append('/LIBPATH:' + os.path.join(sys.base_prefix, 'libs'))
+            if sys.prefix != sys.base_prefix:
+                ldflags.append('/LIBPATH:' + os.path.join(sys.prefix, 'libs'))
     return Environment(
         platform_name=platform_name,
         dest_ext=dest_ext,
