@@ -58,6 +58,9 @@ def get_document_info(stream: IO[bytes]) -> tuple[bytes, int] | tuple[None, int]
     pos = stream.tell()
     while True:
         ch = stream.read(1)
+        if not ch:
+            # The info block is not closed
+            break
         if ch == b'\\':
             data.append(ch + stream.read(1))
             continue
@@ -257,5 +260,9 @@ def find_tests() -> unittest.TestSuite:
             o = get_metadata(stream)
             for attr in 'title authors publisher comments tags'.split():
                 self.assertEqual(getattr(m, attr), getattr(o, attr))
+
+        def test_rtf_metadata_truncated(self) -> None:
+            # A file that ends inside the info block
+            self.assertEqual(get_metadata(BytesIO(rb'{\rtf1\ansi{\info{\title Truncated}{\author A')).title, 'Truncated')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
