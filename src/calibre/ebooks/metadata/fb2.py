@@ -307,7 +307,9 @@ def _parse_publisher(root: _Element, mi: Metadata, ctx: Context) -> None:
 
 def _parse_pubdate(root: _Element, mi: Metadata, ctx: Context) -> None:
     year = ctx.XPath('number(//fb:publish-info/fb:year/text())')(root)
-    if float.is_integer(year):
+    # Ignore years below 102 as they are either two digit years or would be
+    # treated as an undefined date (year 101) by calibre
+    if float.is_integer(year) and 102 <= year <= 9999:
         # only year is available, so use 2nd of June
         mi.pubdate = parse_only_date(str(date(int(year), 6, 2)))
 
@@ -540,6 +542,9 @@ def find_tests() -> unittest.TestSuite:
         def test_fb2_pubdate_from_year(self) -> None:
             # only the year is stored, the date must not depend on when the file is read
             d = get_metadata(BytesIO(raw)).pubdate
+            assert d is not None
             self.assertEqual((d.year, d.month, d.day), (2001, 6, 2))
+            for y in (b'99', b'101'):
+                self.assertIsNone(get_metadata(BytesIO(raw.replace(b'<year>2001<', b'<year>' + y + b'<'))).pubdate)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
