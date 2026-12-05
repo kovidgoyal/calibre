@@ -1567,6 +1567,7 @@ class ReadingTest(BaseTest):
         from calibre.ebooks.metadata.book.formatter import SafeFormat
 
         mi = Metadata('Title', ['Author One'])
+        mi.rating = 8.0
 
         def t(template: str, expected: str) -> None:
             self.assertEqual(SafeFormat().safe_format('program: ' + template, {}, 'TEMPLATE ERROR', mi), expected)
@@ -1579,16 +1580,32 @@ class ReadingTest(BaseTest):
         # for loops over fields that have no value
         t("r = 'none'; for x in 'series': r = x rof; r", 'none')
         t("for x in 'publisher': x rof", '')
+        # for loops over fields with a single value that is not a string
+        t("for x in 'rating': x rof", '8.0')
+        # names of methods of the book are used as literal lists
+        t("for x in 'get': x rof", 'get')
 
-        # list_union keeps the order of the items, list1 first
-        t("list_union('A, B', 'C, a', ',')", 'A, B, C')
-        t("list_union('a, B', 'b, C', ',')", 'a, B, C')
-        t("list_union('', 'b, a, B', ',')", 'B, a')
-        t("merge_lists('A&B', 'C&b', '&')", 'A&B&C')
+        # return, break and continue inside the operands of operators
+        t("if (if 1 then return 'ret' fi) && 1 then 'x' fi", 'ret')
+        t("if 1 ==# (if 1 then return 'ret' fi) then 'x' fi", 'ret')
+        t("for x in 'a,b,c': r = x; if (if x == 'b' then break fi) || '' then 'y' fi rof; r", 'b')
+        t("r = ''; for x in 'a,b,c': if !(if x == 'b' then continue fi) then r = r & x fi rof; r", 'ac')
 
-        # list_re replaces case insensitively, as it matches
+        # list_union has the items of list2 first, then those only in list1.
+        # Items in both lists use the spelling from list1, duplicates in a
+        # list use the first spelling
+        t("list_union('A, B', 'C, a', ',')", 'C, A, B')
+        t("list_union('a, B', 'b, C', ',')", 'B, C, a')
+        t("list_union('', 'b, a, B', ',')", 'b, a')
+        t("list_union('x, X', '', ',')", 'x')
+        t("merge_lists('A&B', 'C&b', '&')", 'C&B&A')
+
+        # list_re replaces case insensitively, as it matches, and removes
+        # duplicates case insensitively
         t("list_re('Fiction, History', ',', 'fiction', 'Fic')", 'Fic')
         t(r"list_re('Fiction, history', ',', '^(f|h)', 'X\1')", 'XFiction, Xhistory')
+        t("list_re('Fiction, fiction', ',', 'fic', '')", 'Fiction')
+        t("list_re_group('Fiction, fiction, History', ',', '.', '(f)', 'X')", 'Xiction, History')
 
     # }}}
 

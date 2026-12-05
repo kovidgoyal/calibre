@@ -13,7 +13,7 @@ import string
 import sys
 import traceback
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import lru_cache, partial
 from math import modf
 from typing import TYPE_CHECKING, NoReturn, cast
@@ -1127,7 +1127,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter("'with': block value", v, line_number)
             return v
-        except StopException, ValueError, ReturnExecuted:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception as e:
             self.error(_("Unhandled exception '{0}'").format(e), line_number)
@@ -1158,10 +1158,18 @@ class _Interpreter:
             v = prog.variable
             f = self.expr(prog.list_field_expr)
             res = getattr(self.parent_book, f, f)
+            if callable(res):
+                # f is the name of a method of the book, not a field, so use it
+                # as a literal list
+                res = f
             ret = ''
             if res is not None:
                 if isinstance(res, str):
                     res = [r.strip() for r in res.split(separator) if r.strip()]
+                elif not isinstance(res, Iterable):
+                    # Fields such as rating or a date are a single item. Convert
+                    # it to a string in the same way as $$field does
+                    res = [str(res)]
                 if self.break_reporter:
                     self.break_reporter("'for' list value", separator.join(res), line_number)
                 try:
@@ -1179,7 +1187,7 @@ class _Interpreter:
                 # The field has no value, for example a book without a series
                 self.break_reporter("'for' list value", '', line_number)
             return ret
-        except StopException, ValueError, ReturnExecuted:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception as e:
             self.error(_("Unhandled exception '{0}'").format(e), line_number)
@@ -1230,7 +1238,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter("'for' block value", ret, line_number)
             return ret
-        except StopException, ValueError, ReturnExecuted:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception as e:
             self.error(_("Unhandled exception '{0}'").format(e), line_number)
@@ -1370,7 +1378,7 @@ class _Interpreter:
                 raise
             except Exception:
                 self.error(_("Unknown field '{0}'").format(name), prog.line_number)
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Unknown field '{0}'").format('internal parse error'), prog.line_number)
@@ -1400,7 +1408,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Unknown field '{0}'").format('internal parse error'), prog.line_number)
@@ -1550,7 +1558,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Error during string comparison: operator '{0}'").format(prog.operator), prog.line_number)
@@ -1577,7 +1585,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Value used in comparison is not a number: operator '{0}'").format(prog.operator), prog.line_number)
@@ -1593,7 +1601,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Error during operator evaluation: operator '{0}'").format(prog.operator), prog.line_number)
@@ -1609,7 +1617,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Error during operator evaluation: operator '{0}'").format(prog.operator), prog.line_number)
@@ -1630,7 +1638,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Error during operator evaluation: operator '{0}'").format(prog.operator), prog.line_number)
@@ -1647,7 +1655,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Error during operator evaluation: operator '{0}'").format(prog.operator), prog.line_number)
@@ -1658,7 +1666,7 @@ class _Interpreter:
             if self.break_reporter:
                 self.break_reporter(prog.node_name, res, prog.line_number)
             return res
-        except StopException, ValueError:
+        except StopException, ValueError, ExecutionBase:
             raise
         except Exception:
             self.error(_("Error during operator evaluation: operator '{0}'").format(prog.operator), prog.line_number)

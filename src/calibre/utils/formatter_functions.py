@@ -2287,7 +2287,9 @@ class BuiltinListUnion(BuiltinFormatterFunction):
             r'''
 ``list_union(list1, list2, separator)`` -- return a list made by merging the
 items in ``list1`` and ``list2``[/], removing duplicate items using a case-insensitive
-comparison. If items differ in case, the one in ``list1`` is used.
+comparison. If items differ in case, the one in ``list1`` is used. If an item
+occurs more than once in a list with different case, the first one is used. The
+result has the items of ``list2`` first, followed by the items only in ``list1``.
 The items in ``list1`` and ``list2`` are separated by ``separator``, as are the
 items in the returned list.
 
@@ -2299,10 +2301,18 @@ Aliases: ``merge_lists()``, ``list_union()``
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         list1, list2, separator = args
-        l1 = {icu_lower(l.strip()): l.strip() for l in list1.split(separator) if l.strip()}
-        l2 = {icu_lower(l.strip()): l.strip() for l in list2.split(separator) if l.strip()}
-        # Keep the items of list1 first, in their original order
-        res = l1 | {k: v for k, v in l2.items() if k not in l1}
+
+        def unique_items(lst: str) -> dict[str, str]:
+            # Map the lowercased item to the first spelling of it in the list
+            ans: dict[str, str] = {}
+            for item in lst.split(separator):
+                if item := item.strip():
+                    ans.setdefault(icu_lower(item), item)
+            return ans
+
+        # The items of list2 come first followed by the items only in list1.
+        # Items in both lists use the spelling from list1.
+        res = unique_items(list2) | unique_items(list1)
         if separator == ',':
             separator = ', '
         return separator.join(res.values())
@@ -2491,6 +2501,19 @@ relevant. The comparison is case-insensitive.
         return no_val
 
 
+def split_unique_items(items: Iterable[str], separator: str) -> list[str]:
+    # Split each item at separator, removing empty items and items that are
+    # duplicates when compared case insensitively, keeping the first one
+    ans: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        for i in item.split(separator):
+            if (i := i.strip()) and (key := icu_lower(i)) not in seen:
+                seen.add(key)
+                ans.append(i)
+    return ans
+
+
 class BuiltinListRe(BuiltinFormatterFunction):
     name = 'list_re'
     arg_count = 4
@@ -2503,21 +2526,22 @@ class BuiltinListRe(BuiltinFormatterFunction):
 first separating ``src_list`` into items using the ``separator`` character.[/] For
 each item in the list, check if it matches ``include_re``. If it does then add
 it to the list to be returned. If ``opt_replace`` is not the empty string then
-apply the replacement before adding the item to the returned list.
+apply the replacement before adding the item to the returned list. Both the
+matching and the replacement are case-insensitive. Duplicate items are removed
+from the returned list using a case-insensitive comparison, keeping the first one.
 '''
         )
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         src_list, separator, include_re, opt_replace = args
         l = [l.strip() for l in src_list.split(separator) if l.strip()]
-        res = []
+        matched: list[str] = []
         for item in l:
             if re.search(include_re, item, flags=re.IGNORECASE) is not None:
                 if opt_replace:
                     item = re.sub(include_re, opt_replace, item, flags=re.IGNORECASE)
-                for i in [t.strip() for t in item.split(separator) if t.strip()]:
-                    if i not in res:
-                        res.append(i)
+                matched.append(item)
+        res = split_unique_items(matched, separator)
         if separator == ',':
             return ', '.join(res)
         return separator.join(res)
@@ -2543,7 +2567,7 @@ uses ``re_group(item, search_re, template ...)`` when doing the replacements.
 
         allow_python = formatter.allow_python_templates
         l = [l.strip() for l in src_list.split(separator) if l.strip()]
-        res = []
+        matched: list[str] = []
         for item in l:
 
             def repl(mo: Match[str] | None) -> str:
@@ -2563,10 +2587,8 @@ uses ``re_group(item, search_re, template ...)`` when doing the replacements.
                 return newval
 
             if re.search(include_re, item, flags=re.IGNORECASE) is not None:
-                item = re.sub(search_re, repl, item, flags=re.IGNORECASE)
-                for i in [t.strip() for t in item.split(separator) if t.strip()]:
-                    if i not in res:
-                        res.append(i)
+                matched.append(re.sub(search_re, repl, item, flags=re.IGNORECASE))
+        res = split_unique_items(matched, separator)
         if separator == ',':
             return ', '.join(res)
         return separator.join(res)
