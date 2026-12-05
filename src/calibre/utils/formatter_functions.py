@@ -3410,7 +3410,9 @@ This function and its companion ``book_values()`` are particularly useful in
 template searches, supporting searches that combine information from many books
 such as looking for series with only one book. It cannot be used in composite
 columns unless the tweak ``allow_template_database_functions_in_composites`` is
-set to True. It can be used only in the GUI.
+set to True. ``query`` uses the
+[URL href="https://manual.calibre-ebook.com/gui.html#the-search-interface"]
+calibre search syntax[/URL]. It can be used only in the GUI.
 
 For example this template search uses this function and its companion to find all series with only one book:
 [LIST]
@@ -3482,8 +3484,9 @@ then virtual libraries are ignored. This function and its companion
 ``book_count()`` are particularly useful in template searches, supporting
 searches that combine information from many books such as looking for series
 with only one book. It cannot be used in composite columns unless the tweak
-``allow_template_database_functions_in_composites`` is set to True. This function
-can be used only in the GUI and the content server.
+``allow_template_database_functions_in_composites`` is set to True. ``query`` uses the
+[URL href="https://manual.calibre-ebook.com/gui.html#the-search-interface"]
+calibre search syntax[/URL]. This function can be used only in the GUI and the content server.
 '''
         )
 
