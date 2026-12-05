@@ -14,7 +14,7 @@ from calibre.srv.bonjour import BonJour
 from calibre.srv.handler import Handler
 from calibre.srv.http_response import create_http_handler
 from calibre.srv.library_broker import load_gui_libraries
-from calibre.srv.loop import BadIPSpec, ServerLoop
+from calibre.srv.loop import BadIPSpec, IncompleteSSLConfig, ServerLoop
 from calibre.srv.manage_users_cli import manage_users_cli
 from calibre.srv.opts import opts_to_parser
 from calibre.srv.users import connect
@@ -261,7 +261,7 @@ def main(args: list[str] = sys.argv) -> None:
         raise SystemExit('The --access-log option must point to a file, not a directory')
     try:
         server = Server(libraries, opts)
-    except BadIPSpec as e:
+    except (BadIPSpec, IncompleteSSLConfig) as e:
         raise SystemExit(f'{e}')
     if getattr(opts, 'daemonize', False):
         if not opts.log and not iswindows:

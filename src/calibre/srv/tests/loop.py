@@ -224,6 +224,16 @@ class LoopTest(BaseTest):
                 subject = dict(x[0] for x in cert['subject'])
                 self.ae(subject['commonName'], address)
 
+    def test_incomplete_ssl_config(self) -> None:
+        "Test that the server refuses to start with only one of the SSL certificate and key"
+        from calibre.srv.loop import IncompleteSSLConfig, ServerLoop
+        from calibre.srv.opts import Options
+
+        for kw, missing in (({'ssl_certfile': 'cert.pem'}, 'ssl_keyfile'), ({'ssl_keyfile': 'key.pem'}, 'ssl_certfile')):
+            with self.assertRaises(IncompleteSSLConfig) as cm:
+                ServerLoop(lambda *a: None, opts=Options(**kw))  # ty: ignore[invalid-argument-type]
+            self.assertIn(missing, str(cm.exception))
+
     @skipIf(not has_preactivated_support, 'pre_activated_socket not available')
     def test_socket_activation(self) -> None:
         "Test socket activation"

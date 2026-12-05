@@ -155,6 +155,29 @@ class BadIPSpec(ValueError):
     pass
 
 
+class IncompleteSSLConfig(ValueError):
+    pass
+
+
+def check_ssl_config(certfile: str | None, keyfile: str | None) -> None:
+    # Refuse to start with only one of the certificate and key set, as
+    # otherwise the server would silently fall back to plain HTTP
+    if certfile and not keyfile:
+        raise IncompleteSSLConfig(
+            _(
+                'An SSL certificate file is set but no SSL private key file is set (the ssl_keyfile option).'
+                ' Either set the private key file as well or remove the certificate file, to use HTTPS both must be set.'
+            )
+        )
+    if keyfile and not certfile:
+        raise IncompleteSSLConfig(
+            _(
+                'An SSL private key file is set but no SSL certificate file is set (the ssl_certfile option).'
+                ' Either set the certificate file as well or remove the private key file, to use HTTPS both must be set.'
+            )
+        )
+
+
 def parse_trusted_ips(spec: str | bytes) -> Iterator[IPSpec]:
     for part in as_unicode(spec).split(','):
         part = part.strip()
@@ -443,6 +466,7 @@ class ServerLoop:
         self.ready = False
         self.handler = handler
         self.opts: Options = opts if opts is not None else Options()
+        check_ssl_config(self.opts.ssl_certfile, self.opts.ssl_keyfile)
         self.log: Log = log or ThreadSafeLog(level=ThreadSafeLog.DEBUG)
         self.jobs_manager = JobsManager(self.opts, self.log)
         self.access_log = access_log
@@ -456,7 +480,7 @@ class ServerLoop:
         self.connection_map: dict[int, Connection] = {}
 
         self.ssl_context = None
-        if self.opts.ssl_certfile is not None and self.opts.ssl_keyfile is not None:
+        if self.opts.ssl_certfile and self.opts.ssl_keyfile:
             self.ssl_context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
             self.ssl_context.load_cert_chain(certfile=self.opts.ssl_certfile, keyfile=self.opts.ssl_keyfile)
             self.ssl_context.set_servername_callback(self.on_ssl_servername)  # ty: ignore[invalid-argument-type] typeshed has the wrong type for the third argument

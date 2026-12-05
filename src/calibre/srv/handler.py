@@ -299,7 +299,7 @@ class Handler:
         ctx = Context(libraries, opts, testing=testing, notify_changes=notify_changes)
         self.auth_controller: AuthController | None = None
         if opts.auth:
-            has_ssl = opts.ssl_certfile is not None and opts.ssl_keyfile is not None
+            has_ssl = bool(opts.ssl_certfile and opts.ssl_keyfile)
             prefer_basic_auth = {'auto': has_ssl, 'basic': True}.get(opts.auth_mode, False)
             self.auth_controller = AuthController(
                 user_credentials=ctx.user_manager,
