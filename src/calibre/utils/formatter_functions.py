@@ -3419,6 +3419,28 @@ when shown in Book Details.
             return str(e)
 
 
+class BuiltinSearchFormat(BuiltinFormatterFunction):
+    name = 'search_escape'
+    arg_count = 1
+    category = STRING_MANIPULATION
+    aliases = ['escape']
+
+    def __doc__getter__(self) -> TranslatedStringWithRaw:
+        return translate_ffml(
+            r'''
+``search_escape(value)`` -- Escape the given string into a value usable in a
+[URL href="https://manual.calibre-ebook.com/gui.html#the-search-interface"]
+calibre search syntax[/URL].[/]
+'''
+        )
+
+    def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
+        from calibre.utils.search_query_parser import escape_search_value
+
+        (val,) = args
+        return escape_search_value(val)
+
+
 class BuiltinBookCount(BuiltinFormatterFunction):
     name = 'book_count'
     arg_count = 2
@@ -3448,7 +3470,7 @@ program:
     if !vals then
         all_series = book_values('series', 'series:true', ',', 0);
         for series in all_series:
-            if book_count('series:"=' & re(series, '([\\"])', '\\\1') & '"', 0) == 1 then
+            if book_count('series:"=' & search_escape(series) & '"', 0) == 1 then
                 vals = list_join(',', vals, ',', series, ',')
             fi
         rof;
@@ -3456,9 +3478,9 @@ program:
     fi;
     str_in_list(vals, ',', $series, 1, '')
 [/CODE]
-The ``re()`` call escapes backslashes and double quotes in the series name so
-that names containing them are searched for correctly. The first time the
-template runs (the first book checked) it stores the results
+The ``search_escape()`` call escapes the series name into a format that it safe
+to use as value for the calibre search engine, and so are searched for correctly.
+The first time the template runs (the first book checked) it stores the results
 of the database lookups in a ``global`` template variable named ``vals``. These
 results are used to check subsequent books without redoing the lookups.
 [*] Use the stored template in a template search:
