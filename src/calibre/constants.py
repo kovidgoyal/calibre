@@ -295,6 +295,7 @@ class ExtensionsImporter:
             'hunspell',
             '_patiencediff_c',
             'bzzdec',
+            'djvudec',
             'matcher',
             'certgen',
             'sqlite_extension',
