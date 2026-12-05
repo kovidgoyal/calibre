@@ -77,6 +77,19 @@ class Context:
             parent.append(ans)
         return ans
 
+    def create_tag_before(self, parent: _Element, tag: str, following: tuple[str, ...]) -> _Element:
+        # Insert tag before the first child named in following, or at the end,
+        # to preserve the element order required by the FB2 schema
+        ans = parent.makeelement(f'{{{self.fb_ns}}}{tag}')
+        names = {f'{{{self.fb_ns}}}{x}' for x in following}
+        for i, child in enumerate(parent):
+            if child.tag in names:
+                parent.insert(i, ans)
+                break
+        else:
+            parent.append(ans)
+        return ans
+
     def clear_meta_tags(self, doc: _Element, tag: str) -> None:
         for parent in ('title-info', 'src-title-info', 'publish-info'):
             for x in self.XPath(f'//fb:{parent}/fb:{tag}')(doc):
@@ -388,21 +401,24 @@ def _set_pubdate(publish_info: _Element, mi: Metadata, ctx: Context, apply_null:
 
 
 def _set_isbn(publish_info: _Element, mi: Metadata, ctx: Context, apply_null: bool = False) -> None:
-    if mi.is_null('isbn'):
+    # Invalid ISBNs are treated as null as they would be ignored when reading
+    isbn = None if mi.is_null('isbn') else check_isbn(mi.isbn)
+    if isbn is None:
         if apply_null:
             ctx.clear_meta_tags(publish_info, 'isbn')
         return
     ctx.clear_meta_tags(publish_info, 'isbn')
-    tag = ctx.create_tag(publish_info, 'isbn')
-    tag.text = mi.isbn
+    tag = ctx.create_tag_before(publish_info, 'isbn', ('sequence',))
+    tag.text = isbn
 
 
 def _set_language(title_info: _Element, mi: Metadata, ctx: Context) -> None:
     # lang is a required element so it is only ever updated, never removed.
     # FB2 uses two letter language codes where they exist.
-    langs = [x for x in map(canonicalize_lang, mi.languages or ()) if x and x != 'und']
+    langs = [x for x in map(canonicalize_lang, mi.languages or ()) if x and x not in ('und', 'mul', 'zxx')]
     if langs:
-        tag = ctx.get_or_create(title_info, 'lang')
+        existing = ctx.XPath('./fb:lang')(title_info)
+        tag = existing[0] if existing else ctx.create_tag_before(title_info, 'lang', ('src-lang', 'translator', 'sequence'))
         tag.text = lang_as_iso639_1(langs[0]) or langs[0]
 
 
@@ -588,8 +604,19 @@ def find_tests() -> unittest.TestSuite:
             mi.languages = ['haw']
             self.assertIn(b'<lang>haw</lang>', write(src, mi))
             # values that are not languages leave the existing lang alone
-            mi.languages = ['und', 'not a language']
-            self.assertIn(b'<lang>ru</lang>', write(src, mi))
+            for langs in (['und', 'not a language'], ['mul'], ['zxx']):
+                mi.languages = langs
+                self.assertIn(b'<lang>ru</lang>', write(src, mi))
+            # new tags are placed in the order required by the FB2 schema
+            mi.languages, mi.isbn, mi.series = ['fra'], '978-0-306-40615-7', None
+            src = raw.replace(b'<publish-info>', b'<publish-info><book-name>N</book-name><city>C</city>')
+            out = write(src, mi)
+            self.assertIn(b'</annotation>\n<lang>fr</lang>\n<sequence name="S"', out)
+            self.assertIn(b'<city>C</city><isbn>9780306406157</isbn><sequence name="PS"', out)
+            # invalid ISBNs are not written and do not replace a valid one
+            mi.isbn = '123'
+            self.assertIn(b'<isbn>9780306406157</isbn>', write(out, mi))
+            self.assertNotIn(b'<isbn>', write(raw, mi))
             # apply_null removes the ISBN but keeps the required lang
             mi.languages, mi.isbn = [], ''
             o = get_metadata(BytesIO(write(out, mi, apply_null=True)))
