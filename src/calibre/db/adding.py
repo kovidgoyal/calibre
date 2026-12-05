@@ -336,7 +336,7 @@ def add_catalog(cache: Cache, path: str, title: str, dbapi: LibraryDatabase | No
     new_book_added = False
     with open(path, 'rb') as stream:
         with cache.write_lock:
-            matches = cache._search('title:="{}" and tags:="{}"'.format(title.replace('"', '\\"'), _('Catalog')), None)
+            matches = cache._search('title:"={}" and tags:"={}"'.format(title.replace('"', '\\"'), _('Catalog')), None)
             db_id = None
             if matches:
                 db_id = list(matches)[0]

@@ -3423,7 +3423,7 @@ program:
     if !vals then
         all_series = book_values('series', 'series:true', ',', 0);
         for series in all_series:
-            if book_count('series:="' & series & '"', 0) == 1 then
+            if book_count('series:"=' & series & '"', 0) == 1 then
                 vals = list_join(',', vals, ',', series, ',')
             fi
         rof;
