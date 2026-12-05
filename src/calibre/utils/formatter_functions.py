@@ -268,13 +268,21 @@ class FormatterFunction:
     def __doc__getter__(self) -> str:
         return _('No documentation provided')
 
+    def __aliases__getter__(self) -> str:
+        if not self.aliases:
+            return ''
+        return _('Aliases: {}').format(', '.join(f'``{a}()``' for a in self.aliases + [self.name]))
+
+    def __doc__string__(self) -> str:
+        return '\n\n'.join(v for v in [self.__doc__getter__(), self.__aliases__getter__()] if v)
+
     @property
     def doc(self) -> str:
-        return self.__doc__getter__()
+        return self.__doc__string__()
 
     @property
     def __doc__(self) -> str:
-        return self.__doc__getter__()
+        return self.__doc__string__()
 
     @property
     def program_text(self) -> str:
@@ -1076,6 +1084,7 @@ class BuiltinInList(BuiltinFormatterFunction):
     name = 'list_contains'
     arg_count = -1
     category = LIST_LOOKUP
+    aliases = ['in_list']
 
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
@@ -1087,12 +1096,8 @@ against each item in the list.[/] If the ``pattern`` matches an item then return
 ``found_value`` can be repeated as many times as desired, permitting returning
 different values depending on the item's value. The patterns are checked in
 order, and the first match is returned.
-
-Aliases: in_list(), list_contains()
 '''
         )
-
-    aliases = ['in_list']
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *all_args: str) -> Result:
         val, sep, *args = all_args
@@ -1355,8 +1360,6 @@ class BuiltinCount(BuiltinFormatterFunction):
 a comma as the separator, but ``authors`` uses an ampersand (&).
 
 Examples: ``{tags:list_count(,)}``, ``{authors:list_count(&)}``.
-
-Aliases: ``count()``, ``list_count()``
 '''
         )
 
@@ -1377,8 +1380,6 @@ class BuiltinListCountMatching(BuiltinFormatterFunction):
 ``list_count_matching(value, pattern, separator)`` -- interprets ``value`` as a
 list of items separated by ``separator``, returning the number of items in the
 list that match the regular expression ``pattern``.[/]
-
-Aliases: ``list_count_matching()``, ``count_matching()``
 '''
         )
 
@@ -2281,6 +2282,7 @@ class BuiltinListUnion(BuiltinFormatterFunction):
     name = 'list_union'
     arg_count = 3
     category = LIST_MANIPULATION
+    aliases = ['merge_lists']
 
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
@@ -2292,12 +2294,8 @@ occurs more than once in a list with different case, the first one is used. The
 result has the items of ``list2`` first, followed by the items only in ``list1``.
 The items in ``list1`` and ``list2`` are separated by ``separator``, as are the
 items in the returned list.
-
-Aliases: ``merge_lists()``, ``list_union()``
 '''
         )
-
-    aliases = ['merge_lists']
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         list1, list2, separator = args
