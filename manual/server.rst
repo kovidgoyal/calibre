@@ -99,6 +99,8 @@ steps:
      do not handle authentication. You can sometimes workaround this by
      including the username and password in the URL, for example:
      ``http://username:password@192.168.1.2:8080``.
+     If you put your password in the address, anyone you share that address
+     with can see the password.
 
   #. If you are stuck, you can always ask for help in the `calibre user forums`_.
 
