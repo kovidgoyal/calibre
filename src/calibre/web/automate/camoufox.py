@@ -58,7 +58,7 @@ from calibre.web.automate.camoufox_fonts import ESSENTIAL_FONTS, FALLBACK_REPORT
 from calibre.web.automate.download_deps import live_module
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Iterable, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Callable, Collection, Iterable, Mapping, Sequence
 
     from calibre.web.automate.download_deps import Install, VersionLock
 
@@ -2107,11 +2107,29 @@ def collapse_repeats(text: str) -> str:
     return re.sub(r'(.)\1+', r'\1', text, flags=re.DOTALL)
 
 
-def has_repeated_keys(typed: str, value: str) -> bool:
+def has_repeated_keys(typed: str, value: str, corrections: Collection[int] = ()) -> bool:
     """Whether value is typed with some of its keys pressed a different number
     of times, the way a key the browser auto repeated comes out, see
-    :meth:`Element.fill`."""
-    return value != typed and collapse_repeats(value) == collapse_repeats(typed)
+    :meth:`Element.fill`.
+
+    :param corrections: the offsets into typed at which a mistake was taken
+        back out with backspace, see :func:`corrected_offsets`. A backspace
+        repeated there deletes characters in front of the offset as well, and
+        one with its press dropped leaves the wrong character behind.
+    """
+    if value == typed:
+        return False
+    if collapse_repeats(value) == collapse_repeats(typed):
+        return True
+    extra = len(value) - len(typed)
+    for offset in corrections:
+        if extra == 1:
+            if value[:offset] == typed[:offset] and value[offset + 1 :] == typed[offset:]:
+                return True
+        elif -offset <= extra < 0:
+            if value == typed[: offset + extra] + typed[offset:]:
+                return True
+    return False
 
 
 DEFAULT_TYPING_WPM = 55.0  # words per minute, a moderately quick typist who is not a professional one
@@ -2353,6 +2371,21 @@ def human_typing_plan(text: str, *, wpm: float = DEFAULT_TYPING_WPM, mistakes: f
     return ans
 
 
+def corrected_offsets(plan: Sequence[Keystroke]) -> tuple[int, ...]:
+    """The offsets into the text typed by plan at which a mistake was taken
+    back out with backspace and the right character typed instead."""
+    ans: list[int] = []
+    typed: list[str] = []
+    for keystroke in plan:
+        if keystroke.key == 'Backspace':
+            if typed:
+                typed.pop()
+            ans.append(sum(map(len, typed)))
+        else:
+            typed.append(keystroke.text)
+    return tuple(ans)
+
+
 async def sleep_until(when: float) -> None:
     """Wait until the monotonic clock reaches when, or return at once if it already has."""
     if (delay := when - time.monotonic()) > 0:
@@ -2525,7 +2558,9 @@ class Keyboard:
             raise Error('The page has no editable element focused, so text cannot be inserted into it')
         await self.commit_text(text)
 
-    async def type(self, text: str, *, wpm: float | None = None, delay: float | None = None, human: bool | None = None, mistakes: float | None = None) -> None:
+    async def type(
+        self, text: str, *, wpm: float | None = None, delay: float | None = None, human: bool | None = None, mistakes: float | None = None
+    ) -> list[Keystroke]:
         """Type text into whatever the page has focused.
 
         Every character a US keyboard can produce is typed as a real key press,
@@ -2546,10 +2581,11 @@ class Keyboard:
         :param mistakes: the chance, per character, of pressing a neighbouring
             key and correcting it with backspace. The default, None, means the
             browser's, see :class:`Browser`.
+        :return: the keystrokes that were typed
         """
         self.page.check_accepts_input()
         if not text:
-            return
+            return []
         if human is None:
             human = delay is None
         if human:
@@ -2598,6 +2634,7 @@ class Keyboard:
         if shifted:
             await asyncio.sleep(MOTION_RNG.uniform(*SHIFT_TRAIL))
             await self.up('Shift')
+        return plan
 
 
 # }}}
@@ -2829,14 +2866,16 @@ class Element:
         keyboard = self.page.keyboard
         for attempt in range(FILL_ATTEMPTS):
             await self.clear()
-            await keyboard.type(text, wpm=wpm, delay=delay, human=human, mistakes=mistakes)
+            plan = await keyboard.type(text, wpm=wpm, delay=delay, human=human, mistakes=mistakes)
             # A key the browser auto repeats, or one it drops a repeat of,
             # which has been seen to happen on a heavily loaded Windows
             # machine, leaves a character in the field more or fewer times than
-            # it was typed, so check and type it all again, as a hand would.
-            # Anything else that is different is taken to be the page's doing,
-            # a field that formats what is typed into it, say, and left alone.
-            if not has_repeated_keys(text, value := await self.value()):
+            # it was typed, or, for the backspace that corrects a mistake,
+            # deletes too much or too little, so check and type it all again,
+            # as a hand would. Anything else that is different is taken to be
+            # the page's doing, a field that formats what is typed into it,
+            # say, and left alone.
+            if not has_repeated_keys(text, value := await self.value(), corrected_offsets(plan)):
                 break
             debug(f'Typing {text!r} into {self!r} produced {value!r} on attempt {attempt + 1}')
         else:

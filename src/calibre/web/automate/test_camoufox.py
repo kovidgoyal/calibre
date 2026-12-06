@@ -1120,6 +1120,20 @@ class TestCamoufoxKeyboard(unittest.TestCase):
         self.assertFalse(camoufox.has_repeated_keys('', ''))
         self.assertFalse(camoufox.has_repeated_keys('edited', 'EDITED'))
         self.assertFalse(camoufox.has_repeated_keys('5551234', '555-1234'))
+        # A backspace correcting a mistake that repeated, deleting the
+        # character in front of the mistake too, or that was dropped, leaving
+        # the mistake behind
+        self.assertTrue(camoufox.has_repeated_keys('corrected', 'correced', (7,)))
+        self.assertTrue(camoufox.has_repeated_keys('corrected', 'corred', (7,)))
+        self.assertTrue(camoufox.has_repeated_keys('corrected', 'correctwed', (7,)))
+        # but only where a mistake was corrected
+        self.assertFalse(camoufox.has_repeated_keys('corrected', 'correced'))
+        self.assertFalse(camoufox.has_repeated_keys('corrected', 'correced', (3,)))
+        self.assertFalse(camoufox.has_repeated_keys('corrected', 'correctwed', (3,)))
+        self.assertFalse(camoufox.has_repeated_keys('555-1234', '5551234', (5,)))
+        K = camoufox.Keystroke
+        plan = [K(key, '' if key == 'Backspace' else key, 0, 0) for key in ('a', 'x', 'Backspace', 'b', 'é', 'w', 'Backspace', 'c')]
+        self.assertEqual(camoufox.corrected_offsets(plan), (1, 3))
 
     def test_hands_and_neighbours(self) -> None:
         self.assertEqual(camoufox.key_hand('f'), 'left')
@@ -2014,6 +2028,27 @@ class TestCamoufoxBrowser(unittest.TestCase):
             # correction happens, not how long a hand takes to make it.
             with patch.object(camoufox, 'MISTAKE_NOTICE', (0.01, 0.02)), patch.object(camoufox, 'MISTAKE_REPAIR', (0.01, 0.02)):
                 await page.fill('#text', 'corrected', mistakes=1.0)
+            self.assertEqual(await page.evaluate('document.getElementById("text").value'), 'corrected')
+
+            # and a backspace correcting a mistake that the browser auto
+            # repeats, deleting the character in front of the mistake as well,
+            # is noticed and the text typed again
+            backspaces: list[str] = []
+
+            async def down_repeating_backspace(key: str, *, repeat: bool = False) -> None:
+                await down(key, repeat=repeat)
+                if key == 'Backspace':
+                    backspaces.append(key)
+                    if len(backspaces) == 3:
+                        await down(key, repeat=True)
+
+            with (
+                patch.object(camoufox, 'MISTAKE_NOTICE', (0.01, 0.02)),
+                patch.object(camoufox, 'MISTAKE_REPAIR', (0.01, 0.02)),
+                patch.object(keyboard, 'down', down_repeating_backspace),
+            ):
+                await page.fill('#text', 'corrected', mistakes=1.0)
+            self.assertGreater(len(backspaces), 2 * len('corrected'), 'the text was not typed again')
             self.assertEqual(await page.evaluate('document.getElementById("text").value'), 'corrected')
 
             # A modifier the browser lets go of before the key it modifies
