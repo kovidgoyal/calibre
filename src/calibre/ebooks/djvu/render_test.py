@@ -168,8 +168,10 @@ class TestRender(unittest.TestCase):
         assert data is not None
         self.assertEqual(data[:2], b'\xff\xd8')
         self.assertIsNone(get_metadata(BytesIO(DOCUMENT), cover=False).cover_data[1])
-        # A file that cannot be rendered has no cover
-        self.assertIsNone(get_metadata(BytesIO(DOCUMENT[:100])).cover_data[1])
+        # A file that cannot be rendered has no cover, and says why
+        with redirect_stdout(StringIO()) as out:
+            self.assertIsNone(get_metadata(BytesIO(DOCUMENT[:100])).cover_data[1])
+        self.assertIn('past the end of the file', out.getvalue())
 
     def test_djvu_cover_with_other_formats(self) -> None:
         # The cover of another format of the book is better than a rendered page
