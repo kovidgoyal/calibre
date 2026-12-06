@@ -219,6 +219,13 @@ class TestRender(unittest.TestCase):
         # 20000 symbols 0 pixels wide and 262142 high
         with self.assertRaises(ValueError):
             djvudec.decode_jb2(bytes.fromhex('bc2ef60000049dbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff12893f'))
+        # An empty symbol copied 1.1 million times
+        with self.assertRaisesRegex(ValueError, 'symbols'):
+            djvudec.decode_jb2(
+                bytes.fromhex(
+                    '800ffeff7a70bda24fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc81abf'
+                )
+            )
         # 9 million empty comments
         with self.assertRaisesRegex(ValueError, 'records'):
             djvudec.decode_jb2(bytes.fromhex('bba22a9f' + 'ff' * 245 + 'f99037'))

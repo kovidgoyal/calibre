@@ -410,10 +410,15 @@ jb2_free(JB2 *d) {
     free(d->blits);
 }
 
+/* The nodes of the decision trees of the integer contexts, 12MB: a page's
+ * numbers make thousands, but corrupt data can make one for each decision */
+#define MAX_JB2_NODES (1u << 20)
+
 static int
 jb2_kid(JB2 *d, uint32_t *node, int b) {
     uint32_t k = d->nodes[*node].kids[b];
     if (!k) {
+        if (d->nnodes >= MAX_JB2_NODES) return fail(d->err, "JB2 numbers of more than %u decisions", MAX_JB2_NODES);
         if (d->nnodes == d->capnodes) {
             NumNode *nodes = realloc(d->nodes, 2 * d->capnodes * sizeof *nodes);
             if (!nodes) return nomem(d->err);
@@ -524,6 +529,9 @@ jb2_refined(JB2 *d, int w, int h, const Bitmap *ref) {
  * the same large one, or many off the image, without end */
 #define BLIT_COST 64
 #define MAX_BLIT_AREA(img) (16 * (uint64_t)(img)->w * (img)->h + ((uint64_t)1 << 24))
+/* The blits of an image, 32MB here and in paint_blits: a page has tens of
+ * thousands */
+#define MAX_JB2_BLITS (1u << 20)
 
 /* ORs b into the image with its top left at column col, row top, in the
  * spec's coordinates */
@@ -535,6 +543,7 @@ jb2_place(JB2 *d, const Bitmap *b, int col, int top) {
     int xs = MAX(0, -x0), xe = MIN(b->w, img->w - x0), ys = MAX(0, -y0), ye = MIN(b->h, img->h - y0);
     d->blit_area += BLIT_COST + (xs < xe && ys < ye ? (uint64_t)(xe - xs) * (ye - ys) : 0);
     if (d->blit_area > MAX_BLIT_AREA(img)) return fail(d->err, "JB2 symbols covering more than %llu pixels", (unsigned long long)MAX_BLIT_AREA(img));
+    if (d->nblits >= MAX_JB2_BLITS) return fail(d->err, "JB2 image of more than %u symbols", MAX_JB2_BLITS);
     if (d->nblits == d->capblits) {
         size_t cap = d->capblits ? 2 * d->capblits : 1024;
         Blit *blits = realloc(d->blits, cap * sizeof *blits);
