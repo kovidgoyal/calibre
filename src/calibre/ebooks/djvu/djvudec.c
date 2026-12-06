@@ -20,7 +20,8 @@
 
 #define MAX_JB2 262142
 #define MAX_IMAGE_PIXELS (1 << 26)
-#define MAX_RENDER_PIXELS (1 << 28)
+/* The largest page rendered: 134 megapixels, 400MB as RGB, A2 at 400 dpi is 62 */
+#define MAX_RENDER_PIXELS (1 << 27)
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 /* Signed arithmetic that wraps, as corrupt data can push the coder's
