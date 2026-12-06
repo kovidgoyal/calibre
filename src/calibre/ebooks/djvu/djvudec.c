@@ -1321,26 +1321,35 @@ end:
 }
 
 /* Paints each shape in its palette color. Overlapping shapes add their
- * colors, saturating at white, each group of blit_groups once. */
+ * colors, saturating at white, each group of blit_groups once. As the sums
+ * saturate, their order does not matter, so the blits are painted group by
+ * group, and a pixel needs only the last group that painted it to be
+ * painted once by each. */
 static int
 paint_blits(uint8_t *dst, const Bitmap *mask, const Blit *blits, size_t nblits, const Palette *pal, Error *e) {
     int w = mask->w, h = mask->h, ret = -1;
-    size_t npix = (size_t)w * h;
+    size_t npix = (size_t)w * h, ngroups = 0;
     uint8_t *sum = calloc(MAX(npix * 3, 1), 1);
-    /* the first group that painted each pixel, plus one; more lists any
-     * others, for the rare pixels several paint */
+    /* the last group that painted each pixel, plus one */
     int32_t *seen = calloc(MAX(npix, 1), sizeof *seen), *groups = NULL;
-    struct {
-        size_t pixel;
-        int32_t group;
-    } *more = NULL;
-    size_t nmore = 0, capmore = 0;
-    if (!sum || !seen) {
+    /* the blits in the order they are painted, and where each group starts
+     * in it */
+    size_t *order = malloc(MAX(nblits, 1) * sizeof *order), *starts = NULL;
+    if (!sum || !seen || !order) {
         nomem(e);
         goto end;
     }
     if (!(groups = blit_groups(blits, nblits, pal, e))) goto end;
-    for (size_t i = 0; i < nblits; i++) {
+    for (size_t i = 0; i < nblits; i++) ngroups = MAX(ngroups, (size_t)groups[i] + 1);
+    if (!(starts = calloc(ngroups + 1, sizeof *starts))) {
+        nomem(e);
+        goto end;
+    }
+    for (size_t i = 0; i < nblits; i++) starts[groups[i] + 1]++;
+    for (size_t g = 0; g < ngroups; g++) starts[g + 1] += starts[g];
+    for (size_t i = 0; i < nblits; i++) order[starts[groups[i]]++] = i;
+    for (size_t n = 0; n < nblits; n++) {
+        size_t i = order[n];
         int32_t g = groups[i];
         int ci = blit_color(pal, i);
         uint8_t black[3] = {0, 0, 0};
@@ -1350,37 +1359,14 @@ paint_blits(uint8_t *dst, const Bitmap *mask, const Blit *blits, size_t nblits, 
         int bx = blits[i].x, by = blits[i].y;
         int xs = MAX(0, -bx), xe = MIN(s->w, w - bx), ys = MAX(0, -by), ye = MIN(s->h, h - by);
         for (int y = ys; y < ye; y++) {
-            int iy = by + y;
+            const uint8_t *row = s->pix + (size_t)y * s->w;
+            size_t o = (size_t)(by + y) * w + bx;
             for (int x = xs; x < xe; x++) {
-                int ix = bx + x, dup = 0;
-                size_t o;
-                if (!s->pix[(size_t)y * s->w + x]) continue;
-                o = (size_t)iy * w + ix;
-                if (seen[o] == 0) {
-                    seen[o] = g + 1;
-                } else if (seen[o] == g + 1) {
-                    continue;
-                } else {
-                    for (size_t m = 0; m < nmore; m++)
-                        if (more[m].pixel == o && more[m].group == g) {
-                            dup = 1;
-                            break;
-                        }
-                    if (dup) continue;
-                    if (nmore == capmore) {
-                        size_t cap = capmore ? 2 * capmore : 256;
-                        void *p = realloc(more, cap * sizeof *more);
-                        if (!p) {
-                            nomem(e);
-                            goto end;
-                        }
-                        more = p;
-                        capmore = cap;
-                    }
-                    more[nmore].pixel = o;
-                    more[nmore++].group = g;
-                }
-                for (int k = 0; k < 3; k++) sum[3 * o + k] = (uint8_t)MIN(255, sum[3 * o + k] + c[k]);
+                uint8_t *d;
+                if (!row[x] || seen[o + x] == g + 1) continue;
+                seen[o + x] = g + 1;
+                d = sum + 3 * (o + x);
+                for (int k = 0; k < 3; k++) d[k] = (uint8_t)MIN(255, d[k] + c[k]);
             }
         }
     }
@@ -1391,7 +1377,8 @@ end:
     free(sum);
     free(seen);
     free(groups);
-    free(more);
+    free(order);
+    free(starts);
     return ret;
 }
 /* }}} */
