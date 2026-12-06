@@ -1,0 +1,155 @@
+#!/usr/bin/env python
+# License: GPLv3 Copyright: 2026, Olga Bulat
+
+import hashlib
+import os
+import unittest
+from base64 import b64decode
+from io import BytesIO
+
+from calibre.ebooks.djvu.render import Document, page_images, render_rgb
+from calibre.ptempfile import TemporaryDirectory
+
+# A bundled document of three 300x180 pages at 300 dpi, made with DjVuLibre
+# 3.5.29 (c44, cjb2, djvumake, djvused and djvm): a color background under a
+# mask in a palette color, a mask alone turned 90 degrees counterclockwise,
+# and a gray background under a mask in the colors of a foreground layer. The
+# first page also has a line of text, as DJVU Input converts only files with text
+DOCUMENT = b64decode(
+    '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'
+)
+# The SHA-256 of each page as DjVuLibre's ddjvu renders it, before its
+# rotation, as RGB rows top first
+PAGE_HASHES = (
+    '6d393ced92e8961cc5da4b2fee63ee0836ff7fadbeb19493b7619c2a92018b35',
+    'bdfc64304227a5021a9c81e24664e472a17d387b4d9d070bae395b8080f70591',
+    '2e49c6dc2202390a70c75d65a82ba539772a8195fa1706fe068055a71b42c733',
+)
+
+
+class TestRender(unittest.TestCase):
+    def test_djvu_render_matches_djvulibre(self) -> None:
+        doc = Document(DOCUMENT)
+        self.assertEqual(doc.page_count, 3)
+        for i, expected in enumerate(PAGE_HASHES):
+            page = doc.page(i)
+            self.assertEqual((page.width, page.height, page.rotation), (300, 180, 270 if i == 1 else 0))
+            self.assertEqual(hashlib.sha256(render_rgb(page)).hexdigest(), expected, f'page {i + 1}')
+
+    def test_djvu_page_images(self) -> None:
+        from calibre.utils.img import image_from_path
+
+        with TemporaryDirectory('_djvu_page_images') as tdir:
+            path = os.path.join(tdir, 'test.djvu')
+            with open(path, 'wb') as f:
+                f.write(DOCUMENT)
+            page_images(path, tdir, first=2, last=None)
+            names = sorted(x for x in os.listdir(tdir) if x.endswith('.jpg'))
+            self.assertEqual(names, ['page-images-2.jpg', 'page-images-3.jpg'])
+            # At 150 dpi, the second page turned
+            sizes = [image_from_path(os.path.join(tdir, x)).size() for x in names]
+            self.assertEqual([(s.width(), s.height()) for s in sizes], [(90, 150), (150, 90)])
+
+    def test_djvu_cover(self) -> None:
+        from calibre.ebooks.metadata.djvu import get_metadata
+
+        fmt, data = get_metadata(BytesIO(DOCUMENT)).cover_data
+        self.assertEqual(fmt, 'jpeg')
+        assert data is not None
+        self.assertEqual(data[:2], b'\xff\xd8')
+        self.assertIsNone(get_metadata(BytesIO(DOCUMENT), cover=False).cover_data[1])
+        # A file that cannot be rendered has no cover
+        self.assertIsNone(get_metadata(BytesIO(DOCUMENT[:100])).cover_data[1])
+
+    def test_djvu_input_cover(self) -> None:
+        import zipfile
+
+        from qt.core import QImage
+
+        from calibre.customize.conversion import OptionRecommendation
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.utils.img import image_to_data
+        from calibre.utils.logging import DevNull
+
+        def cover_size(*recommendations: tuple[str, object, int]) -> tuple[int, int]:
+            with TemporaryDirectory() as tdir:
+                src, out = os.path.join(tdir, 'book.djvu'), os.path.join(tdir, 'book.epub')
+                with open(src, 'wb') as f:
+                    f.write(DOCUMENT)
+                plumber = Plumber(src, out, DevNull())
+                plumber.merge_ui_recommendations(list(recommendations))
+                plumber.run()
+                with zipfile.ZipFile(out) as z:
+                    (name,) = (n for n in z.namelist() if n.endswith(('.jpg', '.jpeg')))
+                    image = QImage.fromData(z.read(name))
+                    return image.width(), image.height()
+
+        self.assertEqual(cover_size(), (150, 90))
+        # A cover given to the conversion, as the GUI gives the library's, replaces the first page
+        with TemporaryDirectory() as tdir:
+            path = os.path.join(tdir, 'cover.jpg')
+            with open(path, 'wb') as f:
+                f.write(image_to_data(QImage(30, 40, QImage.Format.Format_RGB32), fmt='JPEG'))
+            self.assertEqual(cover_size(('cover', path, OptionRecommendation.HIGH)), (30, 40))
+
+    def test_djvu_corrupt_data(self) -> None:
+        with self.assertRaises(ValueError):
+            Document(DOCUMENT[:100])
+        page = Document(DOCUMENT).page(1)
+        sjbz = page.chunk(b'Sjbz')
+        assert sjbz is not None
+        corrupt = page._replace(chunks=tuple(c._replace(data=memoryview(b'\xff' * 4 + bytes(c.data[4:]))) if c is sjbz else c for c in page.chunks))
+        with self.assertRaises(ValueError):
+            render_rgb(corrupt)
+
+
+def find_tests() -> unittest.TestSuite:
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestRender)
+
+
+if __name__ == '__main__':
+    unittest.TextTestRunner(verbosity=4).run(find_tests())

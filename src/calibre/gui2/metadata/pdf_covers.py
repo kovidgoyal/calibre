@@ -27,6 +27,7 @@ from qt.core import (
 )
 
 from calibre import as_unicode
+from calibre.ebooks.djvu.render import page_images as djvu_page_images
 from calibre.ebooks.metadata.archive import get_comic_images
 from calibre.ebooks.metadata.pdf import page_images
 from calibre.gui2 import error_dialog, file_icon_provider
@@ -57,7 +58,7 @@ PAGES_PER_RENDER = 10
 
 
 class PDFCovers(QDialog):
-    "Choose a cover from the first few pages of a PDF"
+    "Choose a cover from the first few pages of a PDF, DjVu or comic book"
 
     rendering_done = pyqtSignal()
 
@@ -66,7 +67,9 @@ class PDFCovers(QDialog):
         self.pdfpath = pdfpath
         self.ext = os.path.splitext(pdfpath)[1][1:].lower()
         self.is_pdf = self.ext == 'pdf'
-        self.stack = WaitLayout(_('Rendering {} pages, please wait...').format('PDF' if self.is_pdf else _('comic book')), parent=self)
+        self.is_djvu = self.ext in ('djvu', 'djv')
+        kind = 'PDF' if self.is_pdf else 'DjVu' if self.is_djvu else _('comic book')
+        self.stack = WaitLayout(_('Rendering {} pages, please wait...').format(kind), parent=self)
         self.container = self.stack.after
 
         l = QVBoxLayout(self.container)
@@ -125,6 +128,8 @@ class PDFCovers(QDialog):
             os.mkdir(self.current_tdir)
             if self.is_pdf:
                 page_images(self.pdfpath, self.current_tdir, first=self.first, last=self.first + PAGES_PER_RENDER - 1)
+            elif self.is_djvu:
+                djvu_page_images(self.pdfpath, self.current_tdir, first=self.first, last=self.first + PAGES_PER_RENDER - 1)
             else:
                 get_comic_images(self.pdfpath, self.current_tdir, first=self.first, last=self.first + PAGES_PER_RENDER - 1)
         except Exception as e:
