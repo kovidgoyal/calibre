@@ -34,7 +34,7 @@ typedef struct Table {
 
 typedef struct State {
     char *raw;
-    char *end;
+    char *end; // just past the data
     uint32_t p[256];
     uint32_t m[256];
     uint8_t up[256];
@@ -327,7 +327,7 @@ static Table default_ztable[256] = // {{{
 
 static inline bool
 read_byte(State *state) {
-    if (state->raw <= state->end) {
+    if (state->raw < state->end) {
         state->byte = *(state->raw++);
         return TRUE;
     }
@@ -663,7 +663,7 @@ decode_all(const char *raw, Py_ssize_t input_len, size_t max_size, size_t *outle
     size_t buflen = MAXBLOCK * 1024, used = 0;
 
     state.raw = (char *)raw;
-    state.end = state.raw + input_len - 1;
+    state.end = state.raw + input_len;
     if (!init_state(&state)) goto fail;
     buf = (char *)malloc(buflen);
     if (buf == NULL) {
