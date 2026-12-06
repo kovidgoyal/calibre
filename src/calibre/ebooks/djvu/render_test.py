@@ -301,8 +301,10 @@ class TestRender(unittest.TestCase):
         chunks.extend([ClearsChunks()] + [b'x' * 10] * 100)
         with self.assertRaises(ValueError):
             djvudec.decode_iw44(chunks)
-        with self.assertRaisesRegex(ValueError, 'Cannot render'):
-            djvudec.render_page(1 << 27, 1, None, None, None, [], [], None, None)
+        # Sizes past the 16 bits of an INFO chunk, and an area past the limit
+        for w, h in ((1 << 16, 1), (65535, 2049)):
+            with self.assertRaisesRegex(ValueError, 'Cannot render'):
+                djvudec.render_page(w, h, None, None, None, [], [], None, None)
 
 
 def find_tests() -> unittest.TestSuite:
