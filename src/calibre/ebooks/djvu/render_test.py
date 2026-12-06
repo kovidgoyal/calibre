@@ -183,6 +183,13 @@ class TestRender(unittest.TestCase):
                 f.write(image_to_data(QImage(30, 40, QImage.Format.Format_RGB32), fmt='JPEG'))
             self.assertEqual(cover_size(('cover', path, OptionRecommendation.HIGH)), (30, 40))
             render_cover.assert_not_called()
+        # Unless the cover of the file is preferred
+        with TemporaryDirectory() as tdir:
+            path = os.path.join(tdir, 'cover.jpg')
+            with open(path, 'wb') as f:
+                f.write(image_to_data(QImage(30, 40, QImage.Format.Format_RGB32), fmt='JPEG'))
+            given = ('cover', path, OptionRecommendation.HIGH)
+            self.assertEqual(cover_size(given, ('prefer_metadata_cover', True, OptionRecommendation.HIGH)), (150, 90))
 
     def test_djvu_corrupt_data(self) -> None:
         with self.assertRaises(ValueError):

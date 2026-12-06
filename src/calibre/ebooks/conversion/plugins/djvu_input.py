@@ -68,8 +68,9 @@ class DJVUInput(InputFormatPlugin):
         from calibre.ebooks.oeb.transforms.metadata import meta_info_to_oeb_metadata
 
         # A cover given to the conversion replaces the first page, which then
-        # need not be rendered
-        with quick_metadata if getattr(options, 'cover', None) else nullcontext():
+        # need not be rendered, unless the cover of the file is preferred
+        given_cover = getattr(options, 'cover', None) and not getattr(options, 'prefer_metadata_cover', False)
+        with quick_metadata if given_cover else nullcontext():
             mi = get_file_type_metadata(stream, file_ext)
         meta_info_to_oeb_metadata(mi, oeb.metadata, log)
         fmt, cdata = mi.cover_data
