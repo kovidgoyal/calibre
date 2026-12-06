@@ -2,7 +2,7 @@
 
 import os
 from io import BytesIO
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, cast
 
 from calibre.customize.conversion import InputFormatPlugin
 from calibre.utils.localization import _
@@ -67,5 +67,13 @@ class DJVUInput(InputFormatPlugin):
 
         mi = get_file_type_metadata(stream, file_ext)
         meta_info_to_oeb_metadata(mi, oeb.metadata, log)
+        fmt, cdata = mi.cover_data
+        if cdata:
+            from calibre import guess_type
+
+            cover_name = f'cover.{fmt}'
+            id, href = oeb.manifest.generate('cover', cover_name)
+            oeb.manifest.add(id, href, cast('str', guess_type(cover_name)[0]), data=cdata)
+            oeb.guide.add('cover', 'Cover', href)
 
         return oeb

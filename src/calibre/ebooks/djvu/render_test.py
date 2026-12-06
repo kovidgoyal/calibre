@@ -13,10 +13,11 @@ from calibre.ptempfile import TemporaryDirectory
 # A bundled document of three 300x180 pages at 300 dpi, made with DjVuLibre
 # 3.5.29 (c44, cjb2, djvumake, djvused and djvm): a color background under a
 # mask in a palette color, a mask alone turned 90 degrees counterclockwise,
-# and a gray background under a mask in the colors of a foreground layer
+# and a gray background under a mask in the colors of a foreground layer. The
+# first page also has a line of text, as DJVU Input converts only files with text
 DOCUMENT = b64decode(
-    'QVQmVEZPUk0AAAzHREpWTURJUk0AAAAvgQADAAAASAAACyYAAAt8///av4ofT2CzNS/DPynLObF8N2DxHUyjNYGWmk35Tn8ARk9S'
-    'TQAACtZESlZVSU5GTwAAAAoBLAC0GAAsARYBU2piegAAAC+AdLQfmS/Gq7lne+9DpPrz//711ZnSAM5pu6xykX/+0mBn27Y3SVfi'
+    'QVQmVEZPUk0AAA0HREpWTURJUk0AAAAvgQADAAAASAAAC2YAAAu8///av4obwqtRYwmO1TRjTf4Q/k4KKXrxbuNTkucRPGcARk9S'
+    'TQAACxZESlZVSU5GTwAAAAoBLAC0GAAsARYBU2piegAAAC+AdLQfmS/Gq7lne+9DpPrz//711ZnSAM5pu6xykX/+0mBn27Y3SVfi'
     '1USn+GQIvwBGR2J6AAAAD4AAAQAizAAAMv//mp1xHwBCRzQ0AAABAgBKAQIAZAA8iv+aSl6pdo5kqkbwhnaBCY6eqYEglhUv/9x8'
     'UtnqdtZ/u6GiNkTEr7i9/YjG43wrs8KVpRvOO/OBqjFnqUuA488eCBv/pva6UETVwcwP//+QzoCn/sUHk+tnzL7oMBYzTxaDq8Gc'
     'yjE2wiwBRSvfIKNdtyUnrHvSb6tQC7Z5/Xdb4zI0WCxdcQPSTzuzqH3e5PsD99H76P3xGokJEhPuCfcFCUumM58tQqwLR84WBV4v'
@@ -53,12 +54,13 @@ DOCUMENT = b64decode(
     'DwPmg7VzytMqTeRfyZqU0FSrwk+8JghEPzfJL09/xDMqRCv0Gb0YhCOBZAA6ksKoPGT6XLOBgboYf+7DQWdkfT/0+USRRxyN1z/v'
     'g7IYXdEqAO6bX8Rg7Nti3BYeonNQgNHKvL2O38pGIm1gZXDRHdyjIEh45F504EPOY/k3Us7HKhRcx9vlkmKN2V6htjshJ5ED0gm6'
     'SA0Z5B+QqvqQjXERThG0/08Bya6lofKduBJ4AjVfNDY7zTP+I9EJmerD6BfIrBRSj/ZacL7URm5+HaC4xX5gimXBvU7msgtHlm9R'
-    '9bVgl0ZPUk0AAABNREpWVUlORk8AAAAKASwAtBgALAEWBlNqYnoAAAAvgHS0H5kvxqu5Z3vvQ6T68//+9dWZ0gDOabuscpF//tJg'
-    'Z9u2N0lX4tVEp/hkCL8ARk9STQAAAU9ESlZVSU5GTwAAAAoBLAC0GAAsARYBU2piegAAAC+AdLQfmS/Gq7lne+9DpPrz//711ZnS'
-    'AM5pu6xykX/+0mBn27Y3SVfi1USn+GQIvwBGRzQ0AAAAMgBKAQIAGQAPivPnb7A9Vfx+Rsm8iF7/qpSxogZaY6xx5XMs0sNVJ4ym'
-    'ZC2ds7e0dqCHQkc0NAAAAFcASoECAGQAPADoDgnUePxhztCWpZj8v8ZqY0mfU9nnN+7wQC30Dr8HjV+i5chQKbeQxEXxo1HxxwvB'
-    'CJYiT3Merd1ro3rCjMVKmkqbzBG9VXhBrH0cjr8AQkc0NAAAACcBD7lyVDXcNu73uwvdpPfzpEAmXLqnufiNbhBwdcWGt0CqZou/'
-    'Av0AQkc0NAAAAC8CCij0MqCh4blQDYK2zYwLrbsTgsByeMVxkaqvec5QRn8GaYJiPJP30vy+9IlwPw=='
+    '9bVgl1RYVHoAAAA4///BiQSR3QUNPPp8L9KmhXFiS3w1fKXLOfAp/zsF9kVX8ad7nJuf4neXMMr5T/Cw23NunMCKxDNGT1JNAAAA'
+    'TURKVlVJTkZPAAAACgEsALQYACwBFgZTamJ6AAAAL4B0tB+ZL8aruWd770Ok+vP//vXVmdIAzmm7rHKRf/7SYGfbtjdJV+LVRKf4'
+    'ZAi/AEZPUk0AAAFPREpWVUlORk8AAAAKASwAtBgALAEWAVNqYnoAAAAvgHS0H5kvxqu5Z3vvQ6T68//+9dWZ0gDOabuscpF//tJg'
+    'Z9u2N0lX4tVEp/hkCL8ARkc0NAAAADIASgECABkAD4rz52+wPVX8fkbJvIhe/6qUsaIGWmOsceVzLNLDVSeMpmQtnbO3tHagh0JH'
+    'NDQAAABXAEqBAgBkADwA6A4J1Hj8Yc7QlqWY/L/GamNJn1PZ5zfu8EAt9A6/B41fouXIUCm3kMRF8aNR8ccLwQiWIk9zHq3da6N6'
+    'wozFSppKm8wRvVV4Qax9HI6/AEJHNDQAAAAnAQ+5clQ13Dbu97sL3aT386RAJly6p7n4jW4QcHXFhrdAqmaLvwL9AEJHNDQAAAAv'
+    'Agoo9DKgoeG5UA2Cts2MC627E4LAcnjFcZGqr3nOUEZ/BmmCYjyT99L8vvSJcD8='
 )
 # The SHA-256 of each page as DjVuLibre's ddjvu renders it, before its
 # rotation, as RGB rows top first
@@ -102,6 +104,37 @@ class TestRender(unittest.TestCase):
         self.assertIsNone(get_metadata(BytesIO(DOCUMENT), cover=False).cover_data[1])
         # A file that cannot be rendered has no cover
         self.assertIsNone(get_metadata(BytesIO(DOCUMENT[:100])).cover_data[1])
+
+    def test_djvu_input_cover(self) -> None:
+        import zipfile
+
+        from qt.core import QImage
+
+        from calibre.customize.conversion import OptionRecommendation
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.utils.img import image_to_data
+        from calibre.utils.logging import DevNull
+
+        def cover_size(*recommendations: tuple[str, object, int]) -> tuple[int, int]:
+            with TemporaryDirectory() as tdir:
+                src, out = os.path.join(tdir, 'book.djvu'), os.path.join(tdir, 'book.epub')
+                with open(src, 'wb') as f:
+                    f.write(DOCUMENT)
+                plumber = Plumber(src, out, DevNull())
+                plumber.merge_ui_recommendations(list(recommendations))
+                plumber.run()
+                with zipfile.ZipFile(out) as z:
+                    (name,) = (n for n in z.namelist() if n.endswith(('.jpg', '.jpeg')))
+                    image = QImage.fromData(z.read(name))
+                    return image.width(), image.height()
+
+        self.assertEqual(cover_size(), (150, 90))
+        # A cover given to the conversion, as the GUI gives the library's, replaces the first page
+        with TemporaryDirectory() as tdir:
+            path = os.path.join(tdir, 'cover.jpg')
+            with open(path, 'wb') as f:
+                f.write(image_to_data(QImage(30, 40, QImage.Format.Format_RGB32), fmt='JPEG'))
+            self.assertEqual(cover_size(('cover', path, OptionRecommendation.HIGH)), (30, 40))
 
     def test_djvu_corrupt_data(self) -> None:
         with self.assertRaises(ValueError):
