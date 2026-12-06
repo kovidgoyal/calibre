@@ -62,10 +62,15 @@ class DJVUInput(InputFormatPlugin):
         os.remove(htmlfile)
 
         # Set metadata from file.
-        from calibre.customize.ui import get_file_type_metadata
+        from contextlib import nullcontext
+
+        from calibre.customize.ui import get_file_type_metadata, quick_metadata
         from calibre.ebooks.oeb.transforms.metadata import meta_info_to_oeb_metadata
 
-        mi = get_file_type_metadata(stream, file_ext)
+        # A cover given to the conversion replaces the first page, which then
+        # need not be rendered
+        with quick_metadata if getattr(options, 'cover', None) else nullcontext():
+            mi = get_file_type_metadata(stream, file_ext)
         meta_info_to_oeb_metadata(mi, oeb.metadata, log)
         fmt, cdata = mi.cover_data
         if cdata:

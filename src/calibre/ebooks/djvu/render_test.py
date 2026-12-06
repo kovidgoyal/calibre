@@ -6,6 +6,7 @@ import os
 import unittest
 from base64 import b64decode
 from io import BytesIO
+from unittest.mock import patch
 
 from calibre.ebooks.djvu.render import Document, page_images_in_worker, render_rgb
 from calibre.ptempfile import TemporaryDirectory
@@ -96,6 +97,20 @@ class TestRender(unittest.TestCase):
             self.assertEqual((page.width, page.height, page.rotation), (300, 180, 270 if i == 1 else 0))
             self.assertEqual(hashlib.sha256(render_rgb(page)).hexdigest(), expected, f'page {i + 1}')
 
+    def test_djvu_render_gamma(self) -> None:
+        # The renders of ddjvu of the color pages with gammas of 1 and 3 in
+        # their INFO chunks, rather than 2.2
+        expected = {
+            (0, 1.0): '7be24b03a65274de025fdf0296cced22d9355ff44033ae6c0545d90fdbfd9bb3',
+            (0, 3.0): 'a80b4a6a74202bcf443f91ddfb453fbdecb4b6c09915eeaefee110ee3da00ceb',
+            (2, 1.0): 'd7c1c1a5f4303069d21aa74b0bad4b837dec979f004c907e605aab2cc78ff35e',
+            (2, 3.0): '770b41f2909fa0bc40cb736cda8ccb2434e0b22810e68f88450d3d5d564a4782',
+        }
+        doc = Document(DOCUMENT)
+        for (i, gamma), digest in expected.items():
+            page = doc.page(i)._replace(gamma=gamma)
+            self.assertEqual(hashlib.sha256(render_rgb(page)).hexdigest(), digest, f'page {i + 1} at gamma {gamma}')
+
     def test_djvu_render_half_chroma(self) -> None:
         page = Document(HALF_CHROMA).page(0)
         self.assertEqual(hashlib.sha256(render_rgb(page)).hexdigest(), HALF_CHROMA_HASH)
@@ -160,12 +175,14 @@ class TestRender(unittest.TestCase):
                     return image.width(), image.height()
 
         self.assertEqual(cover_size(), (150, 90))
-        # A cover given to the conversion, as the GUI gives the library's, replaces the first page
-        with TemporaryDirectory() as tdir:
+        # A cover given to the conversion, as the GUI gives the library's,
+        # replaces the first page, which is then not rendered
+        with TemporaryDirectory() as tdir, patch('calibre.ebooks.djvu.render.cover_image_in_worker') as render_cover:
             path = os.path.join(tdir, 'cover.jpg')
             with open(path, 'wb') as f:
                 f.write(image_to_data(QImage(30, 40, QImage.Format.Format_RGB32), fmt='JPEG'))
             self.assertEqual(cover_size(('cover', path, OptionRecommendation.HIGH)), (30, 40))
+            render_cover.assert_not_called()
 
     def test_djvu_corrupt_data(self) -> None:
         with self.assertRaises(ValueError):
