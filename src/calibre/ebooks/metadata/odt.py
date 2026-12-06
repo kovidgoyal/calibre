@@ -209,7 +209,7 @@ def add_meta_to_manifest(raw: bytes) -> tuple[bytes | None, str | None]:
     return tostring(root, encoding='utf-8', xml_declaration=True, doctype=doctype), version
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> None:
     replacements: dict[str, io.BytesIO] = {}
     with ZipFile(stream) as zf:
         names = frozenset(zf.namelist())
@@ -223,13 +223,13 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
                 if manifest is not None:
                     replacements['META-INF/manifest.xml'] = io.BytesIO(manifest)
             raw = empty_meta(version)
-        raw = _set_metadata(raw, mi)
+        raw = _set_metadata(raw, mi, apply_null)
 
     stream.seek(os.SEEK_SET)
     safe_replace(stream, 'meta.xml', io.BytesIO(raw), extra_replacements=replacements, add_missing=True)
 
 
-def _set_metadata(raw: bytes, mi: Metadata) -> bytes:
+def _set_metadata(raw: bytes, mi: Metadata, apply_null: bool = False) -> bytes:
     root = safe_xml_fromstring(raw)
     namespaces = {'office': OFFICENS, 'meta': METANS, 'dc': DCNS}
     nsrmap = {v: k for k, v in namespaces.items()}
@@ -299,36 +299,56 @@ def _set_metadata(raw: bytes, mi: Metadata) -> bytes:
         if not mi.is_null('author_sort'):
             remove_user_metadata('opf.authorsort')
             add_user_metadata('opf.authorsort', mi.author_sort)
+    # With apply_null, fields that are null in mi are removed instead of
+    # keeping the values in the file
     if not mi.is_null('comments'):
         remove('description')
         add('description', mi.comments)
+    elif apply_null:
+        remove('description')
     if not mi.is_null('tags'):
-        remove('keyword')
+        # Tags are also read from the non-standard keywords element
+        remove('keyword', 'keywords')
         add('keyword', ', '.join(mi.tags))
-    if not mi.is_null('languages'):
-        lang = lang_as_iso639_1(mi.languages[0])
+    elif apply_null:
+        remove('keyword', 'keywords')
+    lang = None if mi.is_null('languages') else canonicalize_lang(mi.languages[0])
+    if lang or apply_null:
+        # The language is read from opf.language in preference to dc:language
+        remove('language')
+        remove_user_metadata('opf.language')
         if lang:
-            remove('language')
-            add('language', lang)
+            add('language', lang_as_iso639_1(lang) or lang)
     if not mi.is_null('pubdate'):
         remove_user_metadata('opf.pubdate')
         assert mi.pubdate is not None  # not null, checked above
         add_user_metadata('opf.pubdate', mi.pubdate)
+    elif apply_null:
+        remove_user_metadata('opf.pubdate')
     if not mi.is_null('publisher'):
         remove_user_metadata('opf.publisher')
         assert mi.publisher is not None  # not null, checked above
         add_user_metadata('opf.publisher', mi.publisher)
+    elif apply_null:
+        remove_user_metadata('opf.publisher')
     if not mi.is_null('series'):
         remove_user_metadata('opf.series', 'opf.seriesindex')
         assert mi.series is not None  # not null, checked above
         add_user_metadata('opf.series', mi.series)
         add_user_metadata('opf.seriesindex', f'{mi.series_index}')
+    elif apply_null:
+        remove_user_metadata('opf.series', 'opf.seriesindex')
     if not mi.is_null('identifiers'):
         remove_user_metadata('opf.identifiers')
         add_user_metadata('opf.identifiers', as_unicode(json.dumps(mi.identifiers)))
+    elif apply_null:
+        # The ISBN is also read from opf.isbn
+        remove_user_metadata('opf.identifiers', 'opf.isbn')
     if not mi.is_null('rating'):
         remove_user_metadata('opf.rating')
         add_user_metadata('opf.rating', f'{mi.rating:.2g}')
+    elif apply_null:
+        remove_user_metadata('opf.rating')
 
     return tostring(root, encoding='utf-8', pretty_print=True)
 
@@ -463,6 +483,65 @@ def find_tests() -> unittest.TestSuite:
             stream.seek(0)
             with ZipFile(stream) as zf:
                 self.assertIn(doctype, zf.read('META-INF/manifest.xml').decode())
+
+        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
+            user_metadata = {
+                'metadata': ('true', 'boolean'),
+                'language': ('fr', 'string'),
+                'publisher': ('Old publisher', 'string'),
+                'pubdate': ('2001-06-02', 'date'),
+                'series': ('Old series', 'string'),
+                'seriesindex': ('2', 'string'),
+                'isbn': ('9780261102217', 'string'),
+                'rating': ('8', 'string'),
+            }
+            meta = meta_tmpl.format(
+                '<office:meta><dc:title>Old</dc:title><dc:description>Old comments</dc:description>'
+                '<meta:keyword>Alpha, Beta</meta:keyword><meta:keywords>Gamma</meta:keywords><dc:language>fr</dc:language>'
+                + ''.join(f'<meta:user-defined meta:name="opf.{k}" meta:value-type="{t}">{v}</meta:user-defined>' for k, (v, t) in user_metadata.items())
+                + '</office:meta>'
+            )
+            stream = make_odt(meta, meta_entry)
+            set_metadata(stream, mi, apply_null=apply_null)
+            stream.seek(0)
+            return get_metadata(stream, extract_cover=False)
+
+        def test_odt_metadata_clear(self) -> None:
+            mi = Metadata('New title', ['Some Author'])
+            # Null fields keep the values in the file without apply_null
+            o = self.roundtrip(mi)
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, ['Alpha', 'Beta', 'Gamma'])
+            self.assertEqual(o.comments, 'Old comments')
+            self.assertEqual(o.languages, ['fra'])
+            self.assertEqual(o.publisher, 'Old publisher')
+            self.assertEqual(o.pubdate.year if o.pubdate else None, 2001)
+            self.assertEqual((o.series, o.series_index), ('Old series', 2))
+            self.assertEqual(o.isbn, '9780261102217')
+            self.assertEqual(o.rating, 8)
+            # and are removed with apply_null
+            o = self.roundtrip(mi, apply_null=True)
+            self.assertEqual(o.title, 'New title')
+            self.assertEqual(o.tags, [])
+            self.assertIsNone(o.comments)
+            self.assertEqual(o.languages, [])
+            self.assertIsNone(o.publisher)
+            self.assertIsNone(o.pubdate)
+            self.assertIsNone(o.series)
+            self.assertIsNone(o.isbn)
+            self.assertIsNone(o.rating)
+
+        def test_odt_metadata_replaces_alternate_fields(self) -> None:
+            # Tags are also read from keywords and the language from
+            # opf.language, the old values must not come back from them
+            mi = Metadata('New title', ['Some Author'])
+            mi.tags, mi.languages = ['Delta'], ['deu']
+            o = self.roundtrip(mi)
+            self.assertEqual(o.tags, ['Delta'])
+            self.assertEqual(o.languages, ['deu'])
+            # Languages without a two letter code are written as well
+            mi.languages = ['haw']
+            self.assertEqual(self.roundtrip(mi).languages, ['haw'])
 
         def test_meta_without_office_meta(self) -> None:
             self.check(make_odt(meta_tmpl.format(''), meta_entry))
