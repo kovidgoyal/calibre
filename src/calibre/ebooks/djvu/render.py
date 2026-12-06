@@ -298,13 +298,19 @@ def render_page(doc: Document, i: int, scale_to: int = 0, dpi: int = RENDER_DPI)
 
     page = doc.page(i)
     rgb = render_rgb(page)
-    img = QImage(rgb, page.width, page.height, 3 * page.width, QImage.Format.Format_RGB888).copy()
-    if page.rotation:
-        img = img.transformed(QTransform().rotate(page.rotation))
-    longer = max(img.width(), img.height())
+    # The image shares the memory of rgb, so is scaled or copied before rgb
+    # goes, and scaled before it is turned, which takes far less time once
+    # it is smaller. Its longer side, which scaling sets, is the same turned.
+    img = QImage(rgb, page.width, page.height, 3 * page.width, QImage.Format.Format_RGB888)
+    longer = max(page.width, page.height)
     size = scale_to or (longer * dpi // page.dpi if dpi < page.dpi else longer)
     if size < longer:
         img = img.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    else:
+        img = img.copy()
+    del rgb
+    if page.rotation:
+        img = img.transformed(QTransform().rotate(page.rotation))
     return img
 
 
