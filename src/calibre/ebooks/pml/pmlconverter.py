@@ -513,7 +513,7 @@ class PML_HTMLizer:
             c = stream.read(1)
 
         if state != 3:
-            # Unable to complete the sequence to reterieve the value. Reset
+            # Unable to complete the sequence to retrieve the value. Reset
             # the stream to the location it started.
             stream.seek(loc)
             value = ''
