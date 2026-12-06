@@ -216,11 +216,25 @@ typedef struct {
 typedef struct {
     Bitmap **items;
     size_t n, cap;
+    size_t bytes; /* that all the bitmaps take */
 } Pool;
+
+/* The memory all the bitmaps of a page may take: its image and symbols. Each
+ * is at most MAX_IMAGE_PIXELS, but corrupt data can make any number of them,
+ * such as millions of empty symbols, so each also counts what it takes
+ * beyond its pixels: its struct, the pointers to it and the overhead of
+ * their allocations. */
+#define MAX_POOL_BYTES ((size_t)2 * MAX_IMAGE_PIXELS)
+#define BITMAP_OVERHEAD 128
 
 static Bitmap *
 bitmap_new(Pool *pool, int w, int h, Error *e) {
     Bitmap *b;
+    size_t size = MAX((size_t)w * (size_t)h, 1);
+    if (size + BITMAP_OVERHEAD > MAX_POOL_BYTES - pool->bytes) {
+        fail(e, "JB2 bitmaps taking more than %zu MB", MAX_POOL_BYTES >> 20);
+        return NULL;
+    }
     if (pool->n == pool->cap) {
         size_t cap = pool->cap ? 2 * pool->cap : 256;
         Bitmap **items = realloc(pool->items, cap * sizeof *items);
@@ -236,12 +250,13 @@ bitmap_new(Pool *pool, int w, int h, Error *e) {
         nomem(e);
         return NULL;
     }
-    b->pix = calloc(MAX((size_t)w * (size_t)h, 1), 1);
+    b->pix = calloc(size, 1);
     if (!b->pix) {
         free(b);
         nomem(e);
         return NULL;
     }
+    pool->bytes += size + BITMAP_OVERHEAD;
     b->w = w;
     b->h = h;
     pool->items[pool->n++] = b;

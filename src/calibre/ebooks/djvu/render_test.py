@@ -154,6 +154,9 @@ class TestRender(unittest.TestCase):
         # JB2 data that decoded bitmap after bitmap from the 1s read past its end
         with self.assertRaises(ValueError):
             djvudec.decode_jb2(bytes.fromhex('8074b41f992fc6abb9677bef43a4faf3ffd4eaaeef77dea7a9d200ce69bbac72917ffed26067dbb6374957e2d544a7f86408bf'))
+        # JB2 data that made millions of empty symbols
+        with self.assertRaises(ValueError):
+            djvudec.decode_jb2(bytes.fromhex('8074b41f992fc6abb9677bef43a4faf3fffef5d599d200ce69bbac72917ffe67dbb6374957e2d544a7f8640859664a2e'))
 
 
 def find_tests() -> unittest.TestSuite:
