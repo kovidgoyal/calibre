@@ -752,6 +752,8 @@ typedef struct {
 
 typedef struct {
     int w, h, gray, started, serial, delay, ncomps;
+    /* whether the chrominance is at half resolution */
+    int crcb_half;
     /* the largest size the layer may have, that of its page, or 0 for any */
     int max_w, max_h;
     IWComponent comps[3];
@@ -1010,6 +1012,8 @@ iw44_decode(IW44 *im, const uint8_t *data, size_t len, Error *e) {
         im->w = data[2] << 8 | data[3];
         im->h = data[4] << 8 | data[5];
         im->delay = minor >= 2 ? data[6] & 0x7f : 0;
+        /* the flag is set for full resolution */
+        im->crcb_half = minor >= 2 && !(data[6] & 0x80);
         data += header_len;
         len -= header_len;
         if (!im->w || !im->h || (int64_t)im->w * im->h > MAX_IMAGE_PIXELS) return fail(e, "IW44 image of %dx%d", im->w, im->h);
@@ -1073,15 +1077,15 @@ lift(int32_t *c, int n, int is_row) {
     }
 }
 
-/* Applies the inverse transform in place (10.6.4): at each scale, the
- * columns, then the rows, of the samples at multiples of s. DjVuLibre keeps
- * the samples in 16 bits, so a pass's results wrap around where bright and
- * dark meet sharply enough to overflow. */
+/* Applies the inverse transform in place (10.6.4): at each scale down to
+ * min_scale, the columns, then the rows, of the samples at multiples of s.
+ * DjVuLibre keeps the samples in 16 bits, so a pass's results wrap around
+ * where bright and dark meet sharply enough to overflow. */
 static int
-inverse_wavelet(int32_t *p, int w, int h, Error *e) {
+inverse_wavelet(int32_t *p, int w, int h, int min_scale, Error *e) {
     int32_t *buf = malloc(MAX(w, h) * sizeof *buf);
     if (!buf) return nomem(e);
-    for (int s = 16; s >= 1; s /= 2) {
+    for (int s = 16; s >= min_scale; s /= 2) {
         for (int x = 0; x < w; x += s) {
             int n = 0;
             for (int y = 0; y < h; y += s) buf[n++] = p[(size_t)y * w + x];
@@ -1103,9 +1107,11 @@ inverse_wavelet(int32_t *p, int w, int h, Error *e) {
 }
 
 /* A component's values, bottom row first, with 6 fractional bits
- * (spec 10.6) */
+ * (spec 10.6). At half resolution, as DjVuLibre decodes the chrominance
+ * of a layer coded so, the last scale of the transform is left out, and
+ * each 2x2 block takes the value of its bottom left sample. */
 static int32_t *
-iw_plane(const IWComponent *c, int w, int h, Error *e) {
+iw_plane(const IWComponent *c, int w, int h, int half, Error *e) {
     int32_t *p = calloc((size_t)w * h, sizeof *p);
     if (!p) {
         nomem(e);
@@ -1126,9 +1132,15 @@ iw_plane(const IWComponent *c, int w, int h, Error *e) {
             }
         }
     }
-    if (inverse_wavelet(p, w, h, e)) {
+    if (inverse_wavelet(p, w, h, half ? 2 : 1, e)) {
         free(p);
         return NULL;
+    }
+    if (half) {
+        for (int y = 0; y < h; y++) {
+            int32_t *row = p + (size_t)y * w, *src = p + (size_t)(y & ~1) * w;
+            for (int x = 0; x < w; x++) row[x] = src[x & ~1];
+        }
     }
     return p;
 }
@@ -1157,7 +1169,7 @@ iw44_rgb(const IW44 *im, Error *e) {
         return NULL;
     }
     for (int i = 0; i < im->ncomps; i++)
-        if (!(planes[i] = iw_plane(&im->comps[i], w, h, e))) goto end;
+        if (!(planes[i] = iw_plane(&im->comps[i], w, h, i > 0 && im->crcb_half, e))) goto end;
     if (!(rgb = malloc((size_t)w * h * 3))) {
         nomem(e);
         goto end;

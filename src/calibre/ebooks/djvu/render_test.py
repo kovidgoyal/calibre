@@ -71,6 +71,22 @@ PAGE_HASHES = (
 )
 
 
+# A 61x47 color image made with c44 -crcbhalf, its chrominance at half
+# resolution, and the SHA-256 of ddjvu's render of it
+HALF_CHROMA = b64decode(
+    'QVQmVEZPUk0AAAJqREpWVUlORk8AAAAKAD0ALxgAZAAWAUJHNDQAAABbAEoBAgA9AC8K/Lpumm+CHSwltxN2+FKSJTRTGiVaXK+M'
+    'N//8nVfahfTfbAIbhtbgTf+Ux+lkiVvIF4uvcRfpCcoFdHSNyzEu3JvJYrtmnfOl6p2aNvCEGzxQWwBCRzQ0AAAAeAEP/68aHE0+'
+    'uyk4qVCXYqegnmQ5PB/VQswd/5Fw6nId0GcGNpbIZO2t2oNGHx8ibUPXE6jEG1JZBH2h7Y+JAfK+LNrpZ2gF86piGVmzdATyDLDM'
+    'PTp2k4osJbcLqx+K8n3CX86orHJmKrN4hVtdB/kD8NcD6wAqP0JHNDQAAAFoAgrZR2EeAOzh3RIlRwjMUoENR6sSN/dRIqjA1Y7n'
+    'sqMO20l0y1r1qkXrpw6/E9K/ttHHYc1/xk0w1xGLxKO78/c8wiwVAqBr7OhoXFLzsewI87jXUsp47YCNDelQ14dWH5yN7Q4Q/hY1'
+    'BEPOneBVgT/XTxlx9P964mJD+fOmZsYv7w9jRfnBzavjqRr/obPqgeuIo1xtmu1yJlt4PVU6THXDHbqYNlWKnbRf/UnN7CxH8d9e'
+    'UqCUJlwSq0wj7T/tjTGmiwkLE7vXWFZJE3WxPW28Oz5gvDPESCtPHdRfCPTYXlOt0/LFeaMghTwP2MIc27b338X0hkGtK1czP/JU'
+    '9s3mZ5yx6MCrtdwPA66rEAmGtEBT/h35eCHrO2lzRNGoH/cBOM2NKxYZvlFGU3mks6zjrmE6OOdfDA8BTtDG0jDviHYFUHnrEcux'
+    'C0IwUnaFNZd3fIbFtYr3sIUFgxvfiriJ2GqsS8Sv'
+)
+HALF_CHROMA_HASH = '736cd52b1d26966b00872f1967717c5cc048f385c0b4274e0c4a6c3d676b5e89'
+
+
 class TestRender(unittest.TestCase):
     def test_djvu_render_matches_djvulibre(self) -> None:
         doc = Document(DOCUMENT)
@@ -79,6 +95,10 @@ class TestRender(unittest.TestCase):
             page = doc.page(i)
             self.assertEqual((page.width, page.height, page.rotation), (300, 180, 270 if i == 1 else 0))
             self.assertEqual(hashlib.sha256(render_rgb(page)).hexdigest(), expected, f'page {i + 1}')
+
+    def test_djvu_render_half_chroma(self) -> None:
+        page = Document(HALF_CHROMA).page(0)
+        self.assertEqual(hashlib.sha256(render_rgb(page)).hexdigest(), HALF_CHROMA_HASH)
 
     def test_djvu_page_images(self) -> None:
         from calibre.utils.img import image_from_path
