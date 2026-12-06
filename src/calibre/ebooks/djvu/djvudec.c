@@ -752,6 +752,8 @@ typedef struct {
 
 typedef struct {
     int w, h, gray, started, serial, delay, ncomps;
+    /* the largest size the layer may have, that of its page, or 0 for any */
+    int max_w, max_h;
     IWComponent comps[3];
 } IW44;
 
@@ -970,6 +972,16 @@ iw_bucket_band(IWComponent *c, ZP *zp, int32_t *coef, uint8_t *active) {
     }
 }
 
+/* Whether no slice can code anything more: every step size has halved to
+ * zero */
+static int
+iw44_done(const IW44 *im) {
+    for (int i = 0; i < im->ncomps; i++)
+        for (int j = 0; j < 16; j++)
+            if (im->comps[i].step[j]) return 0;
+    return 1;
+}
+
 /* Decodes the next chunk of the layer */
 static int
 iw44_decode(IW44 *im, const uint8_t *data, size_t len, Error *e) {
@@ -982,14 +994,23 @@ iw44_decode(IW44 *im, const uint8_t *data, size_t len, Error *e) {
     len -= 2;
     if (serial != im->serial) return fail(e, "IW44 chunk %d where %d was due", serial, im->serial);
     if (serial == 0) {
-        if (len < 7) return fail(e, "IW44 header too short");
+        /* The codec's version, 1.2 in practice: before 1.2, the header had
+         * no chrominance delay */
+        int major, minor, header_len;
+        if (len < 2) return fail(e, "IW44 header too short");
+        major = data[0] & 0x7f;
+        minor = data[1];
+        if (major != 1 || minor > 2) return fail(e, "IW44 version %d.%d is not supported", major, minor);
+        header_len = minor >= 2 ? 7 : 6;
+        if (len < (size_t)header_len) return fail(e, "IW44 header too short");
         im->gray = (data[0] & 0x80) != 0;
         im->w = data[2] << 8 | data[3];
         im->h = data[4] << 8 | data[5];
-        im->delay = data[6] & 0x7f;
-        data += 7;
-        len -= 7;
+        im->delay = minor >= 2 ? data[6] & 0x7f : 0;
+        data += header_len;
+        len -= header_len;
         if (!im->w || !im->h || (int64_t)im->w * im->h > MAX_IMAGE_PIXELS) return fail(e, "IW44 image of %dx%d", im->w, im->h);
+        if (im->max_w && (im->w > im->max_w || im->h > im->max_h)) return fail(e, "IW44 layer of %dx%d on a %dx%d page", im->w, im->h, im->max_w, im->max_h);
         for (int i = 0; i < (im->gray ? 1 : 3); i++) {
             IWComponent *c = &im->comps[i];
             size_t nblocks;
@@ -1010,6 +1031,9 @@ iw44_decode(IW44 *im, const uint8_t *data, size_t len, Error *e) {
     zp_init(&zp, data, len);
     for (int s = 0; s < slices; s++) {
         int ncomps = (!im->gray && im->delay == 0) ? im->ncomps : 1;
+        /* The slices left could code nothing, but would still take time
+         * going through every block */
+        if (iw44_done(im)) break;
         for (int ci = 0; ci < ncomps; ci++) {
             IWComponent *c = &im->comps[ci];
             size_t nblocks = (size_t)c->blocks_wide * c->blocks_high;
@@ -1447,10 +1471,13 @@ decode_mask(const Py_buffer *sjbz, const Py_buffer *djbz, Pool *pool, JB2 *img, 
     return ret;
 }
 
+/* Decodes an IW44 layer no larger than max_w x max_h, unless they are 0 */
 static uint8_t *
-decode_layer(const Buffers *chunks, int *w, int *h, Error *e) {
+decode_layer(const Buffers *chunks, int max_w, int max_h, int *w, int *h, Error *e) {
     IW44 im = {0};
     uint8_t *rgb = NULL;
+    im.max_w = max_w;
+    im.max_h = max_h;
     for (Py_ssize_t i = 0; i < chunks->n; i++)
         if (iw44_decode(&im, chunks->items[i].buf, chunks->items[i].len, e)) goto end;
     if ((rgb = iw44_rgb(&im, e))) {
@@ -1493,7 +1520,7 @@ py_decode_iw44(PyObject *self, PyObject *args) {
     if (!PyArg_ParseTuple(args, "O", &seq)) return NULL;
     if (get_buffers(seq, &chunks)) return NULL;
     Py_BEGIN_ALLOW_THREADS;
-    rgb = decode_layer(&chunks, &w, &h, &e);
+    rgb = decode_layer(&chunks, 0, 0, &w, &h, &e);
     Py_END_ALLOW_THREADS;
     release_buffers(&chunks);
     if (!rgb) {
@@ -1524,7 +1551,7 @@ render(const PageData *p, Error *e) {
     uint8_t *bg = NULL, *fg = NULL, *dst = NULL;
     int bgw = 0, bgh = 0, fgw = 0, fgh = 0, has_mask = p->sjbz && p->sjbz->buf;
     size_t n = (size_t)p->w * p->h * 3;
-    if (p->bg44->n && !(bg = decode_layer(p->bg44, &bgw, &bgh, e))) goto fail;
+    if (p->bg44->n && !(bg = decode_layer(p->bg44, p->w, p->h, &bgw, &bgh, e))) goto fail;
     if (has_mask) {
         if (decode_mask(p->sjbz, p->djbz, &pool, &mask, e)) goto fail;
         if (mask.image->w != p->w || mask.image->h != p->h) {
@@ -1532,7 +1559,7 @@ render(const PageData *p, Error *e) {
             goto fail;
         }
         if (bg && !p->has_palette && p->fg44->n) {
-            if (!(fg = decode_layer(p->fg44, &fgw, &fgh, e))) goto fail;
+            if (!(fg = decode_layer(p->fg44, p->w, p->h, &fgw, &fgh, e))) goto fail;
             /* Layers are corrected before they combine */
             apply_lut(fg, (size_t)fgw * fgh * 3, p->lut);
         }

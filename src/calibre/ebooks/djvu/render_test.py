@@ -164,9 +164,15 @@ class TestRender(unittest.TestCase):
         # A 300x300 symbol copied 12 times, 4 pixels left then right, in a
         # palette color over a background: each copy is in a group of its own
         sjbz = bytes.fromhex('801ecb77f1312e72bb3d90323f1cbfd6ce08517ee936e6c1a2c4ecd384edc4c20000000000')
-        background = [bytes((0, 1, 0x80, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0))]
+        background = [bytes((0, 1, 0x81, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0))]
         rgb = djvudec.render_page(1100, 1000, None, sjbz, None, background, [], b'\x01\x01\x01', None)
         self.assertEqual(len(rgb), 1100 * 1000 * 3)
+        # A layer larger than its page, as it could be 8191x8191 on a 1x1 page
+        with self.assertRaisesRegex(ValueError, 'on a 1x1 page'):
+            djvudec.render_page(1, 1, None, None, None, [bytes((0, 1, 0x81, 2, 0, 2, 0, 2, 0, 0, 0, 0, 0))], [], None, None)
+        # An IW44 codec of an unknown version
+        with self.assertRaisesRegex(ValueError, 'version 2.2'):
+            djvudec.decode_iw44([bytes((0, 1, 0x82, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0))])
 
 
 def find_tests() -> unittest.TestSuite:
