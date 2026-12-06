@@ -377,5 +377,5 @@ def cover_image_in_worker(stream: IO[bytes]) -> bytes:
             shutil.copyfileobj(stream, f)
         data = in_worker('cover_image_from_path', path)
     if not isinstance(data, bytes):
-        raise ValueError(f'The worker rendered the DjVu cover as {type(data).__name__}, not bytes')
+        raise TypeError(f'The worker rendered the DjVu cover as {type(data).__name__}, not bytes')
     return data
