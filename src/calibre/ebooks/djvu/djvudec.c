@@ -59,69 +59,57 @@ typedef struct {
 } ZPState;
 
 static const ZPState zp_table[256] = {
-    {0x8000, 0x0000, 84, 145}, {0x8000, 0x0000, 3, 4}, {0x8000, 0x0000, 4, 3}, {0x6BBD, 0x10A5, 5, 1},
-    {0x6BBD, 0x10A5, 6, 2}, {0x5D45, 0x1F28, 7, 3}, {0x5D45, 0x1F28, 8, 4}, {0x51B9, 0x2BD3, 9, 5},
-    {0x51B9, 0x2BD3, 10, 6}, {0x4813, 0x36E3, 11, 7}, {0x4813, 0x36E3, 12, 8}, {0x3FD5, 0x408C, 13, 9},
-    {0x3FD5, 0x408C, 14, 10}, {0x38B1, 0x48FD, 15, 11}, {0x38B1, 0x48FD, 16, 12}, {0x3275, 0x505D, 17, 13},
-    {0x3275, 0x505D, 18, 14}, {0x2CFD, 0x56D0, 19, 15}, {0x2CFD, 0x56D0, 20, 16}, {0x2825, 0x5C71, 21, 17},
-    {0x2825, 0x5C71, 22, 18}, {0x23AB, 0x615B, 23, 19}, {0x23AB, 0x615B, 24, 20}, {0x1F87, 0x65A5, 25, 21},
-    {0x1F87, 0x65A5, 26, 22}, {0x1BBB, 0x6962, 27, 23}, {0x1BBB, 0x6962, 28, 24}, {0x1845, 0x6CA2, 29, 25},
-    {0x1845, 0x6CA2, 30, 26}, {0x1523, 0x6F74, 31, 27}, {0x1523, 0x6F74, 32, 28}, {0x1253, 0x71E6, 33, 29},
-    {0x1253, 0x71E6, 34, 30}, {0x0FCF, 0x7404, 35, 31}, {0x0FCF, 0x7404, 36, 32}, {0x0D95, 0x75D6, 37, 33},
-    {0x0D95, 0x75D6, 38, 34}, {0x0B9D, 0x7768, 39, 35}, {0x0B9D, 0x7768, 40, 36}, {0x09E3, 0x78C2, 41, 37},
-    {0x09E3, 0x78C2, 42, 38}, {0x0861, 0x79EA, 43, 39}, {0x0861, 0x79EA, 44, 40}, {0x0711, 0x7AE7, 45, 41},
-    {0x0711, 0x7AE7, 46, 42}, {0x05F1, 0x7BBE, 47, 43}, {0x05F1, 0x7BBE, 48, 44}, {0x04F9, 0x7C75, 49, 45},
-    {0x04F9, 0x7C75, 50, 46}, {0x0425, 0x7D0F, 51, 47}, {0x0425, 0x7D0F, 52, 48}, {0x0371, 0x7D91, 53, 49},
-    {0x0371, 0x7D91, 54, 50}, {0x02D9, 0x7DFE, 55, 51}, {0x02D9, 0x7DFE, 56, 52}, {0x0259, 0x7E5A, 57, 53},
-    {0x0259, 0x7E5A, 58, 54}, {0x01ED, 0x7EA6, 59, 55}, {0x01ED, 0x7EA6, 60, 56}, {0x0193, 0x7EE6, 61, 57},
-    {0x0193, 0x7EE6, 62, 58}, {0x0149, 0x7F1A, 63, 59}, {0x0149, 0x7F1A, 64, 60}, {0x010B, 0x7F45, 65, 61},
-    {0x010B, 0x7F45, 66, 62}, {0x00D5, 0x7F6B, 67, 63}, {0x00D5, 0x7F6B, 68, 64}, {0x00A5, 0x7F8D, 69, 65},
-    {0x00A5, 0x7F8D, 70, 66}, {0x007B, 0x7FAA, 71, 67}, {0x007B, 0x7FAA, 72, 68}, {0x0057, 0x7FC3, 73, 69},
-    {0x0057, 0x7FC3, 74, 70}, {0x003B, 0x7FD7, 75, 71}, {0x003B, 0x7FD7, 76, 72}, {0x0023, 0x7FE7, 77, 73},
-    {0x0023, 0x7FE7, 78, 74}, {0x0013, 0x7FF2, 79, 75}, {0x0013, 0x7FF2, 80, 76}, {0x0007, 0x7FFA, 81, 77},
-    {0x0007, 0x7FFA, 82, 78}, {0x0001, 0x7FFF, 81, 79}, {0x0001, 0x7FFF, 82, 80}, {0x5695, 0x0000, 9, 85},
-    {0x24EE, 0x0000, 86, 226}, {0x8000, 0x0000, 5, 6}, {0x0D30, 0x0000, 88, 176}, {0x481A, 0x0000, 89, 143},
-    {0x0481, 0x0000, 90, 138}, {0x3579, 0x0000, 91, 141}, {0x017A, 0x0000, 92, 112}, {0x24EF, 0x0000, 93, 135},
-    {0x007B, 0x0000, 94, 104}, {0x1978, 0x0000, 95, 133}, {0x0028, 0x0000, 96, 100}, {0x10CA, 0x0000, 97, 129},
-    {0x000D, 0x0000, 82, 98}, {0x0B5D, 0x0000, 99, 127}, {0x0034, 0x0000, 76, 72}, {0x078A, 0x0000, 101, 125},
-    {0x00A0, 0x0000, 70, 102}, {0x050F, 0x0000, 103, 123}, {0x0117, 0x0000, 66, 60}, {0x0358, 0x0000, 105, 121},
-    {0x01EA, 0x0000, 106, 110}, {0x0234, 0x0000, 107, 119}, {0x0144, 0x0000, 66, 108}, {0x0173, 0x0000, 109, 117},
-    {0x0234, 0x0000, 60, 54}, {0x00F5, 0x0000, 111, 115}, {0x0353, 0x0000, 56, 48}, {0x00A1, 0x0000, 69, 113},
-    {0x05C5, 0x0000, 114, 134}, {0x011A, 0x0000, 65, 59}, {0x03CF, 0x0000, 116, 132}, {0x01AA, 0x0000, 61, 55},
-    {0x0285, 0x0000, 118, 130}, {0x0286, 0x0000, 57, 51}, {0x01AB, 0x0000, 120, 128}, {0x03D3, 0x0000, 53, 47},
-    {0x011A, 0x0000, 122, 126}, {0x05C5, 0x0000, 49, 41}, {0x00BA, 0x0000, 124, 62}, {0x08AD, 0x0000, 43, 37},
-    {0x007A, 0x0000, 72, 66}, {0x0CCC, 0x0000, 39, 31}, {0x01EB, 0x0000, 60, 54}, {0x1302, 0x0000, 33, 25},
-    {0x02E6, 0x0000, 56, 50}, {0x1B81, 0x0000, 29, 131}, {0x045E, 0x0000, 52, 46}, {0x24EF, 0x0000, 23, 17},
-    {0x0690, 0x0000, 48, 40}, {0x2865, 0x0000, 23, 15}, {0x09DE, 0x0000, 42, 136}, {0x3987, 0x0000, 137, 7},
-    {0x0DC8, 0x0000, 38, 32}, {0x2C99, 0x0000, 21, 139}, {0x10CA, 0x0000, 140, 172}, {0x3B5F, 0x0000, 15, 9},
-    {0x0B5D, 0x0000, 142, 170}, {0x5695, 0x0000, 9, 85}, {0x078A, 0x0000, 144, 168}, {0x8000, 0x0000, 141, 248},
-    {0x050F, 0x0000, 146, 166}, {0x24EE, 0x0000, 147, 247}, {0x0358, 0x0000, 148, 164}, {0x0D30, 0x0000, 149, 197},
-    {0x0234, 0x0000, 150, 162}, {0x0481, 0x0000, 151, 95}, {0x0173, 0x0000, 152, 160}, {0x017A, 0x0000, 153, 173},
-    {0x00F5, 0x0000, 154, 158}, {0x007B, 0x0000, 155, 165}, {0x00A1, 0x0000, 70, 156}, {0x0028, 0x0000, 157, 161},
-    {0x011A, 0x0000, 66, 60}, {0x000D, 0x0000, 81, 159}, {0x01AA, 0x0000, 62, 56}, {0x0034, 0x0000, 75, 71},
-    {0x0286, 0x0000, 58, 52}, {0x00A0, 0x0000, 69, 163}, {0x03D3, 0x0000, 54, 48}, {0x0117, 0x0000, 65, 59},
-    {0x05C5, 0x0000, 50, 42}, {0x01EA, 0x0000, 167, 171}, {0x08AD, 0x0000, 44, 38}, {0x0144, 0x0000, 65, 169},
-    {0x0CCC, 0x0000, 40, 32}, {0x0234, 0x0000, 59, 53}, {0x1302, 0x0000, 34, 26}, {0x0353, 0x0000, 55, 47},
-    {0x1B81, 0x0000, 30, 174}, {0x05C5, 0x0000, 175, 193}, {0x24EF, 0x0000, 24, 18}, {0x03CF, 0x0000, 177, 191},
-    {0x2B74, 0x0000, 178, 222}, {0x0285, 0x0000, 179, 189}, {0x201D, 0x0000, 180, 218}, {0x01AB, 0x0000, 181, 187},
-    {0x1715, 0x0000, 182, 216}, {0x011A, 0x0000, 183, 185}, {0x0FB7, 0x0000, 184, 214}, {0x00BA, 0x0000, 69, 61},
-    {0x0A67, 0x0000, 186, 212}, {0x01EB, 0x0000, 59, 53}, {0x06E7, 0x0000, 188, 210}, {0x02E6, 0x0000, 55, 49},
-    {0x0496, 0x0000, 190, 208}, {0x045E, 0x0000, 51, 45}, {0x030D, 0x0000, 192, 206}, {0x0690, 0x0000, 47, 39},
-    {0x0206, 0x0000, 194, 204}, {0x09DE, 0x0000, 41, 195}, {0x0155, 0x0000, 196, 202}, {0x0DC8, 0x0000, 37, 31},
-    {0x00E1, 0x0000, 198, 200}, {0x2B74, 0x0000, 199, 243}, {0x0094, 0x0000, 72, 64}, {0x201D, 0x0000, 201, 239},
-    {0x0188, 0x0000, 62, 56}, {0x1715, 0x0000, 203, 237}, {0x0252, 0x0000, 58, 52}, {0x0FB7, 0x0000, 205, 235},
-    {0x0383, 0x0000, 54, 48}, {0x0A67, 0x0000, 207, 233}, {0x0547, 0x0000, 50, 44}, {0x06E7, 0x0000, 209, 231},
-    {0x07E2, 0x0000, 46, 38}, {0x0496, 0x0000, 211, 229}, {0x0BC0, 0x0000, 40, 34}, {0x030D, 0x0000, 213, 227},
-    {0x1178, 0x0000, 36, 28}, {0x0206, 0x0000, 215, 225}, {0x19DA, 0x0000, 30, 22}, {0x0155, 0x0000, 217, 223},
-    {0x24EF, 0x0000, 26, 16}, {0x00E1, 0x0000, 219, 221}, {0x320E, 0x0000, 20, 220}, {0x0094, 0x0000, 71, 63},
-    {0x432A, 0x0000, 14, 8}, {0x0188, 0x0000, 61, 55}, {0x447D, 0x0000, 14, 224}, {0x0252, 0x0000, 57, 51},
-    {0x5ECE, 0x0000, 8, 2}, {0x0383, 0x0000, 53, 47}, {0x8000, 0x0000, 228, 87}, {0x0547, 0x0000, 49, 43},
-    {0x481A, 0x0000, 230, 246}, {0x07E2, 0x0000, 45, 37}, {0x3579, 0x0000, 232, 244}, {0x0BC0, 0x0000, 39, 33},
-    {0x24EF, 0x0000, 234, 238}, {0x1178, 0x0000, 35, 27}, {0x1978, 0x0000, 138, 236}, {0x19DA, 0x0000, 29, 21},
-    {0x2865, 0x0000, 24, 16}, {0x24EF, 0x0000, 25, 15}, {0x3987, 0x0000, 240, 8}, {0x320E, 0x0000, 19, 241},
-    {0x2C99, 0x0000, 22, 242}, {0x432A, 0x0000, 13, 7}, {0x3B5F, 0x0000, 16, 10}, {0x447D, 0x0000, 13, 245},
-    {0x5695, 0x0000, 10, 2}, {0x5ECE, 0x0000, 7, 1}, {0x8000, 0x0000, 244, 83}, {0x8000, 0x0000, 249, 250},
-    {0x5695, 0x0000, 10, 2}, {0x481A, 0x0000, 89, 143}, {0x481A, 0x0000, 230, 246},
+    {0x8000, 0x0000, 84, 145},  {0x8000, 0x0000, 3, 4},     {0x8000, 0x0000, 4, 3},     {0x6BBD, 0x10A5, 5, 1},     {0x6BBD, 0x10A5, 6, 2},
+    {0x5D45, 0x1F28, 7, 3},     {0x5D45, 0x1F28, 8, 4},     {0x51B9, 0x2BD3, 9, 5},     {0x51B9, 0x2BD3, 10, 6},    {0x4813, 0x36E3, 11, 7},
+    {0x4813, 0x36E3, 12, 8},    {0x3FD5, 0x408C, 13, 9},    {0x3FD5, 0x408C, 14, 10},   {0x38B1, 0x48FD, 15, 11},   {0x38B1, 0x48FD, 16, 12},
+    {0x3275, 0x505D, 17, 13},   {0x3275, 0x505D, 18, 14},   {0x2CFD, 0x56D0, 19, 15},   {0x2CFD, 0x56D0, 20, 16},   {0x2825, 0x5C71, 21, 17},
+    {0x2825, 0x5C71, 22, 18},   {0x23AB, 0x615B, 23, 19},   {0x23AB, 0x615B, 24, 20},   {0x1F87, 0x65A5, 25, 21},   {0x1F87, 0x65A5, 26, 22},
+    {0x1BBB, 0x6962, 27, 23},   {0x1BBB, 0x6962, 28, 24},   {0x1845, 0x6CA2, 29, 25},   {0x1845, 0x6CA2, 30, 26},   {0x1523, 0x6F74, 31, 27},
+    {0x1523, 0x6F74, 32, 28},   {0x1253, 0x71E6, 33, 29},   {0x1253, 0x71E6, 34, 30},   {0x0FCF, 0x7404, 35, 31},   {0x0FCF, 0x7404, 36, 32},
+    {0x0D95, 0x75D6, 37, 33},   {0x0D95, 0x75D6, 38, 34},   {0x0B9D, 0x7768, 39, 35},   {0x0B9D, 0x7768, 40, 36},   {0x09E3, 0x78C2, 41, 37},
+    {0x09E3, 0x78C2, 42, 38},   {0x0861, 0x79EA, 43, 39},   {0x0861, 0x79EA, 44, 40},   {0x0711, 0x7AE7, 45, 41},   {0x0711, 0x7AE7, 46, 42},
+    {0x05F1, 0x7BBE, 47, 43},   {0x05F1, 0x7BBE, 48, 44},   {0x04F9, 0x7C75, 49, 45},   {0x04F9, 0x7C75, 50, 46},   {0x0425, 0x7D0F, 51, 47},
+    {0x0425, 0x7D0F, 52, 48},   {0x0371, 0x7D91, 53, 49},   {0x0371, 0x7D91, 54, 50},   {0x02D9, 0x7DFE, 55, 51},   {0x02D9, 0x7DFE, 56, 52},
+    {0x0259, 0x7E5A, 57, 53},   {0x0259, 0x7E5A, 58, 54},   {0x01ED, 0x7EA6, 59, 55},   {0x01ED, 0x7EA6, 60, 56},   {0x0193, 0x7EE6, 61, 57},
+    {0x0193, 0x7EE6, 62, 58},   {0x0149, 0x7F1A, 63, 59},   {0x0149, 0x7F1A, 64, 60},   {0x010B, 0x7F45, 65, 61},   {0x010B, 0x7F45, 66, 62},
+    {0x00D5, 0x7F6B, 67, 63},   {0x00D5, 0x7F6B, 68, 64},   {0x00A5, 0x7F8D, 69, 65},   {0x00A5, 0x7F8D, 70, 66},   {0x007B, 0x7FAA, 71, 67},
+    {0x007B, 0x7FAA, 72, 68},   {0x0057, 0x7FC3, 73, 69},   {0x0057, 0x7FC3, 74, 70},   {0x003B, 0x7FD7, 75, 71},   {0x003B, 0x7FD7, 76, 72},
+    {0x0023, 0x7FE7, 77, 73},   {0x0023, 0x7FE7, 78, 74},   {0x0013, 0x7FF2, 79, 75},   {0x0013, 0x7FF2, 80, 76},   {0x0007, 0x7FFA, 81, 77},
+    {0x0007, 0x7FFA, 82, 78},   {0x0001, 0x7FFF, 81, 79},   {0x0001, 0x7FFF, 82, 80},   {0x5695, 0x0000, 9, 85},    {0x24EE, 0x0000, 86, 226},
+    {0x8000, 0x0000, 5, 6},     {0x0D30, 0x0000, 88, 176},  {0x481A, 0x0000, 89, 143},  {0x0481, 0x0000, 90, 138},  {0x3579, 0x0000, 91, 141},
+    {0x017A, 0x0000, 92, 112},  {0x24EF, 0x0000, 93, 135},  {0x007B, 0x0000, 94, 104},  {0x1978, 0x0000, 95, 133},  {0x0028, 0x0000, 96, 100},
+    {0x10CA, 0x0000, 97, 129},  {0x000D, 0x0000, 82, 98},   {0x0B5D, 0x0000, 99, 127},  {0x0034, 0x0000, 76, 72},   {0x078A, 0x0000, 101, 125},
+    {0x00A0, 0x0000, 70, 102},  {0x050F, 0x0000, 103, 123}, {0x0117, 0x0000, 66, 60},   {0x0358, 0x0000, 105, 121}, {0x01EA, 0x0000, 106, 110},
+    {0x0234, 0x0000, 107, 119}, {0x0144, 0x0000, 66, 108},  {0x0173, 0x0000, 109, 117}, {0x0234, 0x0000, 60, 54},   {0x00F5, 0x0000, 111, 115},
+    {0x0353, 0x0000, 56, 48},   {0x00A1, 0x0000, 69, 113},  {0x05C5, 0x0000, 114, 134}, {0x011A, 0x0000, 65, 59},   {0x03CF, 0x0000, 116, 132},
+    {0x01AA, 0x0000, 61, 55},   {0x0285, 0x0000, 118, 130}, {0x0286, 0x0000, 57, 51},   {0x01AB, 0x0000, 120, 128}, {0x03D3, 0x0000, 53, 47},
+    {0x011A, 0x0000, 122, 126}, {0x05C5, 0x0000, 49, 41},   {0x00BA, 0x0000, 124, 62},  {0x08AD, 0x0000, 43, 37},   {0x007A, 0x0000, 72, 66},
+    {0x0CCC, 0x0000, 39, 31},   {0x01EB, 0x0000, 60, 54},   {0x1302, 0x0000, 33, 25},   {0x02E6, 0x0000, 56, 50},   {0x1B81, 0x0000, 29, 131},
+    {0x045E, 0x0000, 52, 46},   {0x24EF, 0x0000, 23, 17},   {0x0690, 0x0000, 48, 40},   {0x2865, 0x0000, 23, 15},   {0x09DE, 0x0000, 42, 136},
+    {0x3987, 0x0000, 137, 7},   {0x0DC8, 0x0000, 38, 32},   {0x2C99, 0x0000, 21, 139},  {0x10CA, 0x0000, 140, 172}, {0x3B5F, 0x0000, 15, 9},
+    {0x0B5D, 0x0000, 142, 170}, {0x5695, 0x0000, 9, 85},    {0x078A, 0x0000, 144, 168}, {0x8000, 0x0000, 141, 248}, {0x050F, 0x0000, 146, 166},
+    {0x24EE, 0x0000, 147, 247}, {0x0358, 0x0000, 148, 164}, {0x0D30, 0x0000, 149, 197}, {0x0234, 0x0000, 150, 162}, {0x0481, 0x0000, 151, 95},
+    {0x0173, 0x0000, 152, 160}, {0x017A, 0x0000, 153, 173}, {0x00F5, 0x0000, 154, 158}, {0x007B, 0x0000, 155, 165}, {0x00A1, 0x0000, 70, 156},
+    {0x0028, 0x0000, 157, 161}, {0x011A, 0x0000, 66, 60},   {0x000D, 0x0000, 81, 159},  {0x01AA, 0x0000, 62, 56},   {0x0034, 0x0000, 75, 71},
+    {0x0286, 0x0000, 58, 52},   {0x00A0, 0x0000, 69, 163},  {0x03D3, 0x0000, 54, 48},   {0x0117, 0x0000, 65, 59},   {0x05C5, 0x0000, 50, 42},
+    {0x01EA, 0x0000, 167, 171}, {0x08AD, 0x0000, 44, 38},   {0x0144, 0x0000, 65, 169},  {0x0CCC, 0x0000, 40, 32},   {0x0234, 0x0000, 59, 53},
+    {0x1302, 0x0000, 34, 26},   {0x0353, 0x0000, 55, 47},   {0x1B81, 0x0000, 30, 174},  {0x05C5, 0x0000, 175, 193}, {0x24EF, 0x0000, 24, 18},
+    {0x03CF, 0x0000, 177, 191}, {0x2B74, 0x0000, 178, 222}, {0x0285, 0x0000, 179, 189}, {0x201D, 0x0000, 180, 218}, {0x01AB, 0x0000, 181, 187},
+    {0x1715, 0x0000, 182, 216}, {0x011A, 0x0000, 183, 185}, {0x0FB7, 0x0000, 184, 214}, {0x00BA, 0x0000, 69, 61},   {0x0A67, 0x0000, 186, 212},
+    {0x01EB, 0x0000, 59, 53},   {0x06E7, 0x0000, 188, 210}, {0x02E6, 0x0000, 55, 49},   {0x0496, 0x0000, 190, 208}, {0x045E, 0x0000, 51, 45},
+    {0x030D, 0x0000, 192, 206}, {0x0690, 0x0000, 47, 39},   {0x0206, 0x0000, 194, 204}, {0x09DE, 0x0000, 41, 195},  {0x0155, 0x0000, 196, 202},
+    {0x0DC8, 0x0000, 37, 31},   {0x00E1, 0x0000, 198, 200}, {0x2B74, 0x0000, 199, 243}, {0x0094, 0x0000, 72, 64},   {0x201D, 0x0000, 201, 239},
+    {0x0188, 0x0000, 62, 56},   {0x1715, 0x0000, 203, 237}, {0x0252, 0x0000, 58, 52},   {0x0FB7, 0x0000, 205, 235}, {0x0383, 0x0000, 54, 48},
+    {0x0A67, 0x0000, 207, 233}, {0x0547, 0x0000, 50, 44},   {0x06E7, 0x0000, 209, 231}, {0x07E2, 0x0000, 46, 38},   {0x0496, 0x0000, 211, 229},
+    {0x0BC0, 0x0000, 40, 34},   {0x030D, 0x0000, 213, 227}, {0x1178, 0x0000, 36, 28},   {0x0206, 0x0000, 215, 225}, {0x19DA, 0x0000, 30, 22},
+    {0x0155, 0x0000, 217, 223}, {0x24EF, 0x0000, 26, 16},   {0x00E1, 0x0000, 219, 221}, {0x320E, 0x0000, 20, 220},  {0x0094, 0x0000, 71, 63},
+    {0x432A, 0x0000, 14, 8},    {0x0188, 0x0000, 61, 55},   {0x447D, 0x0000, 14, 224},  {0x0252, 0x0000, 57, 51},   {0x5ECE, 0x0000, 8, 2},
+    {0x0383, 0x0000, 53, 47},   {0x8000, 0x0000, 228, 87},  {0x0547, 0x0000, 49, 43},   {0x481A, 0x0000, 230, 246}, {0x07E2, 0x0000, 45, 37},
+    {0x3579, 0x0000, 232, 244}, {0x0BC0, 0x0000, 39, 33},   {0x24EF, 0x0000, 234, 238}, {0x1178, 0x0000, 35, 27},   {0x1978, 0x0000, 138, 236},
+    {0x19DA, 0x0000, 29, 21},   {0x2865, 0x0000, 24, 16},   {0x24EF, 0x0000, 25, 15},   {0x3987, 0x0000, 240, 8},   {0x320E, 0x0000, 19, 241},
+    {0x2C99, 0x0000, 22, 242},  {0x432A, 0x0000, 13, 7},    {0x3B5F, 0x0000, 16, 10},   {0x447D, 0x0000, 13, 245},  {0x5695, 0x0000, 10, 2},
+    {0x5ECE, 0x0000, 7, 1},     {0x8000, 0x0000, 244, 83},  {0x8000, 0x0000, 249, 250}, {0x5695, 0x0000, 10, 2},    {0x481A, 0x0000, 89, 143},
+    {0x481A, 0x0000, 230, 246},
 };
 
 typedef struct {
@@ -156,7 +144,9 @@ zp_init(ZP *z, const uint8_t *data, size_t len) {
 }
 
 static inline int
-zp_exhausted(const ZP *z) { return z->past > (1 << 16); }
+zp_exhausted(const ZP *z) {
+    return z->past > (1 << 16);
+}
 
 static inline void
 zp_renormalize(ZP *z) {
@@ -229,14 +219,24 @@ bitmap_new(Pool *pool, int w, int h, Error *e) {
     if (pool->n == pool->cap) {
         size_t cap = pool->cap ? 2 * pool->cap : 256;
         Bitmap **items = realloc(pool->items, cap * sizeof *items);
-        if (!items) { nomem(e); return NULL; }
+        if (!items) {
+            nomem(e);
+            return NULL;
+        }
         pool->items = items;
         pool->cap = cap;
     }
     b = calloc(1, sizeof *b);
-    if (!b) { nomem(e); return NULL; }
+    if (!b) {
+        nomem(e);
+        return NULL;
+    }
     b->pix = calloc(MAX((size_t)w * (size_t)h, 1), 1);
-    if (!b->pix) { free(b); nomem(e); return NULL; }
+    if (!b->pix) {
+        free(b);
+        nomem(e);
+        return NULL;
+    }
     b->w = w;
     b->h = h;
     pool->items[pool->n++] = b;
@@ -274,8 +274,10 @@ trim(Pool *pool, const Bitmap *b, Error *e) {
         const uint8_t *row = b->pix + (size_t)y * b->w;
         for (int x = 0; x < b->w; x++) {
             if (row[x]) {
-                x0 = MIN(x0, x); x1 = MAX(x1, x);
-                y0 = MIN(y0, y); y1 = MAX(y1, y);
+                x0 = MIN(x0, x);
+                x1 = MAX(x1, x);
+                y0 = MIN(y0, y);
+                y1 = MAX(y1, y);
             }
         }
     }
@@ -290,17 +292,38 @@ trim(Pool *pool, const Bitmap *b, Error *e) {
 /* JB2 {{{ */
 
 enum {
-    JB2_START, JB2_NEW_IMAGE_LIBRARY, JB2_NEW_LIBRARY, JB2_NEW_IMAGE,
-    JB2_REFINE_IMAGE_LIBRARY, JB2_REFINE_LIBRARY, JB2_REFINE_IMAGE,
-    JB2_COPY_IMAGE, JB2_NON_SYMBOL, JB2_DICT_OR_RESET, JB2_COMMENT, JB2_END,
+    JB2_START,
+    JB2_NEW_IMAGE_LIBRARY,
+    JB2_NEW_LIBRARY,
+    JB2_NEW_IMAGE,
+    JB2_REFINE_IMAGE_LIBRARY,
+    JB2_REFINE_LIBRARY,
+    JB2_REFINE_IMAGE,
+    JB2_COPY_IMAGE,
+    JB2_NON_SYMBOL,
+    JB2_DICT_OR_RESET,
+    JB2_COMMENT,
+    JB2_END,
 };
 
 /* The integer contexts (spec 11.2.4, Table 7) */
 enum {
-    NUM_RECORD_TYPE, NUM_IMAGE_SIZE, NUM_MATCH_INDEX, NUM_SYMBOL_WIDTH,
-    NUM_SYMBOL_HEIGHT, NUM_WIDTH_DIFF, NUM_HEIGHT_DIFF, NUM_COLUMN, NUM_ROW,
-    NUM_SAME_LINE_COLUMN, NUM_SAME_LINE_ROW, NUM_NEW_LINE_COLUMN,
-    NUM_NEW_LINE_ROW, NUM_COMMENT_LENGTH, NUM_COMMENT_OCTET, NUM_DICT_SIZE,
+    NUM_RECORD_TYPE,
+    NUM_IMAGE_SIZE,
+    NUM_MATCH_INDEX,
+    NUM_SYMBOL_WIDTH,
+    NUM_SYMBOL_HEIGHT,
+    NUM_WIDTH_DIFF,
+    NUM_HEIGHT_DIFF,
+    NUM_COLUMN,
+    NUM_ROW,
+    NUM_SAME_LINE_COLUMN,
+    NUM_SAME_LINE_ROW,
+    NUM_NEW_LINE_COLUMN,
+    NUM_NEW_LINE_ROW,
+    NUM_COMMENT_LENGTH,
+    NUM_COMMENT_OCTET,
+    NUM_DICT_SIZE,
     NUM_CONTEXTS
 };
 
@@ -384,7 +407,10 @@ jb2_num(JB2 *d, int c, int low, int high, int *out) {
     uint32_t node = (uint32_t)c;
     int neg, vmin, vmax;
     if (low > high) return fail(d->err, "JB2 number range [%d, %d]", low, high);
-    if (low == high) { *out = low; return 0; }
+    if (low == high) {
+        *out = low;
+        return 0;
+    }
     /* Phase 1: the sign; a 0 means negative */
     neg = high < 0;
     if (low < 0 && high >= 0) neg = zp_decode(&d->zp, &d->nodes[node].ctx) == 0;
@@ -392,7 +418,10 @@ jb2_num(JB2 *d, int c, int low, int high, int *out) {
     /* v is |n| for n >= 0 and |n|-1 for n < 0 */
     vmin = MAX(low, 0);
     vmax = high;
-    if (neg) { vmin = -MIN(high, -1) - 1; vmax = -low - 1; }
+    if (neg) {
+        vmin = -MIN(high, -1) - 1;
+        vmax = -low - 1;
+    }
     /* Phase 2: which of the ranges 0, 1-2, 3-6, 7-14, ... v is in. The
      * spec's text says a 1 means v is in the range; it is a 0 that does. */
     for (int k = 0; k <= 18; k++) {
@@ -425,10 +454,8 @@ jb2_direct(JB2 *d, int w, int h) {
     if (!b) return NULL;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            int cx = at(b, x - 1, y - 2) << 9 | at(b, x, y - 2) << 8 | at(b, x + 1, y - 2) << 7 |
-                     at(b, x - 2, y - 1) << 6 | at(b, x - 1, y - 1) << 5 | at(b, x, y - 1) << 4 |
-                     at(b, x + 1, y - 1) << 3 | at(b, x + 2, y - 1) << 2 |
-                     at(b, x - 2, y) << 1 | at(b, x - 1, y);
+            int cx = at(b, x - 1, y - 2) << 9 | at(b, x, y - 2) << 8 | at(b, x + 1, y - 2) << 7 | at(b, x - 2, y - 1) << 6 | at(b, x - 1, y - 1) << 5 |
+                     at(b, x, y - 1) << 4 | at(b, x + 1, y - 1) << 3 | at(b, x + 2, y - 1) << 2 | at(b, x - 2, y) << 1 | at(b, x - 1, y);
             b->pix[(size_t)y * w + x] = (uint8_t)zp_decode(&d->zp, &d->direct[cx]);
         }
     }
@@ -446,11 +473,9 @@ jb2_refined(JB2 *d, int w, int h, const Bitmap *ref) {
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             int rx = x + dx, ry = y + dy;
-            int cx = at(b, x - 1, y - 1) << 10 | at(b, x, y - 1) << 9 | at(b, x + 1, y - 1) << 8 |
-                     at(b, x - 1, y) << 7 |
-                     at(ref, rx, ry - 1) << 6 |
-                     at(ref, rx - 1, ry) << 5 | at(ref, rx, ry) << 4 | at(ref, rx + 1, ry) << 3 |
-                     at(ref, rx - 1, ry + 1) << 2 | at(ref, rx, ry + 1) << 1 | at(ref, rx + 1, ry + 1);
+            int cx = at(b, x - 1, y - 1) << 10 | at(b, x, y - 1) << 9 | at(b, x + 1, y - 1) << 8 | at(b, x - 1, y) << 7 | at(ref, rx, ry - 1) << 6 |
+                     at(ref, rx - 1, ry) << 5 | at(ref, rx, ry) << 4 | at(ref, rx + 1, ry) << 3 | at(ref, rx - 1, ry + 1) << 2 | at(ref, rx, ry + 1) << 1 |
+                     at(ref, rx + 1, ry + 1);
             b->pix[(size_t)y * w + x] = (uint8_t)zp_decode(&d->zp, &d->refined[cx]);
         }
     }
@@ -483,7 +508,9 @@ jb2_place(JB2 *d, const Bitmap *b, int col, int top) {
 }
 
 static int
-median3(int a, int b, int c) { return MAX(MIN(a, b), MIN(MAX(a, b), c)); }
+median3(int a, int b, int c) {
+    return MAX(MIN(a, b), MIN(MAX(a, b), c));
+}
 
 /* Positions further than this from the page are corrupt data, which would
  * otherwise overflow as offsets add up symbol after symbol */
@@ -549,7 +576,10 @@ jb2_symbol(JB2 *d, int t) {
     const Bitmap *b;
     int w, h;
     switch (t) {
-        case JB2_NEW_IMAGE_LIBRARY: case JB2_NEW_LIBRARY: case JB2_NEW_IMAGE: case JB2_NON_SYMBOL:
+        case JB2_NEW_IMAGE_LIBRARY:
+        case JB2_NEW_LIBRARY:
+        case JB2_NEW_IMAGE:
+        case JB2_NON_SYMBOL:
             if (jb2_num(d, NUM_SYMBOL_WIDTH, 0, MAX_JB2, &w)) return -1;
             if (jb2_num(d, NUM_SYMBOL_HEIGHT, 0, MAX_JB2, &h)) return -1;
             if (check_size(w, h, d->err)) return -1;
@@ -575,8 +605,11 @@ jb2_symbol(JB2 *d, int t) {
         }
     }
     switch (t) {
-        case JB2_NEW_IMAGE_LIBRARY: case JB2_NEW_IMAGE: case JB2_REFINE_IMAGE_LIBRARY:
-        case JB2_REFINE_IMAGE: case JB2_COPY_IMAGE: {
+        case JB2_NEW_IMAGE_LIBRARY:
+        case JB2_NEW_IMAGE:
+        case JB2_REFINE_IMAGE_LIBRARY:
+        case JB2_REFINE_IMAGE:
+        case JB2_COPY_IMAGE: {
             int col, top;
             if (jb2_location(d, b->w, b->h, &col, &top)) return -1;
             if (jb2_place(d, b, col, top)) return -1;
@@ -591,7 +624,10 @@ jb2_symbol(JB2 *d, int t) {
         }
     }
     switch (t) {
-        case JB2_NEW_IMAGE_LIBRARY: case JB2_NEW_LIBRARY: case JB2_REFINE_IMAGE_LIBRARY: case JB2_REFINE_LIBRARY: {
+        case JB2_NEW_IMAGE_LIBRARY:
+        case JB2_NEW_LIBRARY:
+        case JB2_REFINE_IMAGE_LIBRARY:
+        case JB2_REFINE_LIBRARY: {
             Bitmap *tb = trim(d->pool, b, d->err);
             if (!tb || jb2_add_to_library(d, tb)) return -1;
         }
@@ -611,8 +647,7 @@ jb2_run(JB2 *d, const uint8_t *data, size_t len, const Bitmap **dict, size_t ndi
         int t;
         if (zp_exhausted(&d->zp)) return fail(d->err, "JB2 data ends without an end record");
         if (jb2_num(d, NUM_RECORD_TYPE, JB2_START, JB2_END, &t)) return -1;
-        if (!started && t != JB2_START && t != JB2_DICT_OR_RESET && t != JB2_COMMENT)
-            return fail(d->err, "JB2 record %d before the start", t);
+        if (!started && t != JB2_START && t != JB2_DICT_OR_RESET && t != JB2_COMMENT) return fail(d->err, "JB2 record %d before the start", t);
         switch (t) {
             case JB2_START: {
                 int w, h;
@@ -640,17 +675,18 @@ jb2_run(JB2 *d, const uint8_t *data, size_t len, const Bitmap **dict, size_t ndi
                 if (jb2_num(d, NUM_DICT_SIZE, 0, MAX_JB2, &n)) return -1;
                 if ((size_t)n > ndict) return fail(d->err, "JB2 needs %d shared symbols, has %zu", n, ndict);
                 d->nlib = 0;
-                for (int i = 0; i < n; i++) if (jb2_add_to_library(d, dict[i])) return -1;
+                for (int i = 0; i < n; i++)
+                    if (jb2_add_to_library(d, dict[i])) return -1;
                 break;
             }
             case JB2_COMMENT: {
                 int n, octet;
                 if (jb2_num(d, NUM_COMMENT_LENGTH, 0, MAX_JB2, &n)) return -1;
-                for (int i = 0; i < n; i++) if (jb2_num(d, NUM_COMMENT_OCTET, 0, 255, &octet)) return -1;
+                for (int i = 0; i < n; i++)
+                    if (jb2_num(d, NUM_COMMENT_OCTET, 0, 255, &octet)) return -1;
                 break;
             }
-            case JB2_END:
-                return 0;
+            case JB2_END: return 0;
             default:
                 if (jb2_symbol(d, t)) return -1;
         }
@@ -683,13 +719,36 @@ typedef struct {
 
 /* The spec's Table 4 */
 static const int32_t initial_steps[16] = {
-    0x04000, 0x08000, 0x08000, 0x10000, 0x10000, 0x10000, 0x20000, 0x20000,
-    0x20000, 0x40000, 0x40000, 0x40000, 0x80000, 0x40000, 0x40000, 0x80000,
+    0x04000,
+    0x08000,
+    0x08000,
+    0x10000,
+    0x10000,
+    0x10000,
+    0x20000,
+    0x20000,
+    0x20000,
+    0x40000,
+    0x40000,
+    0x40000,
+    0x80000,
+    0x40000,
+    0x40000,
+    0x80000,
 };
 
 /* Each band's first bucket and number of buckets (Table 2) */
 static const int band_buckets[10][2] = {
-    {0, 1}, {1, 1}, {2, 1}, {3, 1}, {4, 4}, {8, 4}, {12, 4}, {16, 16}, {32, 16}, {48, 16},
+    {0, 1},
+    {1, 1},
+    {2, 1},
+    {3, 1},
+    {4, 4},
+    {8, 4},
+    {12, 4},
+    {16, 16},
+    {32, 16},
+    {48, 16},
 };
 
 #define FLAG_ACTIVE 1
@@ -783,7 +842,8 @@ iw_block_band(IWComponent *c, ZP *zp, int32_t *coef, uint8_t *counts) {
             int n0 = 0;
             if (!(bucket_flags[j] & FLAG_POTENTIAL)) continue;
             if (c->band > 0) {
-                for (int i = 4 * j; i < 4 * j + 4; i++) if (coef[i]) n0++;
+                for (int i = 4 * j; i < 4 * j + 4; i++)
+                    if (coef[i]) n0++;
                 n0 = MIN(n0, 3);
             }
             decode_coefs[j] = (uint8_t)zp_decode(zp, &c->coef_ctx[c->band][band_active][n0]);
@@ -794,7 +854,8 @@ iw_block_band(IWComponent *c, ZP *zp, int32_t *coef, uint8_t *counts) {
             int active, np = 0;
             if (!decode_coefs[j]) continue;
             active = (bucket_flags[j] & FLAG_ACTIVE) ? 1 : 0;
-            for (int i = 16 * j; i < 16 * j + 16; i++) if (flags[i] == FLAG_POTENTIAL) np++;
+            for (int i = 16 * j; i < 16 * j + 16; i++)
+                if (flags[i] == FLAG_POTENTIAL) np++;
             for (int i = 16 * j; i < 16 * j + 16; i++) {
                 if (flags[i] != FLAG_POTENTIAL) continue;
                 if (zp_decode(zp, &c->activate_ctx[active][MIN(7, np)])) {
@@ -838,7 +899,8 @@ iw_bucket_band(IWComponent *c, ZP *zp, int32_t *coef, uint8_t *active) {
         for (int j = 0; j < n; j++) {
             int b = first + j, n0 = 0;
             if (before[j] == 16) continue;
-            for (int i = 4 * b; i < 4 * b + 4; i++) if (coef[i]) n0++;
+            for (int i = 4 * b; i < 4 * b + 4; i++)
+                if (coef[i]) n0++;
             decode_coefs[j] = (uint8_t)zp_decode(zp, &c->coef_ctx[c->band][band_active][MIN(n0, 3)]);
         }
         for (int j = 0; j < n; j++) {
@@ -878,7 +940,8 @@ iw44_decode(IW44 *im, const uint8_t *data, size_t len, Error *e) {
     if (len < 2) return fail(e, "IW44 chunk too short");
     serial = data[0];
     slices = data[1];
-    data += 2; len -= 2;
+    data += 2;
+    len -= 2;
     if (serial != im->serial) return fail(e, "IW44 chunk %d where %d was due", serial, im->serial);
     if (serial == 0) {
         if (len < 7) return fail(e, "IW44 header too short");
@@ -886,7 +949,8 @@ iw44_decode(IW44 *im, const uint8_t *data, size_t len, Error *e) {
         im->w = data[2] << 8 | data[3];
         im->h = data[4] << 8 | data[5];
         im->delay = data[6] & 0x7f;
-        data += 7; len -= 7;
+        data += 7;
+        len -= 7;
         if (!im->w || !im->h || (int64_t)im->w * im->h > MAX_IMAGE_PIXELS) return fail(e, "IW44 image of %dx%d", im->w, im->h);
         for (int i = 0; i < (im->gray ? 1 : 3); i++) {
             IWComponent *c = &im->comps[i];
@@ -978,7 +1042,10 @@ inverse_wavelet(int32_t *p, int w, int h, Error *e) {
 static int32_t *
 iw_plane(const IWComponent *c, int w, int h, Error *e) {
     int32_t *p = calloc((size_t)w * h, sizeof *p);
-    if (!p) { nomem(e); return NULL; }
+    if (!p) {
+        nomem(e);
+        return NULL;
+    }
     /* Reorder each block's coefficients into the plane (10.6.3) */
     for (int by = 0; by < c->blocks_high; by++) {
         for (int bx = 0; bx < c->blocks_wide; bx++) {
@@ -994,7 +1061,10 @@ iw_plane(const IWComponent *c, int w, int h, Error *e) {
             }
         }
     }
-    if (inverse_wavelet(p, w, h, e)) { free(p); return NULL; }
+    if (inverse_wavelet(p, w, h, e)) {
+        free(p);
+        return NULL;
+    }
     return p;
 }
 
@@ -1007,7 +1077,9 @@ to_byte(int32_t v) {
 }
 
 static inline uint8_t
-clamp8(int32_t v) { return (uint8_t)MAX(0, MIN(255, v)); }
+clamp8(int32_t v) {
+    return (uint8_t)MAX(0, MIN(255, v));
+}
 
 /* The layer as decoded so far, as RGB, rows top first */
 static uint8_t *
@@ -1015,9 +1087,16 @@ iw44_rgb(const IW44 *im, Error *e) {
     int w = im->w, h = im->h;
     int32_t *planes[3] = {NULL, NULL, NULL};
     uint8_t *rgb = NULL;
-    if (!im->started) { fail(e, "IW44 layer has no data"); return NULL; }
-    for (int i = 0; i < im->ncomps; i++) if (!(planes[i] = iw_plane(&im->comps[i], w, h, e))) goto end;
-    if (!(rgb = malloc((size_t)w * h * 3))) { nomem(e); goto end; }
+    if (!im->started) {
+        fail(e, "IW44 layer has no data");
+        return NULL;
+    }
+    for (int i = 0; i < im->ncomps; i++)
+        if (!(planes[i] = iw_plane(&im->comps[i], w, h, e))) goto end;
+    if (!(rgb = malloc((size_t)w * h * 3))) {
+        nomem(e);
+        goto end;
+    }
     for (int row = 0; row < h; row++) {
         size_t o = (size_t)(h - 1 - row) * w;
         uint8_t *d = rgb + (size_t)row * w * 3;
@@ -1046,7 +1125,8 @@ end:
  * samples: n is size/f rounded up (spec 7.1.3.2) */
 static int
 subsampling(int size, int n) {
-    for (int f = 1; f <= 12; f++) if ((size + f - 1) / f == n) return f;
+    for (int f = 1; f <= 12; f++)
+        if ((size + f - 1) / f == n) return f;
     return MAX(1, (size + n - 1) / MAX(1, n));
 }
 
@@ -1061,7 +1141,10 @@ positions(int n, int m, int f, int *k, int32_t *p) {
         int pos = MAX(0, (32 * x + f) / (2 * f) - shift);
         k[x] = pos >> 4;
         p[x] = pos & 15;
-        if (k[x] >= n - 1) { k[x] = n - 1; p[x] = 0; }
+        if (k[x] >= n - 1) {
+            k[x] = n - 1;
+            p[x] = 0;
+        }
     }
 }
 
@@ -1074,7 +1157,12 @@ upscale(const uint8_t *src, int sw, int sh, int f, int w, int h, Error *e) {
     int *kx = malloc(w * sizeof *kx), *ky = malloc(h * sizeof *ky);
     int32_t *px = malloc(w * sizeof *px), *py = malloc(h * sizeof *py), *line = malloc((size_t)3 * sw * sizeof *line);
     uint8_t *dst = malloc((size_t)w * h * 3);
-    if (!kx || !ky || !px || !py || !line || !dst) { nomem(e); free(dst); dst = NULL; goto end; }
+    if (!kx || !ky || !px || !py || !line || !dst) {
+        nomem(e);
+        free(dst);
+        dst = NULL;
+        goto end;
+    }
     positions(sw, w, f, kx, px);
     positions(sh, h, f, ky, py);
     for (int y = 0; y < h; y++) {
@@ -1090,13 +1178,18 @@ upscale(const uint8_t *src, int sw, int sh, int f, int w, int h, Error *e) {
         }
     }
 end:
-    free(kx); free(ky); free(px); free(py); free(line);
+    free(kx);
+    free(ky);
+    free(px);
+    free(py);
+    free(line);
     return dst;
 }
 
 static void
 apply_lut(uint8_t *rgb, size_t n, const uint8_t *lut) {
-    if (lut) for (size_t i = 0; i < n; i++) rgb[i] = lut[rgb[i]];
+    if (lut)
+        for (size_t i = 0; i < n; i++) rgb[i] = lut[rgb[i]];
 }
 
 /* Paints the mask's pixels from fg, black without it. Unlike the
@@ -1145,7 +1238,12 @@ blit_groups(const Blit *blits, size_t nblits, const Palette *pal, Error *e) {
     int32_t *groups = malloc(MAX(nblits, 1) * sizeof *groups), *open = malloc(ncolors * sizeof *open);
     int *open_colors = malloc(ncolors * sizeof *open_colors), nopen = 0;
     int *last_x = malloc(MAX(nblits, 1) * sizeof *last_x), ngroups = 0;
-    if (!groups || !open || !open_colors || !last_x) { nomem(e); free(groups); groups = NULL; goto end; }
+    if (!groups || !open || !open_colors || !last_x) {
+        nomem(e);
+        free(groups);
+        groups = NULL;
+        goto end;
+    }
     for (int c = 0; c < ncolors; c++) open[c] = -1;
     for (size_t i = 0; i < nblits; i++) {
         int col = MIN(blit_color(pal, i), ncolors - 1);
@@ -1162,7 +1260,11 @@ blit_groups(const Blit *blits, size_t nblits, const Palette *pal, Error *e) {
         }
         if (open[col] >= 0 && blits[i].x < last_x[open[col]]) {
             open[col] = -1;
-            for (int j = 0; j < nopen; j++) if (open_colors[j] == col) { open_colors[j] = open_colors[--nopen]; break; }
+            for (int j = 0; j < nopen; j++)
+                if (open_colors[j] == col) {
+                    open_colors[j] = open_colors[--nopen];
+                    break;
+                }
         }
         g = open[col];
         if (g < 0) {
@@ -1174,7 +1276,9 @@ blit_groups(const Blit *blits, size_t nblits, const Palette *pal, Error *e) {
         last_x[g] = blits[i].x;
     }
 end:
-    free(open); free(open_colors); free(last_x);
+    free(open);
+    free(open_colors);
+    free(last_x);
     return groups;
 }
 
@@ -1188,9 +1292,15 @@ paint_blits(uint8_t *dst, const Bitmap *mask, const Blit *blits, size_t nblits, 
     /* the first group that painted each pixel, plus one; more lists any
      * others, for the rare pixels several paint */
     int32_t *seen = calloc(MAX(npix, 1), sizeof *seen), *groups = NULL;
-    struct { size_t pixel; int32_t group; } *more = NULL;
+    struct {
+        size_t pixel;
+        int32_t group;
+    } *more = NULL;
     size_t nmore = 0, capmore = 0;
-    if (!sum || !seen) { nomem(e); goto end; }
+    if (!sum || !seen) {
+        nomem(e);
+        goto end;
+    }
     if (!(groups = blit_groups(blits, nblits, pal, e))) goto end;
     for (size_t i = 0; i < nblits; i++) {
         int32_t g = groups[i];
@@ -1211,12 +1321,19 @@ paint_blits(uint8_t *dst, const Bitmap *mask, const Blit *blits, size_t nblits, 
                 } else if (seen[o] == g + 1) {
                     continue;
                 } else {
-                    for (size_t m = 0; m < nmore; m++) if (more[m].pixel == o && more[m].group == g) { dup = 1; break; }
+                    for (size_t m = 0; m < nmore; m++)
+                        if (more[m].pixel == o && more[m].group == g) {
+                            dup = 1;
+                            break;
+                        }
                     if (dup) continue;
                     if (nmore == capmore) {
                         size_t cap = capmore ? 2 * capmore : 256;
                         void *p = realloc(more, cap * sizeof *more);
-                        if (!p) { nomem(e); goto end; }
+                        if (!p) {
+                            nomem(e);
+                            goto end;
+                        }
                         more = p;
                         capmore = cap;
                     }
@@ -1227,10 +1344,14 @@ paint_blits(uint8_t *dst, const Bitmap *mask, const Blit *blits, size_t nblits, 
             }
         }
     }
-    for (size_t i = 0; i < npix; i++) if (mask->pix[i]) memcpy(dst + 3 * i, sum + 3 * i, 3);
+    for (size_t i = 0; i < npix; i++)
+        if (mask->pix[i]) memcpy(dst + 3 * i, sum + 3 * i, 3);
     ret = 0;
 end:
-    free(sum); free(seen); free(groups); free(more);
+    free(sum);
+    free(seen);
+    free(groups);
+    free(more);
     return ret;
 }
 /* }}} */
@@ -1258,7 +1379,11 @@ get_buffers(PyObject *seq, Buffers *b) {
     n = PySequence_Fast_GET_SIZE(fast);
     b->items = PyMem_Calloc(MAX(n, 1), sizeof *b->items);
     b->n = 0;
-    if (!b->items) { Py_DECREF(fast); PyErr_NoMemory(); return -1; }
+    if (!b->items) {
+        Py_DECREF(fast);
+        PyErr_NoMemory();
+        return -1;
+    }
     for (Py_ssize_t i = 0; i < n; i++) {
         if (PyObject_GetBuffer(PySequence_Fast_GET_ITEM(fast, i), &b->items[i], PyBUF_SIMPLE)) {
             Py_DECREF(fast);
@@ -1286,7 +1411,10 @@ decode_mask(const Py_buffer *sjbz, const Py_buffer *djbz, Pool *pool, JB2 *img, 
     dict.err = e;
     img->pool = pool;
     img->err = e;
-    if (djbz && djbz->buf && jb2_run(&dict, djbz->buf, djbz->len, NULL, 0, 1)) { jb2_free(&dict); return -1; }
+    if (djbz && djbz->buf && jb2_run(&dict, djbz->buf, djbz->len, NULL, 0, 1)) {
+        jb2_free(&dict);
+        return -1;
+    }
     ret = jb2_run(img, sjbz->buf, sjbz->len, dict.library, dict.nlib, 0);
     jb2_free(&dict);
     return ret;
@@ -1296,8 +1424,12 @@ static uint8_t *
 decode_layer(const Buffers *chunks, int *w, int *h, Error *e) {
     IW44 im = {0};
     uint8_t *rgb = NULL;
-    for (Py_ssize_t i = 0; i < chunks->n; i++) if (iw44_decode(&im, chunks->items[i].buf, chunks->items[i].len, e)) goto end;
-    if ((rgb = iw44_rgb(&im, e))) { *w = im.w; *h = im.h; }
+    for (Py_ssize_t i = 0; i < chunks->n; i++)
+        if (iw44_decode(&im, chunks->items[i].buf, chunks->items[i].len, e)) goto end;
+    if ((rgb = iw44_rgb(&im, e))) {
+        *w = im.w;
+        *h = im.h;
+    }
 end:
     iw44_free(&im);
     return rgb;
@@ -1312,9 +1444,9 @@ py_decode_jb2(PyObject *self, PyObject *args) {
     PyObject *ans = NULL;
     int ok;
     if (!PyArg_ParseTuple(args, "y*|z*", &sjbz, &djbz)) return NULL;
-    Py_BEGIN_ALLOW_THREADS
+    Py_BEGIN_ALLOW_THREADS;
     ok = decode_mask(&sjbz, &djbz, &pool, &img, &e) == 0;
-    Py_END_ALLOW_THREADS
+    Py_END_ALLOW_THREADS;
     if (ok) ans = Py_BuildValue("iiy#", img.image->w, img.image->h, (const char *)img.image->pix, (Py_ssize_t)img.image->w * img.image->h);
     else set_error(&e);
     jb2_free(&img);
@@ -1333,11 +1465,14 @@ py_decode_iw44(PyObject *self, PyObject *args) {
     int w = 0, h = 0;
     if (!PyArg_ParseTuple(args, "O", &seq)) return NULL;
     if (get_buffers(seq, &chunks)) return NULL;
-    Py_BEGIN_ALLOW_THREADS
+    Py_BEGIN_ALLOW_THREADS;
     rgb = decode_layer(&chunks, &w, &h, &e);
-    Py_END_ALLOW_THREADS
+    Py_END_ALLOW_THREADS;
     release_buffers(&chunks);
-    if (!rgb) { set_error(&e); return NULL; }
+    if (!rgb) {
+        set_error(&e);
+        return NULL;
+    }
     ans = Py_BuildValue("iiy#", w, h, (const char *)rgb, (Py_ssize_t)w * h * 3);
     free(rgb);
     return ans;
@@ -1380,7 +1515,10 @@ render(const PageData *p, Error *e) {
         if (!dst) goto fail;
         apply_lut(dst, n, p->lut);
     } else {
-        if (!(dst = malloc(MAX(n, 1)))) { nomem(e); goto fail; }
+        if (!(dst = malloc(MAX(n, 1)))) {
+            nomem(e);
+            goto fail;
+        }
         memset(dst, 255, n);
     }
     if (has_mask) {
@@ -1395,7 +1533,8 @@ fail:
     free(dst);
     dst = NULL;
 end:
-    free(bg); free(fg);
+    free(bg);
+    free(fg);
     jb2_free(&mask);
     pool_free(&pool);
     return dst;
@@ -1436,9 +1575,9 @@ py_render_page(PyObject *self, PyObject *args) {
     p.pal.ncolors = colors.obj ? (int)(colors.len / 3) : 0;
     p.pal.index = index.obj ? index.buf : NULL;
     p.pal.nindex = index.obj ? (size_t)index.len / 2 : 0;
-    Py_BEGIN_ALLOW_THREADS
+    Py_BEGIN_ALLOW_THREADS;
     rgb = render(&p, &e);
-    Py_END_ALLOW_THREADS
+    Py_END_ALLOW_THREADS;
     if (rgb) ans = PyBytes_FromStringAndSize((const char *)rgb, (Py_ssize_t)w * h * 3);
     else set_error(&e);
     free(rgb);
@@ -1454,24 +1593,32 @@ end:
 }
 
 static PyMethodDef methods[] = {
-    {"render_page", py_render_page, METH_VARARGS,
+    {"render_page",
+     py_render_page,
+     METH_VARARGS,
      "render_page(width, height, gamma_table, sjbz, djbz, bg44_chunks, fg44_chunks, palette_colors, palette_index) -> bytes\n\n"
      "Render a page of width x height pixels, before its rotation, as RGB rows top first. "
      "gamma_table is None or 256 bytes. sjbz and djbz are the mask and its shared dictionary, or None. "
      "bg44_chunks and fg44_chunks are sequences of the IW44 chunks of the background and the foreground. "
      "palette_colors is None or the RGB triples of the FGbz chunk, gamma corrected, "
      "palette_index None or the 16-bit big endian color of each blit."},
-    {"decode_jb2", py_decode_jb2, METH_VARARGS,
+    {"decode_jb2",
+     py_decode_jb2,
+     METH_VARARGS,
      "decode_jb2(sjbz, djbz=None) -> (width, height, pixels)\n\n"
      "Decode a JB2 image, one byte per pixel, 1 for black, rows top first."},
-    {"decode_iw44", py_decode_iw44, METH_VARARGS,
+    {"decode_iw44",
+     py_decode_iw44,
+     METH_VARARGS,
      "decode_iw44(chunks) -> (width, height, rgb)\n\n"
      "Decode the IW44 chunks of a layer as RGB rows top first."},
     {NULL, NULL, 0, NULL},
 };
 
 static int
-exec_module(PyObject *module) { return 0; }
+exec_module(PyObject *module) {
+    return 0;
+}
 
 static PyModuleDef_Slot slots[] = {{Py_mod_exec, exec_module}, {0, NULL}};
 
