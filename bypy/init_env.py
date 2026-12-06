@@ -110,7 +110,30 @@ def read_cal_file(name):
         return f.read().decode('utf-8')
 
 
-def initialize_constants():
+CLI_ENTRY_POINTS = frozenset({'calibre-debug', 'calibre-parallel', 'calibredb', 'ebook-convert', 'ebook-meta'})
+
+
+def no_qt_build(args):
+    return args.extra_program_data == 'no-qt'
+
+
+def mark_cli_build(resources):
+    # The marker travels with the bundle and also applies to spawned workers.
+    with open(os.path.join(resources, 'cli-only'), 'w'):
+        pass
+
+
+def omit_qt_packages(python_dir):
+    for entry in os.scandir(python_dir):
+        if entry.is_dir() and is_qt_package(entry.name):
+            shutil.rmtree(entry.path)
+
+
+def is_qt_package(name):
+    return name == 'qt' or name.lower().startswith('pyqt6')
+
+
+def initialize_constants(cli_only=False):
     calibre_constants = {}
     src = read_cal_file('constants.py')
     nv = re.search(r'numeric_version\s+=\s+\((\d+), (\d+), (\d+)\)', src)
@@ -161,10 +184,13 @@ def initialize_constants():
     calibre_constants['scripts'] = scripts = {}
     for x in ('console', 'gui'):
         y = x + '_scripts'
-        basenames[x] = list(map(e2b, entry_points[y]))
-        functions[x] = list(map(e2f, entry_points[y]))
-        modules[x] = list(map(e2m, entry_points[y]))
-        scripts[x] = list(map(e2s, entry_points[y]))
+        eps = entry_points[y]
+        if cli_only:
+            eps = [ep for ep in eps if x == 'console' and e2b(ep) in CLI_ENTRY_POINTS]
+        basenames[x] = list(map(e2b, eps))
+        functions[x] = list(map(e2f, eps))
+        modules[x] = list(map(e2m, eps))
+        scripts[x] = list(map(e2s, eps))
 
     src = read_cal_file('ebooks/__init__.py')
     be_match = re.search(
@@ -230,6 +256,8 @@ def build_c_extensions(ext_dir, args):
     ]
     if args.build_only:
         cmd.extend(('--only', args.build_only))
+    if no_qt_build(args):
+        cmd.append('--no-qt')
     rc = run(*cmd, COMPILER_CWD=bdir)
     if rc != 0:
         print('Building of calibre C extensions failed, returncode:', rc, 'Failing cmd:', cmd, file=sys.stderr)
@@ -239,8 +267,11 @@ def build_c_extensions(ext_dir, args):
     return ext_dir
 
 
-def run_tests(path_to_calibre_debug, cwd_on_failure):
-    ret = run(path_to_calibre_debug, '--test-build')
+def run_tests(path_to_calibre_debug, cwd_on_failure, cli_only=False):
+    if cli_only:
+        ret = run(PYTHON, os.path.join(CALIBRE_DIR, 'bypy', 'cli_smoke.py'), path_to_calibre_debug)
+    else:
+        ret = run(path_to_calibre_debug, '--test-build')
     if ret != 0:
         os.chdir(cwd_on_failure)
         print(

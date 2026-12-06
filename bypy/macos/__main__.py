@@ -28,7 +28,8 @@ from bypy.utils import current_dir, get_arches_in_binary, mkdtemp, py_compile, t
 
 abspath, join, basename, dirname = os.path.abspath, os.path.join, os.path.basename, os.path.dirname
 iv = globals()['init_env']
-calibre_constants = iv['calibre_constants']
+cli_only = iv['no_qt_build'](globals()['args'])
+calibre_constants = iv['initialize_constants'](True) if cli_only else iv['calibre_constants']
 QT_DLLS, QT_PLUGINS, PYQT_MODULES = iv['QT_DLLS'], iv['QT_PLUGINS'], iv['PYQT_MODULES']
 QT_MAJOR = iv['QT_MAJOR']
 py_ver = '.'.join(map(str, python_major_minor_version()))
@@ -214,7 +215,8 @@ class Freeze:
             self.add_python_framework()
             self.add_site_packages()
             self.add_stdlib()
-            self.add_qt_frameworks()
+            if not cli_only:
+                self.add_qt_frameworks()
             self.add_calibre_plugins()
             self.add_podofo()
             self.add_poppler()
@@ -229,24 +231,26 @@ class Freeze:
         self.create_exe()
         if not test_launchers and not self.dont_strip:
             self.strip_files()
-        if not test_launchers:
+        if not test_launchers and not cli_only:
             self.create_gui_apps()
 
         self.run_tests()
-        ret = self.makedmg(self.build_dir, APPNAME + '-' + VERSION)
+        ret = self.makedmg(self.build_dir, APPNAME + ('-cli-' if cli_only else '-') + VERSION)
 
         return ret
 
     @flush
     def run_tests(self):
         print('Running tests...', flush=True)
-        self.test_runner(join(self.contents_dir, 'MacOS', 'calibre-debug'), self.contents_dir)
+        self.test_runner(join(self.contents_dir, 'MacOS', 'calibre-debug'), self.contents_dir, cli_only=cli_only)
 
     @flush
     def add_resources(self):
         shutil.copytree('resources', join(self.resources_dir,
                                                   'resources'))
         iv['copy_langtool_resources'](join(self.resources_dir, 'resources', 'langtool'))
+        if cli_only:
+            iv['mark_cli_build'](join(self.resources_dir, 'resources'))
 
     @flush
     def strip_files(self):
@@ -480,6 +484,10 @@ class Freeze:
             LSApplicationCategoryType='public.app-category.productivity',
             LSEnvironment=env
         )
+        if cli_only:
+            # The CLI bundle must not take over document and URL handling.
+            pl.update(CFBundleIdentifier='net.kovidgoyal.calibre.cli', CFBundleExecutable='calibre-debug')
+            del pl['CFBundleDocumentTypes'], pl['CFBundleURLTypes']
         with open(join(self.contents_dir, 'Info.plist'), 'wb') as p:
             plistlib.dump(pl, p)
 
@@ -662,6 +670,8 @@ class Freeze:
 
     @flush
     def filter_package(self, name):
+        if cli_only and iv['is_qt_package'](name):
+            return True
         return name in ('Cython', 'modulegraph', 'macholib', 'py2app',
                         'bdist_mpkg', 'altgraph')
 
@@ -863,10 +873,11 @@ class Freeze:
 
 
 def main(args, ext_dir, test_runner):
-    build_dir = abspath(join(mkdtemp('frozen-'), APPNAME + '.app'))
+    bundle_name = APPNAME + ('-cli.app' if cli_only else '.app')
+    build_dir = abspath(join(mkdtemp('frozen-'), bundle_name))
     inc_dir = abspath(mkdtemp('include'))
     if args.skip_tests:
-        def test_runner(*a):
+        def test_runner(*a, **kw):
             return None
     Freeze(build_dir, ext_dir, inc_dir, test_runner, dont_strip=args.dont_strip, sign_installers=args.sign_installers, notarize=args.notarize)
 

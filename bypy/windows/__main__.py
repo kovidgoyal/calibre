@@ -23,7 +23,8 @@ from bypy.sign_server import sign_file_in_client
 from bypy.authenticode import has_signature
 
 iv = globals()['init_env']
-calibre_constants = iv['calibre_constants']
+cli_only = iv['no_qt_build'](globals()['args'])
+calibre_constants = iv['initialize_constants'](True) if cli_only else iv['calibre_constants']
 QT_PREFIX = os.path.join(PREFIX, 'qt')
 QT_DLLS, QT_PLUGINS, PYQT_MODULES = iv['QT_DLLS'], iv['QT_PLUGINS'], iv['PYQT_MODULES']
 
@@ -131,6 +132,8 @@ def freeze(env, ext_dir, incdir):
         shutil.rmtree(tgt)
     shutil.copytree(j(env.src_root, 'resources'), tgt)
     langtool_resources = iv['copy_langtool_resources'](j(tgt, 'langtool'))
+    if cli_only:
+        iv['mark_cli_build'](tgt)
 
     printf('\tAdding misc binary deps')
 
@@ -168,29 +171,15 @@ def freeze(env, ext_dir, incdir):
         copybin(x)
     for f in walk(os.path.join(env.python_base, 'Lib')):
         q = f.lower()
+        if cli_only and any(iv['is_qt_package'](part) for part in q.split(os.sep)):
+            continue
         if q.endswith('.dll') and 'scintilla' not in q and 'pyqtbuild' not in q:
             copybin(f)
     ext_map = extract_extension_modules(ext_dir, env.dll_dir)
     ext_map.update(extract_extension_modules(j(env.python_base, 'DLLs'), env.dll_dir, move=False))
 
-    printf('Adding Qt...')
-    for x in QT_DLLS:
-        copybin(os.path.join(QT_PREFIX, 'bin', x + '.dll'))
-    copybin(os.path.join(QT_PREFIX, 'bin', 'QtWebEngineProcess.exe'))
-    plugdir = j(QT_PREFIX, 'plugins')
-    tdir = j(env.app_base, 'plugins')
-    for d in QT_PLUGINS:
-        imfd = os.path.join(plugdir, d)
-        tg = os.path.join(tdir, d)
-        if os.path.exists(tg):
-            shutil.rmtree(tg)
-        shutil.copytree(imfd, tg)
-    for f in walk(tdir):
-        if not f.lower().endswith('.dll'):
-            os.remove(f)
-    for data_file in os.listdir(j(QT_PREFIX, 'resources')):
-        shutil.copy2(j(QT_PREFIX, 'resources', data_file), j(env.app_base, 'resources'))
-    shutil.copytree(j(QT_PREFIX, 'translations'), j(env.app_base, 'translations'))
+    if not cli_only:
+        copy_qt(env, copybin)
 
     printf('Adding python...')
 
@@ -198,7 +187,7 @@ def freeze(env, ext_dir, incdir):
         ans = []
         for x in items:
             ext = os.path.splitext(x)[1].lower()
-            if ext in ('.dll', '.chm', '.htm', '.txt'):
+            if ext in ('.dll', '.chm', '.htm', '.txt') or (cli_only and iv['is_qt_package'](x)):
                 ans.append(x)
         return ans
 
@@ -208,6 +197,8 @@ def freeze(env, ext_dir, incdir):
 
     printf('Adding calibre sources...')
     for x in glob.glob(j(CALIBRE_DIR, 'src', '*')):
+        if cli_only and iv['is_qt_package'](b(x)):
+            continue
         if os.path.isdir(x):
             if os.path.exists(os.path.join(x, '__init__.py')):
                 shutil.copytree(x, j(sp_dir, b(x)), ignore=shutil.ignore_patterns('*.pyc', '*.pyo'))
@@ -230,6 +221,26 @@ def freeze(env, ext_dir, incdir):
     freeze_python(env.lib_dir, env.dll_dir, incdir, ext_map, develop_mode_env_var='CALIBRE_DEVELOP_FROM')
     shutil.rmtree(env.lib_dir)
 
+
+def copy_qt(env, copybin):
+    printf('Adding Qt...')
+    for x in QT_DLLS:
+        copybin(os.path.join(QT_PREFIX, 'bin', x + '.dll'))
+    copybin(os.path.join(QT_PREFIX, 'bin', 'QtWebEngineProcess.exe'))
+    plugdir = j(QT_PREFIX, 'plugins')
+    tdir = j(env.app_base, 'plugins')
+    for d in QT_PLUGINS:
+        imfd = os.path.join(plugdir, d)
+        tg = os.path.join(tdir, d)
+        if os.path.exists(tg):
+            shutil.rmtree(tg)
+        shutil.copytree(imfd, tg)
+    for f in walk(tdir):
+        if not f.lower().endswith('.dll'):
+            os.remove(f)
+    for data_file in os.listdir(j(QT_PREFIX, 'resources')):
+        shutil.copy2(j(QT_PREFIX, 'resources', data_file), j(env.app_base, 'resources'))
+    shutil.copytree(j(QT_PREFIX, 'translations'), j(env.app_base, 'translations'))
 
 def embed_manifests(env):
     printf('Embedding remaining manifests...')
@@ -517,9 +528,11 @@ def copy_crt_and_d3d(env):
         raise SystemExit('Windows 10 Universal CRT redistributable not found at: %r' % sdk_path)
     d3d_path = os.path.join(
         worker_env['WINDOWSSDKDIR'], 'Redist', 'D3D', plat)
-    if not os.path.exists(d3d_path):
+    if not cli_only and not os.path.exists(d3d_path):
         raise SystemExit('Windows 10 D3D redistributable not found at: %r' % d3d_path)
-    if is_arm64:
+    if cli_only:
+        mesa_path = ''
+    elif is_arm64:
         # Qt does not provide a prebuilt software OpenGL renderer for ARM64, so
         # it is optional
         mesa_path = os.path.join(os.environ['MESA'], 'arm64', 'opengl32sw.dll')
@@ -536,9 +549,10 @@ def copy_crt_and_d3d(env):
         dest = os.path.join(env.dll_dir, b(dll))
         os.chmod(dest, stat.S_IRWXU)
 
-    for dll in glob.glob(os.path.join(d3d_path, '*.dll')):
-        if os.path.basename(dll).lower().startswith('d3dcompiler_'):
-            copy_dll(dll)
+    if not cli_only:
+        for dll in glob.glob(os.path.join(d3d_path, '*.dll')):
+            if os.path.basename(dll).lower().startswith('d3dcompiler_'):
+                copy_dll(dll)
     if mesa_path:
         copy_dll(mesa_path)
     for dll in glob.glob(os.path.join(sdk_path, '*.dll')):
@@ -573,7 +587,12 @@ def main():
     if args.sign_installers:
         sign_all_pe_files(env)
     if not args.skip_tests:
-        run_tests(os.path.join(env.base, 'calibre-debug.exe'), env.base)
+        run_tests(os.path.join(env.base, 'calibre-debug.exe'), env.base, cli_only=cli_only)
+    if cli_only:
+        # The MSI and portable installer assume the desktop programs exist.
+        name = f'{APPNAME}-cli-{VERSION}-{machine.lower()}'
+        shutil.make_archive(j(env.dist, name), 'zip', root_dir=env.base)
+        return
     create_installer(env, args.compression_level)
     if not is_arm64:
         build_portable(env)

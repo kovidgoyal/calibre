@@ -122,8 +122,6 @@ class CoverManager:
         title = str(m.title[0])
         authors = [str(x) for x in m.creator if x.role == 'aut']
         try:
-            from calibre.ebooks.covers import create_cover
-
             series: str | None = None
             series_index: float | None = None
             if m.series:
@@ -131,7 +129,17 @@ class CoverManager:
                     series, series_index = str(m.series[0]), float(str(m.series_index[0]))
                 except IndexError, ValueError:
                     pass
-            img_data = create_cover(title, authors, series, series_index)
+            from calibre.constants import cli_only
+
+            if cli_only:
+                from calibre.ebooks import calibre_cover
+                from calibre.ebooks.metadata import authors_to_string
+
+                img_data = calibre_cover(title, authors_to_string(authors), series)
+            else:
+                from calibre.ebooks.covers import create_cover
+
+                img_data = create_cover(title, authors, series, series_index)
             id, href = self.oeb.manifest.generate('cover', 'cover_image.jpg')
             item = self.oeb.manifest.add(id, href, cast('str', guess_type('t.jpg')[0]), data=img_data)
             m.clear('cover')

@@ -258,7 +258,7 @@ class MOBIOutput(OutputFormatPlugin):
         from calibre.ebooks.mobi.mobiml import MobiMLizer
         from calibre.ebooks.oeb.transforms.htmltoc import HTMLTOCAdder
         from calibre.ebooks.oeb.transforms.manglecase import CaseMangler
-        from calibre.ebooks.oeb.transforms.rasterize import SVGRasterizer, Unavailable
+        from calibre.constants import cli_only
 
         opts, oeb = self.opts, self.oeb
         if not opts.no_inline_toc:
@@ -266,14 +266,20 @@ class MOBIOutput(OutputFormatPlugin):
             tocadder(oeb, opts)
         mangler = CaseMangler()
         mangler(oeb, opts)
-        try:
-            rasterizer = SVGRasterizer()
-            rasterizer(oeb, opts)
-        except Unavailable:
-            self.log.warn('SVG rasterizer unavailable, SVG will not be converted')
+        if cli_only:
+            if any(item.media_type == 'image/svg+xml' for item in oeb.manifest):
+                self.log.warn('SVG images are not rasterized for MOBI in the CLI build')
         else:
-            # Add rasterized SVG images
-            resources.add_extra_images()
+            from calibre.ebooks.oeb.transforms.rasterize import SVGRasterizer, Unavailable
+
+            try:
+                rasterizer = SVGRasterizer()
+                rasterizer(oeb, opts)
+            except Unavailable:
+                self.log.warn('SVG rasterizer unavailable, SVG will not be converted')
+            else:
+                # Add rasterized SVG images
+                resources.add_extra_images()
         if hasattr(self.oeb, 'inserted_metadata_jacket'):
             self.workaround_fire_bugs(self.oeb.inserted_metadata_jacket)
         mobimlizer = MobiMLizer(ignore_tables=opts.linearize_tables)

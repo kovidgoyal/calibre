@@ -69,10 +69,12 @@ def build_only(which, bitness, spec, shutdown=False):
     return dist
 
 
-def build_single(which='windows', bitness='64', shutdown=True, sign_installers=True, notarize=True, compression_level='9', dont_strip=False):
+def build_single(which='windows', bitness='64', shutdown=True, sign_installers=True, notarize=True, compression_level='9', dont_strip=False, no_qt=False):
     base, bypy = get_paths()
     exe = get_exe()
     cmd = get_cmd(exe, bypy, which, bitness, sign_installers, notarize, compression_level=compression_level, dont_strip=dont_strip)
+    if no_qt:
+        cmd.extend(('--extra-program-data', 'no-qt'))
     ret = subprocess.Popen(cmd).wait()
     if ret != 0:
         raise SystemExit(ret)
@@ -116,16 +118,21 @@ class BuildInstaller(Command):
         parser.add_option('--dont-notarize', default=False, action='store_true', help='Do not notarize the installers')
         parser.add_option('--compression-level', default='9', choices=list('123456789'), help='Do not notarize the installers')
         parser.add_option('--dont-strip', default=False, action='store_true', help='Do not strip the binaries')
+        parser.add_option('--no-qt', default=False, action='store_true', help='Build the ebook and library CLI without Qt')
 
     def run(self, opts):
+        self.build_arch(self.BITNESS, opts)
+
+    def build_arch(self, bitness, opts):
         build_single(
             self.OS,
-            self.BITNESS,
+            bitness,
             not opts.dont_shutdown,
             not opts.dont_sign,
             not opts.dont_notarize,
             compression_level=opts.compression_level,
             dont_strip=opts.dont_strip,
+            no_qt=opts.no_qt,
         )
 
 
@@ -137,7 +144,10 @@ class BuildInstallers(BuildInstaller):
         # Each architecture is built in its own VM, so shut down each VM after
         # its build is done
         for bitness in self.ALL_ARCHES:
-            build_single(self.OS, bitness, not opts.dont_shutdown)
+            if opts.no_qt:
+                self.build_arch(bitness, opts)
+            else:
+                build_single(self.OS, bitness, not opts.dont_shutdown)
 
 
 class Linux64(BuildInstaller):

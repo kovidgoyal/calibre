@@ -38,6 +38,7 @@ isbsd = isfreebsd or isnetbsd or isdragonflybsd
 ishaiku = 'haiku' in _plat
 islinux = not (iswindows or ismacos or isbsd or ishaiku)
 isfrozen = hasattr(sys, 'frozen')
+cli_only = hasattr(sys, 'resources_location') and os.path.isfile(os.path.join(sys.resources_location, 'cli-only'))
 isunix = ismacos or islinux or ishaiku
 isportable = hasenv('CALIBRE_PORTABLE_BUILD')
 ispy3 = sys.version_info.major > 2

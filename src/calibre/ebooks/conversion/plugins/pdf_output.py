@@ -8,6 +8,7 @@ import glob
 import os
 from typing import TYPE_CHECKING
 
+from calibre.constants import cli_only
 from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation, OutputFormatPlugin
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.localization import _
@@ -223,11 +224,23 @@ class PDFOutput(OutputFormatPlugin):
         ),
     }
 
+    if cli_only:
+        # Keep the command help aligned with the options the CLI renderer uses.
+        options = {opt for opt in options if opt.option.name in {
+            'paper_size', 'pdf_default_font_size', 'pdf_page_margin_left',
+            'pdf_page_margin_top', 'pdf_page_margin_right', 'pdf_page_margin_bottom',
+        }}
+
     def renderer_base_font_size(self, opts: Values) -> float | None:
         # The default font size of the HTML renderer, converted from px to pt
         return float(opts.pdf_default_font_size) * 0.75
 
     def specialize_options(self, log: Log, opts: Values, input_fmt: str) -> None:
+        if cli_only:
+            from calibre.ebooks.pdf.cli import weasyprint_executable
+
+            weasyprint_executable()
+            return
         # Ensure Qt is setup to be used with WebEngine
         # specialize_options is called early enough in the pipeline
         # that hopefully no Qt application has been constructed as yet
@@ -246,6 +259,11 @@ class PDFOutput(OutputFormatPlugin):
             opts.margin_left = opts.margin_right = opts.margin_top = opts.margin_bottom = -1
 
     def convert(self, oeb_book: OEBBook, output: str, input_plugin: InputFormatPlugin, opts: Values, log: Log) -> None:
+        if cli_only:
+            from calibre.ebooks.pdf.cli import convert
+
+            convert(oeb_book, output, opts)
+            return
         output_path = output
         self.stored_page_margins = getattr(opts, '_stored_page_margins', {})
 

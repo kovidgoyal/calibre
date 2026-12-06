@@ -250,6 +250,12 @@ def calibre_cover(
     title = normalize(title)
     author_string = normalize(author_string)
     series_string = normalize(series_string)
+    from calibre.constants import cli_only
+
+    if cli_only:
+        from calibre.utils.img_cli import create_cover
+
+        return create_cover(title, author_string, series_string, output_format)
     from calibre.ebooks.covers import calibre_cover2
     from calibre.utils.img import image_to_data
 

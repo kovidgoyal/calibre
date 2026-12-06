@@ -24,7 +24,8 @@ py_ver = '.'.join(map(str, python_major_minor_version()))
 QT_PREFIX = os.path.join(PREFIX, 'qt')
 FFMPEG_PREFIX = os.path.join(PREFIX, 'ffmpeg', 'lib')
 iv = globals()['init_env']
-calibre_constants = iv['calibre_constants']
+cli_only = iv['no_qt_build'](globals()['args'])
+calibre_constants = iv['initialize_constants'](True) if cli_only else iv['calibre_constants']
 QT_DLLS, QT_PLUGINS, PYQT_MODULES = iv['QT_DLLS'], iv['QT_PLUGINS'], iv['PYQT_MODULES']
 qt_get_dll_path = partial(get_dll_path, loc=os.path.join(QT_PREFIX, 'lib'))
 ffmpeg_get_dll_path = partial(get_dll_path, loc=FFMPEG_PREFIX)
@@ -63,7 +64,7 @@ def binary_includes():
             # distros do not have libstdc++.so.6, so it should be safe to leave it out.
             # https://gcc.gnu.org/onlinedocs/libstdc++/manual/abi.html (The current
             # debian stable libstdc++ is  libstdc++.so.6.0.17)
-    ] + list(map(qt_get_dll_path, QT_DLLS)) + list(map(ffmpeg_get_dll_path, ffmpeg_dlls))
+    ] + ([] if cli_only else list(map(qt_get_dll_path, QT_DLLS))) + list(map(ffmpeg_get_dll_path, ffmpeg_dlls))
 
 
 class Env:
@@ -127,15 +128,16 @@ def copy_libs(env):
     for x in ('ossl-modules',):
         shutil.copytree(os.path.join(LIBDIR, x), os.path.join(env.lib_dir, x))
 
-    base = j(QT_PREFIX, 'plugins')
-    dest = j(env.lib_dir, '..', 'plugins')
-    os.mkdir(dest)
-    for x in QT_PLUGINS:
-        if x not in ('audio', 'printsupport'):
-            shutil.copytree(j(base, x), j(dest, x))
-    dest = j(env.lib_dir, '..', 'libexec')
-    os.mkdir(dest)
-    shutil.copy2(os.path.join(QT_PREFIX, 'libexec', 'QtWebEngineProcess'), dest)
+    if not cli_only:
+        base = j(QT_PREFIX, 'plugins')
+        dest = j(env.lib_dir, '..', 'plugins')
+        os.mkdir(dest)
+        for x in QT_PLUGINS:
+            if x not in ('audio', 'printsupport'):
+                shutil.copytree(j(base, x), j(dest, x))
+        dest = j(env.lib_dir, '..', 'libexec')
+        os.mkdir(dest)
+        shutil.copy2(os.path.join(QT_PREFIX, 'libexec', 'QtWebEngineProcess'), dest)
     dest = j(env.lib_dir, '..', 'share')
     os.mkdir(dest)
     shutil.copytree(os.path.join(PREFIX, 'share/espeak-ng-data'), os.path.join(dest, 'espeak-ng-data'))
@@ -166,10 +168,14 @@ def copy_python(env, ext_dir):
             shutil.copy2(c, j(dest, x))
     shutil.copytree(j(env.src_root, 'resources'), j(env.base, 'resources'))
     iv['copy_langtool_resources'](j(env.base, 'resources', 'langtool'))
-    for pak in glob.glob(j(QT_PREFIX, 'resources', '*')):
-        shutil.copy2(pak, j(env.base, 'resources'))
-    os.mkdir(j(env.base, 'translations'))
-    shutil.copytree(j(QT_PREFIX, 'translations', 'qtwebengine_locales'), j(env.base, 'translations', 'qtwebengine_locales'))
+    if cli_only:
+        iv['omit_qt_packages'](dest)
+        iv['mark_cli_build'](j(env.base, 'resources'))
+    else:
+        for pak in glob.glob(j(QT_PREFIX, 'resources', '*')):
+            shutil.copy2(pak, j(env.base, 'resources'))
+        os.mkdir(j(env.base, 'translations'))
+        shutil.copytree(j(QT_PREFIX, 'translations', 'qtwebengine_locales'), j(env.base, 'translations', 'qtwebengine_locales'))
     sitepy = j(self_dir, 'site.py')
     shutil.copy2(sitepy, j(env.py_dir, 'site.py'))
 
@@ -209,9 +215,10 @@ def build_launchers(env):
     src = j(base, 'main.c')
 
     modules, basenames, functions = calibre_constants['modules'].copy(), calibre_constants['basenames'].copy(), calibre_constants['functions'].copy()
-    modules['console'].append('calibre.linux')
-    basenames['console'].append('calibre_postinstall')
-    functions['console'].append('main')
+    if not cli_only:
+        modules['console'].append('calibre.linux')
+        basenames['console'].append('calibre_postinstall')
+        functions['console'].append('main')
     c_launcher = '/tmp/calibre-c-launcher'
     lsrc = os.path.join(base, 'launcher.c')
     cmd = ['gcc', '-O2', '-o', c_launcher, lsrc, ]
@@ -294,7 +301,8 @@ def create_tarfile(env, compression_level='9'):
         if err.errno not in (errno.ENOENT, errno.EBUSY):
             raise
     os.makedirs(base, exist_ok=True)  # when base is a mount point deleting it fails with EBUSY
-    dist = os.path.join(base, '%s-%s-%s.tar' % (calibre_constants['appname'], calibre_constants['version'], arch))
+    appname = calibre_constants['appname'] + ('-cli' if cli_only else '')
+    dist = os.path.join(base, f"{appname}-{calibre_constants['version']}-{arch}.tar")
     with tarfile.open(dist, mode='w', format=tarfile.PAX_FORMAT) as tf:
         cwd = os.getcwd()
         os.chdir(env.base)
@@ -323,7 +331,7 @@ def main():
     copy_python(env, ext_dir)
     build_launchers(env)
     if not args.skip_tests:
-        run_tests(j(env.base, 'calibre-debug'), env.base)
+        run_tests(j(env.base, 'calibre-debug'), env.base, cli_only=cli_only)
     if not args.dont_strip:
         strip_binaries(env)
     create_tarfile(env, args.compression_level)

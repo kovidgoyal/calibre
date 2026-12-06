@@ -92,3 +92,31 @@ build tools installed, as described in :file:`bypy/windows.conf`. Then run::
 
 The dependencies will be in :literal:`bypy/b/windows/arm64`. Only the
 ``.msi`` installer is built for ARM64, there is no portable build.
+
+CLI-only packages
+-----------------
+
+Use the same build host, VMs and dependency setup described above. Add
+``--no-qt`` to build a package containing the library, metadata and conversion
+commands and the worker launcher. The packaged Python runtime omits Qt and
+PyQt. The dependency build still uses the usual bypy dependency set.
+
+For unsigned test builds, run::
+
+    ./setup.py win --no-qt --dont-sign --dont-notarize
+    ./setup.py linux --no-qt --dont-sign --dont-notarize
+    ./setup.py osx --no-qt --dont-sign --dont-notarize
+
+Windows and Linux each build x64 and ARM64 packages. The macOS disk image
+contains a universal CLI app bundle, with commands in ``Contents/MacOS``.
+Windows produces ZIP archives. The CLI package names include ``calibre-cli``.
+
+The CLI package uses Pillow for raster covers and thumbnails. Legacy MOBI
+SVG rasterization is available in the standard build. PDF output uses WeasyPrint
+70 or later from ``PATH``. It supports paper size, font size and margins and uses
+WeasyPrint's ebook layout. The desktop PDF renderer's option set and layout
+features are specific to the standard build.
+
+After unpacking, run ``python bypy/cli_smoke.py /path/to/calibre-debug``
+(use ``calibre-debug.exe`` on Windows). The test checks EPUB-to-PDF when
+WeasyPrint is present and the missing-renderer error otherwise.

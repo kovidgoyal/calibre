@@ -11,18 +11,20 @@ from io import BytesIO
 from threading import Thread
 from typing import IO, TYPE_CHECKING, Self, TypedDict, Unpack, overload
 
-from qt.core import QBuffer, QByteArray, QColor, QImage, QImageReader, QImageWriter, QIODevice, QPixmap, Qt, QTransform, qRgba
-
 from calibre import fit_image, force_unicode
-from calibre.constants import iswindows
+from calibre.constants import cli_only, iswindows
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.config_base import tweaks
 from calibre.utils.filenames import atomic_rename
 from calibre.utils.imghdr import what
 from calibre.utils.resources import get_image_path as I
-from calibre_extensions import avif as _avif_plugin  # ruff: ignore[unused-import]  registers the AVIF image format with Qt
-from calibre_extensions import imageops
-from calibre_extensions import jxl as _jxl_plugin  # ruff: ignore[unused-import]  registers the JPEG-XL image format with Qt
+
+if not cli_only:
+    from qt.core import QBuffer, QByteArray, QColor, QImage, QImageReader, QImageWriter, QIODevice, QPixmap, Qt, QTransform, qRgba
+
+    from calibre_extensions import avif as _avif_plugin  # ruff: ignore[unused-import]  registers the AVIF image format with Qt
+    from calibre_extensions import imageops
+    from calibre_extensions import jxl as _jxl_plugin  # ruff: ignore[unused-import]  registers the JPEG-XL image format with Qt
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -753,6 +755,9 @@ def encode_jpeg(file_path: str, quality: int = 80) -> str | None:
     quality = max(0, min(100, int(quality)))
     exe = get_exe_path('cjpeg')
     cmd: list[str | bool] = [exe] + '-optimize -progressive -maxmemory 100M -quality'.split() + [str(quality)]
+    if cli_only:
+        data = ReadOnlyFileBuffer(image_to_data(image_from_path(file_path), fmt='PPM'))
+        return run_optimizer(file_path, cmd, as_filter=True, input_data=data)
     img = QImage()
     if not img.load(file_path):
         raise ValueError(f'{file_path} is not a valid image file')
@@ -907,6 +912,43 @@ def read_alt_text(pil_im_or_path: str | PILImage, target_lang: str = '') -> str:
 
 
 # }}}
+
+
+if cli_only:
+    # Keep the public image helpers shared by metadata, library and conversion code.
+    from calibre.utils.img_cli import (  # noqa: F401,F811
+        add_borders_to_image,
+        blend_image,
+        blend_on_canvas,
+        clone_image,
+        create_canvas,
+        crop_image,
+        despeckle_image,
+        eink_dither_image,
+        flip_image,
+        gaussian_blur_image,
+        gaussian_sharpen_image,
+        grayscale_image,
+        image_and_format_from_data,
+        image_from_data,
+        image_from_path,
+        image_from_x,
+        image_has_transparent_pixels,
+        image_to_data,
+        normalize_image,
+        null_image,
+        overlay_image,
+        quantize_image,
+        remove_borders_from_image,
+        resize_image,
+        resize_to_fit,
+        rotate_image,
+        save_cover_data_to,
+        scale_image,
+        set_image_allocation_limit,
+        set_image_opacity,
+        texture_image,
+    )
 
 
 def test() -> None:  # {{{

@@ -415,6 +415,7 @@ class Build(Command):
             '-1', '--only', choices=choices, default='all', help=('Build only the named extension. Available: ' + ', '.join(choices) + '. Default:%default')
         )
         parser.add_option('--no-compile', default=False, action='store_true', help='Skip compiling all C/C++ extensions.')
+        parser.add_option('--no-qt', default=False, action='store_true', help='Skip Qt based extensions')
         parser.add_option('--build-dir', default=None, help='Path to directory in which to place object files during the build process, defaults to "build"')
         parser.add_option('--output-dir', default=None, help='Path to directory in which to place the built extensions. Defaults to src/calibre/plugins')
         parser.add_option('--debug', default=False, action='store_true', help='Build in debug mode')
@@ -463,6 +464,9 @@ class Build(Command):
         self.env = init_env(debug=opts.debug)
         self.windows_cross_env = init_env(debug=opts.debug, compiling_for='windows')
         all_extensions = tuple(map(partial(parse_extension, compiling_for=self.compiling_for), read_extensions()))
+        if opts.no_qt:
+            # The SIP extensions and the QPA plugin link against Qt.
+            all_extensions = tuple(ext for ext in all_extensions if not ext.sip_files)
         self.build_dir = os.path.abspath(opts.build_dir or self.DEFAULT_BUILDDIR)
         self.output_dir = os.path.abspath(opts.output_dir or self.DEFAULT_OUTPUTDIR)
         self.obj_dir = os.path.join(self.build_dir, 'objects')
@@ -532,7 +536,7 @@ class Build(Command):
             if not os.path.exists(sbf):
                 self.build_pyqt_extension(ext, sbf)
 
-        if opts.only in {'all', 'headless'}:
+        if not opts.no_qt and opts.only in {'all', 'headless'}:
             self.build_headless()
 
     def dest(self, ext, env):
