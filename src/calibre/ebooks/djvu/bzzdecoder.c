@@ -614,12 +614,12 @@ decode(State *state, uint8_t *ctx) {
     // Fill count buffer
     for (i = 0; i < (uint32_t)markerpos; i++) {
         c = state->buf[i];
-        posn[i] = (c << 24) | (count[c] & 0xffffff);
+        posn[i] = ((uint32_t)c << 24) | (count[c] & 0xffffff);
         count[c] += 1;
     }
     for (i = markerpos + 1; i < state->xsize; i++) {
         c = state->buf[i];
-        posn[i] = (c << 24) | (count[c] & 0xffffff);
+        posn[i] = ((uint32_t)c << 24) | (count[c] & 0xffffff);
         count[c] += 1;
     }
     // Compute sorted char positions
