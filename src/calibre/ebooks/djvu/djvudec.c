@@ -679,7 +679,8 @@ jb2_symbol(JB2 *d, int t) {
  * names, if any */
 static int
 jb2_run(JB2 *d, const uint8_t *data, size_t len, const Bitmap **dict, size_t ndict, int is_dict) {
-    int started = 0;
+    /* the shared symbols the image inherits, -1 until a record says */
+    int started = 0, inherited = -1;
     zp_init(&d->zp, data, len);
     if (jb2_reset_nums(d)) return -1;
     for (;;) {
@@ -713,7 +714,14 @@ jb2_run(JB2 *d, const uint8_t *data, size_t len, const Bitmap **dict, size_t ndi
                 }
                 if (jb2_num(d, NUM_DICT_SIZE, 0, MAX_JB2, &n)) return -1;
                 if ((size_t)n > ndict) return fail(d->err, "JB2 needs %d shared symbols, has %zu", n, ndict);
-                d->nlib = 0;
+                /* As DjVuLibre does, a record repeating the first only has to
+                 * agree with it: copying the symbols again for each of them,
+                 * which cost a few bits apiece, took minutes */
+                if (inherited >= 0) {
+                    if (n != inherited) return fail(d->err, "JB2 inherits %d shared symbols, then %d", inherited, n);
+                    break;
+                }
+                inherited = n;
                 for (int i = 0; i < n; i++)
                     if (jb2_add_to_library(d, dict[i])) return -1;
                 break;

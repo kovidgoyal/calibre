@@ -216,6 +216,10 @@ class TestRender(unittest.TestCase):
         with self.assertRaises(ValueError):
             djvudec.decode_jb2(bytes.fromhex('81fbe82e9b6d621303467a183811d29c5c1fffffffffffffffffffffffffffffffffffffffffffffe7a9a0000000000000'))
 
+        # 200000 records inheriting the 262142 symbols of a shared dictionary
+        djbz = bytes.fromhex('e7ef21ffffffffffffffffffe70b47')
+        sjbz = bytes.fromhex('1400000000' + 'ff' * 82 + '878a0f72bf')
+        self.assertEqual(djvudec.decode_jb2(sjbz, djbz)[:2], (1, 1))
         # A 300x300 symbol copied 12 times, 4 pixels left then right, in a
         # palette color over a background: each copy is in a group of its own
         sjbz = bytes.fromhex('801ecb77f1312e72bb3d90323f1cbfd6ce08517ee936e6c1a2c4ecd384edc4c20000000000')
