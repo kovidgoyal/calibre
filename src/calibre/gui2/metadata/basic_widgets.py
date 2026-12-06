@@ -6,6 +6,7 @@ import re
 import shutil
 import textwrap
 import weakref
+from contextlib import nullcontext
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -42,11 +43,11 @@ from qt.core import (
 
 from calibre import strftime
 from calibre.constants import iswindows
-from calibre.customize.ui import run_plugins_on_import
+from calibre.customize.ui import quick_metadata, run_plugins_on_import
 from calibre.db import SPOOL_SIZE
 from calibre.ebooks import BOOK_EXTENSIONS
 from calibre.ebooks.metadata import authors_to_sort_string, check_isbn, string_to_authors, title_sort
-from calibre.ebooks.metadata.meta import get_metadata
+from calibre.ebooks.metadata.meta import PAGE_COVER_FORMATS, get_metadata
 from calibre.gui2 import choose_files_and_remember_all_files, choose_images, error_dialog, file_icon_provider, gprefs, qapplication_or_fail
 from calibre.gui2.comments_editor import Editor
 from calibre.gui2.complete2 import EditWithComplete
@@ -1260,7 +1261,7 @@ class FormatsManager(QWidget):
                     return db.format(id_, ext, as_path=True, index_is_id=True)
                 return f.path
 
-    def get_selected_format_metadata(self, db: LibraryDatabase, id_: int) -> tuple[Metadata, str] | tuple[None, None]:
+    def get_selected_format_metadata(self, db: LibraryDatabase, id_: int, cover: bool = True) -> tuple[Metadata, str] | tuple[None, None]:
         old = prefs['read_file_metadata']
         if not old:
             prefs['read_file_metadata'] = True
@@ -1282,7 +1283,10 @@ class FormatsManager(QWidget):
             try:
                 # inside the try so that a missing format file results in the error dialog below
                 assert stream is not None
-                with stream:
+                # The cover of a format such as DjVu is its first page,
+                # rendered in a worker process, slow to make for nothing
+                quick = not cover and ext in PAGE_COVER_FORMATS
+                with stream, quick_metadata if quick else nullcontext():
                     mi = get_metadata(stream, ext)
                 return mi, ext
             except Exception:
