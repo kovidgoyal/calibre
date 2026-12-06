@@ -321,17 +321,29 @@ def page_images(path: str, outputdir: str = '.', first: int = 1, last: int | Non
     RENDER_DPI, or, if scale_to is not zero, so that their longer side is
     scale_to pixels. If last is None, render all pages from first to the end.
     The images are named prefix-N.jpg where N is the page number, padded with
-    zeros to the number of digits of the page count.
+    zeros to the number of digits of the page count. A page that cannot be
+    rendered, such as one with JPEG layers, is left out, unless no page can be.
     """
+    from calibre import prints
     from calibre.utils.img import save_image
 
     with open(path, 'rb') as f:
         doc = Document(f.read())
     end = doc.page_count if last is None else min(last, doc.page_count)
     digits = len(str(doc.page_count))
+    error: Exception | None = None
+    rendered = 0
     for n in range(first, end + 1):
-        img = render_page(doc, n - 1, scale_to)
+        try:
+            img = render_page(doc, n - 1, scale_to)
+        except (ValueError, MemoryError) as e:
+            prints(f'Could not render page {n} of the DjVu file: {e}')
+            error = error or e
+            continue
         save_image(img, os.path.join(outputdir, f'{prefix}-{n:0{digits}d}.jpg'))
+        rendered += 1
+    if error is not None and not rendered:
+        raise error
 
 
 def cover_image(data: bytes) -> bytes:

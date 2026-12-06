@@ -5,7 +5,8 @@ import hashlib
 import os
 import unittest
 from base64 import b64decode
-from io import BytesIO
+from contextlib import redirect_stdout
+from io import BytesIO, StringIO
 from unittest.mock import patch
 
 from calibre.ebooks.djvu.render import Document, page_images_in_worker, render_rgb
@@ -139,6 +140,25 @@ class TestRender(unittest.TestCase):
             # At 150 dpi, the second page turned
             sizes = [image_from_path(os.path.join(tdir, x)).size() for x in names]
             self.assertEqual([(s.width(), s.height()) for s in sizes], [(90, 150), (150, 90)])
+
+    def test_djvu_page_images_skip_unsupported(self) -> None:
+        from calibre.ebooks.djvu import render
+
+        def fail_on_page_2(doc: Document, i: int, scale_to: int = 0) -> object:
+            if i == 1:
+                raise ValueError('DjVu layers of type BGjp are not supported')
+            return real_render_page(doc, i, scale_to)
+
+        real_render_page = render.render_page
+        with TemporaryDirectory('_djvu_page_images') as tdir, patch.object(render, 'render_page', fail_on_page_2), redirect_stdout(StringIO()):
+            path = os.path.join(tdir, 'test.djvu')
+            with open(path, 'wb') as f:
+                f.write(DOCUMENT)
+            render.page_images(path, tdir, first=1, last=None)
+            self.assertEqual(sorted(x for x in os.listdir(tdir) if x.endswith('.jpg')), ['page-images-1.jpg', 'page-images-3.jpg'])
+            # A page range that cannot be rendered at all fails
+            with self.assertRaisesRegex(ValueError, 'BGjp'):
+                render.page_images(path, tdir, first=2, last=2)
 
     def test_djvu_cover(self) -> None:
         from calibre.ebooks.metadata.djvu import get_metadata
