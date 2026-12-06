@@ -54,6 +54,19 @@ def create_installer(env, compression_level='9'):
     else:
         x64_label = ' 64bit' if is64bit else ''
         wix_util_ca, installer_version = 'Wix4UtilCA_X86', '300'
+    arch_launch_condition = ''
+    if is64bit:
+        if is_arm64:
+            native_arch, this_cpu, other_cpu = 'ARM64', 'ARM64', 'an Intel/AMD (x64)'
+        else:
+            native_arch, this_cpu, other_cpu = 'AMD64', 'Intel/AMD (x64)', 'an ARM64'
+        msg = (
+            f'This {calibre_constants["appname"]} installer is for {this_cpu} computers, but your computer has {other_cpu} processor.'
+            ' Please download the correct installer for your computer from https://calibre-ebook.com/download_windows'
+        )
+        arch_launch_condition = (
+            f'<Launch Condition="Installed OR NOT NATIVEPROCESSORARCH OR NATIVEPROCESSORARCH ~= &quot;{native_arch}&quot;" Message="{msg}" />'
+        )
 
     components, smap = get_components_from_files(env)
     wxs = template.format(
@@ -64,6 +77,7 @@ def create_installer(env, compression_level='9'):
         x64=x64_label,
         wix_util_ca=wix_util_ca,
         installer_version=installer_version,
+        arch_launch_condition=arch_launch_condition,
         compression=dcl,
         app_components=components,
         main_app_uid=calibre_constants['MAIN_APP_UID'],

@@ -26,6 +26,14 @@
         <RegistrySearch Id="BuildNumberSearch" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" />
     </Property>
 
+    <!-- Get the native processor architecture of the machine, for example,
+        AMD64 or ARM64. This is not affected by emulation, unlike the
+        PROCESSOR_ARCHITECTURE environment variable or the Windows Installer
+        properties such as VersionNT64. -->
+    <Property Id="NATIVEPROCESSORARCH" Secure="yes">
+        <RegistrySearch Id="NativeArchSearch" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Session Manager\Environment" Name="PROCESSOR_ARCHITECTURE" Type="raw" />
+    </Property>
+
     <Upgrade Id="{upgrade_code}">
         <UpgradeVersion Maximum="{version}" IncludeMaximum="yes" OnlyDetect="no" Language="1033" MigrateFeatures="yes" Property="OLDPRODUCTFOUND" />
         <UpgradeVersion Minimum="{version}" IncludeMinimum="no" OnlyDetect="yes" Language="1033" Property="NEWPRODUCTFOUND" />
@@ -153,6 +161,12 @@
     <!-- See https://en.wikipedia.org/wiki/Windows_10_version_history for build numbers -->
 
     <Launch Condition="Installed OR (WINDOWSBUILDNUMBER &gt;= 10240)" Message="calibre requires Windows 10 or newer." />
+
+    <!-- Prevent installing on a machine with a different processor
+        architecture, for example, the x64 installer on an ARM64 machine, which
+        Windows Installer would otherwise allow. Installs are allowed if the
+        architecture could not be determined. -->
+    {arch_launch_condition}
 
     <!-- On 64 bit installers there is a bug in WiX that causes the
         WixSetDefaultPerMachineFolder action to incorrectly set
