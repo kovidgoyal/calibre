@@ -866,6 +866,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.docx.writer.utils import test_convert_color
 
         a(test_convert_color(return_tests=True))
+        from calibre.ebooks.docx.images import test_linked_images
+
+        a(test_linked_images(return_tests=True))
         from calibre.ebooks.docx.writer.tests import find_tests
 
         a(find_tests())

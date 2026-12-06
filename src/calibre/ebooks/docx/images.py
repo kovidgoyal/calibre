@@ -10,11 +10,13 @@ from lxml.html.builder import HR, IMG
 from calibre import sanitize_file_name
 from calibre.constants import iswindows
 from calibre.ebooks.docx.names import SVG_BLIP_URI, barename
+from calibre.ptempfile import base_dir as tempfile_base_dir
 from calibre.utils.filenames import ascii_filename
 from calibre.utils.img import image_to_data, resize_to_fit
 from calibre.utils.imghdr import what
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Iterator
 
     from lxml.etree import _Element
@@ -26,10 +28,14 @@ if TYPE_CHECKING:
     from calibre.utils.logging import Log
 
 
+LINKED_IMAGE_TYPES = frozenset(('jpeg', 'png', 'gif', 'webp', 'bmp', 'tiff', 'emf'))
+
+
 class LinkedImageNotFound(ValueError):
-    def __init__(self, fname: str) -> None:
+    def __init__(self, fname: str, reason: str = 'not found') -> None:
         ValueError.__init__(self, fname)
         self.fname = fname
+        self.reason = reason
 
 
 def image_filename(x: str) -> str:
@@ -151,15 +157,49 @@ class Images:
     def __call__(self, relationships_by_id: dict[str, str]) -> None:
         self.rid_map = relationships_by_id
 
+    def linked_image_path(self, src: str) -> str | None:
+        # Linked images are read from the filesystem of the machine doing
+        # the conversion, so only allow files that are in the folder
+        # containing the DOCX file (or its sub-folders), to prevent a
+        # malicious document from exfiltrating arbitrary files.
+        docx_path = getattr(self.docx, 'name', None)
+        if not docx_path or not os.path.isfile(docx_path):
+            return None
+        base_dir = os.path.dirname(os.path.abspath(docx_path))
+        if os.path.normcase(os.path.realpath(base_dir)) == os.path.normcase(os.path.realpath(tempfile_base_dir())):
+            # The GUI converts a copy of the book placed directly in calibre's
+            # shared temporary folder, which contains unrelated files
+            return None
+
+        def is_inside(path: str, root: str) -> bool:
+            path, root = os.path.normcase(path), os.path.normcase(root)
+            try:
+                return os.path.commonpath((path, root)) == root
+            except ValueError:  # different drives on windows
+                return False
+
+        # Check the lexical path first, so that the filesystem is not touched
+        # at all for paths outside the allowed folder (e.g. UNC paths)
+        path = os.path.abspath(os.path.join(base_dir, src))
+        if not is_inside(path, base_dir):
+            return None
+        real_path, real_base = os.path.realpath(path), os.path.realpath(base_dir)
+        if not is_inside(real_path, real_base) or not os.path.isfile(real_path):
+            return None
+        return real_path
+
     def read_image_data(self, fname: str, base: str | None = None) -> tuple[bytes, str]:
         if fname.startswith('file://'):
             src = fname[len('file://') :]
             if iswindows and src and src[0] == '/':
                 src = src[1:]
-            if not src or not os.path.exists(src):
+            path = self.linked_image_path(src) if src else None
+            if path is None:
                 raise LinkedImageNotFound(src)
-            with open(src, 'rb') as rawsrc:
+            with open(path, 'rb') as rawsrc:
                 raw = rawsrc.read()
+            if what(None, raw) not in LINKED_IMAGE_TYPES:
+                raise LinkedImageNotFound(src, 'is not a supported image')
         else:
             try:
                 raw = self.docx.read(fname)
@@ -246,17 +286,22 @@ class Images:
                 name = image_filename(name)
             alt = pr.get('descr') or alt
             for a in XPath('descendant::a:blip[@r:embed or @r:link]')(pic):
-                rid = get(a, 'r:embed') or get(a, 'r:link')
+                # Prefer the SVG version of the image, falling back to the
+                # raster version if the SVG cannot be read
+                rids: list[str] = []
                 for asvg in XPath(f'./a:extLst/a:ext[@uri="{SVG_BLIP_URI}"]/asvg:svgBlip[@r:embed or @r:link]')(a):
                     svg_rid = get(asvg, 'r:embed') or get(asvg, 'r:link')
                     if svg_rid and svg_rid in self.rid_map:
-                        rid = svg_rid
+                        rids.append(svg_rid)
                         break
-                if rid and rid in self.rid_map:
+                rid = get(a, 'r:embed') or get(a, 'r:link')
+                if rid and rid in self.rid_map and rid not in rids:
+                    rids.append(rid)
+                for rid in rids:
                     try:
                         src = self.generate_filename(rid, name)
                     except LinkedImageNotFound as err:
-                        self.log.warn(f'Linked image: {err.fname} not found, ignoring')
+                        self.log.warn(f'Linked image: {err.fname} {err.reason}, ignoring')
                         continue
                     img = IMG(src=f'images/{src}')
                     img.set('alt', alt or 'Image')
@@ -317,7 +362,7 @@ class Images:
                 try:
                     src = self.generate_filename(rid)
                 except LinkedImageNotFound as err:
-                    self.log.warn(f'Linked image: {err.fname} not found, ignoring')
+                    self.log.warn(f'Linked image: {err.fname} {err.reason}, ignoring')
                     continue
                 shape_style = get(imagedata.getparent(), 'style', '')
                 img = IMG(src=f'images/{src}')
@@ -380,3 +425,70 @@ class Images:
             yield from self.drawing_to_html(elem, page)
         else:
             yield from self.pict_to_html(elem, page)
+
+
+def test_linked_images(return_tests: bool = False) -> unittest.TestSuite | None:
+    import shutil
+    import tempfile
+    import unittest
+    from types import SimpleNamespace
+
+    from calibre.ptempfile import PersistentTemporaryFile
+    from calibre.utils.logging import DevNull
+
+    class TestLinkedImages(unittest.TestCase):
+        def setUp(self) -> None:
+            self.tdir = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, self.tdir)
+            self.docdir = os.path.join(self.tdir, 'doc')
+            os.mkdir(self.docdir)
+            docx_path = os.path.join(self.docdir, 'test.docx')
+            with open(docx_path, 'wb'):
+                pass
+            self.png = b'\x89PNG\r\n\x1a\n' + b'\0' * 32
+            self.images = Images(cast('DOCXNamespace', None), DevNull())
+            self.images.docx = cast('DOCX', SimpleNamespace(name=docx_path))
+
+        def write(self, path: str, data: bytes) -> str:
+            with open(path, 'wb') as f:
+                f.write(data)
+            return 'file://' + ('/' if iswindows else '') + path.replace(os.sep, '/')
+
+        def test_linked_images(self) -> None:
+            os.mkdir(os.path.join(self.docdir, 'sub'))
+            url = self.write(os.path.join(self.docdir, 'sub', 'a.png'), self.png)
+            self.assertEqual(self.images.read_image_data(url)[0], self.png)
+            # Files outside the folder containing the document are not allowed
+            for url in (
+                self.write(os.path.join(self.tdir, 'outside.png'), self.png),
+                'file://' + self.docdir + '/../outside.png',
+            ):
+                self.assertRaises(LinkedImageNotFound, self.images.read_image_data, url)
+            # Files that are not images are not allowed
+            for data in (b'root:x:0:0:root:/root:/bin/sh\n', b'<?xml version="1.0"?><x><svg/></x>'):
+                url = self.write(os.path.join(self.docdir, 'secret.txt'), data)
+                with self.assertRaises(LinkedImageNotFound) as cm:
+                    self.images.read_image_data(url)
+                self.assertEqual(cm.exception.reason, 'is not a supported image')
+            # Symlinks pointing outside the folder are not allowed
+            if not iswindows:
+                os.symlink(os.path.join(self.tdir, 'outside.png'), os.path.join(self.docdir, 'link.png'))
+                self.assertRaises(LinkedImageNotFound, self.images.read_image_data, 'file://' + self.docdir + '/link.png')
+            # No linked images when the document is directly in calibre's shared temp folder
+            with PersistentTemporaryFile('.docx') as pt:
+                pass
+            self.addCleanup(os.remove, pt.name)
+            self.images.docx = cast('DOCX', SimpleNamespace(name=pt.name))
+            png_path = pt.name + '.png'
+            url = self.write(png_path, self.png)
+            self.addCleanup(os.remove, png_path)
+            self.assertRaises(LinkedImageNotFound, self.images.read_image_data, url)
+            # No linked images when the document is not a file on disk
+            self.images.docx = cast('DOCX', SimpleNamespace(name='<stream>'))
+            self.assertRaises(LinkedImageNotFound, self.images.read_image_data, 'file://' + self.docdir + '/sub/a.png')
+
+    tests = unittest.defaultTestLoader.loadTestsFromTestCase(TestLinkedImages)
+    if return_tests:
+        return tests
+    unittest.TextTestRunner(verbosity=4).run(tests)
+    return None
