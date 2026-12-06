@@ -23,6 +23,15 @@ if TYPE_CHECKING:
 
 
 def local_url_for_content_server() -> str:
+    from calibre.gui2.ui import get_gui
+
+    gui = get_gui()
+    server = None if gui is None else gui.content_server
+    if server is not None and server.is_running:
+        # Use the settings the server is actually running with, which can
+        # differ from the saved settings if they were changed after the
+        # server was started
+        return server.local_url
     from calibre.srv.opts import server_config
     from calibre.utils.network import format_addr_for_url, get_fallback_server_addr
 

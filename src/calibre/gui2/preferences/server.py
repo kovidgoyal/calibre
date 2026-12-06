@@ -1414,15 +1414,11 @@ class ConfigWidget(ConfigWidgetBase):
             self.start_server()
 
     def test_server(self) -> None:
-        from calibre.utils.network import format_addr_for_url, get_fallback_server_addr
-
-        prefix = self.advanced_tab.get('url_prefix') or ''
-        protocol = 'https' if self.advanced_tab.has_ssl else 'http'
-        addr = self.advanced_tab.get('listen_on') or get_fallback_server_addr()
-        assert isinstance(addr, str)
-        addr = {'0.0.0.0': '127.0.0.1', '::': '::1'}.get(addr, addr)
-        url = f'{protocol}://{format_addr_for_url(addr)}:{self.main_tab.opt_port.value()}{prefix}'
-        open_url(QUrl(url))
+        # Open the URL of the running server, not one built from the
+        # possibly changed but not yet applied settings in this dialog
+        if self.server is None or not self.server.is_running:
+            return
+        open_url(QUrl(self.server.local_url))
 
     def view_server_logs(self) -> None:
         from calibre.srv.embedded import log_paths

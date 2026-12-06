@@ -96,6 +96,26 @@ class Server:
         assert self.handler.router.ctx is not None
         return self.handler.router.ctx.user_manager
 
+    @property
+    def local_url(self) -> str:
+        """The URL at which this server can be accessed from the local machine,
+        based on the settings it is actually running with, not the currently
+        saved settings, which may have changed since the server was started."""
+        from calibre.utils.network import format_addr_for_url, get_fallback_server_addr
+
+        opts = self.opts
+        loop = self.loop
+        addr: str
+        port: int
+        if loop is not None and loop.bound_address is not None:
+            addr, port = loop.bound_address[:2]
+        else:
+            addr, port = opts.listen_on or get_fallback_server_addr(), int(opts.port)
+        addr = {'0.0.0.0': '127.0.0.1', '::': '::1', '': '127.0.0.1'}.get(addr, addr)
+        protocol = 'https' if opts.ssl_certfile and opts.ssl_keyfile else 'http'
+        prefix = opts.url_prefix or ''
+        return f'{protocol}://{format_addr_for_url(addr)}:{port}{prefix}'
+
     def start(self) -> None:
         if self.current_thread is None:
             try:
