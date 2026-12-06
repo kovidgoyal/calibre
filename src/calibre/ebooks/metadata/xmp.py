@@ -647,7 +647,7 @@ def merge_xmp_packet(old: bytes, new: bytes) -> bytes:
     # As per the adobe spec all metadata items have to be present inside top-level rdf:Description containers
     item_xpath = XPath('//rdf:RDF/rdf:Description/*')
 
-    # First remove all data fields that metadata_to_xmp_packet() knowns about,
+    # First remove all data fields that metadata_to_xmp_packet() knows about,
     # since either they will have been set or if not present, imply they have
     # been cleared
     defined_tags = {expand(prefix + ':' + scheme) for prefix in ('prism', 'pdfx') for scheme in KNOWN_ID_SCHEMES}

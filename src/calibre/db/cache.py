@@ -134,7 +134,7 @@ def write_api[T: types.FunctionType](f: T) -> T:
 
 def quiet_write_api[T: types.FunctionType](f: T) -> T:
     # Cache API methods that take the write lock but must not invalidate the whole
-    # cache of computed categories, so they use the quiet write lock instead, generaly
+    # cache of computed categories, so they use the quiet write lock instead, generally
     # when they cannot change any of the data the categories are computed from.
     # set_field, set_metadata, create_book_entry and move_format_from_trash are the
     # exceptions: they do change that data, but they report every change they make,

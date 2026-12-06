@@ -1225,7 +1225,7 @@ class HTMLConverter:
 
     def font_properties(self, css: CSSProps) -> tuple[dict[str, AttrValue], str, str | None]:
         """
-        Convert the font propertiess in css to the Xylog equivalents. If the CSS
+        Convert the font properties in css to the Xylog equivalents. If the CSS
         does not contain a particular font property, the default from self.book.defaultTextStyle
         is used. Assumes 1em = 10pt
         @return: dict, key, variant. The dict contains the Xlog equivalents. key indicates
