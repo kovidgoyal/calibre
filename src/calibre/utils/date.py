@@ -286,7 +286,7 @@ def fd_format_hour(dt: datetime, ampm: bool, hr: str) -> str:
     except Exception:
         h = dt.hour
         if ampm:
-            h %= 12
+            h = (h % 12) or 12
     if len(hr) == 1:
         return f'{h}'
     return f'{h:02}'
