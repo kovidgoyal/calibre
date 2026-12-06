@@ -44,7 +44,7 @@
 
 - The version of Qt shipped with calibre is now 6.12.1
 
-- calibre now uses a new CSS library that is upto one hundred times faster and has support for modern CSS features like nested rules, level 4 selectors, etc.
+- calibre now uses a new CSS library that is up to one hundred times faster and has support for modern CSS features like nested rules, level 4 selectors, etc.
 
 - [2180182] Add books: Allow updating existing books with the files from the incoming book in the Duplicate found dialog
 
