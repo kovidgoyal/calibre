@@ -312,7 +312,8 @@ def _set_metadata(raw: bytes, mi: Metadata, apply_null: bool = False) -> bytes:
         add('keyword', ', '.join(mi.tags))
     elif apply_null:
         remove('keyword', 'keywords')
-    lang = None if mi.is_null('languages') else canonicalize_lang(mi.languages[0])
+    # A language of und is null, as in OPF.smart_update()
+    lang = None if mi.is_null('language') else canonicalize_lang(mi.language)
     if lang or apply_null:
         # The language is read from opf.language in preference to dc:language
         remove('language')
@@ -542,6 +543,10 @@ def find_tests() -> unittest.TestSuite:
             # Languages without a two letter code are written as well
             mi.languages = ['haw']
             self.assertEqual(self.roundtrip(mi).languages, ['haw'])
+            # und is null
+            mi.languages = ['und']
+            self.assertEqual(self.roundtrip(mi).languages, ['fra'])
+            self.assertEqual(self.roundtrip(mi, apply_null=True).languages, [])
 
         def test_meta_without_office_meta(self) -> None:
             self.check(make_odt(meta_tmpl.format(''), meta_entry))

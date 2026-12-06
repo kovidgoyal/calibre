@@ -262,13 +262,19 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(o.comments, 'New comments')
             self.assertEqual(o.languages, ['deu'])
             self.assertEqual(o.publisher, 'New publisher')
+            # Unrecognized languages and und are null, not written empty
+            for lang in ('xx-garbage', 'und'):
+                mi.languages = [lang]
+                self.assertEqual(self.roundtrip(mi).languages, ['fra'])
+                self.assertEqual(self.roundtrip(mi, apply_null=True).languages, [])
 
         def test_docx_subject_read_as_tag(self) -> None:
             # A subject that is no longer a tag must not come back as one
             mi = Metadata('New title', ['Some Author'])
             mi.tags = ['Alpha', 'Gamma']
             self.assertEqual(self.roundtrip(mi).tags, ['Alpha', 'Gamma'])
-            # One that still is a tag is kept and not repeated in the keywords
+            # One that still is a tag is kept and not repeated in the keywords,
+            # it is read back first
             mi.tags = ['Alpha', 'Subject']
             self.assertEqual(self.roundtrip(mi).tags, ['Subject', 'Alpha'])
             mi.tags = ['Subject']

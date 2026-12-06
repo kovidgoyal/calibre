@@ -371,15 +371,13 @@ class MetadataUpdater:
             update_exth_record((101, normalize(mi.publisher).encode(self.codec, 'replace')))
         elif apply_null:
             remove_exth_record(101)
-        if mi.comments:
-            # Strip user annotations
-            a_offset = mi.comments.find('<div class="user_annotations">')
-            ad_offset = mi.comments.find('<hr class="annotations_divider" />')
-            if a_offset >= 0:
-                mi.comments = mi.comments[:a_offset]
-            if ad_offset >= 0:
-                mi.comments = mi.comments[:ad_offset]
-            update_exth_record((103, normalize(mi.comments).encode(self.codec, 'replace')))
+        comments = mi.comments or ''
+        # Strip user annotations, comments that are only annotations are null
+        for marker in ('<div class="user_annotations">', '<hr class="annotations_divider" />'):
+            if (offset := comments.find(marker)) >= 0:
+                comments = comments[:offset]
+        if comments.strip():
+            update_exth_record((103, normalize(comments).encode(self.codec, 'replace')))
         elif apply_null:
             remove_exth_record(103)
         # Invalid ISBNs are treated as null as they would be ignored when reading
@@ -413,12 +411,15 @@ class MetadataUpdater:
         if self.thumbnail_record is not None:
             update_exth_record((202, pack('>I', self.thumbnail_rindex)))
         # Add a 113 record if not present to allow Amazon syncing
-        if 113 not in self.original_exth_records and self.original_exth_records.get(501) == [b'EBOK'] and not added_501 and not share_not_sync:
+        if 113 not in self.original_exth_records and set(self.original_exth_records.get(501, ())) == {b'EBOK'} and not added_501 and not share_not_sync:
             from uuid import uuid4
 
             update_exth_record((113, str(uuid4()).encode(self.codec)))
 
         if asin is not None:
+            # Replace the sync record and cdetype added above, there must be
+            # only one of each
+            recs[:] = [r for r in recs if r[0] not in (113, 501)]
             update_exth_record((113, asin.encode(self.codec)))
             update_exth_record((501, b'EBOK'))
             update_exth_record((504, asin.encode(self.codec)))
@@ -433,12 +434,12 @@ class MetadataUpdater:
         if mi.book_producer:
             update_exth_record((108, mi.book_producer.encode(self.codec, 'replace')))
 
-        # Set langcode in EXTH header
-        if not mi.is_null('language'):
-            lang = canonicalize_lang(mi.language)
+        # Set langcode in EXTH header, unrecognized languages are treated as
+        # null so that the EXTH header and the locale do not disagree
+        lang = None if mi.is_null('language') else canonicalize_lang(mi.language)
+        if lang:
             lang = lang_as_iso639_1(lang) or lang
-            if lang:
-                update_exth_record((524, lang.encode(self.codec, 'replace')))
+            update_exth_record((524, lang.encode(self.codec, 'replace')))
         elif apply_null:
             remove_exth_record(524)
 
@@ -459,7 +460,7 @@ class MetadataUpdater:
         if getattr(self, 'exth', None) is None:
             raise MobiError('No existing EXTH record. Cannot update metadata.')
 
-        if not mi.is_null('language'):
+        if lang:
             self.record0[92:96] = iana2mobi(mi.language)
         elif apply_null:
             # The language is read from the locale when there is no 524 record
@@ -589,6 +590,12 @@ def find_tests() -> unittest.TestSuite:
                 with open(path, 'rb') as f:
                     cls.raw = f.read()
 
+        def setUp(self) -> None:
+            # Do not depend on the saved MOBI Output settings of the user
+            patcher = patch('calibre.ebooks.conversion.config.load_defaults', return_value={})
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
         def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
             stream = BytesIO(self.raw)
             set_metadata(stream, mi, apply_null=apply_null)
@@ -634,6 +641,18 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(self.roundtrip(mi).isbn, '9780261102217')
             self.assertIsNone(self.roundtrip(mi, apply_null=True).isbn)
 
+        def test_mobi_metadata_null_edge_cases(self) -> None:
+            mi = Metadata('New title', ['A B'])
+            # Comments that are only user annotations are null
+            mi.comments = '<div class="user_annotations">Note</div>'
+            self.assertEqual(self.roundtrip(mi).comments, 'Old comments')
+            self.assertIsNone(self.roundtrip(mi, apply_null=True).comments)
+            self.assertEqual(mi.comments, '<div class="user_annotations">Note</div>')
+            # Unrecognized languages are null in both the EXTH header and the locale
+            mi.languages = ['xx-garbage']
+            self.assertEqual(self.roundtrip(mi).languages, ['fra'])
+            self.assertEqual(self.roundtrip(mi, apply_null=True).languages, [])
+
         def test_mobi_metadata_personal_doc(self) -> None:
             def cdetype(mi: Metadata, personal_doc: str) -> list[bytes]:
                 stream = BytesIO(self.raw)
@@ -646,5 +665,21 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(cdetype(mi, '*'), [b'PDOC'])
             mi.tags = ['[PDOC]']
             self.assertEqual(cdetype(mi, '[PDOC]'), [b'PDOC'])
+            # The ASIN replaces the cdetype rather than adding a second one
+            stream = BytesIO(self.raw)
+            with patch('calibre.ebooks.conversion.config.load_defaults', return_value={'personal_doc': '*'}):
+                MetadataUpdater(stream).update(mi, asin='B000000000')
+            records = MetadataUpdater(stream).original_exth_records
+            self.assertEqual(records[501], [b'EBOK'])
+            self.assertEqual(records[113], [b'B000000000'])
+
+        def test_mobi_metadata_sync_record(self) -> None:
+            # The sync record is added even with repeated EBOK cdetype records
+            mu = MetadataUpdater(BytesIO(self.raw))
+            mu.original_exth_records.pop(113, None)
+            mu.original_exth_records[501] = [b'EBOK', b'EBOK']
+            with patch('calibre.ebooks.conversion.config.load_defaults', return_value={}):
+                mu.update(Metadata('Title', ['A B']))
+            self.assertIn(113, mu.original_exth_records)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)

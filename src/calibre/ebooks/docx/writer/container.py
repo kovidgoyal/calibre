@@ -126,7 +126,10 @@ def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespac
     setm('creator', authors_to_string(mi.authors))
     if mi.tags:
         # The subject is read as a tag, so keep it only if it still is one,
-        # and then do not repeat it in the keywords
+        # and then do not repeat it in the keywords. Note that this changes
+        # the order of the tags when reading them back, as the subject is read
+        # before the keywords, so ['Alpha', 'Subject'] becomes
+        # ['Subject', 'Alpha']. That is harmless, as tags are unordered.
         keywords = list(mi.tags)
         for subject in tuple(root.iterchildren(tag('subject'))):
             if val := (subject.text or '').strip().replace(',', '_'):
@@ -146,8 +149,9 @@ def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespac
         setm('description', mi.comments)
     elif apply_null:
         removem('description')
-    if mi.languages:
-        l = canonicalize_lang(mi.languages[0])
+    # Unrecognized languages and und are null, so as not to write an empty or
+    # meaningless language
+    if l := (None if mi.is_null('language') else canonicalize_lang(mi.language)):
         setm('language', lang_as_iso639_1(l) or l)
     elif apply_null:
         removem('language')
