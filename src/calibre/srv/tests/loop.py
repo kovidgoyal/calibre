@@ -241,6 +241,27 @@ class LoopTest(BaseTest):
                 subject = dict(x[0] for x in cert['subject'])
                 self.ae(subject['commonName'], address)
 
+    def test_invalid_ssl_config(self) -> None:
+        "Test that unloadable or mismatched SSL certificate and key are rejected"
+        from calibre.srv.loop import InvalidSSLConfig, create_ssl_context
+
+        with TemporaryDirectory('srv-test-ssl') as tdir:
+            cert_file, key_file, ca_file = (os.path.join(tdir, x) for x in 'cka')
+            create_server_cert('127.0.0.1', ca_file, cert_file, key_file, key_size=2048)
+            create_ssl_context(cert_file, key_file)
+            garbage = os.path.join(tdir, 'garbage')
+            with open(garbage, 'w') as f:
+                f.write('not a certificate')
+            for certfile, keyfile in (
+                (os.path.join(tdir, 'missing'), key_file),
+                (garbage, key_file),
+                (cert_file, garbage),
+                (key_file, cert_file),
+                (ca_file, key_file),  # key does not match the certificate
+            ):
+                with self.assertRaises(InvalidSSLConfig):
+                    create_ssl_context(certfile, keyfile)
+
     def test_incomplete_ssl_config(self) -> None:
         "Test that the server refuses to start with only one of the SSL certificate and key"
         from calibre.srv.loop import IncompleteSSLConfig, ServerLoop

@@ -159,6 +159,10 @@ class IncompleteSSLConfig(ValueError):
     pass
 
 
+class InvalidSSLConfig(ValueError):
+    pass
+
+
 def check_ssl_config(certfile: str | None, keyfile: str | None) -> None:
     # Refuse to start with only one of the certificate and key set, as
     # otherwise the server would silently fall back to plain HTTP
@@ -176,6 +180,22 @@ def check_ssl_config(certfile: str | None, keyfile: str | None) -> None:
                 ' Either set the certificate file as well or remove the private key file, to use HTTPS both must be set.'
             )
         )
+
+
+def create_ssl_context(certfile: str, keyfile: str) -> ssl.SSLContext:
+    # Load the certificate and private key, raising InvalidSSLConfig with a
+    # readable message if they cannot be read or do not match
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    try:
+        ctx.load_cert_chain(certfile=certfile, keyfile=keyfile)
+    except OSError as e:  # ssl.SSLError is a subclass of OSError
+        raise InvalidSSLConfig(
+            _(
+                'Failed to load the SSL certificate file: {0} and private key file: {1}.'
+                ' Make sure both files exist, are in PEM format and that the private key matches the certificate. Error: {2}'
+            ).format(certfile, keyfile, as_unicode(e))
+        ) from e
+    return ctx
 
 
 def parse_trusted_ips(spec: str | bytes) -> Iterator[IPSpec]:
@@ -481,8 +501,7 @@ class ServerLoop:
 
         self.ssl_context = None
         if self.opts.ssl_certfile and self.opts.ssl_keyfile:
-            self.ssl_context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-            self.ssl_context.load_cert_chain(certfile=self.opts.ssl_certfile, keyfile=self.opts.ssl_keyfile)
+            self.ssl_context = create_ssl_context(self.opts.ssl_certfile, self.opts.ssl_keyfile)
             self.ssl_context.set_servername_callback(self.on_ssl_servername)  # ty: ignore[invalid-argument-type] typeshed has the wrong type for the third argument
 
         self.pre_activated_socket: socket.socket | None = None

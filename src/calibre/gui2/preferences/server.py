@@ -49,7 +49,7 @@ from calibre.gui2.widgets import HistoryLineEdit
 from calibre.srv.code import custom_list_template as default_custom_list_template
 from calibre.srv.embedded import custom_list_template, search_the_net_urls
 from calibre.srv.library_broker import load_gui_libraries
-from calibre.srv.loop import IncompleteSSLConfig, check_ssl_config, parse_trusted_ips
+from calibre.srv.loop import IncompleteSSLConfig, InvalidSSLConfig, check_ssl_config, create_ssl_context, parse_trusted_ips
 from calibre.srv.opts import change_settings, options, server_config
 from calibre.srv.users import UserManager, create_user_data, validate_password, validate_username
 from calibre.utils.icu import primary_sort_key
@@ -1498,13 +1498,24 @@ class ConfigWidget(ConfigWidgetBase):
                 )
                 self.tabs_widget.setCurrentWidget(self.users_tab)
                 return False
+        # The SSL options use Path widgets whose values are str | None
+        certfile = cast('str | None', self.advanced_tab.get('ssl_certfile'))
+        keyfile = cast('str | None', self.advanced_tab.get('ssl_keyfile'))
         try:
-            # The SSL options use Path widgets whose values are str | None
-            check_ssl_config(cast('str | None', self.advanced_tab.get('ssl_certfile')), cast('str | None', self.advanced_tab.get('ssl_keyfile')))
+            check_ssl_config(certfile, keyfile)
         except IncompleteSSLConfig as e:
             error_dialog(self, _('Incomplete SSL settings'), str(e), show=True)
             self.tabs_widget.setCurrentWidget(self.advanced_tab)
             return False
+        if certfile and keyfile:
+            # Validate the certificate and key before saving the settings, so
+            # that a running server is not stopped only to fail to restart
+            try:
+                create_ssl_context(certfile, keyfile)
+            except InvalidSSLConfig as e:
+                error_dialog(self, _('Invalid SSL settings'), str(e), show=True)
+                self.tabs_widget.setCurrentWidget(self.advanced_tab)
+                return False
         if settings['trusted_ips']:
             try:
                 tuple(parse_trusted_ips(settings['trusted_ips']))
