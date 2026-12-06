@@ -1118,7 +1118,7 @@ class BuiltinInList(BuiltinFormatterFunction):
 ``value`` as a list of items separated by ``separator``, checking the ``pattern``
 against each item in the list.[/] If the ``pattern`` matches an item then return
 ``found_val``, otherwise return ``not_found_val``. The pair ``pattern`` and
-``found_value`` can be repeated as many times as desired, permitting returning
+``found_val`` can be repeated as many times as desired, permitting returning
 different values depending on the item's value. The patterns are checked in
 order, and the first match is returned.
 '''
@@ -1155,10 +1155,10 @@ the ``value`` as a list of items separated by ``separator`` then compare ``strin
 against each value in the list.[/] The ``string`` is not a regular expression. If
 ``string`` is equal to any item (ignoring case) then return the corresponding
 ``found_val``. If ``string`` contains ``separators`` then it is also treated as
-a list and each subvalue is checked. The ``string`` and ``found_value`` pairs
+a list and each subvalue is checked. The ``string`` and ``found_val`` pairs
 can be repeated as many times as desired, permitting returning different values
 depending on string's value. If none of the strings match then
-``not_found_value`` is returned. The strings are checked in order. The first
+``not_found_val`` is returned. The strings are checked in order. The first
 match is returned.
 '''
         )
@@ -3480,7 +3480,7 @@ such as looking for series with only one book. It cannot be used in composite
 columns unless the tweak ``allow_template_database_functions_in_composites`` is
 set to True. ``query`` uses the
 [URL href="https://manual.calibre-ebook.com/gui.html#the-search-interface"]
-calibre search syntax[/URL]. It can be used only in the GUI.
+calibre search syntax[/URL].
 
 For example this template search uses this function and its companion to find all series with only one book:
 [LIST]
