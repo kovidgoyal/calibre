@@ -283,7 +283,9 @@ def strip_binaries(env):
         x = os.path.realpath(x)
         if x not in files and is_elf(x):
             files.add(x)
-    files.add(j(env.lib_dir, '..', 'libexec', 'QtWebEngineProcess'))
+    if not cli_only:
+        # The CLI bundle does not ship the WebEngine helper.
+        files.add(j(env.lib_dir, '..', 'libexec', 'QtWebEngineProcess'))
     print('Stripping %d files...' % len(files))
     before = sum(os.path.getsize(x) for x in files)
     strip_files(files)
