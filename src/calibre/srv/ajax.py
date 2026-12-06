@@ -7,6 +7,7 @@ from itertools import cycle
 from typing import TYPE_CHECKING, cast
 
 from calibre import force_unicode
+from calibre.db.categories import hierarchy_components
 from calibre.db.view import sanitize_sort_field_name
 from calibre.ebooks.metadata import title_sort
 from calibre.ebooks.metadata.book.json_codec import JsonCodec
@@ -439,26 +440,31 @@ def category(ctx: Context, rd: RequestData, encoded_name: str, library_id: str |
             # columns, so children can be empty
 
         elif toplevel in hierarchical_categories:
-            items = []
-
-            category_names = [x.original_name.split('.') for x in categories[toplevel] if '.' in x.original_name]
+            # The name of a sub category is the top level category followed by
+            # a period and the levels of the hierarchy, joined by the
+            # hierarchy separator of the category
+            sep = db.hierarchy_separator(toplevel)
+            name_components = [(x, hierarchy_components(x.original_name, sep)) for x in categories[toplevel]]
+            category_names = [c for x, c in name_components if len(c) > 1]
 
             if subcategory is None:
                 children = {x[0] for x in category_names}
                 category_name = [meta['name']]
-                items = [x for x in categories[toplevel] if '.' not in x.original_name]
+                items = [x for x, c in name_components if len(c) == 1]
             else:
-                subcategory_parts = subcategory.split('.')[1:]
+                subcategory_parts = subcategory.partition('.')[2].split(sep)
                 category_name = [meta['name']] + subcategory_parts
 
                 lsp = len(subcategory_parts)
-                children = {'.'.join(x) for x in category_names if len(x) == lsp + 1 and x[:lsp] == subcategory_parts}
-                items = [x for x in categories[toplevel] if x.original_name in children]
-                item_names = {x: x.original_name.rpartition('.')[-1] for x in items}
+                items = []
+                for x, c in name_components:
+                    if len(c) == lsp + 1 and c[:lsp] == subcategory_parts:
+                        items.append(x)
+                        item_names[x] = c[-1]
                 # Only mark the subcategories that have children themselves as
                 # subcategories
-                children = {'.'.join(x[: lsp + 1]) for x in category_names if len(x) > lsp + 1 and x[:lsp] == subcategory_parts}
-            subcategories = [{'name': x.rpartition('.')[-1], 'url': toplevel + '.' + x, 'icon': category_icon(toplevel, meta)} for x in children]
+                children = {sep.join(x[: lsp + 1]) for x in category_names if len(x) > lsp + 1 and x[:lsp] == subcategory_parts}
+            subcategories = [{'name': x.rpartition(sep)[-1], 'url': toplevel + '.' + x, 'icon': category_icon(toplevel, meta)} for x in children]
         else:
             items = categories[toplevel]
             category_name = meta['name']

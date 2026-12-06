@@ -1154,6 +1154,82 @@ class ReadingTest(BaseTest):
 
     # }}}
 
+    def test_hierarchy_separators(self) -> None:  # {{{
+        "Test choosing the separator between the levels of hierarchical categories"
+        from calibre.db.categories import hierarchy_components
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        self.assertEqual(['A', 'B'], hierarchy_components('A.B'))
+        for name in ('U.S.A.', '.A', 'A..B', 'A. B'):
+            self.assertEqual([name], hierarchy_components(name), f'{name!r} is not a clean hierarchy')
+        self.assertEqual(['FICTION', 'Fantasy'], hierarchy_components('FICTION / Fantasy', ' / '))
+        self.assertEqual(['FICTION / Fantasy'], hierarchy_components('FICTION / Fantasy', '/'))
+        self.assertEqual(['Biography', 'U.S.A.'], hierarchy_components('Biography/U.S.A.', '/'))
+
+        cache = self.init_cache()
+        cache.set_field('tags', {1: ['Biography/U.S.A.', 'A.B'], 2: ['Biography/U.K.', 'Biography a/x'], 3: ['FICTION / Fantasy / Urban']})
+        cache.set_pref('categories_using_hierarchy', ['tags', 'series'])
+        # Only valid separators of hierarchical categories are used
+        cache.set_pref('categories_hierarchy_separators', {'tags': '/', 'series': 'x', 'authors': '/'})
+        self.assertEqual({'tags': '/', 'series': '.'}, cache.hierarchy_separators())
+        self.assertEqual('.', cache.hierarchy_separator('authors'))
+
+        def s(query: str) -> set[int]:
+            return cache.search(query)
+
+        # Searching for the same thing before and after changing the separator
+        # checks that the cached search results are cleared
+        self.assertEqual({1, 2}, s('tags:"=.Biography"'))
+        self.assertEqual({1}, s('tags:"=.Biography/U.S.A."'))
+        self.assertEqual(set(), s('tags:"=.Biography/U"'))
+        self.assertEqual({1}, s('tags:"=..U.S.A."'))
+        self.assertEqual(set(), s('tags:"=.A"'), 'A.B is not hierarchical with the / separator')
+        self.assertEqual(set(), s('tags:"=.FICTION"'))
+        cache.set_pref('categories_hierarchy_separators', {'tags': ' / '})
+        self.assertEqual({3}, s('tags:"=.FICTION"'))
+        self.assertEqual({3}, s('tags:"=.fiction / fantasy"'))
+        self.assertEqual({3}, s('tags:"=..Fantasy"'))
+        self.assertEqual(set(), s('tags:"=.Biography"'))
+        cache.set_pref('categories_hierarchy_separators', {})
+        self.assertEqual({1}, s('tags:"=.A"'))
+        self.assertEqual({1}, s('tags:"=..B"'))
+        self.assertEqual(set(), s('tags:"=.Biography"'))
+        # A separator is used only while its category is hierarchical
+        cache.set_pref('categories_hierarchy_separators', {'tags': '/'})
+        self.assertEqual({1, 2}, s('tags:"=.Biography"'))
+        cache.set_pref('categories_using_hierarchy', [])
+        self.assertEqual(set(), s('tags:"=.Biography"'))
+        self.assertEqual({}, cache.hierarchy_separators())
+        cache.set_pref('categories_using_hierarchy', ['tags'])
+
+        # The separator sorts before other characters, so that a hierarchy
+        # stays together in the Tag browser
+        def names(**kw: str | bool) -> list[str]:
+            return [t.name for t in cache.get_categories(**kw)['tags'] if t.name.startswith('Biography')]
+
+        expected = ['Biography/U.K.', 'Biography/U.S.A.', 'Biography a/x']
+        self.assertEqual(expected, names())
+        self.assertEqual(expected, names(first_letter_sort=True))
+        cache.set_pref('categories_hierarchy_separators', {'tags': '.'})
+        self.assertEqual(['Biography a/x', 'Biography/U.K.', 'Biography/U.S.A.'], names())
+
+        # The template function subitems() takes an optional separator
+        mi = Metadata('Title', ['Author One'])
+        mi.tags = ['FICTION / Fantasy / Urban', 'History.Military']
+
+        def t(template: str, expected: str) -> None:
+            self.assertEqual(SafeFormat().safe_format(template, {}, 'TEMPLATE ERROR', mi), expected)
+
+        t('{tags:subitems(0,1)}', 'FICTION / Fantasy / Urban, History')
+        t('{tags:subitems(0,2, / )}', 'FICTION / Fantasy, History.Military')
+        t("program: subitems($tags, -1, 0, ' / ')", 'History.Military, Urban')
+        t("program: subitems('A/B/C, D/E', 1, 0, '/')", 'B/C, E')
+        t("program: subitems('A//B', 0, 1, '/')", 'A//B')
+        self.assertTrue(SafeFormat().safe_format("program: subitems($tags, 0, 1, '')", {}, 'TEMPLATE ERROR', mi).startswith('TEMPLATE ERROR'))
+
+    # }}}
+
     def test_search_uses_templates(self) -> None:  # {{{
         "Test detection of templates in search expressions without evaluating them"
         from calibre.utils.search_query_parser import ParseException

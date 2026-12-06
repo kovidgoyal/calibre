@@ -111,7 +111,7 @@ def update_library_data(data):
     for key in (
         'search_result sortable_fields field_metadata metadata virtual_libraries book_display_fields'
         ' bools_are_tristate book_details_vertical_categories fts_enabled fields_that_support_notes'
-        ' categories_using_hierarchy'
+        ' categories_using_hierarchy hierarchy_separators'
     ).split(' '):
         library_data[key] = data[key]
     library_data.available_browse_fields = data.browse_fields or []

@@ -516,9 +516,21 @@ def query_startswith(haystack, needle):
     return haystack.toLowerCase().startsWith(needle)
 
 
-def query_startswith_hierarchical(haystack, needle):
+def query_startswith_hierarchical(sep, haystack, needle):
+    # Match the needle at the start of any level of a hierarchical item, whose
+    # levels are separated by sep
     haystack = haystack.toLowerCase()
-    return haystack.startsWith(needle) or haystack.indexOf('.' + needle) is not -1
+    return haystack.startsWith(needle) or haystack.indexOf(sep + needle) is not -1
+
+
+def hierarchy_separator(field):
+    # The separator between levels of the items of field, or None if the field
+    # is not hierarchical
+    cuh = library_data.categories_using_hierarchy
+    if not cuh or cuh.indexOf(field) is -1:
+        return None
+    seps = library_data.hierarchy_separators
+    return (seps and seps[field]) or '.'
 
 
 def update_removals(container_id):
@@ -580,8 +592,9 @@ def update_completions(container_id, ok, field, names):
             q = query_contains
         else:
             q = query_startswith
-            if library_data.categories_using_hierarchy and library_data.categories_using_hierarchy.indexOf(field) is not -1:
-                q = query_startswith_hierarchical
+            sep = hierarchy_separator(field)
+            if sep:
+                q = query_startswith_hierarchical.bind(None, sep.toLowerCase())
         matching_names = [x for x in universe if q(x, needle) and x is not prefix]
     else:
         matching_names = []

@@ -5,8 +5,9 @@ import json
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
-from qt.core import QListWidgetItem, Qt
+from qt.core import QListWidgetItem, QModelIndex, Qt
 
+from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR, HIERARCHY_SEPARATORS, hierarchy_separators_from_pref
 from calibre.gui2 import choose_files, choose_save_file, error_dialog, gprefs
 from calibre.gui2.preferences import LazyConfigWidgetBase
 from calibre.gui2.preferences.look_feel_tabs import DisplayedFields
@@ -14,7 +15,8 @@ from calibre.gui2.preferences.look_feel_tabs.tb_hierarchy_ui import Ui_Form
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from types import EllipsisType
 
     from qt.core import QIcon, QObject
 
@@ -30,11 +32,13 @@ class TBHierarchicalFields(DisplayedFields):
 
     def __init__(self, db: LibraryDatabase, parent: QObject | None = None, category_icons: Mapping[str, QIcon] | None = None) -> None:
         DisplayedFields.__init__(self, db, parent, category_icons=category_icons)
+        # Maps the keys of categories to their separator, if not the default
+        self.separators: dict[str, str] = {}
         from calibre.gui2.ui import get_gui
 
         self.gui = get_gui(fail_if_absent=True)
 
-    def initialize(self, use_defaults: bool = False, pref_data_override: Iterable[tuple[str, bool]] | None = None) -> None:
+    def initialize(self, use_defaults: bool = False, pref_data_override: Iterable[Sequence[object]] | None = None) -> None:
         from calibre.gui2.tag_browser.model import TagsModel
 
         tv = self.gui.tags_view
@@ -42,24 +46,77 @@ class TBHierarchicalFields(DisplayedFields):
         assert isinstance(model, TagsModel)
         cats = [k for k in model.categories.keys() if (not k.startswith('@') and k not in self.cant_make_hierarical)]
         ans = []
+        separators: dict[str, str] = {}
         if use_defaults:
             ans = [[k, False] for k in cats]
             self.changed = True
         elif pref_data_override:
-            ph = dict(pref_data_override)
+            # Exported lists have entries of the form [key, is_hierarchical]
+            # followed by the separator if it isn't the default
+            ph: dict[str, bool] = {}
+            for entry in pref_data_override:
+                if not isinstance(entry, (list, tuple)) or len(entry) < 2 or not isinstance(entry[0], str):
+                    raise ValueError(_('Invalid entry in the list: {}').format(entry))
+                ph[entry[0]] = bool(entry[1])
+                if len(entry) > 2 and isinstance(entry[2], str):
+                    separators[entry[0]] = entry[2]
             ans = [[k, ph.get(k, False)] for k in cats]
+            separators = hierarchy_separators_from_pref(separators)
             self.changed = True
         else:
-            hier_cats = cast('Collection[str]', self.db.prefs.get('categories_using_hierarchy') or ())
+            hier_cats = cast('Collection[str]', self.db.new_api.pref('categories_using_hierarchy') or ())
             for key in cats:
                 ans.append([key, key in hier_cats])
+            separators = hierarchy_separators_from_pref(self.db.new_api.pref('categories_hierarchy_separators'))
         self.beginResetModel()
         self.fields = ans
+        self.separators = separators
         self.endResetModel()
+
+    def separator(self, row: int) -> str:
+        return self.separators.get(cast('str', self.fields[row][0]), DEFAULT_HIERARCHY_SEPARATOR)
+
+    def set_separator(self, row: int, sep: str) -> None:
+        if sep not in HIERARCHY_SEPARATORS or sep == self.separator(row):
+            return
+        key = cast('str', self.fields[row][0])
+        if sep == DEFAULT_HIERARCHY_SEPARATOR:
+            self.separators.pop(key, None)
+        else:
+            self.separators[key] = sep
+        self.changed = True
+        idx = self.index(row)
+        self.dataChanged.emit(idx, idx)
+
+    def data(self, index: QModelIndex, role: int | EllipsisType = ...) -> object:
+        ans = DisplayedFields.data(self, index, role)
+        if role == Qt.ItemDataRole.DisplayRole and isinstance(ans, str) and self.fields[index.row()][1]:
+            ans = _('{0}, levels separated as in: {1}').format(ans, separator_example(self.separator(index.row())))
+        return ans
+
+    def exported_fields(self) -> list[list[object]]:
+        ans: list[list[object]] = []
+        for i, (key, is_hierarchical) in enumerate(self.fields):
+            entry: list[object] = [key, is_hierarchical]
+            if (sep := self.separator(i)) != DEFAULT_HIERARCHY_SEPARATOR:
+                entry.append(sep)
+            ans.append(entry)
+        return ans
 
     def commit(self) -> None:
         if self.changed:
-            self.db.prefs.set('categories_using_hierarchy', [k for k, v in self.fields if v])
+            hierarchical = [cast('str', k) for k, v in self.fields if v]
+            # Only remember the separators of the hierarchical categories
+            separators = {k: v for k, v in self.separators.items() if k in hierarchical}
+            # Use the Cache API, so that the cached search results that depend
+            # on these preferences are cleared
+            self.db.new_api.set_pref('categories_hierarchy_separators', separators)
+            self.db.new_api.set_pref('categories_using_hierarchy', hierarchical)
+
+
+def separator_example(sep: str) -> str:
+    # The levels of an example name, used to show the separators to the user
+    return sep.join(('A', 'B', 'C'))
 
 
 class TbHierarchyTab(LazyConfigWidgetBase, Ui_Form):
@@ -88,6 +145,36 @@ class TbHierarchyTab(LazyConfigWidgetBase, Ui_Form):
         self.tb_hierarchy_export_layout_button.clicked.connect(partial(self.export_layout, model=self.tb_hierarchical_cats_model))
         self.tb_hierarchy_import_layout_button.clicked.connect(partial(self.import_layout, model=self.tb_hierarchical_cats_model))
         self.tb_hierarchical_cats_model.initialize()
+        for sep in HIERARCHY_SEPARATORS:
+            self.tb_hierarchy_separator.addItem(separator_example(sep), sep)
+        sm = self.tb_hierarchical_cats.selectionModel()
+        assert sm is not None
+        sm.currentChanged.connect(self.update_separator_box)
+        self.tb_hierarchical_cats_model.dataChanged.connect(self.update_separator_box)
+        self.tb_hierarchical_cats_model.modelReset.connect(self.update_separator_box)
+        self.tb_hierarchy_separator.currentIndexChanged.connect(self.separator_changed)
+        self.update_separator_box()
+
+    def update_separator_box(self, *args: object) -> None:
+        # Show the separator of the current category, only allowing it to be
+        # changed for hierarchical categories
+        idx = self.tb_hierarchical_cats.currentIndex()
+        model = self.tb_hierarchical_cats_model
+        row = idx.row() if idx.isValid() and idx.row() < len(model.fields) else -1
+        enabled = row > -1 and bool(model.fields[row][1])
+        sep = model.separator(row) if row > -1 else DEFAULT_HIERARCHY_SEPARATOR
+        box = self.tb_hierarchy_separator
+        box.blockSignals(True)
+        box.setCurrentIndex(max(0, box.findData(sep)))
+        box.blockSignals(False)
+        box.setEnabled(enabled)
+        self.tb_hierarchy_separator_label.setEnabled(enabled)
+
+    def separator_changed(self, *args: object) -> None:
+        idx = self.tb_hierarchical_cats.currentIndex()
+        sep = self.tb_hierarchy_separator.currentData()
+        if idx.isValid() and isinstance(sep, str):
+            self.tb_hierarchical_cats_model.set_separator(idx.row(), sep)
 
     def fill_tb_search_order_box(self) -> None:
         # The tb_search_order is a directed graph of nodes with an arc to the next
@@ -168,7 +255,7 @@ class TbHierarchyTab(LazyConfigWidgetBase, Ui_Form):
         if filename:
             try:
                 with open(filename, 'w') as f:
-                    json.dump(model.fields, f, indent=1)
+                    json.dump(model.exported_fields(), f, indent=1)
             except Exception as err:
                 error_dialog(self, _('Export field layout'), _('<p>Could not write field list. Error:<br>%s') % err, show=True)
 

@@ -844,6 +844,7 @@ class DB:
         defs = self.prefs.defaults
         defs['gui_restriction'] = defs['cs_restriction'] = ''
         defs['categories_using_hierarchy'] = []
+        defs['categories_hierarchy_separators'] = {}
         defs['column_color_rules'] = []
         defs['column_icon_rules'] = []
         defs['cover_grid_icon_rules'] = []

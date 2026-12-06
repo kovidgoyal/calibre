@@ -71,6 +71,16 @@ A hierarchy of 'things' is built by creating an item consisting of phrases separ
 .. image:: images/sg_genre.jpg
     :align: center
 
+The period is the default separator between the levels of a hierarchy. If the
+names of your genres contain periods, for example "Biography.Leaders.U.S.A.",
+or you use a hierarchy that is written with another separator, such as the
+BISAC subject headings "FICTION / Fantasy / Urban", you can choose a different
+separator for the column in :guilabel:`Preferences -> Look & feel -> Tag browser
+-> Hierarchy and searching`, below the list of hierarchical categories. The
+separator is used everywhere the hierarchy matters: in the Tag browser, the
+completion of values when editing metadata, hierarchical searches and the
+Content server.
+
 After doing the above, you see in the Tag browser:
 
 .. image:: images/sg_tb.jpg
@@ -115,5 +125,9 @@ Useful template functions
  For example, assume you want to add the outermost genre level to the save-to-disk template to make genre folders, as in "History/The Gathering Storm - Churchill, Winston". To do this, you must extract the first level of the hierarchy and add it to the front along with a slash to indicate that it should make a folder. The template below accomplishes this::
 
     {#genre:subitems(0,1)||/}{title} - {authors}
+
+If the column uses a separator other than the period, give it as the fourth
+argument, as in ``{#genre:subitems(0,1, / )||/}`` or, in General Program Mode,
+``subitems($#genre, 0, 1, ' / ')``.
 
 See :ref:`The template language <templatelangcalibre>` for more information about templates and the :func:`subitems` function.

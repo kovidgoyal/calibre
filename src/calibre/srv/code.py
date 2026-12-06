@@ -491,6 +491,7 @@ def get_library_init_data(ctx: Context, rd: RequestData, db: Cache, num: int, so
         ans['book_details_vertical_categories'] = db._pref('book_details_vertical_categories', ())
         ans['fields_that_support_notes'] = tuple(cast('AbstractSet[str]', db._field_supports_notes()))
         ans['categories_using_hierarchy'] = db._pref('categories_using_hierarchy', ())
+        ans['hierarchy_separators'] = db._hierarchy_separators()
         mdata = ans['metadata'] = {}
         try:
             extra_books = {int(x) for x in rd.query.get('extra_books', '').split(',')}

@@ -213,7 +213,8 @@ class Context:
         report_parse_errors: bool = False,
     ) -> OrderedDict[str, list[Tag]]:
         restrict_to_ids = self.get_effective_book_ids(db, request_data, vl, report_parse_errors=report_parse_errors)
-        key = restrict_to_ids, sort, first_letter_sort
+        # The sort order of hierarchical categories depends on their separators
+        key = restrict_to_ids, sort, first_letter_sort, tuple(sorted(db.hierarchy_separators().items()))
         with self.lock:
             cache = self.library_broker.category_caches[db.server_library_id]
             old = cache.pop(key, None)

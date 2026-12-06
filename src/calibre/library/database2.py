@@ -266,6 +266,7 @@ class LibraryDatabase2(LibraryDatabase, SchemaUpgrade, CustomColumns):
         defs = self.prefs.defaults
         defs['gui_restriction'] = defs['cs_restriction'] = ''
         defs['categories_using_hierarchy'] = []
+        defs['categories_hierarchy_separators'] = {}
         defs['column_color_rules'] = []
         defs['column_icon_rules'] = []
         defs['grouped_search_make_user_categories'] = []

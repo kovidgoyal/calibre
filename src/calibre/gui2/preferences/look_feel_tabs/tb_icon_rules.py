@@ -29,6 +29,7 @@ from qt.core import (
 
 from calibre import sanitize_file_name
 from calibre.constants import config_dir
+from calibre.db.categories import hierarchy_components
 from calibre.db.constants import TEMPLATE_ICON_INDICATOR
 from calibre.gui2 import choose_files, gprefs, pixmap_to_data
 from calibre.gui2.dialogs.tag_list_editor import block_signals
@@ -621,11 +622,13 @@ class TbIconRulesTab(LazyConfigWidgetBase, Ui_Form):
                 if category not in all_values:  # can this happen? Perhaps because of GIGO
                     all_values[category] = set()
                 if is_hierarchical_category(category):
+                    # Add the parents of hierarchical values, which have no
+                    # books of their own
+                    sep = tv_model.hierarchy_separator(category)
                     for value in set(all_values[category]):
-                        idx = 0
-                        while (idx := value.rfind('.')) >= 0:
-                            value = value[:idx]
-                            all_values[category].add(value)
+                        components = hierarchy_components(value, sep)
+                        for i in range(1, len(components)):
+                            all_values[category].add(sep.join(components[:i]))
             elif only_current_library:
                 continue
             else:

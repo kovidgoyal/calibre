@@ -83,11 +83,9 @@ class MetadataWidget(Widget, Ui_Form):
         self.series.currentTextChanged.connect(self.series_changed)
         db = self.db
         assert db is not None
-        cuh = db.new_api.pref('categories_using_hierarchy', default=())
-        if 'series' in cuh:
-            self.series.set_hierarchy_separator('.')
-        if 'tags' in cuh:
-            self.tags.set_hierarchy_separator('.')
+        hseps = db.new_api.hierarchy_separators()
+        self.series.set_hierarchy_separator(hseps.get('series', ''))
+        self.tags.set_hierarchy_separator(hseps.get('tags', ''))
         self.cover.draw_border = False
 
     def change_cover(self, data: bytes) -> None:

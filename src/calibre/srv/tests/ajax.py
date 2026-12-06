@@ -15,6 +15,7 @@ from calibre.constants import config_dir
 from calibre.db.notes.connect import hash_data
 from calibre.ebooks.metadata.meta import get_metadata
 from calibre.srv.tests.base import LibraryBaseTest
+from calibre.srv.utils import encode_name
 from calibre.utils.localization import _
 from calibre.utils.resources import get_image_path as I
 from polyglot.binary import as_base64_bytes
@@ -48,6 +49,17 @@ def make_request(
     return r, data
 
 
+class Prefs(dict):
+    # Use the defaults for everything not set here, without changing the
+    # preferences of the user running the tests
+    def __init__(self, fallback: Mapping[str, object], **kw: object) -> None:
+        super().__init__(**kw)
+        self.fallback = fallback
+
+    def __missing__(self, key: str) -> object:
+        return self.fallback[key]
+
+
 def gui_tag_browser_tags(library_path: str, folders_first_values: tuple[bool, ...]) -> list[list[tuple[str, list[str]]]]:
     # Runs in a worker process, see ContentTest.test_tag_browser_folders_first()
     from calibre.gui2 import config, ensure_app, gprefs
@@ -57,17 +69,6 @@ def gui_tag_browser_tags(library_path: str, folders_first_values: tuple[bool, ..
 
     init_env()
     ensure_app()
-
-    class Prefs(dict):
-        # Use the defaults for everything not set here, without changing the
-        # preferences of the user running the tests
-        def __init__(self, fallback: Mapping[str, object], **kw: object) -> None:
-            super().__init__(**kw)
-            self.fallback = fallback
-
-        def __missing__(self, key: str) -> object:
-            return self.fallback[key]
-
     model.config = Prefs(config, sort_tags_by='name')
     prefs = Prefs(gprefs, tags_browser_collapse_at=0, tag_browser_folders_first=False)
     db = legacy_db(library_path)
@@ -83,6 +84,37 @@ def gui_tag_browser_tags(library_path: str, folders_first_values: tuple[bool, ..
     finally:
         db.close()
     return ans
+
+
+def gui_tag_browser_tree(library_path: str, categories: tuple[str, ...]) -> tuple[dict[str, list], dict[str, list]]:
+    # Runs in a worker process, see ContentTest.test_tag_browser_hierarchy_separators()
+    from calibre.gui2 import config, ensure_app, gprefs
+    from calibre.gui2.tag_browser import model
+    from calibre.library import db as legacy_db
+    from calibre.utils.run_tests import init_env
+
+    init_env()
+    ensure_app()
+    model.config = Prefs(config, sort_tags_by='name')
+    prefs = Prefs(gprefs, tags_browser_collapse_at=0, tag_browser_folders_first=False)
+    db = legacy_db(library_path)
+    m = model.TagsModel(None, prefs)
+
+    def tree(node: model.TagTreeItem) -> list:
+        # Partitions are shown as *
+        return [('*' if c.type == model.TagTreeItem.CATEGORY else c.tag.name, tree(c)) for c in node.children]
+
+    def trees() -> dict[str, list]:
+        return {c.category_key: tree(c) for c in m.root_item.children if c.category_key in categories}
+
+    try:
+        m.set_database(db)
+        ans = trees()
+        prefs['tags_browser_collapse_at'], prefs['tags_browser_partition_method'] = 2, 'partition'
+        m.reread_collapse_model({})
+        return ans, trees()
+    finally:
+        db.close()
 
 
 class ContentTest(LibraryBaseTest):
@@ -275,6 +307,81 @@ class ContentTest(LibraryBaseTest):
             # setting is changed for an already built tree
             res = fork_job('calibre.srv.tests.ajax', 'gui_tag_browser_tags', args=(self.library_path, (False, True, False)), no_output=True)['result']
             self.ae(res, [normal, folders_first, normal])
+
+    # }}}
+
+    def test_tag_browser_hierarchy_separators(self) -> None:  # {{{
+        "Test hierarchical categories whose levels are not separated by periods"
+        from calibre.utils.ipc.simple_worker import fork_job
+
+        with self.create_server() as server:
+            db = server.handler.router.ctx.library_broker.get(None)
+            db.set_pref('categories_using_hierarchy', ['tags', 'series'])
+            db.set_pref('categories_hierarchy_separators', {'tags': ' / '})
+            db.set_field('tags', {1: ['FICTION / Fantasy / Urban', 'U.S.A.'], 2: ['FICTION / Mystery', 'FICTION', 'A/B'], 3: ['FICTION /Bad']})
+            db.set_field('series', {1: 'S.T'})
+            db.set_pref('user_categories', {'UC': [['FICTION / Mystery', 'tags', 0]]})
+            expected = {
+                'tags': [
+                    ('A/B', []),
+                    ('FICTION', [('Fantasy', [('Urban', [])]), ('Mystery', [])]),
+                    ('FICTION /Bad', []),
+                    ('U.S.A.', []),
+                ],
+                # Series sort on their sort value, 'Series One, A'
+                'series': [('S', [('T', [])]), ('A Series One', [])],
+                '@UC': [('FICTION', [('Mystery', [])])],
+            }
+            conn = server.connect()
+
+            items: dict = {}
+
+            def tree(node: dict) -> list:
+                # Partitions are shown as *
+                return [('*' if items[c['id']].get('is_category') else items[c['id']]['name'], tree(c)) for c in node['children']]
+
+            def server_trees(categories: tuple[str, ...], **q: str) -> dict[str, list]:
+                nonlocal items
+                query = {'library_id': db.server_library_id, 'sort_tags_by': 'name'} | q
+                r, data = make_request(conn, '/interface-data/tag-browser?' + urlencode(query), prefix='')
+                self.ae(r.status, OK)
+                items = data['item_map']
+                return {items[c['id']]['category']: tree(c) for c in data['root']['children'] if items[c['id']]['category'] in categories}
+
+            self.ae(expected, server_trees(tuple(expected), partition_method='disable'))
+            # Partitioning must not split the children of a hierarchical item
+            partitioned = {
+                'tags': [
+                    ('*', [('A/B', []), ('FICTION', [('Fantasy', [('Urban', [])]), ('Mystery', [])])]),
+                    ('*', [('FICTION /Bad', []), ('U.S.A.', [])]),
+                ]
+            }
+            res, gui_partitioned = fork_job('calibre.srv.tests.ajax', 'gui_tag_browser_tree', args=(self.library_path, tuple(expected)), no_output=True)[
+                'result'
+            ]
+            self.ae(partitioned['tags'], gui_partitioned['tags'])
+            self.ae(partitioned, server_trees(('tags',), partition_method='partition', collapse_at='2'))
+            self.ae(expected, res)
+
+            # The old category browsing API
+            r, data = make_request(conn, '/category/' + encode_name('tags'))
+            self.ae(r.status, OK)
+            self.ae(['FICTION'], [x['name'] for x in data['subcategories']])
+            self.ae({'A/B', 'FICTION', 'FICTION /Bad', 'U.S.A.'}, {x['name'] for x in data['items']})
+            r, data = make_request(conn, data['subcategories'][0]['url'], prefix='')
+            self.ae(r.status, OK)
+            self.ae(['Fantasy'], [x['name'] for x in data['subcategories']])
+            # Fantasy has no books of its own, so it is only a sub category
+            self.ae([('Mystery', False)], [(x['name'], x['has_children']) for x in data['items']])
+            r, data = make_request(conn, data['subcategories'][0]['url'], prefix='')
+            self.ae(r.status, OK)
+            self.ae(['Tags', 'FICTION', 'Fantasy'], data['category_name'])
+            self.ae(['Urban'], [x['name'] for x in data['items']])
+
+            # The separators are sent to the browser, for completion when editing
+            r, data = make_request(conn, '/interface-data/books-init?' + urlencode({'library_id': db.server_library_id}), prefix='')
+            self.ae(r.status, OK)
+            self.ae({'tags': ' / ', 'series': '.'}, data['hierarchy_separators'])
 
     # }}}
 

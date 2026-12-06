@@ -109,7 +109,8 @@ class CompleteModel(QAbstractListModel):  # {{{
             return
         subset = prefix.startswith(old_prefix)
         universe = self.current_items if subset else self.all_items
-        extra_break_chars = hierarchy_separator + self.extra_word_break_chars
+        # Separators such as ' / ' contain spaces, which are already word breaks
+        extra_break_chars = hierarchy_separator.strip() + self.extra_word_break_chars
         word_iterator = get_word_break_iterator_with_extra_chars(extra_break_chars=extra_break_chars)
         collator = primary_collator()
         word_prefix_match = partial(word_prefix_matcher, collator, word_iterator)

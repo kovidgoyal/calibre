@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, cast
 import regex
 
 from calibre.constants import DEBUG, preferred_encoding
+from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR
 from calibre.db.utils import force_to_bool
 from calibre.utils.config_base import prefs
 from calibre.utils.date import UNDEFINED_DATE, dt_as_local, local_tz, now, parse_date
@@ -21,7 +22,7 @@ from calibre.utils.localization import _, canonicalize_lang, lang_map
 from calibre.utils.search_query_parser import ParseException, SearchQueryParser
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Iterator
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
     from typing import Protocol
 
     from calibre.db.cache import Cache
@@ -70,7 +71,17 @@ def _matchkind(query: str, case_sensitive: bool = False) -> tuple[int, str]:
     return matchkind, query
 
 
-def _match(query: str, value: Iterable[str], matchkind: int, use_primary_find_in_search: bool = True, case_sensitive: bool = False) -> bool:
+def _match(
+    query: str,
+    value: Iterable[str],
+    matchkind: int,
+    use_primary_find_in_search: bool = True,
+    case_sensitive: bool = False,
+    hierarchy_separator: str = DEFAULT_HIERARCHY_SEPARATOR,
+) -> bool:
+    # In equality matches a leading period means a hierarchical match, whatever
+    # the separator between the levels of the values is. A query of ".x"
+    # matches x and all its children, "..x" matches values having x as any level.
     if query.startswith('..'):
         query = query[1:]
         sq = query[1:]
@@ -95,11 +106,11 @@ def _match(query: str, value: Iterable[str], matchkind: int, use_primary_find_in
             if internal_match_ok:
                 if query == t:
                     return True
-                return sq in (c.strip() for c in t.split('.') if c.strip())
+                return sq in (c.strip() for c in t.split(hierarchy_separator) if c.strip())
             elif query[0] == '.':
                 if t.startswith(query[1:]):
                     ql = len(query) - 1
-                    if len(t) == ql or t[ql : ql + 1] == '.':
+                    if len(t) == ql or t.startswith(hierarchy_separator, ql):
                         return True
             elif query == t:
                 return True
@@ -618,8 +629,10 @@ class Parser(SearchQueryParser):  # {{{
         lookup_saved_search: Callable[[str], str | None],
         parse_cache: LRUCache[str, ParseTree],
         allow_templates: bool = True,
+        hierarchy_separators: Mapping[str, str] | None = None,
     ) -> None:
         self.allow_templates = allow_templates
+        self.hierarchy_separators: Mapping[str, str] = hierarchy_separators or {}
         self.dbcache, self.all_book_ids = dbcache, all_book_ids
         self.all_search_locations = frozenset(locations)
         self.grouped_search_terms = gst
@@ -973,7 +986,14 @@ class Parser(SearchQueryParser):  # {{{
                     if val is not None:
                         if isinstance(val, (str, bytes)):
                             val = (val,)
-                        if _match(q, val, matchkind, use_primary_find_in_search=upf, case_sensitive=case_sensitive):  # ty: ignore[invalid-argument-type]
+                        if _match(
+                            q,
+                            val,  # ty: ignore[invalid-argument-type]
+                            matchkind,
+                            use_primary_find_in_search=upf,
+                            case_sensitive=case_sensitive,
+                            hierarchy_separator=self.hierarchy_separators.get(location, DEFAULT_HIERARCHY_SEPARATOR),
+                        ):
                             matches |= book_ids
 
             if location == 'series_sort':
@@ -1147,6 +1167,7 @@ class Search:
             self.saved_searches.lookup,
             self.parse_cache,
             allow_templates=allow_templates,
+            hierarchy_separators=dbcache._hierarchy_separators(),
         )
 
     def __call__(

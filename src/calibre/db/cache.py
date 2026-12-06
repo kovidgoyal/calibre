@@ -27,7 +27,14 @@ from calibre.constants import iswindows, preferred_encoding
 from calibre.customize.ui import run_plugins_on_import, run_plugins_on_postadd, run_plugins_on_postdelete, run_plugins_on_postimport
 from calibre.db import SPOOL_SIZE, _get_next_series_num_for_list
 from calibre.db.annotations import merge_annotations
-from calibre.db.categories import CategoriesCache, CategoriesInvalidatingLock, get_categories, items_of_books
+from calibre.db.categories import (
+    DEFAULT_HIERARCHY_SEPARATOR,
+    CategoriesCache,
+    CategoriesInvalidatingLock,
+    get_categories,
+    hierarchy_separators_from_pref,
+    items_of_books,
+)
 from calibre.db.constants import COVER_FILE_NAME, DATA_DIR_NAME, NOTES_DIR_NAME, Pages
 from calibre.db.errors import BooksNotRemoved, NoSuchBook, NoSuchFormat
 from calibre.db.fields import IDENTITY, InvalidLinkTable, create_field
@@ -1559,12 +1566,38 @@ class Cache:
             self.backend.prefs.set_namespaced(namespace, name, val)
             return
         self.backend.prefs.set(name, val)
-        if name in ('grouped_search_terms', 'virtual_libraries'):
+        if name in ('grouped_search_terms', 'virtual_libraries', 'categories_using_hierarchy', 'categories_hierarchy_separators'):
+            # Hierarchical searches use the hierarchy separators
             self._clear_search_caches()
         if name in dynamic_category_preferences:
             self._initialize_dynamic_categories()
 
     _set_pref = set_pref
+
+    @read_api
+    def hierarchy_separators(self) -> dict[str, str]:
+        """
+        Return a map of the keys of the hierarchical categories to the separator
+        between the levels of their items. Only the categories in the
+        ``categories_using_hierarchy`` preference are hierarchical.
+        """
+        p = self.backend.prefs
+        seps = hierarchy_separators_from_pref(p.get('categories_hierarchy_separators', {}))
+        hierarchical = p.get('categories_using_hierarchy', ()) or ()
+        return {k: seps.get(k, DEFAULT_HIERARCHY_SEPARATOR) for k in hierarchical if isinstance(k, str)}
+
+    _hierarchy_separators = hierarchy_separators
+
+    @read_api
+    def hierarchy_separator(self, field: str) -> str:
+        """
+        Return the separator between the levels of items in the specified
+        field. Fields that are not hierarchical use the default separator, the
+        period, in hierarchical searches.
+        """
+        return self._hierarchy_separators().get(field, DEFAULT_HIERARCHY_SEPARATOR)
+
+    _hierarchy_separator = hierarchy_separator
 
     @api
     def get_metadata(self, book_id: int, get_cover: bool = False, get_user_categories: bool = True, cover_as_data: bool = False) -> Metadata:

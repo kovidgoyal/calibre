@@ -1768,20 +1768,28 @@ Examples assuming that the tags column (which is comma-separated) contains "A, B
 
 class BuiltinSubitems(BuiltinFormatterFunction):
     name = 'subitems'
-    arg_count = 3
+    arg_count = -1
     category = LIST_MANIPULATION
 
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``subitems(value, start_index, end_index)`` -- This function breaks apart lists of
-tag-like hierarchical items such as genres.[/] It interprets the ``value`` as a comma-
-separated list of tag-like items, where each item is a period-separated list. It
-returns a new list made by extracting from each item the components from
-``start_index`` to ``end_index``, then merging the results back together.
-Duplicates are removed. The first subitem in a period-separated list has an
-index of zero. If an index is negative then it counts from the end of the list.
-As a special case, an ``end_index`` of zero is assumed to be the length of the list.
+``subitems(value, start_index, end_index [, separator])`` -- This function breaks
+apart lists of tag-like hierarchical items such as genres.[/] It interprets the
+``value`` as a comma-separated list of tag-like items, where each item is a
+period-separated list. It returns a new list made by extracting from each item
+the components from ``start_index`` to ``end_index``, then merging the results
+back together. Duplicates are removed. The first subitem in a period-separated
+list has an index of zero. If an index is negative then it counts from the end
+of the list. As a special case, an ``end_index`` of zero is assumed to be the
+length of the list.
+
+The optional ``separator`` is the text between the components of the items,
+used for columns whose hierarchy separator is not the period. It defaults to
+the period. Spaces around the separator are significant, for example
+``subitems($#genre, 0, 1, ' / ')`` returns "FICTION" for a #genre column
+containing "FICTION / Fantasy". Items that do not form a clean hierarchy, such
+as ones with empty components, are returned as a single component.
 
 Examples:
 [LIST]
@@ -1803,24 +1811,38 @@ Examples:
     period_pattern = re.compile(r'(?<=[^\.\s])\.(?=[^\.\s])', re.UNICODE)
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
-        val, start_index, end_index = args
+        if len(args) == 3:
+            val, start_index, end_index = args
+            sep = '.'
+        elif len(args) == 4:
+            val, start_index, end_index, sep = args
+            if not sep:
+                raise ValueError(_('subitems: the separator must not be empty'))
+        else:
+            raise ValueError(_('Incorrect number of arguments for function {0}').format('subitems'))
         if not val:
             return ''
         si = int(start_index)
         ei = int(end_index)
-        has_periods = '.' in val
+        has_seps = sep in val
         items = [v.strip() for v in val.split(',') if v.strip()]
         rv = set()
+        if sep == '.':
+            split_item = self.period_pattern.split
+        else:
+            from calibre.db.categories import hierarchy_components
+
+            split_item = partial(hierarchy_components, sep=sep)
         for item in items:
-            if has_periods and '.' in item:
-                components = self.period_pattern.split(item)
+            if has_seps and sep in item:
+                components = split_item(item)
             else:
                 components = [item]
             try:
                 if ei == 0:
-                    t = '.'.join(components[si:]).strip()
+                    t = sep.join(components[si:]).strip()
                 else:
-                    t = '.'.join(components[si:ei]).strip()
+                    t = sep.join(components[si:ei]).strip()
                 if t:
                     rv.add(t)
             except Exception:

@@ -137,7 +137,7 @@ class Base:
     def hierarchy_separator(self) -> str:
         db = self.db
         assert db is not None
-        return '.' if self.field_name in db.new_api.pref('categories_using_hierarchy', default=()) else ''
+        return db.new_api.hierarchy_separators().get(self.field_name, '')
 
     def finish_ui_setup(self, parent: QWidget | None, edit_widget: Callable[[QWidget | None], QWidget]) -> None:
         self.was_none = False

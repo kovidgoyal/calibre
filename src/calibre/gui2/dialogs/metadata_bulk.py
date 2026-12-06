@@ -755,12 +755,10 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         self.adddate.setSpecialValueText(_('Undefined'))
         self.clear_adddate_button.clicked.connect(self.clear_adddate)
         self.adddate.dateTimeChanged.connect(self.do_apply_adddate)
-        cuh = self.db.new_api.pref('categories_using_hierarchy', default=())
-        if 'series' in cuh:
-            self.series.set_hierarchy_separator('.')
-        if 'tags' in cuh:
-            self.tags.set_hierarchy_separator('.')
-            self.remove_tags.set_hierarchy_separator('.')
+        hseps = self.db.new_api.hierarchy_separators()
+        self.series.set_hierarchy_separator(hseps.get('series', ''))
+        self.tags.set_hierarchy_separator(hseps.get('tags', ''))
+        self.remove_tags.set_hierarchy_separator(hseps.get('tags', ''))
         self.casing_algorithm.addItems([
             _('Title case'),
             _('Capitalize'),

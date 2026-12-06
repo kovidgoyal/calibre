@@ -26,6 +26,7 @@ def empty_library_data(library_id='lib-a'):
         'fts_enabled': False,
         'fields_that_support_notes': [],
         'categories_using_hierarchy': [],
+        'hierarchy_separators': {},
         'browse_fields': [],
     }
 

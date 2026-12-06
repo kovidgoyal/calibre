@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast, overload
 from qt.core import QAbstractItemModel, QFont, QIcon, QMimeData, QModelIndex, QObject, Qt, pyqtSignal
 
 from calibre.constants import config_dir
-from calibre.db.categories import Tag, category_display_order
+from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR, Tag, category_display_order, hierarchy_components
 from calibre.db.constants import TEMPLATE_ICON_INDICATOR
 from calibre.ebooks.metadata import rating_to_stars
 from calibre.gui2 import config, error_dialog, file_icon_provider, gprefs, question_dialog
@@ -521,6 +521,7 @@ class TagsModel(QAbstractItemModel):  # {{{
         self.row_map: list[str] = []
         self.categories: OrderedDict[str, str | None] = OrderedDict()
         self.hierarchical_categories: dict[str | None, bool] = {}
+        self.hierarchy_separators: dict[str, str] | None = None
         self.db: LibraryDatabase | None = None
         self.tree_is_built = False
         self.root_item = self.create_node(icon_map=self.icon_state_map)
@@ -746,6 +747,7 @@ class TagsModel(QAbstractItemModel):  # {{{
         self.node_map = {}
         self.category_nodes = []
         self.hierarchical_categories = {}
+        self.hierarchy_separators = None
         self.root_item = self.create_node(icon_map=self.icon_state_map)
         try:
             self._rebuild_node_tree(state_map=state_map)
@@ -768,6 +770,7 @@ class TagsModel(QAbstractItemModel):  # {{{
         self.categories = OrderedDict()
         self.row_map = []
         self.hierarchical_categories = {}
+        self.hierarchy_separators = None
         self.root_item = self.create_node(icon_map=self.icon_state_map)
         for node in old_node_map.values():
             node.break_cycles()
@@ -804,7 +807,7 @@ class TagsModel(QAbstractItemModel):  # {{{
             self.prefs['tag_browser_folders_first'],
             tuple(cast('Iterable[str]', db.prefs.get('tag_browser_dont_collapse', self.prefs['tag_browser_dont_collapse'])) or ()),
             tuple(self.icon_state_map),
-            tuple(sorted(db.new_api.pref('categories_using_hierarchy', ()))),
+            tuple(sorted(db.new_api.hierarchy_separators().items())),
             bool(db.data.get_base_restriction() or db.data.get_search_restriction()),
         )
 
@@ -994,12 +997,6 @@ class TagsModel(QAbstractItemModel):  # {{{
                 collapse_model = 'partition'
                 collapse_template = tweaks['categories_collapsed_popularity_template']
 
-        def get_name_components(name: str) -> list[str]:
-            components = [t.strip() for t in name.split('.') if t.strip()]
-            if len(components) == 0 or '.'.join(components) != name:
-                components = [name]
-            return components
-
         def sort_folders_first(node: TagTreeItem) -> None:
             # The sort is stable, so the chosen sort order is kept among the
             # folders and among the other items. Category nodes such as
@@ -1105,6 +1102,7 @@ class TagsModel(QAbstractItemModel):  # {{{
 
             last_idx = -collapse
             category_is_hierarchical = self.is_key_a_hierarchical_category(key)
+            key_sep = self.hierarchy_separator(key)
 
             for idx, tag in enumerate(data[key]):
                 components = None
@@ -1116,21 +1114,21 @@ class TagsModel(QAbstractItemModel):  # {{{
                     if collapse_model == 'partition':
                         # Only partition at the top level. This means that we must
                         # not do a break until the outermost component changes.
-                        if idx >= last_idx + collapse and not tag.original_name.startswith(top_level_component + '.'):
+                        if idx >= last_idx + collapse and not tag.original_name.startswith(top_level_component + key_sep):
                             if cat_len > idx + collapse:
                                 last = idx + collapse - 1
                             else:
                                 last = cat_len - 1
                             if category_is_hierarchical:
                                 ct = copy.copy(data[key][last])
-                                components = get_name_components(ct.original_name)
+                                components = hierarchy_components(ct.original_name, key_sep)
                                 ct.sort = ct.name = components[0]
                                 d = {'last': ct}
                                 # Do the first node after the last node so that
                                 # the components array contains the right values
                                 # to be used later
                                 ct2 = copy.copy(tag)
-                                components = get_name_components(ct2.original_name)
+                                components = hierarchy_components(ct2.original_name, key_sep)
                                 ct2.sort = ct2.name = components[0]
                                 d['first'] = ct2
                             else:
@@ -1184,8 +1182,11 @@ class TagsModel(QAbstractItemModel):  # {{{
                 # category display order is important here. The following works
                 # only if all the non-User categories are displayed before the
                 # User categories
+                # Items in User categories use the separator of the category
+                # they come from
+                tag_sep = key_sep if tag.category == key else self.hierarchy_separator(tag.category)
                 if category_is_hierarchical or tag.is_hierarchical:
-                    components = get_name_components(tag.original_name)
+                    components = hierarchy_components(tag.original_name, tag_sep)
                 else:
                     components = [tag.original_name]
 
@@ -1194,6 +1195,9 @@ class TagsModel(QAbstractItemModel):  # {{{
                 ):
                     n = self.create_node(parent=node_parent, data=tag, tooltip=tt, is_gst=is_gst, icon_map=self.icon_state_map)
                     category_child_map[tag.name, tag.category] = n
+                    if category_is_hierarchical:
+                        # This item can be the parent of the following ones
+                        top_level_component = components[0]
                 else:
                     child_key = key if is_gst else tag.category
                     for i, comp in enumerate(components):
@@ -1216,7 +1220,7 @@ class TagsModel(QAbstractItemModel):  # {{{
                             intermediate_nodes[t.original_name, child_key] = t
                         else:
                             if i < len(components) - 1:
-                                original_name = '.'.join(components[: i + 1])
+                                original_name = tag_sep.join(components[: i + 1])
                                 t = intermediate_nodes.get((original_name, child_key), None)
                                 if t is None:
                                     t = copy.copy(tag)
@@ -1375,6 +1379,15 @@ class TagsModel(QAbstractItemModel):  # {{{
             self.hierarchical_categories[key] = result
         return result
 
+    def hierarchy_separator(self, key: str | None) -> str:
+        "The separator between the levels of the items in the category key"
+        seps = self.hierarchy_separators
+        if seps is None:
+            hs_db = self.db
+            assert hs_db is not None
+            seps = self.hierarchy_separators = hs_db.new_api.hierarchy_separators()
+        return seps.get(key or '', DEFAULT_HIERARCHY_SEPARATOR)
+
     def is_index_on_a_hierarchical_category(self, index: QModelIndex) -> bool:
         if not index.isValid():
             return False
@@ -1455,11 +1468,12 @@ class TagsModel(QAbstractItemModel):  # {{{
                 # work out the part of the source name to use in the rename
                 # It isn't necessarily a simple name but might be the remaining
                 # levels of the hierarchy
-                part = src_item.tag.original_name.rpartition('.')
+                sep = self.hierarchy_separator(src_item.tag.category)
+                part = src_item.tag.original_name.rpartition(sep)
                 src_simple_name = part[2]
                 # work out the new prefix, the destination node name
                 if dest.type == TagTreeItem.TAG:
-                    new_name = dest_item.tag.original_name + '.' + src_simple_name
+                    new_name = dest_item.tag.original_name + sep + src_simple_name
                 else:
                     new_name = src_simple_name
                 if self.get_in_vl():

@@ -4,7 +4,11 @@ from __python__ import hash_literals
 
 from elementmaker import E
 
-from book_list.edit_metadata import choice_get_value, rating_edit, rating_get_value
+from book_list.edit_metadata import (
+    choice_get_value, hierarchy_separator, query_startswith_hierarchical, rating_edit,
+    rating_get_value
+)
+from book_list.library_data import library_data
 from testing import assert_equal, assert_false, assert_true, test
 from widgets import create_choice_list, current_choice
 
@@ -157,3 +161,26 @@ def rating_choices_have_names_and_the_current_rating_has_focus():
         assert_equal(checked_values(div), ['4'])
     finally:
         div.remove()
+
+
+@test
+def hierarchical_completion_uses_the_separator_of_the_field():
+    prev_cuh = library_data.categories_using_hierarchy
+    prev_seps = library_data.hierarchy_separators
+    try:
+        library_data.categories_using_hierarchy = ['tags', '#genre']
+        library_data.hierarchy_separators = {'tags': ' / ', '#genre': '.'}
+        assert_equal(hierarchy_separator('tags'), ' / ')
+        assert_equal(hierarchy_separator('#genre'), '.')
+        assert_equal(hierarchy_separator('series'), None)
+        # Data from a server without separators uses the period
+        library_data.hierarchy_separators = None
+        assert_equal(hierarchy_separator('tags'), '.')
+    finally:
+        library_data.categories_using_hierarchy = prev_cuh
+        library_data.hierarchy_separators = prev_seps
+    assert_true(query_startswith_hierarchical(' / ', 'FICTION / Fantasy', 'fan'))
+    assert_true(query_startswith_hierarchical(' / ', 'FICTION / Fantasy', 'fic'))
+    assert_false(query_startswith_hierarchical(' / ', 'FICTION / Fantasy', 'tasy'))
+    assert_false(query_startswith_hierarchical('.', 'FICTION / Fantasy', 'fan'))
+    assert_true(query_startswith_hierarchical('.', 'History.Military', 'mil'))

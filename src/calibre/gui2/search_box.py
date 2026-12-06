@@ -541,17 +541,18 @@ class SavedSearchBoxMixin:  # {{{
         folder_icon = QIcon.ic('folder_saved_search.png')
         search_icon = QIcon.ic('search.png')
         use_hierarchy = 'search' in db.new_api.pref('categories_using_hierarchy', [])
+        sep = db.new_api.hierarchy_separator('search')
         submenus: dict[str, QMenu] = {}
         for name in sorted(db.saved_search_names(), key=lambda x: primary_sort_key(x.strip())):
             display_name = name.replace('&', '&&')
             current_menu = menu
             if use_hierarchy:
-                components = tuple(n.strip() for n in name.split('.'))
+                components = tuple(n.strip() for n in name.split(sep))
                 hierarchy = components[:-1]
                 last = components[-1]
                 # Walk the hierarchy, creating submenus as needed
                 for i, c in enumerate(hierarchy, start=1):
-                    hierarchical_prefix = '.'.join(hierarchy[:i])
+                    hierarchical_prefix = sep.join(hierarchy[:i])
                     if hierarchical_prefix not in submenus:
                         submenu = current_menu.addMenu(c.replace('&', '&&'))
                         assert submenu is not None

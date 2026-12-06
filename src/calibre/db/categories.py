@@ -27,14 +27,46 @@ if TYPE_CHECKING:
 
     # Item ids, or for categories whose items have no ids, such as formats, item names
     type ItemId = int | str
-    # (category, sort, reverse, first letter sort, hierarchical)
-    type CacheKey = tuple[str, str, bool, bool, bool]
+    # (category, sort, reverse, first letter sort, hierarchy separator or '' if not hierarchical)
+    type CacheKey = tuple[str, str, bool, bool, str]
     # The global version followed by the versions of the fields
     type Version = tuple[int, ...]
     # Maps user category name to its items, which are (name, category, ignored)
     type UserCategories = dict[str, list[tuple[str, str, int]]]
 
 CATEGORY_SORTS = ('name', 'popularity', 'rating')  # This has to be a tuple not a set
+
+# The separator between the levels of items in hierarchical categories
+DEFAULT_HIERARCHY_SEPARATOR = '.'
+# The separators that can be chosen for a hierarchical category. They are
+# limited to a few strings that are rare in names and that contain neither the
+# comma that separates the items of tags-like columns nor any character that is
+# special in searches. The separators with spaces allow values such as
+# "FICTION / Fantasy / Urban". Keep in sync with src/pyj/book_list/library_data.pyj
+HIERARCHY_SEPARATORS = ('.', '/', ' / ', '>', ' > ', '|', ' | ')
+
+
+def hierarchy_separators_from_pref(val: object) -> dict[str, str]:
+    """
+    Return the valid entries of the categories_hierarchy_separators preference,
+    which maps category keys to the separator to use for that category, if it
+    is not the default.
+    """
+    if not isinstance(val, dict):
+        return {}
+    return {k: v for k, v in val.items() if isinstance(k, str) and v in HIERARCHY_SEPARATORS and v != DEFAULT_HIERARCHY_SEPARATOR}
+
+
+def hierarchy_components(name: str, sep: str = DEFAULT_HIERARCHY_SEPARATOR) -> list[str]:
+    """
+    Split the name of an item in a hierarchical category into its levels. A
+    name that does not form a clean hierarchy, for example one with a leading
+    or trailing separator or empty levels, is returned as a single level.
+    """
+    components = [t.strip() for t in name.split(sep) if t.strip()]
+    if not components or sep.join(components) != name:
+        return [name]
+    return components
 
 
 def slots_copier(slots: Iterable[str]) -> Callable[..., object]:
@@ -205,24 +237,25 @@ def category_display_order(ordered_cats: Iterable[str], all_cats: Iterable[str])
 numeric_collation = prefs['numeric_collation']
 
 
-def sort_key_for_popularity(x: Tag, hierarchical_categories: Container[str] | None = None) -> tuple[int, bytes]:
+def sort_key_for_popularity(x: Tag, hierarchy_separators: Mapping[str, str] | None = None) -> tuple[int, bytes]:
     return (-getattr(x, 'count', 0), sort_key(x.sort or x.name))
 
 
-def sort_key_for_rating(x: Tag, hierarchical_categories: Container[str] | None = None) -> tuple[float, bytes]:
+def sort_key_for_rating(x: Tag, hierarchy_separators: Mapping[str, str] | None = None) -> tuple[float, bytes]:
     return (-getattr(x, 'avg_rating', 0.0), sort_key(x.sort or x.name))
 
 
-# When sorting by name, treat the period in hierarchical categories as a tab so
-# that the value sorts above similarly-named items. Example: "foo.bar" should
-# sort above "foo a.bar". Without this substitution "foo.bar" sorts below "foo
-# a.bar" because '.' sorts higher than space.
+# When sorting by name, treat the hierarchy separator in hierarchical categories
+# as a tab so that the value sorts above similarly-named items. Example:
+# "foo.bar" should sort above "foo a.bar". Without this substitution "foo.bar"
+# sorts below "foo a.bar" because '.' sorts higher than space. The
+# hierarchy_separators map the hierarchical categories to their separators.
 
 
-def sort_key_for_name_and_first_letter(x: Tag, hierarchical_categories: Container[str | None] = ()) -> tuple[str, tuple[int, int], bytes]:
+def sort_key_for_name_and_first_letter(x: Tag, hierarchy_separators: Mapping[str, str] | None = None) -> tuple[str, tuple[int, int], bytes]:
     v1 = icu_upper(x.sort or x.name)
-    if x.category in hierarchical_categories:
-        v1 = v1.replace('.', '\t')
+    if hierarchy_separators and (sep := hierarchy_separators.get(x.category or '')):
+        v1 = v1.replace(sep, '\t')
     v2 = v1 or ' '
     # The idea is that '9999999999' is larger than any digit so all digits
     # will sort in front. Non-digits will sort according to their ICU first letter
@@ -230,11 +263,11 @@ def sort_key_for_name_and_first_letter(x: Tag, hierarchical_categories: Containe
     return (c if numeric_collation and c.isdigit() else '9999999999', collation_order(v2), sort_key(v1))
 
 
-def sort_key_for_name(x: Tag, hierarchical_categories: Container[str | None] = ()) -> bytes:
+def sort_key_for_name(x: Tag, hierarchy_separators: Mapping[str, str] | None = None) -> bytes:
     v = x.sort or x.name
-    if x.category not in hierarchical_categories:
-        return sort_key(v)
-    return sort_key(v.replace('.', '\t'))
+    if hierarchy_separators and (sep := hierarchy_separators.get(x.category or '')):
+        v = v.replace(sep, '\t')
+    return sort_key(v)
 
 
 category_sort_keys = {True: {}, False: {}}
@@ -266,7 +299,7 @@ class CategoriesCache:
 
     Entries are only discarded by invalidate_all(). The number of entries is
     bounded by the number of categories times the number of distinct
-    (sort, first letter sort, hierarchical) combinations in use, which is small,
+    (sort, first letter sort, hierarchy separator) combinations in use, which is small,
     but each entry holds a full set of Tag objects, so a library with very many
     items will retain them until the next write to the database.
     """
@@ -508,7 +541,7 @@ def get_categories(
     if sort not in CATEGORY_SORTS:
         raise ValueError('sort ' + sort + ' not a valid value')
 
-    hierarchical_categories = frozenset(dbcache.pref('categories_using_hierarchy', ()))
+    hierarchy_separators = dbcache._hierarchy_separators()
     fm = dbcache.field_metadata
     book_rating_map = dbcache.fields['rating'].book_value_map
     lang_map = dbcache.fields['languages'].book_value_map
@@ -534,7 +567,7 @@ def get_categories(
         sort_on, reverse = sort, False
         if not is_composite and fm[category]['datatype'] == 'rating' and sort_on == 'name':
             sort_on, reverse = 'rating', True
-        sort_key_func = partial(category_sort_keys[fl_sort][sort_on], hierarchical_categories=hierarchical_categories)
+        sort_key_func = partial(category_sort_keys[fl_sort][sort_on], hierarchy_separators=hierarchy_separators)
         use_cache = False
         if is_composite:
             if bids is None:
@@ -552,7 +585,7 @@ def get_categories(
             use_cache = book_ids is None and category != 'rating'
             if use_cache:
                 rating_field = category if dt == 'rating' else 'rating'
-                cache_key = category, sort_on, reverse, fl_sort, category in hierarchical_categories
+                cache_key = category, sort_on, reverse, fl_sort, hierarchy_separators.get(category, '')
                 cache_version = cache.version_for(category, rating_field, 'languages')
                 cats = cache.get(cache_key, cache_version)
                 if cats is not None:
@@ -670,7 +703,7 @@ def get_categories(
                         items.append(taglist[label][n])
                 # else: do nothing, to not include nodes w zero counts
             cat_name = '@' + user_cat  # add the '@' to avoid name collision
-            items.sort(key=partial(category_sort_keys[False][sort], hierarchical_categories=hierarchical_categories))
+            items.sort(key=partial(category_sort_keys[False][sort], hierarchy_separators=hierarchy_separators))
             categories[cat_name] = items
 
     # ### Finally, the saved searches category ####
