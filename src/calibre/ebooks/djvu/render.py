@@ -93,11 +93,9 @@ def parse_chunk(data: memoryview, off: int, depth: int = 0) -> tuple[Chunk, int]
 
 
 def bzz_decode(data: bytes | memoryview) -> bytes:
-    from calibre.ebooks.djvu.djvubzzdec import BZZDecoder
+    from calibre_extensions import bzzdec
 
-    out = bytearray()
-    BZZDecoder(bytes(data), out).convert(MAX_BZZ_SIZE)
-    return bytes(out)
+    return bzzdec.decode(data, MAX_BZZ_SIZE)
 
 
 def parse_info(data: memoryview) -> tuple[int, int, int, float, int]:

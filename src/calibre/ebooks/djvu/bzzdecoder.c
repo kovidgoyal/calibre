@@ -652,32 +652,29 @@ end:
     return state->xsize != 0;
 }
 
-static PyObject *
-bzz_decompress(PyObject *self, PyObject *args) {
-    Py_ssize_t input_len = 0, i;
+/* Decodes all of raw, failing if it decodes to more than max_size bytes,
+ * unless max_size is 0. Returns a buffer to free(), its length in outlen, or
+ * NULL with an exception set. */
+static char *
+decode_all(const char *raw, Py_ssize_t input_len, size_t max_size, size_t *outlen) {
     State state = {0};
     uint8_t ctx[300] = {0};
-    char *buf = NULL, *pos = NULL, *tmp = NULL;
-    size_t buflen = 0, blocksize = MAXBLOCK * 1024;
-    PyObject *ans = NULL;
+    char *buf = NULL;
+    size_t buflen = MAXBLOCK * 1024, used = 0;
 
-    if (!PyArg_ParseTuple(args, "y#", &(state.raw), &input_len)) return NULL;
+    state.raw = (char *)raw;
     state.end = state.raw + input_len - 1;
-
-    if (!init_state(&state)) goto end;
-
-    buf = (char *)calloc(blocksize, sizeof(char));
+    if (!init_state(&state)) goto fail;
+    buf = (char *)malloc(buflen);
     if (buf == NULL) {
         PyErr_NoMemory();
-        goto end;
+        goto fail;
     }
-    buflen = blocksize;
-    pos = buf;
 
     while (!state.is_eof) {
         if (!state.xsize) { // decode is needed
             if (!decode(&state, ctx)) {
-                if (PyErr_Occurred()) goto end;
+                if (PyErr_Occurred()) goto fail;
                 state.xsize = 1;
                 state.is_eof = TRUE;
             }
@@ -685,37 +682,71 @@ bzz_decompress(PyObject *self, PyObject *args) {
         }
 
         if (state.xsize > 0) {
-            while (buflen - (pos - buf) <= state.xsize) {
-                size_t xpos = pos - buf;
-                tmp = (char *)realloc(buf, buflen + (buflen * sizeof(char)));
+            if (max_size && used + state.xsize > max_size) {
+                PyErr_Format(PyExc_ValueError, "BZZ data decodes to more than %zu bytes", max_size);
+                goto fail;
+            }
+            while (buflen - used <= state.xsize) {
+                char *tmp = (char *)realloc(buf, 2 * buflen);
                 if (tmp == NULL) {
                     PyErr_NoMemory();
-                    goto end;
+                    goto fail;
                 }
-                buflen += buflen * sizeof(char);
-                pos = tmp + xpos;
                 buf = tmp;
-                tmp = NULL;
+                buflen *= 2;
             }
-            memcpy(pos, state.buf, state.xsize);
-            pos += state.xsize;
+            memcpy(buf + used, state.buf, state.xsize);
+            used += state.xsize;
         }
         state.xsize = 0;
     }
+    free(state.buf);
+    *outlen = used;
+    return buf;
+fail:
+    free(state.buf);
+    free(buf);
+    return NULL;
+}
 
-end:
-    if (state.buf != NULL) free(state.buf);
-    if (!PyErr_Occurred()) {
-        buflen = 0;
-        for (i = 0; i < 3; i++) {
-            buflen <<= 8;
-            buflen += (uint8_t)buf[i];
-        }
-        Py_ssize_t psz = MIN(buflen, pos - buf);
-        ans = Py_BuildValue("y#", buf + 3, psz);
+/* Decodes a TXTz chunk: its text, the length of which is the first three
+ * bytes decoded, never reading past the decoded data */
+static PyObject *
+bzz_decompress(PyObject *self, PyObject *args) {
+    const char *raw = NULL;
+    Py_ssize_t input_len = 0;
+    size_t used = 0, textlen = 0;
+    char *buf;
+    PyObject *ans;
+
+    if (!PyArg_ParseTuple(args, "y#", &raw, &input_len)) return NULL;
+    if (!(buf = decode_all(raw, input_len, 0, &used))) return NULL;
+    if (used < 3) {
+        free(buf);
+        return PyBytes_FromStringAndSize(NULL, 0);
     }
-    if (buf != NULL) free(buf);
-    if (PyErr_Occurred()) return NULL;
+    for (int i = 0; i < 3; i++) textlen = (textlen << 8) | (uint8_t)buf[i];
+    ans = PyBytes_FromStringAndSize(buf + 3, (Py_ssize_t)MIN(textlen, used - 3));
+    free(buf);
+    return ans;
+}
+
+static PyObject *
+bzz_decode(PyObject *self, PyObject *args) {
+    Py_buffer data = {0};
+    Py_ssize_t max_size = 0;
+    size_t used = 0;
+    char *buf;
+    PyObject *ans = NULL;
+
+    if (!PyArg_ParseTuple(args, "y*n", &data, &max_size)) return NULL;
+    if (max_size <= 0) {
+        PyErr_SetString(PyExc_ValueError, "max_size must be positive");
+    } else if ((buf = decode_all(data.buf, data.len, (size_t)max_size, &used))) {
+        ans = PyBytes_FromStringAndSize(buf, (Py_ssize_t)used);
+        free(buf);
+    }
+    PyBuffer_Release(&data);
     return ans;
 }
 
@@ -727,6 +758,12 @@ static PyMethodDef bzzdec_methods[] = {
      METH_VARARGS,
      "decompress(bytestring) -> decompressed bytestring\n\n"
      "Decompress a BZZ compressed byte string. "},
+
+    {"decode",
+     bzz_decode,
+     METH_VARARGS,
+     "decode(data, max_size) -> bytes\n\n"
+     "Decode BZZ data, raising ValueError if it is corrupt or decodes to more than max_size bytes."},
 
     {NULL, NULL, 0, NULL}};
 

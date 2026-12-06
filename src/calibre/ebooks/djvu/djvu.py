@@ -10,8 +10,6 @@ import struct
 import sys
 from typing import IO
 
-from calibre.ebooks.djvu.djvubzzdec import BZZDecoder
-
 
 class DjvuChunk:
     def __init__(self, buf: bytes, start: int, end: int, align: bool = True, bigendian: bool = True, inclheader: bool = False, verbose: int = 0) -> None:
@@ -60,27 +58,7 @@ class DjvuChunk:
             out.write(b'  ' * indent)
             out.write(b'%s%s [%d]\n' % (self.type, b':' + self.subtype if self.subtype else b'', self.size))
         if txtout and self.type == b'TXTz':
-            if True:
-                # Use the C BZZ decode implementation
-                txtout.write(self.speedup.decompress(self.buf[self.datastart : self.dataend]))
-            else:
-                inbuf = bytearray(self.buf[self.datastart : self.dataend])
-                outbuf = bytearray()
-                decoder = BZZDecoder(inbuf, outbuf)
-                while True:
-                    xxres = decoder.convert(1024 * 1024)
-                    if not xxres:
-                        break
-                res = bytes(outbuf)
-                if not res.strip(b'\0'):
-                    raise ValueError('TXTz block is completely null')
-                l = 0
-                for x in bytearray(res[:3]):
-                    l <<= 8
-                    l += x
-                if verbose > 0 and out:
-                    out.write(b'%d\n' % l)
-                txtout.write(res[3 : 3 + l])
+            txtout.write(self.speedup.decompress(self.buf[self.datastart : self.dataend]))
             txtout.write(b'\037')
         if txtout and self.type == b'TXTa':
             res = self.buf[self.datastart : self.dataend]
