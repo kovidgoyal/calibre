@@ -216,6 +216,9 @@ class TestRender(unittest.TestCase):
         with self.assertRaises(ValueError):
             djvudec.decode_jb2(bytes.fromhex('81fbe82e9b6d621303467a183811d29c5c1fffffffffffffffffffffffffffffffffffffffffffffe7a9a0000000000000'))
 
+        # 20000 symbols 0 pixels wide and 262142 high
+        with self.assertRaises(ValueError):
+            djvudec.decode_jb2(bytes.fromhex('bc2ef60000049dbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff12893f'))
         # 200000 records inheriting the 262142 symbols of a shared dictionary
         djbz = bytes.fromhex('e7ef21ffffffffffffffffffe70b47')
         sjbz = bytes.fromhex('1400000000' + 'ff' * 82 + '878a0f72bf')

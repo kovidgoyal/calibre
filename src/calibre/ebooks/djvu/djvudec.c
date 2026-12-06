@@ -232,7 +232,10 @@ static Bitmap *
 bitmap_new(Pool *pool, int w, int h, Error *e) {
     Bitmap *b;
     size_t size = MAX((size_t)w * (size_t)h, 1);
-    if (size + BITMAP_OVERHEAD > MAX_POOL_BYTES - pool->bytes) {
+    /* The rows count too, as decoding a bitmap goes through them even
+     * when it is 0 pixels wide */
+    size_t cost = size + (size_t)h + BITMAP_OVERHEAD;
+    if (cost > MAX_POOL_BYTES - pool->bytes) {
         fail(e, "JB2 bitmaps taking more than %zu MB", MAX_POOL_BYTES >> 20);
         return NULL;
     }
@@ -257,7 +260,7 @@ bitmap_new(Pool *pool, int w, int h, Error *e) {
         nomem(e);
         return NULL;
     }
-    pool->bytes += size + BITMAP_OVERHEAD;
+    pool->bytes += cost;
     b->w = w;
     b->h = h;
     pool->items[pool->n++] = b;
@@ -291,6 +294,7 @@ static Bitmap *
 trim(Pool *pool, const Bitmap *b, Error *e) {
     int x0 = b->w, y0 = b->h, x1 = -1, y1 = -1;
     Bitmap *t;
+    if (!b->w || !b->h) return bitmap_new(pool, 0, 0, e);
     for (int y = 0; y < b->h; y++) {
         const uint8_t *row = b->pix + (size_t)y * b->w;
         for (int x = 0; x < b->w; x++) {
@@ -474,7 +478,7 @@ jb2_num(JB2 *d, int c, int low, int high, int *out) {
 static Bitmap *
 jb2_direct(JB2 *d, int w, int h) {
     Bitmap *b = bitmap_new(d->pool, w, h, d->err);
-    if (!b) return NULL;
+    if (!b || !w) return b;
     for (int y = 0; y < h; y++) {
         if (zp_exhausted(&d->zp)) {
             fail(d->err, "JB2 data ends inside a %dx%d bitmap", w, h);
@@ -496,7 +500,7 @@ static Bitmap *
 jb2_refined(JB2 *d, int w, int h, const Bitmap *ref) {
     Bitmap *b = bitmap_new(d->pool, w, h, d->err);
     int dx = (ref->w - 1) / 2 - (w - 1) / 2, dy = ref->h / 2 - h / 2;
-    if (!b) return NULL;
+    if (!b || !w) return b;
     for (int y = 0; y < h; y++) {
         if (zp_exhausted(&d->zp)) {
             fail(d->err, "JB2 data ends inside a %dx%d bitmap", w, h);
