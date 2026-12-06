@@ -29,13 +29,13 @@ class DJVUInput(InputFormatPlugin):
 
         x = DJVUFile(stream)
         x.get_text(stdout)
-        raw_text = stdout.getvalue()
-        if not raw_text:
+        text = text_to_paragraphs(stdout.getvalue())
+        if not text.strip():
             raise ValueError(
                 'The DJVU file contains no text, only images, probably page scans. calibre only supports conversion of DJVU files with actual text in them.'
             )
 
-        html = convert_basic(text_to_paragraphs(raw_text))
+        html = convert_basic(text)
         # Run the HTMLized text through the html processing plugin.
         from calibre.customize.ui import plugin_for_input_format
 

@@ -48,6 +48,16 @@ class TestTextToParagraphs(unittest.TestCase):
         # The page ends with a page number
         raw = djvu_text('words and\03717\037', 'more words\037')
         self.assertEqual(text_to_paragraphs(raw), 'words and\n\n17\n\nmore words')
+        # A roman page number, at the end of the page or the start of the next
+        raw = djvu_text('words and\037xii\037', 'more words\037')
+        self.assertEqual(text_to_paragraphs(raw), 'words and\n\nxii\n\nmore words')
+        raw = djvu_text('words and\037', 'xiv\037more words\037')
+        self.assertEqual(text_to_paragraphs(raw), 'words and\n\nxiv\n\nmore words')
+
+    def test_djvu_next_page_starts_with_punctuation(self) -> None:
+        for start in ('"and', '“and', '(and'):
+            raw = djvu_text('he said,\037', f'{start} left.\037')
+            self.assertEqual(text_to_paragraphs(raw), f'he said, {start} left.', start)
 
     def test_djvu_text_of_a_file(self) -> None:
         out = BytesIO()
@@ -93,6 +103,9 @@ class TestJoinLineEndHyphens(unittest.TestCase):
     def test_djvu_compound_keeps_hyphen(self) -> None:
         self.assertEqual(join_line_end_hyphens('the Anglo-\nSaxon'), 'the Anglo-Saxon')
         self.assertEqual(join_line_end_hyphens('self-aware and self-\naware'), 'self-aware and self-aware')
+        # Every part of a compound of more than two words
+        self.assertEqual(join_line_end_hyphens('mother-in-law and mother-in-\nlaw'), 'mother-in-law and mother-in-law')
+        self.assertEqual(join_line_end_hyphens('mother-in-law and mother-\nin-law'), 'mother-in-law and mother-in-law')
         # The joined word occurs too, so the hyphen splits the word
         self.assertEqual(join_line_end_hyphens('re-enter, reenter and re-\nenter'), 're-enter, reenter and reenter')
         # A soft hyphen is never part of a word

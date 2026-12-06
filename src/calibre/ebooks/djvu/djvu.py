@@ -10,6 +10,7 @@ import re
 import struct
 import sys
 from collections import Counter
+from itertools import pairwise
 from typing import IO
 
 # The separators of the hidden text of a page, from the DjVu v3 spec. The
@@ -30,11 +31,18 @@ CONTINUING_PAGE_END = frozenset(',;-\u2010\xad')
 # A word split by a hyphen or a soft hyphen at the end of a line. The second
 # part is not consumed, so that it can be the first part of the next match.
 LINE_END_HYPHEN = re.compile(r'(?P<first>[^\W\d_]+)(?P<hyphen>[-\u2010\xad])[ \t]*\n[ \t]*(?=(?P<second>[^\W\d_]+))')
-HYPHENATED_WORD = re.compile(r'[^\W\d_]+[-\u2010][^\W\d_]+')
+# A run of words joined by hyphens, such as mother-in-law
+HYPHENATED_WORD = re.compile(r'[^\W\d_]+(?:[-\u2010][^\W\d_]+)+')
+HYPHEN = re.compile(r'[-\u2010]')
 WORD = re.compile(r'[^\W\d_]+')
 # What ends a paragraph, and the columns and regions it is in
 PARAGRAPH_SEPARATOR = re.compile(f'[{PARAGRAPH_END}{REGION_END}{COLUMN_END}]')
 PAGE_NUMBER_DIGITS = re.compile(r'\d+')
+# A lowercase roman numeral below 100, as numbers the pages of front matter
+ROMAN_PAGE_NUMBER = re.compile(r'(?=[ivxl])(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})')
+# Skipped at the start of the next page when deciding whether it continues
+# the last paragraph of a page, as in: he said, / "and then
+OPENING_PUNCTUATION = '"\'([{\u201c\u2018\u201e\u201a\xab\u2039'
 
 
 class DjvuChunk:
@@ -109,11 +117,15 @@ def page_continues(page: str, next_page: str) -> bool:
     including one cut off by the end of the page, so this is decided from the
     text: the page must end in the middle of a sentence, after a letter, a
     comma, a semicolon or a hyphen, and the next page must start with a
-    lowercase letter. A page that ends with a page number, or a next page
-    that starts with a running header, is not joined. Running footers that
+    lowercase letter, after any opening quotes or brackets. A page that ends
+    with a page number, or a next page that starts with a running header or
+    a page number, roman ones included, is not joined. Running footers that
     end with a letter are found by text_to_paragraphs().
     """
-    last, first = page[-1:], next_page[:1]
+    last_para, first_para = PARAGRAPH_SEPARATOR.split(page)[-1], PARAGRAPH_SEPARATOR.split(next_page)[0]
+    if ROMAN_PAGE_NUMBER.fullmatch(last_para.strip()) or ROMAN_PAGE_NUMBER.fullmatch(first_para.strip()):
+        return False
+    last, first = page[-1:], next_page.lstrip(OPENING_PUNCTUATION)[:1]
     return first.islower() and (last.isalpha() or last in CONTINUING_PAGE_END)
 
 
@@ -126,7 +138,10 @@ def join_line_end_hyphens(text: str) -> str:
     hyphenated word occurs on one line elsewhere in the text and the joined
     word does not. A kept hyphen still joins the parts without a space.
     """
-    compounds = {w.lower().replace('\u2010', '-') for w in HYPHENATED_WORD.findall(text)}
+    compounds: set[str] = set()
+    for w in HYPHENATED_WORD.findall(text):
+        parts = HYPHEN.split(w.lower())
+        compounds.update(f'{a}-{b}' for a, b in pairwise(parts))
     words: set[str] | None = None
 
     def join(m: re.Match[str]) -> str:
