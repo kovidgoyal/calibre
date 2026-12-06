@@ -373,6 +373,8 @@ typedef struct {
     Bitmap *image;
     Blit *blits;
     size_t nblits, capblits;
+    /* the pixels of the blits within the image, plus BLIT_COST each */
+    uint64_t blit_area;
     /* The current text line, in the spec's coordinates: columns from the
      * left, rows from 1 at the bottom */
     int line_left, line_bottom, prev_right;
@@ -510,12 +512,22 @@ jb2_refined(JB2 *d, int w, int h, const Bitmap *ref) {
     return b;
 }
 
+/* What blits may cost, in pixels, on top of the area of the image they
+ * cover: copying a symbol takes only a few bits, so corrupt data can blit
+ * the same large one, or many off the image, without end */
+#define BLIT_COST 64
+#define MAX_BLIT_AREA(img) (16 * (uint64_t)(img)->w * (img)->h + ((uint64_t)1 << 24))
+
 /* ORs b into the image with its top left at column col, row top, in the
  * spec's coordinates */
 static int
 jb2_place(JB2 *d, const Bitmap *b, int col, int top) {
     Bitmap *img = d->image;
     int x0 = col - 1, y0 = img->h - top;
+    /* the rows and columns of b within the image */
+    int xs = MAX(0, -x0), xe = MIN(b->w, img->w - x0), ys = MAX(0, -y0), ye = MIN(b->h, img->h - y0);
+    d->blit_area += BLIT_COST + (xs < xe && ys < ye ? (uint64_t)(xe - xs) * (ye - ys) : 0);
+    if (d->blit_area > MAX_BLIT_AREA(img)) return fail(d->err, "JB2 symbols covering more than %llu pixels", (unsigned long long)MAX_BLIT_AREA(img));
     if (d->nblits == d->capblits) {
         size_t cap = d->capblits ? 2 * d->capblits : 1024;
         Blit *blits = realloc(d->blits, cap * sizeof *blits);
@@ -524,13 +536,11 @@ jb2_place(JB2 *d, const Bitmap *b, int col, int top) {
         d->capblits = cap;
     }
     d->blits[d->nblits++] = (Blit){b, x0, y0};
-    for (int y = 0; y < b->h; y++) {
-        int iy = y0 + y;
-        if (iy < 0 || iy >= img->h) continue;
-        for (int x = 0; x < b->w; x++) {
-            int ix = x0 + x;
-            if (ix >= 0 && ix < img->w && b->pix[(size_t)y * b->w + x]) img->pix[(size_t)iy * img->w + ix] = 1;
-        }
+    for (int y = ys; y < ye; y++) {
+        const uint8_t *src = b->pix + (size_t)y * b->w;
+        uint8_t *dst = img->pix + (size_t)(y0 + y) * img->w;
+        for (int x = xs; x < xe; x++)
+            if (src[x]) dst[x0 + x] = 1;
     }
     return 0;
 }
@@ -1336,13 +1346,15 @@ paint_blits(uint8_t *dst, const Bitmap *mask, const Blit *blits, size_t nblits, 
         uint8_t black[3] = {0, 0, 0};
         const uint8_t *c = ci < pal->ncolors ? pal->colors + 3 * ci : black;
         const Bitmap *s = blits[i].shape;
-        for (int y = 0; y < s->h; y++) {
-            int iy = blits[i].y + y;
-            if (iy < 0 || iy >= h) continue;
-            for (int x = 0; x < s->w; x++) {
-                int ix = blits[i].x + x, dup = 0;
+        /* the rows and columns of the shape within the page */
+        int bx = blits[i].x, by = blits[i].y;
+        int xs = MAX(0, -bx), xe = MIN(s->w, w - bx), ys = MAX(0, -by), ye = MIN(s->h, h - by);
+        for (int y = ys; y < ye; y++) {
+            int iy = by + y;
+            for (int x = xs; x < xe; x++) {
+                int ix = bx + x, dup = 0;
                 size_t o;
-                if (ix < 0 || ix >= w || !s->pix[(size_t)y * s->w + x]) continue;
+                if (!s->pix[(size_t)y * s->w + x]) continue;
                 o = (size_t)iy * w + ix;
                 if (seen[o] == 0) {
                     seen[o] = g + 1;

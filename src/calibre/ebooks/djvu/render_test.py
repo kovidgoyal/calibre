@@ -157,6 +157,9 @@ class TestRender(unittest.TestCase):
         # JB2 data that made millions of empty symbols
         with self.assertRaises(ValueError):
             djvudec.decode_jb2(bytes.fromhex('8074b41f992fc6abb9677bef43a4faf3fffef5d599d200ce69bbac72917ffe67dbb6374957e2d544a7f8640859664a2e'))
+        # A 64x64 symbol copied 5000 times on a 64x64 page, a few bits each
+        with self.assertRaises(ValueError):
+            djvudec.decode_jb2(bytes.fromhex('81fbe82e9b6d621303467a183811d29c5c1fffffffffffffffffffffffffffffffffffffffffffffe7a9a0000000000000'))
 
 
 def find_tests() -> unittest.TestSuite:
