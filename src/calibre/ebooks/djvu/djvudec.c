@@ -1093,15 +1093,15 @@ iw44_decode(IW44 *im, const uint8_t *data, size_t len, Error *e) {
     return 0;
 }
 
-/* Inverts one level of the (4, 4) Deslauriers-Dubuc-Lemire transform on c:
- * lifting the even samples, then predicting the odd ones. As DjVuLibre does
- * for rows of 4 to 7 samples, lifting reads odd samples past the end, up to
- * index 7, as the last odd sample rather than as zero, with is_row.
+/* Inverts one level of the (4, 4) Deslauriers-Dubuc-Lemire transform on a
+ * row of n samples: lifting the even samples, then predicting the odd ones.
+ * As DjVuLibre does for rows of 4 to 7 samples, lifting reads odd samples
+ * past the end, up to index 7, as the last odd sample rather than as zero.
  * (Columns follow the spec, and so do shorter and longer rows.) */
 static void
-lift(int32_t *c, int n, int is_row) {
+lift_row(int32_t *c, int n) {
     int kmax = n - 1, last_odd = (kmax % 2 == 0) ? kmax - 1 : kmax;
-    int past_end = is_row && n >= 4 && n <= 7;
+    int past_end = n >= 4 && n <= 7;
 #define AT(k) ((k) < 0 ? 0 : (k) <= kmax ? c[k] : (past_end && (k) <= 7) ? c[last_odd] : 0)
     for (int k = 0; k <= kmax; k += 2) c[k] -= (9 * (AT(k - 1) + AT(k + 1)) - (AT(k - 3) + AT(k + 3)) + 16) >> 5;
 #undef AT
@@ -1114,29 +1114,65 @@ lift(int32_t *c, int n, int is_row) {
     }
 }
 
+/* The columns inverted together: going down one column at a time, each
+ * sample a row apart, missed the cache at every step, so that a large
+ * layer took minutes */
+#define TILE 64
+
+/* Inverts one level of the transform, as lift_row does, on t columns of n
+ * samples each, stored row by row, t to a row, with zero t zeros */
+static void
+lift_columns(int32_t *c, int n, int t, const int32_t *zero) {
+    int kmax = n - 1;
+#define ROW(k) ((k) < 0 || (k) > kmax ? zero : c + (size_t)(k) * t)
+    for (int k = 0; k <= kmax; k += 2) {
+        int32_t *r = c + (size_t)k * t;
+        const int32_t *m1 = ROW(k - 1), *p1 = ROW(k + 1), *m3 = ROW(k - 3), *p3 = ROW(k + 3);
+        for (int x = 0; x < t; x++) r[x] -= (9 * (m1[x] + p1[x]) - (m3[x] + p3[x]) + 16) >> 5;
+    }
+#undef ROW
+    for (int k = 1; k <= kmax; k += 2) {
+        int32_t *r = c + (size_t)k * t;
+        const int32_t *m1 = r - t, *p1 = r + t, *m3 = r - 3 * t, *p3 = r + 3 * t;
+        if (k - 3 >= 0 && k + 3 <= kmax) {
+            for (int x = 0; x < t; x++) r[x] += (9 * (m1[x] + p1[x]) - (m3[x] + p3[x]) + 8) >> 4;
+        } else if (k + 1 <= kmax) {
+            for (int x = 0; x < t; x++) r[x] += (m1[x] + p1[x] + 1) >> 1;
+        } else {
+            for (int x = 0; x < t; x++) r[x] += m1[x];
+        }
+    }
+}
+
 /* Applies the inverse transform in place (10.6.4): at each scale down to
  * min_scale, the columns, then the rows, of the samples at multiples of s.
  * DjVuLibre keeps the samples in 16 bits, so a pass's results wrap around
  * where bright and dark meet sharply enough to overflow. */
 static int
-inverse_wavelet(int32_t *p, int w, int h, int min_scale, Error *e) {
-    int32_t *buf = malloc(MAX(w, h) * sizeof *buf);
+inverse_wavelet(int16_t *p, int w, int h, int min_scale, Error *e) {
+    int32_t *buf = malloc((size_t)MAX(w, h * TILE) * sizeof *buf), zero[TILE] = {0};
     if (!buf) return nomem(e);
     for (int s = 16; s >= min_scale; s /= 2) {
-        for (int x = 0; x < w; x += s) {
-            int n = 0;
-            for (int y = 0; y < h; y += s) buf[n++] = p[(size_t)y * w + x];
-            lift(buf, n, 0);
-            n = 0;
-            for (int y = 0; y < h; y += s) p[(size_t)y * w + x] = (int16_t)buf[n++];
+        int ny = (h - 1) / s + 1, nx = (w - 1) / s + 1;
+        for (int x0 = 0; x0 < nx; x0 += TILE) {
+            int t = MIN(TILE, nx - x0);
+            for (int j = 0; j < ny; j++) {
+                const int16_t *row = p + (size_t)j * s * w + (size_t)x0 * s;
+                int32_t *b = buf + (size_t)j * t;
+                for (int i = 0; i < t; i++) b[i] = row[(size_t)i * s];
+            }
+            lift_columns(buf, ny, t, zero);
+            for (int j = 0; j < ny; j++) {
+                int16_t *row = p + (size_t)j * s * w + (size_t)x0 * s;
+                const int32_t *b = buf + (size_t)j * t;
+                for (int i = 0; i < t; i++) row[(size_t)i * s] = (int16_t)b[i];
+            }
         }
         for (int y = 0; y < h; y += s) {
-            int32_t *row = p + (size_t)y * w;
-            int n = 0;
-            for (int x = 0; x < w; x += s) buf[n++] = row[x];
-            lift(buf, n, 1);
-            n = 0;
-            for (int x = 0; x < w; x += s) row[x] = (int16_t)buf[n++];
+            int16_t *row = p + (size_t)y * w;
+            for (int i = 0; i < nx; i++) buf[i] = row[(size_t)i * s];
+            lift_row(buf, nx);
+            for (int i = 0; i < nx; i++) row[(size_t)i * s] = (int16_t)buf[i];
         }
     }
     free(buf);
@@ -1144,12 +1180,13 @@ inverse_wavelet(int32_t *p, int w, int h, int min_scale, Error *e) {
 }
 
 /* A component's values, bottom row first, with 6 fractional bits
- * (spec 10.6). At half resolution, as DjVuLibre decodes the chrominance
- * of a layer coded so, the last scale of the transform is left out, and
- * each 2x2 block takes the value of its bottom left sample. */
-static int32_t *
+ * (spec 10.6), in 16 bits as DjVuLibre keeps them. At half resolution, as
+ * DjVuLibre decodes the chrominance of a layer coded so, the last scale of
+ * the transform is left out, and each 2x2 block takes the value of its
+ * bottom left sample. */
+static int16_t *
 iw_plane(const IWComponent *c, int w, int h, int half, Error *e) {
-    int32_t *p = calloc((size_t)w * h, sizeof *p);
+    int16_t *p = calloc((size_t)w * h, sizeof *p);
     if (!p) {
         nomem(e);
         return NULL;
@@ -1165,7 +1202,7 @@ iw_plane(const IWComponent *c, int w, int h, int half, Error *e) {
                 col = (i & 1) << 4 | ((i >> 2) & 1) << 3 | ((i >> 4) & 1) << 2 | ((i >> 6) & 1) << 1 | ((i >> 8) & 1);
                 x = bx * 32 + col;
                 y = by * 32 + row;
-                if (x < w && y < h) p[(size_t)y * w + x] = coef[i];
+                if (x < w && y < h) p[(size_t)y * w + x] = (int16_t)coef[i];
             }
         }
     }
@@ -1175,7 +1212,7 @@ iw_plane(const IWComponent *c, int w, int h, int half, Error *e) {
     }
     if (half) {
         for (int y = 0; y < h; y++) {
-            int32_t *row = p + (size_t)y * w, *src = p + (size_t)(y & ~1) * w;
+            int16_t *row = p + (size_t)y * w, *src = p + (size_t)(y & ~1) * w;
             for (int x = 0; x < w; x++) row[x] = src[x & ~1];
         }
     }
@@ -1199,7 +1236,7 @@ clamp8(int32_t v) {
 static uint8_t *
 iw44_rgb(const IW44 *im, Error *e) {
     int w = im->w, h = im->h;
-    int32_t *planes[3] = {NULL, NULL, NULL};
+    int16_t *planes[3] = {NULL, NULL, NULL};
     uint8_t *rgb = NULL;
     if (!im->started) {
         fail(e, "IW44 layer has no data");
