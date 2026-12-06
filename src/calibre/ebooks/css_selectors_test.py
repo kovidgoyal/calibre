@@ -129,8 +129,9 @@ class TestCSSParserCompat(unittest.TestCase):
         self.assertTrue(MarginRule and PropertyValue and Value and MediaList)
         self.assertTrue(css_parser.profile.validate('margin-top', '1em'))
         self.assertFalse(css_parser.profile.validate('margin-top', 'red'))
-        # Properties that kgcss has no grammar for are valid
         self.assertTrue(css_parser.profile.validate('color', 'red'))
+        # Properties that kgcss has no grammar for are valid
+        self.assertTrue(css_parser.profile.validate('x-unknown-property', 'anything'))
         self.assertEqual(css_parser.profile.validateWithProfile('border-top-style', 'dotted')[0], True)
         path = os.path.join(self.tdir, 'a.css')
         with open(path, 'w') as f:

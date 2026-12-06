@@ -4,7 +4,8 @@
 """
 The css_parser.profiles module, for plugins written for css_parser, see the
 css_parser package. Values are validated with kgcss.matches(), which knows the
-longhands of margin, padding, border, list-style and font. Values of other
+properties of css_parser's validation profiles and the common properties of
+e-books. Shorthands are valid when kgcss can expand them. Values of other
 properties are accepted.
 """
 
