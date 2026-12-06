@@ -146,6 +146,15 @@ class TestRender(unittest.TestCase):
         with self.assertRaises(ValueError):
             render_rgb(corrupt)
 
+    def test_djvu_decoder_limits(self) -> None:
+        # Tiny crafted layers that used to take gigabytes of memory or minutes
+        # to decode must fail fast
+        from calibre_extensions import djvudec
+
+        # JB2 data that decoded bitmap after bitmap from the 1s read past its end
+        with self.assertRaises(ValueError):
+            djvudec.decode_jb2(bytes.fromhex('8074b41f992fc6abb9677bef43a4faf3ffd4eaaeef77dea7a9d200ce69bbac72917ffed26067dbb6374957e2d544a7f86408bf'))
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestRender)

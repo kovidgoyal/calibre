@@ -143,9 +143,14 @@ zp_init(ZP *z, const uint8_t *data, size_t len) {
     for (int i = 0; i < 16; i++) z->c = WRAP((uint32_t)z->c << 1) | zp_bit(z);
 }
 
+/* The bits a decoder may read past the end of its data: a few for the
+ * coder's lookahead, beyond which the data is corrupt, as reading 1s past
+ * the end can go on decoding without limit */
+#define ZP_MAX_PAST 1024
+
 static inline int
 zp_exhausted(const ZP *z) {
-    return z->past > (1 << 16);
+    return z->past > ZP_MAX_PAST;
 }
 
 static inline void
@@ -453,6 +458,10 @@ jb2_direct(JB2 *d, int w, int h) {
     Bitmap *b = bitmap_new(d->pool, w, h, d->err);
     if (!b) return NULL;
     for (int y = 0; y < h; y++) {
+        if (zp_exhausted(&d->zp)) {
+            fail(d->err, "JB2 data ends inside a %dx%d bitmap", w, h);
+            return NULL;
+        }
         for (int x = 0; x < w; x++) {
             int cx = at(b, x - 1, y - 2) << 9 | at(b, x, y - 2) << 8 | at(b, x + 1, y - 2) << 7 | at(b, x - 2, y - 1) << 6 | at(b, x - 1, y - 1) << 5 |
                      at(b, x, y - 1) << 4 | at(b, x + 1, y - 1) << 3 | at(b, x + 2, y - 1) << 2 | at(b, x - 2, y) << 1 | at(b, x - 1, y);
@@ -471,6 +480,10 @@ jb2_refined(JB2 *d, int w, int h, const Bitmap *ref) {
     int dx = (ref->w - 1) / 2 - (w - 1) / 2, dy = ref->h / 2 - h / 2;
     if (!b) return NULL;
     for (int y = 0; y < h; y++) {
+        if (zp_exhausted(&d->zp)) {
+            fail(d->err, "JB2 data ends inside a %dx%d bitmap", w, h);
+            return NULL;
+        }
         for (int x = 0; x < w; x++) {
             int rx = x + dx, ry = y + dy;
             int cx = at(b, x - 1, y - 1) << 10 | at(b, x, y - 1) << 9 | at(b, x + 1, y - 1) << 8 | at(b, x - 1, y) << 7 | at(ref, rx, ry - 1) << 6 |
