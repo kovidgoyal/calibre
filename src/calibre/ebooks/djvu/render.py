@@ -271,7 +271,8 @@ def render_rgb(page: Page) -> bytes:
     bg44 = page.all_chunks(b'BG44')
     lut = gamma_table(page.gamma)
     colors = index = None
-    # A page without a background is bitonal, whatever its colors
+    # A page without a background is bitonal, whatever its colors, and so
+    # is one with a background but no colors for its mask
     if sjbz is not None and fgbz is not None and bg44:
         colors, index = decode_palette(fgbz.data, lut)
     return djvudec.render_page(

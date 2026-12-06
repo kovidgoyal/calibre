@@ -1559,16 +1559,18 @@ typedef struct {
 } PageData;
 
 /* Renders a page at full size. A page with a background shows the mask in
- * the foreground's colors, black without any; a page without one is
- * bitonal, the mask black on white, whatever its colors. */
+ * the foreground's colors. A page without one is bitonal, the mask black
+ * on white, whatever its colors, and so, as DjVuLibre renders it, is a page
+ * with a background but no colors for its mask. */
 static uint8_t *
 render(const PageData *p, Error *e) {
     Pool pool = {0};
     JB2 mask = {0};
     uint8_t *bg = NULL, *fg = NULL, *dst = NULL;
     int bgw = 0, bgh = 0, fgw = 0, fgh = 0, has_mask = p->sjbz && p->sjbz->buf;
+    int use_bg = p->bg44->n && (!has_mask || p->has_palette || p->fg44->n);
     size_t n = (size_t)p->w * p->h * 3;
-    if (p->bg44->n && !(bg = decode_layer(p->bg44, p->w, p->h, &bgw, &bgh, e))) goto fail;
+    if (use_bg && !(bg = decode_layer(p->bg44, p->w, p->h, &bgw, &bgh, e))) goto fail;
     if (has_mask) {
         if (decode_mask(p->sjbz, p->djbz, &pool, &mask, e)) goto fail;
         if (mask.image->w != p->w || mask.image->h != p->h) {

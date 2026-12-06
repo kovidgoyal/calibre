@@ -100,6 +100,17 @@ class TestRender(unittest.TestCase):
         page = Document(HALF_CHROMA).page(0)
         self.assertEqual(hashlib.sha256(render_rgb(page)).hexdigest(), HALF_CHROMA_HASH)
 
+    def test_djvu_render_mask_without_colors(self) -> None:
+        # As DjVuLibre renders it, a page with a mask and a background but no
+        # colors for the mask is bitonal
+        page = Document(DOCUMENT).page(0)
+
+        def without(*ids: bytes) -> bytes:
+            return render_rgb(page._replace(chunks=tuple(c for c in page.chunks if c.id not in ids)))
+
+        self.assertEqual(without(b'FGbz'), without(b'FGbz', b'BG44'))
+        self.assertNotEqual(without(), without(b'BG44'))
+
     def test_djvu_page_images(self) -> None:
         from calibre.utils.img import image_from_path
 
