@@ -171,6 +171,27 @@ class TestRender(unittest.TestCase):
         # A file that cannot be rendered has no cover
         self.assertIsNone(get_metadata(BytesIO(DOCUMENT[:100])).cover_data[1])
 
+    def test_djvu_cover_with_other_formats(self) -> None:
+        # The cover of another format of the book is better than a rendered page
+        import zipfile
+
+        from qt.core import QImage
+
+        from calibre.ebooks.metadata.meta import metadata_from_formats
+        from calibre.utils.img import image_to_data
+
+        with TemporaryDirectory() as tdir:
+            djvu, cbz = os.path.join(tdir, 'book.djvu'), os.path.join(tdir, 'book.cbz')
+            with open(djvu, 'wb') as f:
+                f.write(DOCUMENT)
+            image = image_to_data(QImage(30, 40, QImage.Format.Format_RGB32), fmt='JPEG')
+            with zipfile.ZipFile(cbz, 'w') as z:
+                z.writestr('1.jpg', image)
+            with patch('calibre.ebooks.djvu.render.cover_image_in_worker') as render_cover:
+                self.assertEqual(metadata_from_formats([djvu, cbz], force_read_metadata=True).cover_data[1], image)
+                render_cover.assert_not_called()
+            self.assertEqual(QImage.fromData(metadata_from_formats([djvu], force_read_metadata=True).cover_data[1]).size().width(), 150)
+
     def test_djvu_input_cover(self) -> None:
         import zipfile
 

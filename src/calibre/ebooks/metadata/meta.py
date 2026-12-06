@@ -50,6 +50,11 @@ for i, ext in enumerate((
     METADATA_PRIORITIES[ext] = i + 1
 
 
+# Formats whose metadata is only a cover rendered from their first page, which
+# a cover from any other format of the book is better than
+PAGE_COVER_FORMATS = frozenset(('djvu', 'djv'))
+
+
 def path_to_ext(path: str) -> str:
     return os.path.splitext(path)[1][1:].lower()
 
@@ -66,7 +71,7 @@ def metadata_from_formats(formats: list[str], force_read_metadata: bool = False,
 
 def _metadata_from_formats(formats: list[str], force_read_metadata: bool = False, pattern: re.Pattern[str] | None = None) -> Metadata:
     mi = MetaInformation(None, None)
-    formats.sort(key=lambda x: METADATA_PRIORITIES[path_to_ext(x)])
+    formats.sort(key=lambda x: (path_to_ext(x) in PAGE_COVER_FORMATS, METADATA_PRIORITIES[path_to_ext(x)]))
     extensions = list(map(path_to_ext, formats))
     if 'opf' in extensions:
         opf = formats[extensions.index('opf')]
@@ -75,6 +80,8 @@ def _metadata_from_formats(formats: list[str], force_read_metadata: bool = False
             return mi2
 
     for path, ext in zip(formats, extensions):
+        if ext in PAGE_COVER_FORMATS and mi.cover_data[-1]:
+            continue
         with open(path, 'rb') as stream:
             try:
                 newmi = get_metadata(
