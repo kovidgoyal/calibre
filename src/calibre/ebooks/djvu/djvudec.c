@@ -947,7 +947,10 @@ iw_bucket_band(IWComponent *c, ZP *zp, int32_t *coef, uint8_t *active) {
             int b = first + j, act, np;
             if (!decode_coefs[j]) continue;
             act = before[j] ? 1 : 0;
-            np = 16 - before[j];
+            /* A bucket has at most 16 active coefficients, as one refined
+             * to zero cannot be activated again, but corrupt data must not
+             * make this negative, an index below */
+            np = MAX(0, 16 - before[j]);
             for (int i = 16 * b; i < 16 * b + 16; i++) {
                 if (coef[i]) continue;
                 if (zp_decode(zp, &c->activate_ctx[act][MIN(7, np)])) {
@@ -1200,7 +1203,7 @@ static void
 positions(int n, int m, int f, int *k, int32_t *p) {
     int shift = (16 * (f - 1) + f) / (2 * f);
     for (int x = 0; x < m; x++) {
-        int pos = MAX(0, (32 * x + f) / (2 * f) - shift);
+        int pos = (int)MAX(0, (32 * (int64_t)x + f) / (2 * f) - shift);
         k[x] = pos >> 4;
         p[x] = pos & 15;
         if (k[x] >= n - 1) {
@@ -1422,28 +1425,30 @@ release_buffers(Buffers *b) {
     b->n = 0;
 }
 
+/* The buffers of the items of seq. They are taken from a tuple of them, as
+ * getting a buffer can run Python code, which could change a list. */
 static int
 get_buffers(PyObject *seq, Buffers *b) {
-    PyObject *fast = PySequence_Fast(seq, "IW44 chunks must be a sequence of bytes");
+    PyObject *items = PySequence_Tuple(seq);
     Py_ssize_t n;
-    if (!fast) return -1;
-    n = PySequence_Fast_GET_SIZE(fast);
+    if (!items) return -1;
+    n = PyTuple_GET_SIZE(items);
     b->items = PyMem_Calloc(MAX(n, 1), sizeof *b->items);
     b->n = 0;
     if (!b->items) {
-        Py_DECREF(fast);
+        Py_DECREF(items);
         PyErr_NoMemory();
         return -1;
     }
     for (Py_ssize_t i = 0; i < n; i++) {
-        if (PyObject_GetBuffer(PySequence_Fast_GET_ITEM(fast, i), &b->items[i], PyBUF_SIMPLE)) {
-            Py_DECREF(fast);
+        if (PyObject_GetBuffer(PyTuple_GET_ITEM(items, i), &b->items[i], PyBUF_SIMPLE)) {
+            Py_DECREF(items);
             release_buffers(b);
             return -1;
         }
         b->n++;
     }
-    Py_DECREF(fast);
+    Py_DECREF(items);
     return 0;
 }
 
@@ -1604,7 +1609,8 @@ py_render_page(PyObject *self, PyObject *args) {
     Error e = {0};
     uint8_t *rgb = NULL;
     if (!PyArg_ParseTuple(args, "iiz*z*z*OOz*z*", &w, &h, &lut, &sjbz, &djbz, &bg_seq, &fg_seq, &colors, &index)) return NULL;
-    if (w <= 0 || h <= 0 || (int64_t)w * h > MAX_RENDER_PIXELS) {
+    /* An INFO chunk's sizes are 16 bits */
+    if (w <= 0 || h <= 0 || w > 65535 || h > 65535 || (int64_t)w * h > MAX_RENDER_PIXELS) {
         PyErr_Format(PyExc_ValueError, "Cannot render a page of %dx%d pixels", w, h);
         goto end;
     }

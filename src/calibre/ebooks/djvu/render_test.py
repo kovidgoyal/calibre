@@ -174,6 +174,23 @@ class TestRender(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'version 2.2'):
             djvudec.decode_iw44([bytes((0, 1, 0x82, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0))])
 
+    def test_djvu_decoder_api(self) -> None:
+        from calibre_extensions import djvudec
+
+        chunks: list[object] = []
+
+        class ClearsChunks:
+            # Getting its buffer empties the list of chunks being read
+            def __buffer__(self, flags: int) -> memoryview:
+                chunks.clear()
+                return memoryview(b'\0\1')
+
+        chunks.extend([ClearsChunks()] + [b'x' * 10] * 100)
+        with self.assertRaises(ValueError):
+            djvudec.decode_iw44(chunks)
+        with self.assertRaisesRegex(ValueError, 'Cannot render'):
+            djvudec.render_page(1 << 27, 1, None, None, None, [], [], None, None)
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestRender)
