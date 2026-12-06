@@ -380,6 +380,8 @@ typedef struct {
     size_t nblits, capblits;
     /* the pixels of the blits within the image, plus BLIT_COST each */
     uint64_t blit_area;
+    /* the records and comment octets decoded */
+    uint32_t work;
     /* The current text line, in the spec's coordinates: columns from the
      * left, rows from 1 at the bottom */
     int line_left, line_bottom, prev_right;
@@ -681,6 +683,19 @@ jb2_symbol(JB2 *d, int t) {
 /* Decodes a JB2 image (an Sjbz chunk) or, with is_dict, a shared
  * dictionary (a Djbz chunk), with dict the symbols of the dictionary it
  * names, if any */
+/* The records and comment octets a JB2 stream may have. A page has a record
+ * for each of its symbols, tens of thousands at most, but once the coder
+ * has adapted, a record without a symbol takes a fraction of a bit: 546
+ * bytes made 20 million comments. */
+#define MAX_JB2_WORK (1u << 23)
+
+static int
+jb2_work(JB2 *d, uint32_t n) {
+    if (n > MAX_JB2_WORK - d->work) return fail(d->err, "JB2 data of more than %u records", MAX_JB2_WORK);
+    d->work += n;
+    return 0;
+}
+
 static int
 jb2_run(JB2 *d, const uint8_t *data, size_t len, const Bitmap **dict, size_t ndict, int is_dict) {
     /* the shared symbols the image inherits, -1 until a record says */
@@ -690,7 +705,7 @@ jb2_run(JB2 *d, const uint8_t *data, size_t len, const Bitmap **dict, size_t ndi
     for (;;) {
         int t;
         if (zp_exhausted(&d->zp)) return fail(d->err, "JB2 data ends without an end record");
-        if (jb2_num(d, NUM_RECORD_TYPE, JB2_START, JB2_END, &t)) return -1;
+        if (jb2_work(d, 1) || jb2_num(d, NUM_RECORD_TYPE, JB2_START, JB2_END, &t)) return -1;
         if (!started && t != JB2_START && t != JB2_DICT_OR_RESET && t != JB2_COMMENT) return fail(d->err, "JB2 record %d before the start", t);
         switch (t) {
             case JB2_START: {
@@ -732,7 +747,7 @@ jb2_run(JB2 *d, const uint8_t *data, size_t len, const Bitmap **dict, size_t ndi
             }
             case JB2_COMMENT: {
                 int n, octet;
-                if (jb2_num(d, NUM_COMMENT_LENGTH, 0, MAX_JB2, &n)) return -1;
+                if (jb2_num(d, NUM_COMMENT_LENGTH, 0, MAX_JB2, &n) || jb2_work(d, (uint32_t)n)) return -1;
                 for (int i = 0; i < n; i++)
                     if (jb2_num(d, NUM_COMMENT_OCTET, 0, 255, &octet)) return -1;
                 break;

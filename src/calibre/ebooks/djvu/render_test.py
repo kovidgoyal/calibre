@@ -219,6 +219,9 @@ class TestRender(unittest.TestCase):
         # 20000 symbols 0 pixels wide and 262142 high
         with self.assertRaises(ValueError):
             djvudec.decode_jb2(bytes.fromhex('bc2ef60000049dbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff12893f'))
+        # 9 million empty comments
+        with self.assertRaisesRegex(ValueError, 'records'):
+            djvudec.decode_jb2(bytes.fromhex('bba22a9f' + 'ff' * 245 + 'f99037'))
         # 200000 records inheriting the 262142 symbols of a shared dictionary
         djbz = bytes.fromhex('e7ef21ffffffffffffffffffe70b47')
         sjbz = bytes.fromhex('1400000000' + 'ff' * 82 + '878a0f72bf')
