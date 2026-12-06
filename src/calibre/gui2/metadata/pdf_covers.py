@@ -27,7 +27,7 @@ from qt.core import (
 )
 
 from calibre import as_unicode
-from calibre.ebooks.djvu.render import page_images as djvu_page_images
+from calibre.ebooks.djvu.render import page_images_in_worker as djvu_page_images
 from calibre.ebooks.metadata.archive import get_comic_images
 from calibre.ebooks.metadata.pdf import page_images
 from calibre.gui2 import error_dialog, file_icon_provider

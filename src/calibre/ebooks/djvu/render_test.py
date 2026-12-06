@@ -7,7 +7,7 @@ import unittest
 from base64 import b64decode
 from io import BytesIO
 
-from calibre.ebooks.djvu.render import Document, page_images, render_rgb
+from calibre.ebooks.djvu.render import Document, page_images_in_worker, render_rgb
 from calibre.ptempfile import TemporaryDirectory
 
 # A bundled document of three 300x180 pages at 300 dpi, made with DjVuLibre
@@ -87,7 +87,7 @@ class TestRender(unittest.TestCase):
             path = os.path.join(tdir, 'test.djvu')
             with open(path, 'wb') as f:
                 f.write(DOCUMENT)
-            page_images(path, tdir, first=2, last=None)
+            page_images_in_worker(path, tdir, first=2, last=None)
             names = sorted(x for x in os.listdir(tdir) if x.endswith('.jpg'))
             self.assertEqual(names, ['page-images-2.jpg', 'page-images-3.jpg'])
             # At 150 dpi, the second page turned

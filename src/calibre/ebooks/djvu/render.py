@@ -9,8 +9,9 @@ multipage document (DjVu v3 spec, LizardTech, November 2005).
 """
 
 import os
+import shutil
 import struct
-from typing import TYPE_CHECKING, NamedTuple
+from typing import IO, TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     from qt.core import QImage
@@ -331,3 +332,49 @@ def cover_image(data: bytes) -> bytes:
     from calibre.utils.img import image_to_data
 
     return image_to_data(render_page(Document(data), 0), fmt='JPEG')
+
+
+def cover_image_from_path(path: str) -> bytes:
+    """cover_image() of the DjVu file at path"""
+    with open(path, 'rb') as f:
+        return cover_image(f.read())
+
+
+# The time a worker process may take to render, in seconds
+WORKER_TIMEOUT = 120
+
+
+def in_worker(func_name: str, *args: object, **kwargs: object) -> object:
+    """
+    Call func_name of this module in a worker process, so that a corrupt or
+    malicious file that makes the decoder crash or use a lot of memory
+    affects only the worker. Raises ValueError with the worker's error.
+    """
+    from calibre.utils.ipc.simple_worker import WorkerError, fork_job
+
+    try:
+        res = fork_job(__name__, func_name, args, kwargs, timeout=WORKER_TIMEOUT, no_output=True)
+    except WorkerError as e:
+        lines = e.orig_tb.strip().splitlines()
+        raise ValueError(f'Failed to render the DjVu file: {lines[-1] if lines else e}') from e
+    return res['result']
+
+
+def page_images_in_worker(path: str, outputdir: str = '.', first: int = 1, last: int | None = 1, scale_to: int = 0) -> None:
+    """page_images() in a worker process"""
+    in_worker('page_images', path, outputdir, first=first, last=last, scale_to=scale_to)
+
+
+def cover_image_in_worker(stream: IO[bytes]) -> bytes:
+    """cover_image() of the DjVu file in stream, in a worker process"""
+    from calibre.ptempfile import TemporaryDirectory
+
+    with TemporaryDirectory('_djvu_cover') as tdir:
+        path = os.path.join(tdir, 'src.djvu')
+        stream.seek(0)
+        with open(path, 'wb') as f:
+            shutil.copyfileobj(stream, f)
+        data = in_worker('cover_image_from_path', path)
+    if not isinstance(data, bytes):
+        raise ValueError(f'The worker rendered the DjVu cover as {type(data).__name__}, not bytes')
+    return data

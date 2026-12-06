@@ -14,11 +14,10 @@ def get_metadata(stream: IO[bytes], cover: bool = True) -> Metadata:
     """
     mi = Metadata(_('Unknown'))
     if cover:
-        from calibre.ebooks.djvu.render import cover_image
+        from calibre.ebooks.djvu.render import cover_image_in_worker
 
-        stream.seek(0)
         try:
-            mi.cover_data = ('jpeg', cover_image(stream.read()))
+            mi.cover_data = ('jpeg', cover_image_in_worker(stream))
         except Exception:
             # A page the renderer does not support, such as one with JPEG
             # layers, leaves the book without a cover rather than unread
