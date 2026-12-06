@@ -4,6 +4,7 @@ import functools
 import os
 import shutil
 import sys
+import threading
 import traceback
 from collections import defaultdict
 from itertools import chain, repeat
@@ -522,14 +523,25 @@ def metadata_writers() -> set[MetadataWriterPlugin]:
 
 
 class QuickMetadata:
+    """
+    Within it, metadata readers skip what is slow to read, such as covers.
+    It holds for the thread that enters it, as the GUI, the device thread and
+    the threads of the content server read metadata at the same time, and
+    until the outermost of nested uses exits.
+    """
+
     def __init__(self) -> None:
-        self.quick = False
+        self.local = threading.local()
+
+    @property
+    def quick(self) -> bool:
+        return getattr(self.local, 'depth', 0) > 0
 
     def __enter__(self) -> None:
-        self.quick = True
+        self.local.depth = getattr(self.local, 'depth', 0) + 1
 
     def __exit__(self, *args: object) -> None:
-        self.quick = False
+        self.local.depth -= 1
 
 
 quick_metadata = QuickMetadata()

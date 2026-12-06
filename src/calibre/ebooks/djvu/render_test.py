@@ -192,6 +192,23 @@ class TestRender(unittest.TestCase):
                 render_cover.assert_not_called()
             self.assertEqual(QImage.fromData(metadata_from_formats([djvu], force_read_metadata=True).cover_data[1]).size().width(), 150)
 
+    def test_quick_metadata_per_thread(self) -> None:
+        # Covers are skipped for the thread that asks, until its outermost use ends
+        import threading
+
+        from calibre.customize.ui import quick_metadata
+
+        other: list[bool] = []
+        with quick_metadata:
+            with quick_metadata:
+                pass
+            self.assertTrue(quick_metadata.quick)
+            t = threading.Thread(target=lambda: other.append(quick_metadata.quick))
+            t.start()
+            t.join()
+        self.assertFalse(quick_metadata.quick)
+        self.assertEqual(other, [False])
+
     def test_djvu_input_cover(self) -> None:
         import zipfile
 
