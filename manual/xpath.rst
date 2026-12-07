@@ -68,7 +68,7 @@ To select tags based on their attributes, the use of predicates is required::
     //h:h1[@class="bookTitle"] (Select all h1 tags that have class="bookTitle")
 
 Here, the ``@`` operator refers to the attributes of the tag. You can use some
-of the `XPath built-in functions`_ to perform more sophisticated
+of the :ref:`XPath built-in functions <xpath-built-in-functions>` to perform more sophisticated
 matching on attribute values.
 
 .. note::
@@ -101,6 +101,8 @@ Sample e-book
 
 .. literalinclude:: xpath.xhtml
     :language: html
+
+.. _xpath-built-in-functions:
 
 XPath built-in functions
 ------------------------
