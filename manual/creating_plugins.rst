@@ -42,7 +42,7 @@ the folder in which you created :file:`__init__.py`::
 You can download the Hello World plugin from
 :download_file:`helloworld_plugin.zip`.
 
-Every time you use calibre to convert a book, the plugin's :meth:`run` method will be called and the
+Every time you use calibre to convert a book, the plugin's :meth:`~calibre.customize.FileTypePlugin.run` method will be called and the
 converted book will have its publisher set to "Hello World". This is a trivial plugin, let's move on to
 a more complex example that actually adds a component to the user interface.
 
@@ -106,7 +106,7 @@ First, the obligatory ``__init__.py`` to define the plugin metadata:
 .. literalinclude:: plugin_examples/interface_demo/__init__.py
     :lines: 8-
 
-The only noteworthy feature is the field :attr:`actual_plugin`. Since calibre has both command line and GUI interfaces,
+The only noteworthy feature is the field :attr:`~calibre.customize.InterfaceActionBase.actual_plugin`. Since calibre has both command line and GUI interfaces,
 GUI plugins like this one should not load any GUI libraries in __init__.py. The actual_plugin field does this for you,
 by telling calibre that the actual plugin is to be found in another file inside your ZIP archive, which will only be loaded
 in a GUI context.
