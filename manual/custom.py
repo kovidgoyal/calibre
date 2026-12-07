@@ -444,6 +444,20 @@ def fix_builtin_type_refs(app, doctree: nodes.document) -> None:
             del node['refspecific']
 
 
+def localize_generated_doc_refs(app, doctree: nodes.document) -> None:
+    # Links to generated pages use generated/en/ in the source, and
+    # translations must keep that target, as Sphinx warns about translated
+    # messages whose reference targets differ from the original. Point them
+    # at the generated pages for the language being built, after translation.
+    language = app.config.language
+    prefix = f'generated/{language}/'
+    for node in doctree.findall(addnodes.pending_xref):
+        if node.get('refdomain') == 'std' and node.get('reftype') == 'doc':
+            target = node.get('reftarget', '')
+            if target.startswith('generated/') and not target.startswith(prefix):
+                node['reftarget'] = re.sub(r'^generated/[^/]+/', prefix, target)
+
+
 def setup_man_pages(app):
     documented_cmds = get_cli_docs()[0]
     man_pages = []
@@ -463,4 +477,5 @@ def setup(app):
     app.connect('source-read', source_read_handler)
     app.connect('html-page-context', add_html_context)
     app.connect('doctree-read', fix_builtin_type_refs)
+    app.connect('doctree-read', localize_generated_doc_refs)
     roles.register_local_role('guilabel', guilabel_role)
