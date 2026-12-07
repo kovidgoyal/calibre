@@ -344,7 +344,7 @@ Nested ``if`` example::
 
   program:
     if field('series') then
-      if check_yes_no(field('#mybool'), '', '', '1') then
+      if check_yes_no('#mybool', 0, 0, 1) then
         'yes'
       else
         'no'
