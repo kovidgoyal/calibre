@@ -35,7 +35,7 @@ use :ref:`hex encoding <hex_encoding>` for the library names, useful if the libr
 special characters that would otherwise require URL encoding. Hex encoded
 library names look like::
 
-    _hex_-AD23F4BC
+    _hex_-4c6962726172795f4e616d65
 
 Where the part after the ``_hex_-`` prefix is the library name encoded as UTF-8
 and every byte represented by two hexadecimal characters.
@@ -147,7 +147,7 @@ In addition to specifying items by id using ``Item_Id`` you can also specify
 them by name using either ``val_Item_Name`` or ``hex_Hex_Encoded_Item_Name``.
 For example::
 
-    calibre://book-details/Library_Name/authors/val_John%20Doe
+    calibre://show-note/Library_Name/authors/val_John%20Doe
 
 
 .. _hex_encoding:
