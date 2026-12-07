@@ -21,6 +21,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include "../onnx_common.h"
 
@@ -65,7 +66,8 @@ PyObject *normalize_func = NULL;
 static char espeak_data_dir[512] = {0};
 static PhonemeIdMap current_phoneme_id_map;
 // Clusters of phonemes, such as diphthongs, that map to a single set of ids
-typedef std::map<std::u32string, std::vector<PhonemeId>> PhonemeClusterMap;
+// std::less<> allows lookup by std::u32string_view without allocating
+typedef std::map<std::u32string, std::vector<PhonemeId>, std::less<>> PhonemeClusterMap;
 static PhonemeClusterMap current_phoneme_clusters;
 static size_t current_max_cluster_length = 0;
 static int current_sample_rate = 0;
@@ -435,19 +437,81 @@ phonemize(PyObject *self, PyObject *args) {
     return phonemes_and_terminators;
 }
 
+// Append the ids in the Python sequence of ints pyids to ids. Returns false
+// with a Python exception set on failure.
+static bool
+parse_phoneme_ids(PyObject *pyids, std::vector<PhonemeId> &ids) {
+    PyObject *seq = PySequence_Fast(pyids, "phoneme ids must be a sequence of ints");
+    if (!seq) return false;
+    for (Py_ssize_t i = 0; i < PySequence_Fast_GET_SIZE(seq); i++) {
+        const long long id = PyLong_AsLongLong(PySequence_Fast_GET_ITEM(seq, i));
+        if (id == -1 && PyErr_Occurred()) {
+            Py_DECREF(seq);
+            return false;
+        }
+        ids.push_back(id);
+    }
+    Py_DECREF(seq);
+    return true;
+}
+
+static bool
+parse_phoneme_id_map(PyObject *map, PhonemeIdMap &ans) {
+    if (!PyDict_Check(map)) {
+        PyErr_SetString(PyExc_TypeError, "phoneme_id_map must be a dict");
+        return false;
+    }
+    PyObject *key, *value;
+    Py_ssize_t pos = 0;
+    while (PyDict_Next(map, &pos, &key, &value)) {
+        const unsigned long cp = PyLong_AsUnsignedLong(key);
+        if (cp == (unsigned long)-1 && PyErr_Occurred()) return false;
+        std::vector<PhonemeId> ids;
+        if (!parse_phoneme_ids(value, ids)) return false;
+        ans[cp] = std::move(ids);
+    }
+    return true;
+}
+
+static bool
+parse_phoneme_clusters(PyObject *pyclusters, PhonemeClusterMap &ans, size_t &max_cluster_length) {
+    max_cluster_length = 0;
+    PyObject *seq = PySequence_Fast(pyclusters, "phoneme_clusters must be a sequence");
+    if (!seq) return false;
+    bool ok = true;
+    for (Py_ssize_t c = 0; c < PySequence_Fast_GET_SIZE(seq); c++) {
+        PyObject *item = PySequence_Fast_GET_ITEM(seq, c);
+        if (!PyTuple_Check(item) || PyTuple_GET_SIZE(item) != 2 || !PyUnicode_Check(PyTuple_GET_ITEM(item, 0))) {
+            PyErr_Format(PyExc_TypeError, "phoneme_clusters item %zd must be a (str, ids) tuple not: %R", c, item);
+            ok = false;
+            break;
+        }
+        PyObject *pykey = PyTuple_GET_ITEM(item, 0);
+        std::vector<PhonemeId> ids;
+        if (!parse_phoneme_ids(PyTuple_GET_ITEM(item, 1), ids)) {
+            ok = false;
+            break;
+        }
+        std::u32string key;
+        const int kind = PyUnicode_KIND(pykey);
+        const void *data = PyUnicode_DATA(pykey);
+        for (Py_ssize_t i = 0; i < PyUnicode_GET_LENGTH(pykey); i++) key.push_back(PyUnicode_READ(kind, data, i));
+        if (key.size() < 2 || ids.empty()) continue;
+        max_cluster_length = std::max(max_cluster_length, key.size());
+        ans[std::move(key)] = std::move(ids);
+    }
+    Py_DECREF(seq);
+    return ok;
+}
+
 static PyObject *
 set_voice(PyObject *self, PyObject *args) {
     PyObject *cfg;
     PyObject *pymp;
     if (!PyArg_ParseTuple(args, "OU", &cfg, &pymp)) return NULL;
 
-    PyObject *evn = PyObject_GetAttrString(cfg, "espeak_voice_name");
-    if (!evn) return NULL;
-    PyObject *ret = set_espeak_voice_by_name(NULL, evn);
-    Py_CLEAR(evn);
-    if (ret == NULL) return NULL;
-    Py_DECREF(ret);
-
+    // Parse everything into locals first so that a failure leaves the
+    // current voice untouched
 #define G(name, dest, conv)                                \
     {                                                      \
         PyObject *sr = PyObject_GetAttrString(cfg, #name); \
@@ -456,14 +520,16 @@ set_voice(PyObject *self, PyObject *args) {
         Py_CLEAR(sr);                                      \
         if (PyErr_Occurred()) return NULL;                 \
     }
-    G(sample_rate, current_sample_rate, PyLong_AsLong);
-    G(num_speakers, current_num_speakers, PyLong_AsLong);
-    G(length_scale, current_length_scale, (float)PyFloat_AsDouble);
-    G(noise_scale, current_noise_scale, (float)PyFloat_AsDouble);
-    G(noise_w, current_noise_w, (float)PyFloat_AsDouble);
-    G(sentence_delay, current_sentence_delay, (float)PyFloat_AsDouble);
-    G(normalize_volume, current_normalize_volume, PyObject_IsTrue);
-    G(speed, current_speed, (float)PyFloat_AsDouble);
+    int sample_rate, num_speakers, normalize_volume;
+    float length_scale, noise_scale, noise_w, sentence_delay, speed;
+    G(sample_rate, sample_rate, PyLong_AsLong);
+    G(num_speakers, num_speakers, PyLong_AsLong);
+    G(length_scale, length_scale, (float)PyFloat_AsDouble);
+    G(noise_scale, noise_scale, (float)PyFloat_AsDouble);
+    G(noise_w, noise_w, (float)PyFloat_AsDouble);
+    G(sentence_delay, sentence_delay, (float)PyFloat_AsDouble);
+    G(normalize_volume, normalize_volume, PyObject_IsTrue);
+    G(speed, speed, (float)PyFloat_AsDouble);
 #undef G
 
     PyObject *mt = PyObject_GetAttrString(cfg, "model_type");
@@ -507,60 +573,43 @@ set_voice(PyObject *self, PyObject *args) {
         Py_DECREF(pystyle);
     }
 
+    PhonemeIdMap phoneme_id_map;
     PyObject *map = PyObject_GetAttrString(cfg, "phoneme_id_map");
     if (!map) return NULL;
-    current_phoneme_id_map.clear();
-    PyObject *key, *value;
-    Py_ssize_t pos = 0;
-    while (PyDict_Next(map, &pos, &key, &value)) {
-        unsigned long cp = PyLong_AsUnsignedLong(key);
-        if (PyErr_Occurred()) break;
-        std::vector<PhonemeId> ids;
-        for (Py_ssize_t i = 0; i < PyList_GET_SIZE(value); i++) {
-            unsigned long id = PyLong_AsUnsignedLong(PyList_GET_ITEM(value, i));
-            if (PyErr_Occurred()) break;
-            ids.push_back(id);
-        }
-        current_phoneme_id_map[cp] = ids;
-    }
-    Py_CLEAR(map);
-    if (PyErr_Occurred()) return NULL;
+    const bool map_ok = parse_phoneme_id_map(map, phoneme_id_map);
+    Py_DECREF(map);
+    if (!map_ok) return NULL;
 
     PhonemeClusterMap clusters;
-    size_t max_cluster_length = 0;
+    size_t max_cluster_length;
     PyObject *pyclusters = PyObject_GetAttrString(cfg, "phoneme_clusters");
     if (!pyclusters) return NULL;
-    PyObject *cseq = PySequence_Fast(pyclusters, "phoneme_clusters must be a sequence");
-    Py_CLEAR(pyclusters);
-    if (!cseq) return NULL;
-    for (Py_ssize_t c = 0; c < PySequence_Fast_GET_SIZE(cseq); c++) {
-        PyObject *pykey, *pyids;
-        if (!PyArg_ParseTuple(PySequence_Fast_GET_ITEM(cseq, c), "UO", &pykey, &pyids)) break;
-        PyObject *idseq = PySequence_Fast(pyids, "phoneme cluster ids must be a sequence");
-        if (!idseq) break;
-        std::vector<PhonemeId> ids;
-        for (Py_ssize_t i = 0; i < PySequence_Fast_GET_SIZE(idseq); i++) {
-            long long id = PyLong_AsLongLong(PySequence_Fast_GET_ITEM(idseq, i));
-            if (PyErr_Occurred()) break;
-            ids.push_back(id);
-        }
-        Py_DECREF(idseq);
-        if (PyErr_Occurred()) break;
-        std::u32string key;
-        const int kind = PyUnicode_KIND(pykey);
-        const void *data = PyUnicode_DATA(pykey);
-        for (Py_ssize_t i = 0; i < PyUnicode_GET_LENGTH(pykey); i++) key.push_back(PyUnicode_READ(kind, data, i));
-        if (key.size() < 2 || ids.empty()) continue;
-        max_cluster_length = std::max(max_cluster_length, key.size());
-        clusters[std::move(key)] = std::move(ids);
-    }
-    Py_DECREF(cseq);
-    if (PyErr_Occurred()) return NULL;
-    current_phoneme_clusters = std::move(clusters);
-    current_max_cluster_length = max_cluster_length;
+    const bool clusters_ok = parse_phoneme_clusters(pyclusters, clusters, max_cluster_length);
+    Py_DECREF(pyclusters);
+    if (!clusters_ok) return NULL;
 
     OrtPath model_path;
     if (!calibre_ort::path_from_python(pymp, model_path)) return NULL;
+
+    PyObject *evn = PyObject_GetAttrString(cfg, "espeak_voice_name");
+    if (!evn) return NULL;
+    PyObject *ret = set_espeak_voice_by_name(NULL, evn);
+    Py_CLEAR(evn);
+    if (ret == NULL) return NULL;
+    Py_DECREF(ret);
+
+    // Commit
+    current_sample_rate = sample_rate;
+    current_num_speakers = num_speakers;
+    current_length_scale = length_scale;
+    current_noise_scale = noise_scale;
+    current_noise_w = noise_w;
+    current_sentence_delay = sentence_delay;
+    current_normalize_volume = normalize_volume;
+    current_speed = speed;
+    current_phoneme_id_map = std::move(phoneme_id_map);
+    current_phoneme_clusters = std::move(clusters);
+    current_max_cluster_length = max_cluster_length;
     current_style = std::move(style);
     // A Kokoro model is shared by all its voices, so switching between them
     // does not require loading the model again
@@ -645,11 +694,12 @@ start(PyObject *self, PyObject *args) {
 
         // Look up ids, merging the longest matching phoneme cluster, if any,
         // into a single phoneme
+        const std::u32string_view phonemes_view(phonemes);
         for (size_t i = 0; i < phonemes.size();) {
             const std::vector<PhonemeId> *ids = NULL;
             size_t consumed = 1;
             for (size_t n = std::min(current_max_cluster_length, phonemes.size() - i); n > 1; n--) {
-                auto c = current_phoneme_clusters.find(phonemes.substr(i, n));
+                auto c = current_phoneme_clusters.find(phonemes_view.substr(i, n));
                 if (c != current_phoneme_clusters.end()) {
                     ids = &c->second;
                     consumed = n;

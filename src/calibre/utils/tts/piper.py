@@ -179,6 +179,21 @@ def simple_test() -> None:
     else:
         raise AssertionError('Setting a non-existent espeak voice did not raise an error')
     piper.set_espeak_voice_by_name('en-us')
+    # An invalid voice config must raise and leave the current voice untouched
+    bad_cfg = cfg._replace(espeak_voice_name='en-gb')
+    for bad in (
+        bad_cfg._replace(phoneme_clusters=(('aɪ',),)),  # ty: ignore[invalid-argument-type]
+        bad_cfg._replace(phoneme_clusters=(('aɪ', ('x',)),)),  # ty: ignore[invalid-argument-type]
+        bad_cfg._replace(phoneme_id_map={ord('a'): None}),  # ty: ignore[invalid-argument-type]
+    ):
+        try:
+            piper.set_voice(bad, 'nonexistent-model.onnx')
+        except TypeError:
+            pass
+        else:
+            raise AssertionError(f'set_voice() did not raise an error for invalid config: {bad}')
+    if 'əʊ' in piper.phonemize('hello')[0][0]:
+        raise AssertionError('set_voice() with an invalid config changed the espeak voice')
     if not piper.phonemize('simple test'):
         raise AssertionError('No phonemes returned by phonemize()')
     if '^' not in piper.phonemize('my choice', '^')[0][0]:
