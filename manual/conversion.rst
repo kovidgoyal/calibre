@@ -504,10 +504,10 @@ is added.
 
 calibre will automatically filter duplicates from the generated Table of Contents. However, if there are some additional
 undesirable entries, you can filter them using the :guilabel:`TOC Filter` option. This is a regular expression that
-will match the title of entries in the generated table of contents. Whenever a match is found, it will be removed.
-For example, to remove all entries titles "Next" or "Previous" use::
+will match the title of entries in the generated table of contents. Whenever a match is found anywhere in the title, the entry
+will be removed. For example, to remove all entries titled exactly "Next" or "Previous" use::
 
-    Next|Previous
+    ^(?:Next|Previous)$
 
 The :guilabel:`Level 1,2,3 TOC` options allow you to create a sophisticated multi-level Table of Contents.
 They are XPath expressions that match tags in the intermediate XHTML produced by the conversion pipeline. See the
