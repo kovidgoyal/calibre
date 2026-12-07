@@ -138,7 +138,7 @@ def option_recommendation_to_cli_option(add_option: Callable[[Option], object], 
             ' {example}. Can be specified multiple'
             ' times to set different options. To see a list of all available options'
             ' for a recipe, use {list}.'
-        ).format(example='--recipe-specific-option=date:2030-11-31', list='--recipe-specific-option=list')
+        ).format(example='--recipe-specific-option=date:2030-11-30', list='--recipe-specific-option=list')
     if opt.name in DEFAULT_TRUE_OPTIONS and rec.recommended_value is True:
         switches = ['--disable-' + opt.long_switch]
     # attrs holds heterogeneous keyword arguments for Option

@@ -333,10 +333,12 @@ def mark_options(raw):
         if a in ('--option1', '--option2'):
             return '``' + m.group() + '``'
         a = ':option:`' + a + '`'
-        b = (' = ``' + b + '``') if b else ''
+        # Keep the value attached to the option so the example can be copied
+        b = ('\\ ``=' + b + '``') if b else ''
         return a + b
 
-    raw = re.sub(r'(--[|()a-zA-Z0-9_=,-]+)', sub, raw)
+    # Values may contain colons, as in --recipe-specific-option=date:2030-11-30
+    raw = re.sub(r'(--[|()a-zA-Z0-9_,-]+(?:=[|()a-zA-Z0-9_=,:-]*[|()a-zA-Z0-9_=,-])?)', sub, raw)
     return raw
 
 
