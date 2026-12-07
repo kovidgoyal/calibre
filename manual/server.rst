@@ -295,6 +295,11 @@ to manage user accounts for the server. However, if you want to run the
 standalone server and cannot run the main calibre program on the same
 computer/user account, you can also manage users using just the command-line.
 
+.. note::
+
+   The Content Server stores account passwords in plain text in its user database.
+   Keep this file and any backups that contain it private.
+
 You can manage user accounts using the ``--manage-users`` option
 to the standalone ``calibre-server`` program. Suppose you want to store
 the user database in the folder ``/srv/calibre``, then you create it
