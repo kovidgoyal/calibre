@@ -130,4 +130,4 @@ If the column uses a separator other than the period, give it as the fourth
 argument, as in ``{#genre:subitems(0,1, / )||/}`` or, in General Program Mode,
 ``subitems($#genre, 0, 1, ' / ')``.
 
-See :ref:`The template language <templatelangcalibre>` for more information about templates and the :func:`subitems` function.
+See :ref:`The template language <templatelangcalibre>` for more information about templates and the :ref:`ff_subitems` function.
