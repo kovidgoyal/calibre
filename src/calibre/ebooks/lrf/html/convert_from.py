@@ -1624,7 +1624,7 @@ class HTMLConverter:
             elif tagname in ['style', 'link']:
                 ncss, npcss = {}, {}
                 if tagname == 'style':
-                    text = ''.join([str(i) for i in tag.findAll(text=True)])  # ty: ignore[missing-argument, unknown-argument] bs4 types findAll() as taking one positional argument
+                    text = ''.join([str(i) for i in tag.find_all(string=True)])
                     css, pcss = self.parse_css(text)
                     ncss.update(css)
                     npcss.update(pcss)

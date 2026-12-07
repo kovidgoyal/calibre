@@ -395,7 +395,7 @@ class RecursiveFetcher:
                     x.write(data)
                 tag['href'] = stylepath
             else:
-                for ns in tag.find_all(text=True):
+                for ns in tag.find_all(string=True):
                     src = str(ns)
                     m = self.__class__.CSS_IMPORT_PATTERN.search(src)
                     if m:

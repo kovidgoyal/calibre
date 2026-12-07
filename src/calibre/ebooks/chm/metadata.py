@@ -38,7 +38,7 @@ def _detag(tag: Tag | str | None) -> str:
 
 
 def _metadata_from_table(soup: Soup, searchfor: str) -> str | None:
-    td = soup.find('td', text=re.compile(searchfor, flags=re.IGNORECASE))
+    td = soup.find('td', string=re.compile(searchfor, flags=re.IGNORECASE))
     if td is None:
         return None
     td = td.parent
