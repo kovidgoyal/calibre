@@ -214,9 +214,13 @@ position. Therefore, on the string 123, the pattern ``(?<=\d)\d`` (a digit prece
 by a digit) should, in theory, select 2 and 3. On the other hand, ``\d\K\d`` can
 only select 2, because the starting position after the first selection is
 immediately before 3, and there are not enough digits for a second match.
-Similarly, ``\d(\d)`` only captures 2. In calibre's regexp engine practice, the
-positive lookbehind behaves in the same way, and selects only 2, contrary to
-theory.
+Similarly, ``\d(\d)`` only captures 2. In practice, in the calibre editor,
+successive forward :guilabel:`Find` operations with the positive lookbehind
+select only 2.
+However, when the full text is searched at once, as with :guilabel:`Count` or
+:guilabel:`Replace all`, the lookbehind matches both 2 and 3, as in theory. For
+example, replacing all matches of ``(?<=\d)\d`` with X gives 1XX, while doing
+the same with ``\d\K\d`` gives 1X3.
 
 Groups can be placed inside lookarounds, but capture is rarely useful.
 Nevertheless, if it is useful, it will be necessary to be very careful in the
@@ -258,7 +262,7 @@ do, and we call ourselves. Then we have a pattern like::
 
 To select a string between double quotation marks without stopping on an embedded string::
 
-    “((?>[^“”]+|(?R))*[^“”]+)”
+    “(?>[^“”]+|(?R))*”
 
 This template can also be used to modify pairs of tags that can be
 embedded, such as ``<div>`` tags.
