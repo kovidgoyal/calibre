@@ -102,7 +102,7 @@ steps:
      If you put your password in the address, anyone you share that address
      with can see the password.
 
-  #. If you are stuck, you can always ask for help in the `calibre user forums`_.
+  #. If you are stuck, you can always ask for help in the `calibre user forums <https://www.mobileread.com/forums/forumdisplay.php?f=166>`__.
 
 
 Accessing the server from anywhere on the internet
@@ -325,7 +325,7 @@ the Content server followed by ``/kosync``, for example::
 
     http://192.168.1.2:8080/kosync
 
-If you are `Using a URL prefix`_, include it before ``/kosync``.
+If you are :ref:`Using a URL prefix <using-a-url-prefix>`, include it before ``/kosync``.
 Then use :guilabel:`Login` with the username and password of a user account on
 the Content server. Accounts cannot be created from KOReader, they are managed
 by calibre as described above. Users that are only allowed read access cannot
@@ -404,6 +404,8 @@ Or, for Apache::
 
 
 
+.. _using-a-url-prefix:
+
 Using a URL prefix
 ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -460,7 +462,6 @@ That's all, you will now be able to access the calibre Content server under the 
     is faster. To do so, pass the ``--auth-mode=basic`` option to
     ``calibre-server``.
 
-.. _calibre user forums: https://www.mobileread.com/forums/forumdisplay.php?f=166
 
 
 Creating a service for the calibre server on a modern Linux system
