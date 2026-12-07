@@ -587,7 +587,7 @@ There are several ways to construct the URL. The following use Wikipedia as an e
 
 The simplest is a basic template::
 
-  https://en.wikipedia.org/w/index.php?search={item_value_encoded}
+  https://en.wikipedia.org/w/index.php?search={item_value_quoted}
 
 In some cases you might want to do more processing. There are four template functions you can use, depending on the complexity of the processing.
 
