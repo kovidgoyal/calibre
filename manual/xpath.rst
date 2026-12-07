@@ -33,8 +33,8 @@ achieved with::
 If you want to search for tags at a particular level in the document, change
 the prefix::
 
-    /h:body/h:div/h:p (Selects <p> tags that are children of <div> tags that are
-                 children of the <body> tag)
+    /h:html/h:body/h:div/h:p (Selects <p> tags that are children of <div> tags
+                              that are children of the <body> tag)
 
 This will match only ``<p>A very short e-book to demonstrate the use of XPath.</p>``
 in the :ref:`sample_ebook` but not any of the other ``<p>`` tags. The ``h:`` prefix
@@ -48,15 +48,19 @@ a test that is used to select tags. Tests can be arbitrarily powerful and as
 this tutorial progresses, you will see more powerful examples. A predicate
 is created by enclosing the test expression in square brackets::
 
-//*[name()='h1' or name()='h2']
+    //*[self::h:h1 or self::h:h2]
 
 There are several new features in this XPath expression. The first is the use
 of the wildcard ``*``. It means *match any tag*. Now look at the test expression
-``name()='h1' or name()='h2'``. :term:`name()` is an example of a *built-in function*.
-It simply evaluates to the name of the tag. So by using it, we can select tags
-whose names are either `h1` or `h2`. Note that the :term:`name()` function
-ignores namespaces so that there is no need for the ``h:`` prefix.
-XPath has several useful built-in functions. A few more will be introduced in this tutorial.
+``self::h:h1 or self::h:h2``. ``self::h:h1`` is true when the tag being tested is
+itself an ``<h1>`` tag, so the predicate selects tags that are either `h1` or `h2`.
+Note that the ``h:`` prefix is needed here, just as in the earlier examples.
+
+You might be tempted to use the built-in function :term:`name()` for this
+instead, as in ``name()='h1'``. However, :term:`name()` evaluates to the name of
+the tag *as written in the document*, which can include a namespace prefix, such
+as ``x:h1``, so such tests can miss tags. XPath has several useful built-in
+functions. A few more will be introduced in this tutorial.
 
 Selecting by attributes
 -----------------------
@@ -110,7 +114,8 @@ XPath built-in functions
 .. glossary::
 
     name()
-        The name of the current tag.
+        The name of the current tag, as written in the document. Note that this
+        can include a namespace prefix, for example: ``x:h1``.
 
     contains()
         ``contains(s1, s2)`` returns `true` if s1 contains s2.
