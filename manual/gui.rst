@@ -466,7 +466,7 @@ Available fields for searching are: ``tag, title, author, publisher, series, ser
 The syntax for searching for dates is::
 
     pubdate:>2000-1 Will find all books published after Jan, 2000
-    date:<=2000-1-3 Will find all books added to calibre before 3 Jan, 2000
+    date:<=2000-1-3 Will find all books added to calibre on or before 3 Jan, 2000
     pubdate:=2009 Will find all books published in 2009
 
 If the date is ambiguous then the current locale is used for date comparison. For example, in an mm/dd/yyyy
@@ -481,7 +481,7 @@ translated) can be used to compare to a date some number of days, months or year
     date:>10daysago
     date:<=45daysago
     pubdate:lastmonth Will find all books published last month
-    date:>=3monthsago Will find all books added to calibre in the last three calendar months, including this month
+    date:>3monthsago Will find all books added to calibre in the last three calendar months, including this month
     pubdate:<10yearsago Will find all books published before the year ten years ago
 
 To avoid potential problems with translated strings when using a non-English version of calibre, the strings
