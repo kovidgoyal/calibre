@@ -114,15 +114,17 @@ class DemoTool(Tool):
     def magnify_declaration(self, style, factor):
         # Magnify all fonts in the specified style declaration by the specified
         # factor
-        val = style.get_value('font-size')
-        if not val:
+        prop = style.get_property('font-size')
+        if prop is None:
             return
-        # see if the font-size contains a number
-        num = re.search(r'[0-9.]+', val)
-        if num is not None:
-            num = num.group()
-            val = val.replace(num, f'{float(num) * factor:f}')
-            style.set('font-size', val)
+        # Only scale values that are just a number followed by a unit or a
+        # percentage, such as 12px or 1.2em. Expressions such as var() and
+        # calc() are left unchanged.
+        m = re.fullmatch(r'([0-9]*\.?[0-9]+)([a-zA-Z]+|%)', prop.value_to_css().strip())
+        if m is not None:
+            num, unit = m.groups()
+            # Preserve the priority (!important) of the declaration
+            style.set('font-size', f'{float(num) * factor:g}{unit}', prop.priority)
         # We should also be dealing with the font shorthand property and
-        # font sizes specified as non numbers, but those are left as exercises
-        # for the reader
+        # font sizes specified as keywords or expressions, but those are left
+        # as exercises for the reader
