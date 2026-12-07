@@ -192,16 +192,14 @@ A reasonably complex real life example that exposes more of the :term:`API` of `
 
            articles = {}
            key = None
-           ans = []
            for div in soup.findAll(True,
                 attrs={'class':['section-headline', 'story', 'story headline']}):
 
-                if ''.join(div['class']) == 'section-headline':
+                if 'section-headline' in div['class']:
                     key = string.capwords(feed_title(div))
                     articles[key] = []
-                    ans.append(key)
 
-                elif ''.join(div['class']) in ['story', 'story headline']:
+                elif 'story' in div['class']:
                     a = div.find('a', href=True)
                     if not a:
                         continue
@@ -222,7 +220,7 @@ A reasonably complex real life example that exposes more of the :term:`API` of `
                                   dict(title=title, url=url, date=pubdate,
                                        description=description,
                                        content=''))
-           ans = self.sort_index_by(ans, {'The Front Page':-1, 'Dining In, Dining Out':1, 'Obituaries':2})
+           ans = self.sort_index_by(list(articles), {'The Front Page':-1, 'Dining In, Dining Out':1, 'Obituaries':2})
            ans = [(key, articles[key]) for key in ans if key in articles]
            return ans
 
