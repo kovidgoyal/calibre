@@ -188,7 +188,7 @@ class InterfaceAction(QObject):
 
     #: If True, then this InterfaceAction will have the opportunity to interact
     #: with drag and drop events. See the methods, :meth:`accept_enter_event`,
-    #: :meth`:accept_drag_move_event`, :meth:`drop_event` for details.
+    #: :meth:`accept_drag_move_event`, :meth:`drop_event` for details.
     accepts_drops = False
 
     qaction: QAction

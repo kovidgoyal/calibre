@@ -661,7 +661,7 @@ to construct some of the URLs. See :doc:`url_scheme` for details on the URLs ava
 
     calibre://search/_hex_-4c6962726172792e746573745f736d616c6c?eq=746167733a223d2e414122
 
-  Here is an example of the same URL built using the :ref:``ff_make_url_extended`` function instead of :ref:`ff_strcat`::
+  Here is an example of the same URL built using the :ref:`ff_make_url_extended` function instead of :ref:`ff_strcat`::
 
     program: make_url_extended('calibre', '', 'search/_hex_-' & to_hex(current_library_name()),
                                'eq', to_hex('tags:"=.AA"'))
