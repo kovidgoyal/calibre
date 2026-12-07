@@ -308,6 +308,9 @@ def render_options(cmd, groups, options_header=True, add_program=True, header_le
             lines.extend([title, header_level * (len(title) + 4)])
             lines.append('')
         if desc:
+            # Render option names as literals so that their double hyphens are
+            # not turned into dashes and wildcards are not treated as markup
+            desc = re.sub(r'(?<![\w`-])--[a-zA-Z0-9_-]+\*?', lambda m: '``' + m.group() + '``', desc)
             lines.extend([desc, ''])
         for opt in sorted(options, key=lambda x: x.get_opt_string()):
             help = opt.help or ''
@@ -375,7 +378,10 @@ def cli_docs(language):
         usage = [mark_options(i) for i in parser.usage.replace('%prog', cmd).splitlines()]
         cmdline = usage[0]
         usage = usage[1:]
-        usage = [i.replace(cmd, f':command:`{cmd}`') for i in usage]
+        # Only mark standalone command names, not inflected words such as the
+        # Swedish genitive calibres, as the role would not parse there
+        cmd_pat = re.compile(r'(?<![\w-])' + re.escape(cmd) + r'(?![\w-])')
+        usage = [cmd_pat.sub(f':command:`{cmd}`', i) for i in usage]
         usage = '\n'.join(usage)
         preamble = CLI_PREAMBLE.format(cmd=cmd, cmdref=cmd + '-' + language, cmdline=cmdline, usage=usage)
         if cmd == 'ebook-convert':
