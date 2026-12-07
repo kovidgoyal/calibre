@@ -56,9 +56,10 @@ with an e-book you can distribute easily to other people.
 .. literalinclude:: mathjax.html
     :language: html
 
-.. note:: The calibre E-book viewer supports MathML as well as TeX, but you must
-   include the ``<script type="text/x-mathjax-config"></script>`` line in
-   your HTML file otherwise the MathML will not render.
+.. note:: The calibre E-book viewer supports MathML as well as TeX. For TeX,
+   you must include the ``<script type="text/x-mathjax-config"></script>``
+   line in your HTML file, as shown above, otherwise the mathematics will not
+   render. The E-book viewer detects embedded MathML automatically.
 
 More information
 -----------------
