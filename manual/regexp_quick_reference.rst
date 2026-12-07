@@ -52,12 +52,12 @@ Shorthand character classes
 | **Representation**  | **Class**                                                                     |
 |                     |                                                                               |
 +---------------------+-------------------------------------------------------------------------------+
-| ``\d``              | A digit (same as ``[0-9]``)                                                   |
+| ``\d``              | A Unicode decimal digit. Use ``[0-9]`` to match only ASCII digits             |
 +---------------------+-------------------------------------------------------------------------------+
-| ``\D``              | Any non-numeric character (same as ``[^0-9]``)                                |
+| ``\D``              | Any character that is not a Unicode decimal digit                             |
 +---------------------+-------------------------------------------------------------------------------+
-| ``\w``              | An alphanumeric character (``[a-zA-Z0-9]``) including characters with accent  |
-|                     | mark and ligatures                                                            |
+| ``\w``              | A Unicode word character: a letter, digit or underscore in any script. Use    |
+|                     | ``[a-zA-Z0-9_]`` to match only ASCII word characters                          |
 +---------------------+-------------------------------------------------------------------------------+
 | ``\W``              | Any “non-word” character                                                      |
 +---------------------+-------------------------------------------------------------------------------+

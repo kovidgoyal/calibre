@@ -67,10 +67,13 @@ matching a single letter or number. You can also use an escape sequence as
 shorthand:
 
 ``\d``
-    is equivalent to ``[0-9]``
+    matches any Unicode decimal digit, such as ``0`` or ``٣``. Use ``[0-9]``
+    if you want to match only the ASCII digits.
 
 ``\w``
-    is equivalent to ``[a-zA-Z0-9_]``
+    matches any Unicode word character, that is, a letter, digit or underscore
+    in any script, such as ``a``, ``å`` or ``_``. Use ``[a-zA-Z0-9_]`` if you
+    want to match only ASCII word characters.
 
 
 ``\s``
@@ -86,7 +89,7 @@ shorthand:
    Search panel in the calibre :guilabel:`E-book viewer` as well as the calibre :guilabel:`Edit
    book` tool.
 
-As a last note on sets, you can also define a set as any character *but* those in the set. You do that by including the character ``"^"`` as the *very first character in the set*. Thus, ``[^a]`` would match any character excluding "a". That's called complementing the set. Those escape sequence shorthands we saw earlier can also be complemented: ``"\D"`` means any non-number character, thus being equivalent to ``[^0-9]``. The other shorthands can be complemented by, you guessed it, using the respective uppercase letter instead of the lowercase one. So, going back to the example ``<p[^>]*>`` from the previous section, now you can see that the character set it's using tries to match any character except for a closing angle bracket.
+As a last note on sets, you can also define a set as any character *but* those in the set. You do that by including the character ``"^"`` as the *very first character in the set*. Thus, ``[^a]`` would match any character excluding "a". That's called complementing the set. Those escape sequence shorthands we saw earlier can also be complemented: ``"\D"`` means any character that is not a Unicode decimal digit. Note that it is not equivalent to ``[^0-9]``, which also matches digits from other scripts, such as ``٣``. The other shorthands can be complemented by, you guessed it, using the respective uppercase letter instead of the lowercase one. So, going back to the example ``<p[^>]*>`` from the previous section, now you can see that the character set it's using tries to match any character except for a closing angle bracket.
 
 
 
