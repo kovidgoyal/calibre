@@ -136,6 +136,7 @@ for inclusion into the main calibre repository:
   * In a Terminal do::
 
         git clone git@github.com:<username>/calibre.git
+        cd calibre
         git remote add upstream https://github.com/kovidgoyal/calibre.git
 
     Replace <username> above with your GitHub username. That will get your fork checked out locally.
@@ -146,7 +147,9 @@ for inclusion into the main calibre repository:
     and go to ``https://github.com/<username>/calibre`` and click the :guilabel:`Pull Request` button to generate a pull request that can be merged.
   * You can update your local copy with code from the main repo at any time by doing::
 
-        git pull upstream
+        git pull --ff-only upstream master
+
+    while on your local ``master`` branch.
 
 
 You should also keep an eye on the calibre `development forum
