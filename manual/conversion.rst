@@ -971,7 +971,7 @@ changes you like.
 
 .. code-block:: css
 
-        .calibre-pdf-toc table { width: 100%% }
+        .calibre-pdf-toc table { width: 100% }
 
         .calibre-pdf-toc table tr td:last-of-type { text-align: right }
 
