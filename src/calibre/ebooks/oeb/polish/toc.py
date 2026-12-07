@@ -201,7 +201,8 @@ def parse_ncx(container: Container, ncx_name: str) -> TOC:
     for pl in root.xpath('//*[calibre:lower-case(local-name()) = "pagelist"]'):
         for pt in pl.xpath('descendant::*[calibre:lower-case(local-name()) = "pagetarget"]'):
             # The label is the page name, such as xii, while value is only a number, which calibre itself writes as a counter
-            texts = pt.xpath('descendant::*[calibre:lower-case(local-name()) = "navlabel"]/*[calibre:lower-case(local-name()) = "text"]')
+            nl = child_xpath(pt, 'navlabel')
+            texts = child_xpath(nl[0], 'text') if nl else []
             label = etree.tostring(texts[0], method='text', encoding='unicode', with_tail=False) if texts else ''
             pagenum = ' '.join(label.split()) or pt.get('value')
             if pagenum:
