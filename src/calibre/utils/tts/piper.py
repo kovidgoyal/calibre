@@ -33,6 +33,9 @@ class VoiceConfig(NamedTuple):
     # Used only for Kokoro models
     speed: float = 1
     style: bytes = b''
+    # Clusters of phonemes, such as diphthongs, that map to a single
+    # set of ids, used by Piper 1.5+ voices
+    phoneme_clusters: tuple[tuple[str, tuple[int, ...]], ...] = ()
 
 
 class KokoroVoice(NamedTuple):
@@ -65,9 +68,17 @@ def create_kokoro_voice_config(voice: KokoroVoice, rate: float = 0, sentence_del
 
 def translate_voice_config(x: dict[str, Any]) -> VoiceConfig:
     phoneme_id_map: dict[int, list[int]] = {}
-    for s, pids in x.get('phoneme_id_map', {}).items():
-        if s:
-            phoneme_id_map.setdefault(ord(s[0]), []).extend(map(int, pids))
+    raw_map: dict[str, list[int]] = x.get('phoneme_id_map', {})
+    for s, pids in raw_map.items():
+        if len(s) == 1:
+            phoneme_id_map.setdefault(ord(s), []).extend(map(int, pids))
+    # Piper 1.5+ voices have ids for multi-phoneme clusters such as diphthongs,
+    # these must be merged into a single phoneme before looking up ids
+    clusters: dict[str, tuple[int, ...]] = {}
+    for cluster in x.get('vowel_clusters') or ():
+        key = ''.join(cluster)
+        if len(key) > 1 and (pids := raw_map.get(key)):
+            clusters[key] = tuple(map(int, pids))
     inf = x.get('inference') or {}
 
     def g(d: dict[str, Any], prop: str, defval: float) -> float:
@@ -84,6 +95,7 @@ def translate_voice_config(x: dict[str, Any]) -> VoiceConfig:
         noise_scale=float(g(inf, 'noise_scale', DEFAULT_NOISE_SCALE)),
         noise_w=float(g(inf, 'noise_w', DEFAULT_NOISE_W_SCALE)),
         num_speakers=int(g(x, 'num_speakers', 1)),
+        phoneme_clusters=tuple(clusters.items()),
     )
 
 
@@ -146,6 +158,14 @@ def simple_test() -> None:
     d = espeak_data_dir()
     if d and not os.path.exists(os.path.join(d, 'voices')):
         raise AssertionError(f'{d} does not contain espeak-ng data')
+    cfg = translate_voice_config({
+        'phoneme_id_map': {'a': [14], 'ɪ': [74], 'ʊ': [100], 'aɪ': [161], 'aʊ': [162], 'eɪ': [164]},
+        'vowel_clusters': [['a', 'ɪ'], ['a', 'ʊ'], ['o', 'ʊ']],
+    })
+    if cfg.phoneme_id_map != {ord('a'): [14], ord('ɪ'): [74], ord('ʊ'): [100]}:
+        raise AssertionError(f'Multi-character phonemes not handled correctly: {cfg.phoneme_id_map}')
+    if cfg.phoneme_clusters != (('aɪ', (161,)), ('aʊ', (162,))):
+        raise AssertionError(f'Vowel clusters not handled correctly: {cfg.phoneme_clusters}')
     piper.initialize(d)
     # Some espeak-ng builds cannot resolve en-gb by name, ensure the language
     # fallback selects the British voice rather than leaving no voice set.

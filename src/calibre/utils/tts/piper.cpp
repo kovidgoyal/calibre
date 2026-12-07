@@ -64,6 +64,10 @@ static bool initialized = false, voice_set = false;
 PyObject *normalize_func = NULL;
 static char espeak_data_dir[512] = {0};
 static PhonemeIdMap current_phoneme_id_map;
+// Clusters of phonemes, such as diphthongs, that map to a single set of ids
+typedef std::map<std::u32string, std::vector<PhonemeId>> PhonemeClusterMap;
+static PhonemeClusterMap current_phoneme_clusters;
+static size_t current_max_cluster_length = 0;
 static int current_sample_rate = 0;
 static int current_num_speakers = 1;
 static float current_length_scale = 1;
@@ -522,6 +526,39 @@ set_voice(PyObject *self, PyObject *args) {
     Py_CLEAR(map);
     if (PyErr_Occurred()) return NULL;
 
+    PhonemeClusterMap clusters;
+    size_t max_cluster_length = 0;
+    PyObject *pyclusters = PyObject_GetAttrString(cfg, "phoneme_clusters");
+    if (!pyclusters) return NULL;
+    PyObject *cseq = PySequence_Fast(pyclusters, "phoneme_clusters must be a sequence");
+    Py_CLEAR(pyclusters);
+    if (!cseq) return NULL;
+    for (Py_ssize_t c = 0; c < PySequence_Fast_GET_SIZE(cseq); c++) {
+        PyObject *pykey, *pyids;
+        if (!PyArg_ParseTuple(PySequence_Fast_GET_ITEM(cseq, c), "UO", &pykey, &pyids)) break;
+        PyObject *idseq = PySequence_Fast(pyids, "phoneme cluster ids must be a sequence");
+        if (!idseq) break;
+        std::vector<PhonemeId> ids;
+        for (Py_ssize_t i = 0; i < PySequence_Fast_GET_SIZE(idseq); i++) {
+            long long id = PyLong_AsLongLong(PySequence_Fast_GET_ITEM(idseq, i));
+            if (PyErr_Occurred()) break;
+            ids.push_back(id);
+        }
+        Py_DECREF(idseq);
+        if (PyErr_Occurred()) break;
+        std::u32string key;
+        const int kind = PyUnicode_KIND(pykey);
+        const void *data = PyUnicode_DATA(pykey);
+        for (Py_ssize_t i = 0; i < PyUnicode_GET_LENGTH(pykey); i++) key.push_back(PyUnicode_READ(kind, data, i));
+        if (key.size() < 2 || ids.empty()) continue;
+        max_cluster_length = std::max(max_cluster_length, key.size());
+        clusters[std::move(key)] = std::move(ids);
+    }
+    Py_DECREF(cseq);
+    if (PyErr_Occurred()) return NULL;
+    current_phoneme_clusters = std::move(clusters);
+    current_max_cluster_length = max_cluster_length;
+
     OrtPath model_path;
     if (!calibre_ort::path_from_python(pymp, model_path)) return NULL;
     current_style = std::move(style);
@@ -589,6 +626,8 @@ start(PyObject *self, PyObject *args) {
 
         // Filter out (lang) switch (flags).
         // These surround words from languages other than the current voice.
+        std::u32string phonemes;
+        phonemes.reserve(PyUnicode_GET_LENGTH(normalized_text));
         bool in_lang_flag = false;
         for (Py_ssize_t i = 0; i < PyUnicode_GET_LENGTH(normalized_text); i++) {
             char32_t ch = PyUnicode_READ(kind, data, i);
@@ -600,18 +639,35 @@ start(PyObject *self, PyObject *args) {
             } else if (ch == U'(') {
                 // Start of (lang) switch
                 in_lang_flag = true;
-            } else {
-                // Look up ids
-                auto ids_for_phoneme = current_phoneme_id_map.find(ch);
-                if (ids_for_phoneme != current_phoneme_id_map.end()) {
-                    for (auto id : ids_for_phoneme->second) {
-                        sentence_ids.push_back(id);
-                        sentence_ids.push_back(ID_PAD);
-                    }
-                }
-            }
+            } else phonemes.push_back(ch);
         }
         Py_CLEAR(normalized_text);
+
+        // Look up ids, merging the longest matching phoneme cluster, if any,
+        // into a single phoneme
+        for (size_t i = 0; i < phonemes.size();) {
+            const std::vector<PhonemeId> *ids = NULL;
+            size_t consumed = 1;
+            for (size_t n = std::min(current_max_cluster_length, phonemes.size() - i); n > 1; n--) {
+                auto c = current_phoneme_clusters.find(phonemes.substr(i, n));
+                if (c != current_phoneme_clusters.end()) {
+                    ids = &c->second;
+                    consumed = n;
+                    break;
+                }
+            }
+            if (!ids) {
+                auto p = current_phoneme_id_map.find(phonemes[i]);
+                if (p != current_phoneme_id_map.end()) ids = &p->second;
+            }
+            if (ids) {
+                for (auto id : *ids) {
+                    sentence_ids.push_back(id);
+                    sentence_ids.push_back(ID_PAD);
+                }
+            }
+            i += consumed;
+        }
         sentence_ids.push_back(ID_EOS);
         phoneme_id_queue.emplace(std::move(sentence_ids));
         sentence_ids.clear();
@@ -864,6 +920,8 @@ cleanup_module(void *) {
         espeak_Terminate();
     }
     current_phoneme_id_map.clear();
+    current_phoneme_clusters.clear();
+    current_max_cluster_length = 0;
     current_style.clear();
     session.reset();
     active_provider.clear();
