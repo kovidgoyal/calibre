@@ -7,7 +7,9 @@ calibre is completely open source, licensed under the `GNU GPL v3 <https://www.g
 This means that you are free to download and modify the program to your heart's content. In this section,
 you will learn how to get a calibre development environment set up on the operating system of your choice.
 calibre is written primarily in `Python <https://www.python.org>`_ with some C/C++ code for speed and system interfacing.
-Note that calibre requires at least Python 3.8.
+Note that running calibre from source requires a recent version of Python, see the
+``requires-python`` setting in `pyproject.toml <https://github.com/kovidgoyal/calibre/blob/master/pyproject.toml>`_
+for the minimum version required.
 
 .. contents:: Contents
   :depth: 2
