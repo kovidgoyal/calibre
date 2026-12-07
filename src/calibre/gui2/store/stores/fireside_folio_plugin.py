@@ -20,19 +20,25 @@ SEARCH_URL = BASE_URL + '/opds/catalog/opensearch.xml'
 def detail_url(entry_id: str) -> str:
     # Entry ids look like urn:fireside:<item id>. Standard Ebooks titles
     # (se-author~title) have a book page; everything else has an item page.
-    item = entry_id.rpartition('urn:fireside:')[2] if entry_id.startswith('urn:fireside:') else ''
+    # open_search() may also have already set an absolute URL (for example
+    # from an acquisition/buy link), which is used as is.
+    if entry_id.startswith(('https://', 'http://')):
+        return entry_id
+    prefix = 'urn:fireside:'
+    item = entry_id[len(prefix) :] if entry_id.startswith(prefix) else ''
     if not item:
         return BASE_URL
     if item.startswith('se-'):
-        return BASE_URL + '/#/book/' + quote(item[3:].replace('~', '/'), safe='')
+        return BASE_URL + '/#/book/' + '/'.join(quote(part, safe='') for part in item[3:].split('~'))
     return BASE_URL + '/#/item/' + quote(item, safe='')
 
 
 def search(query: bytes | str, max_results: int = 10, timeout: int = 60) -> Iterator[SearchResult]:
     for s in open_search(SEARCH_URL, query, max_results=max_results, timeout=timeout):
         s.detail_item = detail_url(s.detail_item)
-        s.price = '$0.00'
-        s.drm = SearchResult.DRM_UNLOCKED
+        if s.downloads:
+            s.price = '$0.00'
+            s.drm = SearchResult.DRM_UNLOCKED
         yield s
 
 

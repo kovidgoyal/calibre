@@ -21,6 +21,11 @@ if TYPE_CHECKING:
 
     from calibre.gui2.ui import Main
 
+# Acquisition MIME types used by OPDS feeds that the mimetypes database does not know
+EXTRA_ACQUISITION_EXTENSIONS = {
+    'application/kepub+zip': '.kepub',
+}
+
 
 def open_search(url: str, query: bytes | str, max_results: int = 10, timeout: int = 60) -> Iterator[SearchResult]:
     description = Description(url)
@@ -64,7 +69,7 @@ def open_search(url: str, query: bytes | str, max_results: int = 10, timeout: in
                         pass
                     elif 'http://opds-spec.org/acquisition' in rel:
                         if type:
-                            ext = guess_extension(type)
+                            ext = guess_extension(type) or EXTRA_ACQUISITION_EXTENSIONS.get(type)
                             if ext:
                                 ext = ext[1:].upper().strip()
                                 s.downloads[ext] = href

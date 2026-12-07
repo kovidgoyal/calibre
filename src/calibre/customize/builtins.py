@@ -1893,7 +1893,7 @@ class StoreFeedbooksStore(StoreBase):
 
 class StoreFiresideFolioStore(StoreBase):
     name = 'Fireside Folio'
-    description = 'Free public domain and openly licensed books, comics and classic magazines, from Standard Ebooks, Project Gutenberg, Wikisource and others.'  # ruff: ignore[line-too-long]
+    description = 'Free public domain and openly licensed books, comics and classic magazines, from Standard Ebooks, Project Gutenberg, Wikisource and others.'
     actual_plugin = 'calibre.gui2.store.stores.fireside_folio_plugin:FiresideFolioStore'
 
     drm_free_only = True
