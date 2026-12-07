@@ -379,14 +379,14 @@ Now setup the virtual host in your main server, for example, for nginx::
 
     http {
         client_max_body_size 64M;  # needed to upload large books
-    }
 
-    server {
-        listen [::]:80;
-        server_name myserver.example.com;
+        server {
+            listen [::]:80;
+            server_name myserver.example.com;
 
-        location / {
-            proxy_pass http://127.0.0.1:8080;
+            location / {
+                proxy_pass http://127.0.0.1:8080;
+            }
         }
     }
 
@@ -420,16 +420,20 @@ With nginx, the required configuration is::
 
     http {
         client_max_body_size 64M;  # needed to upload large books
-    }
 
-    proxy_set_header X-Forwarded-For $remote_addr;
-    location /calibre/ {
-        proxy_buffering off;
-        proxy_pass http://127.0.0.1:8080$request_uri;
-    }
-    location /calibre {
-        # we need a trailing slash for the Application Cache to work
-        rewrite /calibre /calibre/ permanent;
+        server {
+            # Your existing server settings such as listen and server_name go here
+
+            proxy_set_header X-Forwarded-For $remote_addr;
+            location /calibre/ {
+                proxy_buffering off;
+                proxy_pass http://127.0.0.1:8080$request_uri;
+            }
+            location /calibre {
+                # we need a trailing slash for the Application Cache to work
+                rewrite /calibre /calibre/ permanent;
+            }
+        }
     }
 
 
