@@ -176,7 +176,7 @@ Contents based on these headings. Create the custom function below:
                     parent = root.children[-1] if tag_name == 'h2' and root.children else root
                     parent.add(text, file_name, anchor)
                 toc = toc_to_html(root, current_container(), 'toc.html', 'Table of Contents for ' + metadata.title, metadata.language)
-                print(xml2str(toc))
+                print(xml2str(toc).decode('utf-8'))
             else:
                 print('No headings to build ToC from found')
         else:
@@ -198,7 +198,7 @@ Contents based on these headings. Create the custom function below:
 
 And use it with the find expression::
 
-    <(h[12]) [^<>]* id=['"]([^'"]+)['"][^<>]*>([^<>]+)
+    <(h[12])\b[^<>]*?\s+id=['"]([^'"]+)['"][^<>]*>([^<>]+)
 
 Run the search on :guilabel:`All text files` and at the end of the search, a
 window will popup with "Debug output from your function" which will have the
