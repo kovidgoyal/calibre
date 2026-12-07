@@ -419,6 +419,24 @@ class Structure(BaseTest):
         mark_as_titlepage(c, 'missing.html')
         self.assertEqual(['nav.html', 'a.html'], [name for name, is_linear in c.spine_names])
 
+    def test_ncx_page_list_labels(self) -> None:
+        # calibre writes the value attribute as a counter for each page type, so only the label has the page name
+        def target(value: str, label: str, frag: str, typ: str = 'normal') -> str:
+            text = f'<navLabel><text>{label}</text></navLabel><navLabel xml:lang="fr"><text>x</text></navLabel>' if label else ''
+            return f'<pageTarget value="{value}" type="{typ}">{text}<content src="a.html#{frag}"/></pageTarget>'
+
+        ncx = (
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head/><docTitle><text>x</text></docTitle>'
+            '<navMap><navPoint id="1" playOrder="1"><navLabel><text>A</text></navLabel><content src="a.html"/></navPoint></navMap>'
+            f'<pageList>{target("1", "iii", "p1", "front")}{target("1", "5", "p2")}{target("2", "", "p3")}</pageList></ncx>'
+        )
+        body = '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="p1">1</p><p id="p2">2</p><p id="p3">3</p></body></html>'
+        c = self.create_epub([cmi('a.html', body), cmi('toc.ncx', ncx)], ver=2)
+        # An entry without a label keeps its value
+        self.assertEqual(['iii', '5', '2'], [x['pagenum'] for x in get_toc(c).page_list])
+        upgrade_book(c, lambda *a: None)
+        self.assertEqual(['iii', '5', '2'], [x['pagenum'] for x in get_toc(c).page_list])
+
     def test_landmarks_detection(self) -> None:
         c = self.create_epub([cmi('xxx.html'), cmi('a.html')], guide=[('xxx.html#moo', 'x', 'XXX'), ('a.html', '', 'YYY')], ver=2)
         self.assertEqual(2, c.opf_version_parsed.major)
