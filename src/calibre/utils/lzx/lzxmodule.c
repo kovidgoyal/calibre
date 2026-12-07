@@ -140,8 +140,13 @@ decompress(PyObject *self, PyObject *args) {
     memory_file source;
     memory_file dest;
     PyObject *retval = NULL;
+    int window = LZXwindow;
 
-    if (!PyArg_ParseTuple(args, "y#I", &inbuf, &inlen, &outlen)) { return NULL; }
+    if (!PyArg_ParseTuple(args, "y#I|i", &inbuf, &inlen, &outlen, &window)) { return NULL; }
+    if (window < 15 || window > 21) {
+        PyErr_Format(LZXError, "Invalid LZX window size: %d", window);
+        return NULL;
+    }
 
     retval = PyBytes_FromStringAndSize(NULL, outlen);
     if (retval == NULL) { return NULL; }
@@ -158,7 +163,7 @@ decompress(PyObject *self, PyObject *args) {
     dest.total_bytes = outlen;
 
     lzx_stream =
-        lzxd_init(&lzxglue_system, (struct mspack_file *)&source, (struct mspack_file *)&dest, LZXwindow, 0x7fff /* Never reset, I do it */, 4096, outlen);
+        lzxd_init(&lzxglue_system, (struct mspack_file *)&source, (struct mspack_file *)&dest, window, 0x7fff /* Never reset, I do it */, 4096, outlen);
     err = -1;
     if (lzx_stream) err = lzxd_decompress(lzx_stream, outlen);
 
@@ -177,7 +182,10 @@ decompress(PyObject *self, PyObject *args) {
 static PyMethodDef lzx_methods[] = {
     {"init", &init, METH_VARARGS, "Initialize the LZX decompressor"},
     {"reset", &reset, METH_VARARGS, "Reset the LZX decompressor"},
-    {"decompress", &decompress, METH_VARARGS, "Run the LZX decompressor"},
+    {"decompress",
+     &decompress,
+     METH_VARARGS,
+     "decompress(data, output_length, [window_bits])\n\nRun the LZX decompressor. If window_bits is not specified, the value set by init() is used."},
     {NULL}};
 
 static int

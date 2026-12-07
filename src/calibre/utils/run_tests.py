@@ -914,6 +914,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.mobi.writer2.resources import find_tests
 
         a(find_tests())
+        from calibre.ebooks.chm.tests import find_tests
+
+        a(find_tests())
         from calibre.ebooks.mobi.utils import find_tests
 
         a(find_tests())

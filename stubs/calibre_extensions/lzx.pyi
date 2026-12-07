@@ -26,6 +26,6 @@ def reset() -> None:
     "Reset the LZX decompressor"
     pass
 
-def decompress(data: bytes, outlen: int) -> bytes:
-    "Run the LZX decompressor"
+def decompress(data: bytes, outlen: int, window_bits: int = ...) -> bytes:
+    "Run the LZX decompressor. If window_bits is not specified, the value set by init() is used."
     pass

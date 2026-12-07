@@ -132,8 +132,6 @@ podofo_lib = '/usr/lib'
 
 usb_library = 'usb' if isfreebsd else 'usb-1.0'
 
-chmlib_inc_dirs = chmlib_lib_dirs = []
-
 sqlite_inc_dirs = []
 
 icu_inc_dirs = []
@@ -173,8 +171,6 @@ if iswindows:
     uchardet_inc_dirs = [sw_inc_dir]
     uchardet_lib_dirs = [sw_lib_dir]
     sqlite_inc_dirs = [sw_inc_dir]
-    chmlib_inc_dirs = [sw_inc_dir]
-    chmlib_lib_dirs = [sw_lib_dir]
     freetype_lib_dirs = [sw_lib_dir]
     freetype_libs = ['freetype']
     freetype_inc_dirs = [os.path.join(sw_inc_dir, 'freetype2'), sw_inc_dir]

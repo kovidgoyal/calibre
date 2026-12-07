@@ -406,15 +406,6 @@
     },
 
     {
-        "name": "chmlib 0.40",
-        "unix": {
-            "file_extension": "tar.bz2",
-            "hash": "sha1:5231d7531e8808420d7f89fd1e4fdbac1ed7a167",
-            "urls": ["http://www.jedrea.com/chmlib/{filename}"]
-        }
-    },
-
-    {
         "name": "optipng 7.9.1",
         "unix": {
             "hash": "sha256:c2579be58c2c66dae9d63154edcb3d427fef64cb00ec0aff079c9d156ec46f29",

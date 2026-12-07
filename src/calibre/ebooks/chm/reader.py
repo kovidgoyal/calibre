@@ -6,20 +6,16 @@ import codecs
 import os
 import re
 import struct
-from typing import TYPE_CHECKING, cast
-
-from chm.chm import CHMFile, chmlib
+from typing import IO, TYPE_CHECKING, Self, cast
 
 from calibre import guess_type as guess_mimetype
-from calibre.constants import filesystem_encoding, iswindows
 from calibre.ebooks.BeautifulSoup import BeautifulSoup, NavigableString
 from calibre.ebooks.chardet import xml_to_unicode
+from calibre.ebooks.chm.container import CHMError, CHMFile, Entry
 from calibre.utils.filenames import make_long_path_useable
-from polyglot.builtins import as_unicode
 
 if TYPE_CHECKING:
     from bs4 import PageElement
-    from chm.chmlib import chmUnitInfo
 
     from calibre.utils.logging import Log
 
@@ -43,51 +39,46 @@ def check_empty(s: str, rex: re.Pattern[str] = re.compile(r'\S')) -> bool:
     return rex.search(s) is None
 
 
-class CHMError(Exception):
-    pass
+def valid_codec(name: str | None) -> str | None:
+    if name:
+        try:
+            codecs.lookup(name)
+        except LookupError:
+            return None
+    return name or None
 
 
-class CHMReader(CHMFile):
-    home: bytes | str | None  # decoded to str in __init__
-
-    def __init__(self, input: str | bytes, log: Log, input_encoding: str | None = None) -> None:
-        CHMFile.__init__(self)
-        if isinstance(input, str):
-            enc = 'mbcs' if iswindows else filesystem_encoding
-            try:
-                input = input.encode(enc)
-            except UnicodeEncodeError:
-                from calibre.ptempfile import PersistentTemporaryFile
-
-                with PersistentTemporaryFile(suffix='.chm') as t:
-                    with open(input, 'rb') as f:
-                        t.write(f.read())
-                input = t.name
-        if not self.LoadCHM(input):
-            raise CHMError(f"Unable to open CHM file '{input}'")
+class CHMReader:
+    def __init__(self, input: str | IO[bytes], log: Log, input_encoding: str | None = None) -> None:
+        self.chm = CHMFile(input)
+        self.filename = self.chm.name
+        self.title = self.chm.title
         self.log = log
         self.input_encoding = input_encoding
-        self._sourcechm = input
-        self._contents = None
-        self._playorder = 0
-        self._metadata = False
-        self._extracted = False
-        self.re_encoded_files = set()
-        self.get_encodings()
-        if self.home:
-            self.home = self.decode_hhp_filename(self.home)
-        if self.topics:
-            self.topics = self.decode_hhp_filename(self.topics)
+        self._contents: list[Entry] | None = None
+        self.re_encoded_files: set[str] = set()
+        self.encoding_from_system_file = valid_codec(self.chm.encoding_from_default_font)
+        self.encoding_from_lcid = valid_codec(self.chm.encoding_from_lcid)
+        self.home = self.decode_hhp_filename(self.chm.home)
+        self.topics = self.decode_hhp_filename(self.chm.topics) if self.chm.topics else None
 
         # location of '.hhc' file, which is the CHM TOC.
-        base = self.topics or self.home
-        assert isinstance(base, str)
+        base = self.topics or self.home or '/'
         self.root = os.path.splitext(base.lstrip('/'))[0]
         self.hhc_path = self.root + '.hhc'
 
+    def close(self) -> None:
+        self.chm.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
     def relpath_to_first_html_file(self) -> str:
         # See https://www.nongnu.org/chmspec/latest/Internal.html#SYSTEM
-        data = self.GetFile('/#SYSTEM')
+        data = self.get_file('/#SYSTEM')
         pos = 4
         while pos < len(data):
             code, length_of_data = struct.unpack_from('<HH', data, pos)
@@ -98,92 +89,67 @@ class CHMReader(CHMFile):
             pos += length_of_data
         else:
             raise CHMError('No default topic found in CHM file that has no HHC ToC either')
-        default_topic = self.decode_hhp_filename(b'/' + default_topic)
-        # raises TypeError if the topic could not be decoded
-        return default_topic[1:]  # ty: ignore[not-subscriptable]
+        q = self.decode_hhp_filename(b'/' + default_topic)
+        if q is None:
+            raise CHMError(f'The default topic {default_topic!r} could not be found in the CHM file')
+        return q[1:]
 
-    def decode_hhp_filename(self, path: str | bytes) -> str | None:
-        if isinstance(path, str):
-            return path
+    def decode_hhp_filename(self, path: bytes) -> str | None:
         for enc in (self.encoding_from_system_file, self.encoding_from_lcid, 'cp1252', 'cp1251', 'latin1', 'utf-8'):
             if enc:
                 try:
                     q = path.decode(enc)
                 except UnicodeDecodeError:
                     continue
-                res, ui = self.ResolveObject(q)
-                if res == chmlib.CHM_RESOLVE_SUCCESS:
+                if self.file_exists(q):
                     return q
-
-    def get_encodings(self) -> None:
-        self.encoding_from_system_file = self.encoding_from_lcid = None
-        q = self.GetEncoding()
-        if q:
-            try:
-                if isinstance(q, bytes):
-                    q = q.decode('ascii')
-                    codecs.lookup(q)
-                    self.encoding_from_system_file = q
-            except Exception:
-                pass
-
-        lcid = self.GetLCID()
-        if lcid is not None:
-            q = lcid[0]
-            if q:
-                try:
-                    if isinstance(q, bytes):
-                        q = q.decode('ascii')
-                        codecs.lookup(q)
-                        self.encoding_from_lcid = q
-                except Exception:
-                    pass
+        return None
 
     def get_encoding(self) -> str:
         return self.encoding_from_system_file or self.encoding_from_lcid or 'cp1252'
 
-    def ResolveObject(self, document: str | bytes) -> tuple[int, chmUnitInfo | None]:
+    def file_exists(self, path: str | bytes) -> bool:
         # filenames are utf-8 encoded in the chm index as far as I can
         # determine, see https://tika.apache.org/1.11/api/org/apache/tika/parser/chm/accessor/ChmPmgiHeader.html
-        if not isinstance(document, bytes):
-            document = document.encode('utf-8')
-        return CHMFile.ResolveObject(self, document)
+        return self.chm.resolve(path) is not None
 
-    def file_exists(self, path: str | bytes) -> bool:
-        res, ui = self.ResolveObject(path)
-        return res == chmlib.CHM_RESOLVE_SUCCESS
-
-    def GetFile(self, path: str) -> bytes:
-        # have to have abs paths for ResolveObject, but Contents() deliberately
-        # makes them relative. So we don't have to worry, re-add the leading /.
-        # note this path refers to the internal CHM structure
-        if path[0] != '/':
+    def get_file(self, path: str) -> bytes:
+        # The paths in the CHM index are absolute, but Contents() makes them
+        # relative, so re-add the leading /.
+        if not path.startswith('/'):
             path = '/' + path
-        res, ui = self.ResolveObject(path)
-        if res != chmlib.CHM_RESOLVE_SUCCESS:
+        e = self.chm.resolve(path)
+        if e is None:
             raise CHMError(f'Unable to locate {path!r} within CHM file {self.filename!r}')
-        size, data = self.RetrieveObject(ui)
-        if size == 0:
+        if e.length == 0:
             raise CHMError(f'{path!r} is zero bytes in length!')
-        return data
+        return self.chm.read(e)
 
     def get_home(self) -> bytes:
-        return self.GetFile(self.home)  # ty: ignore[invalid-argument-type] home is decoded to str in __init__
+        if not self.home:
+            raise CHMError(f'The home page of the CHM file {self.filename!r} could not be found')
+        return self.get_file(self.home)
 
     def ExtractFiles(self, output_dir: str = os.getcwd(), debug_dump: str | bool = False) -> None:
         html_files = set()
         base = output_dir = os.path.abspath(output_dir)
         if not base.endswith(os.sep):
             base += os.sep
-        for path in self.Contents():
+        # Extract in the order the data is stored in the CHM file for maximum
+        # efficiency in decompression
+        for entry in sorted(self.Contents(), key=lambda e: (e.space, e.start)):
+            path = entry.path.decode('utf-8', 'replace').lstrip('/')
             fpath = path.partition(';')[0]  # fix file names with ";<junk>" at the end, see _reformat()
             fpath = fpath.replace('/', os.sep)
             lpath = os.path.abspath(os.path.join(output_dir, fpath))
             if not lpath.startswith(base):
                 self.log.warn(f'{path!r} outside container, skipping')
                 continue
+            if entry.length == 0:
+                self.log.warn(f'{path!r} is zero bytes in length, ignoring')
+                continue
             try:
-                data = self.GetFile(path)
+                data = self.chm.read(entry)
             except Exception:
                 self.log.exception(f'Failed to extract {path} from CHM, ignoring')
                 continue
@@ -211,7 +177,6 @@ class CHMReader(CHMFile):
                 f.truncate()
                 f.write(data)
 
-        self._extracted = True
         files = [y for y in os.listdir(output_dir) if os.path.isfile(os.path.join(output_dir, y))]
         if self.hhc_path not in files:
             for f in files:
@@ -331,23 +296,10 @@ class CHMReader(CHMFile):
         except RuntimeError:
             return data
 
-    def Contents(self) -> list[str]:
-        if self._contents is not None:
-            return self._contents
-        paths = []
-
-        def get_paths(chm: object, ui: chmUnitInfo, ctx: object) -> None:
-            # these are supposed to be UTF-8 in CHM as best as I can determine
-            # see https://tika.apache.org/1.11/api/org/apache/tika/parser/chm/accessor/ChmPmgiHeader.html
-            path = as_unicode(ui.path, 'utf-8')
-            # skip directories
-            # note this path refers to the internal CHM structure
-            if path[-1] != '/':
-                # and make paths relative
-                paths.append(path.lstrip('/'))
-
-        chmlib.chm_enumerate(self.file, chmlib.CHM_ENUMERATE_NORMAL, get_paths, None)
-        self._contents = paths
+    def Contents(self) -> list[Entry]:
+        """The normal (non-special and non-directory) files in the CHM file"""
+        if self._contents is None:
+            self._contents = [e for e in self.chm.entries if e.path.startswith(b'/') and not e.path.endswith(b'/') and e.path[1:2] not in (b'#', b'$')]
         return self._contents
 
     def _ensure_dir(self, path: str) -> None:

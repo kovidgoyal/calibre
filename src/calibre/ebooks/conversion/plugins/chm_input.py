@@ -57,7 +57,6 @@ class CHMInput(InputFormatPlugin):
             chm_name = stream.name
             # chm_data = stream.read()
 
-            # closing stream so CHM can be opened by external library
             stream.close()
             log.debug(f'tdir={tdir}')
             log.debug(f'stream.name={stream.name}')
@@ -86,7 +85,7 @@ class CHMInput(InputFormatPlugin):
             if os.path.abspath(mainpath) in self._chm_reader.re_encoded_files:
                 uenc = 'utf-8'
             htmlpath, toc = self._create_html_root(mainpath, log, uenc)
-            self._chm_reader.CloseCHM()
+            self._chm_reader.close()
             oeb = self._create_oebbook_html(htmlpath, tdir, options, log, metadata)
             options.debug_pipeline = odi
             if toc.count() > 1:

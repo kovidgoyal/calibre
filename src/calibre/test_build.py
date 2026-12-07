@@ -99,11 +99,6 @@ class BuildTest(unittest.TestCase):
 
         build_test()
 
-    def test_pychm(self) -> None:
-        from chm.chm import CHMFile, chmlib
-
-        del CHMFile, chmlib
-
     def test_tzdata(self) -> None:
         import tzdata
         import tzlocal
