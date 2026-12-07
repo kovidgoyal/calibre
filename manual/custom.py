@@ -239,8 +239,12 @@ details and examples.
 
 def generate_ebook_convert_help(preamble, app):
     from calibre.customize.ui import input_format_plugins, output_format_plugins
-    from calibre.ebooks.conversion.cli import create_option_parser, manual_index_strings
+    from calibre.ebooks.conversion.cli import create_option_parser, group_titles, manual_index_strings
     from calibre.utils.logging import default_log
+
+    # The option group titles are translated, so compare against the
+    # translated titles, not the English ones
+    input_title, output_title = group_titles()
 
     preamble = re.sub(r'http.*\.html', ':ref:`conversion`', preamble)
 
@@ -248,7 +252,7 @@ def generate_ebook_convert_help(preamble, app):
     parser, plumber = create_option_parser(['ebook-convert', 'dummyi.mobi', 'dummyo.epub', '-h'], default_log)
     groups = [(None, None, parser.option_list)]
     for grp in parser.option_groups:
-        if grp.title not in {'INPUT OPTIONS', 'OUTPUT OPTIONS'}:
+        if grp.title not in {input_title, output_title}:
             groups.append((titlecase(app, grp.title), grp.description, grp.option_list))
     options = '\n'.join(render_options('ebook-convert', groups, False))
 
@@ -257,12 +261,12 @@ def generate_ebook_convert_help(preamble, app):
     raw += '\n\n' + options
     for pl in sorted(input_format_plugins(), key=lambda x: x.name):
         parser, plumber = create_option_parser(['ebook-convert', 'dummyi.' + min(pl.file_types), 'dummyo.epub', '-h'], default_log)
-        groups = [(pl.name + ' Options', '', g.option_list) for g in parser.option_groups if g.title == 'INPUT OPTIONS']
+        groups = [(pl.name + ' Options', '', g.option_list) for g in parser.option_groups if g.title == input_title]
         prog = 'ebook-convert-' + (pl.name.lower().replace(' ', '-'))
         raw += '\n\n' + '\n'.join(render_options(prog, groups, False, True))
     for pl in sorted(output_format_plugins(), key=lambda x: x.name):
         parser, plumber = create_option_parser(['ebook-convert', 'd.epub', 'dummyi.' + pl.file_type, '-h'], default_log)
-        groups = [(pl.name + ' Options', '', g.option_list) for g in parser.option_groups if g.title == 'OUTPUT OPTIONS']
+        groups = [(pl.name + ' Options', '', g.option_list) for g in parser.option_groups if g.title == output_title]
         prog = 'ebook-convert-' + (pl.name.lower().replace(' ', '-'))
         raw += '\n\n' + '\n'.join(render_options(prog, groups, False, True))
 
