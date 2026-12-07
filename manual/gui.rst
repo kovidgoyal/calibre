@@ -495,10 +495,11 @@ Dates and numeric fields support the relational operators ``=`` (equals), ``>`` 
 Rating fields are considered to be numeric. For example, the search ``rating:>=3`` will find all books rated 3
 or higher.
 
-You can search for books that have a format of a certain size like this:
+You can search for books by size like this. Note that the size of a book is
+the size of its largest format:
 
-    * ``size:>1.1M`` will find books with a format larger than 1.1MB
-    * ``size:<=1K``  will find books with a format smaller than or equal to 1KB
+    * ``size:>1.1M`` will find books whose largest format is larger than 1.1MB
+    * ``size:<=1K``  will find books whose largest format is smaller than or equal to 1KB, as well as books with no formats
 
 You can search for the number of items in multiple-valued fields such as tags using the character ``#`` then using the same syntax as numeric fields. For example, to find all books with more than 4 tags use ``tags:#>4``. To find all books with exactly 10 tags use ``tags:#=10``.
 
