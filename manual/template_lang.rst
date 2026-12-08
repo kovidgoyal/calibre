@@ -373,7 +373,7 @@ Example: This template removes the first hierarchical name for each value in Gen
       new_tags = '';
       for i in '#genre':
         j = re(i, '^.*?\.(.*)$', '\1');
-        new_tags = list_union(new_tags, j, ',')
+        new_tags = list_join(', ', new_tags, ',', j, ',')
       rof;
       new_tags
 
