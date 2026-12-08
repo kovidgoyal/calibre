@@ -4058,7 +4058,7 @@ class BuiltinMakeUrlExtended(BuiltinFormatterFunction):
 ``make_url_extended(...)`` -- this function is similar to :ref:`make_url` but
 gives you more control over the URL components. The components of a URL are
 
-[B]scheme[/B]:://[B]authority[/B]/[B]path[/B]?[B]query string[/B].
+[B]scheme[/B]://[B]authority[/B]/[B]path[/B]?[B]query string[/B].
 
 See [URL href="https://en.wikipedia.org/wiki/URL"]Uniform Resource Locator[/URL] on Wikipedia for more detail.
 
