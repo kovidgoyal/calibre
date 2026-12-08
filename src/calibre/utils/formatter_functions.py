@@ -1266,7 +1266,7 @@ Template Program Mode[/URL], like for the ``template`` and the
 
 The following example looks for a series with more than one word and uppercases the first word:
 [CODE]
-program: re_group(field('series'), "(\S* )(.*)", "{$:uppercase()}", "{$}")'}
+program: re_group(field('series'), "(\S* )(.*)", "{$:uppercase()}", "{$}")
 [/CODE]
 '''
         )
