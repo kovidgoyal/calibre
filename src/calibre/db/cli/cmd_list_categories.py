@@ -82,7 +82,7 @@ def do_list(fields: Sequence[str], data: Sequence[Mapping[str, object]], opts: V
         for j, field in enumerate(fields):
             widths[j] = max(widths[j], len(field), len(str(i[field])))
 
-    screen_width = geometry()[0]
+    screen_width = opts.width if opts is not None and opts.width > 0 else geometry()[0]
     if not screen_width:
         screen_width = 80
     field_width = screen_width // len(fields)

@@ -136,6 +136,20 @@ class ListCategoriesTest(unittest.TestCase):
         lines = out.getvalue().splitlines()
         self.assertEqual(lines[1].split(), ['Authors', '3', '10'])
 
+    def test_list_output_honors_width(self) -> None:
+        from optparse import Values
+
+        data = [{'category': 'tags', 'tag_name': 'x' * 90, 'count': '1', 'rating': '0'}]
+
+        def longest_line(width: int) -> int:
+            out = StringIO()
+            with redirect_stdout(out):
+                do_list(['category', 'tag_name', 'count', 'rating'], data, Values({'width': width}))
+            return max(len(line.rstrip()) for line in out.getvalue().splitlines())
+
+        self.assertLessEqual(longest_line(40), 40)
+        self.assertGreater(longest_line(120), 90)
+
 
 class SetCustomTest(BaseTest):
     def test_set_custom_append_multiple_values(self) -> None:
