@@ -163,7 +163,9 @@ class PDFInput(InputFormatPlugin):
             recommended_value='',
             help=_(
                 'Regular expression to remove lines at the top of a page. '
-                'This only looks at the first line of a page and works only with the calibre PDF engine.'
+                'This tests the first line of a page. If it matches and is removed, the next line '
+                'is also tested, so up to two lines at the top of a page can be removed. '
+                'Works only with the calibre PDF engine.'
             ),
         ),
         OptionRecommendation(
@@ -171,7 +173,9 @@ class PDFInput(InputFormatPlugin):
             recommended_value='',
             help=_(
                 'Regular expression to remove lines at the bottom of a page. '
-                'This only looks at the last line of a page and works only with the calibre PDF engine.'
+                'This tests the last line of a page. If it matches and is removed, the previous line '
+                'is also tested, so up to two lines at the bottom of a page can be removed. '
+                'Works only with the calibre PDF engine.'
             ),
         ),
     }
