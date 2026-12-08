@@ -136,7 +136,8 @@ def decompress(stream: IO[bytes]) -> bytes:
     txt = []
     stream.seek(0)
     if stream.read(9) != b'!!8-Bit!!':
-        raise ValueError(f'File {stream.name} contains an invalid TCR header.')
+        name = getattr(stream, 'name', None) or repr(stream)
+        raise ValueError(f'File {name} contains an invalid TCR header.')
 
     # Codes that the file contents are broken down into.
     entries = []
@@ -188,5 +189,9 @@ def find_tests() -> unittest.TestSuite:
             # The code dictionary stores the length of a code in one byte
             self.check(b'=' * 600 + b'\n\nThe end.\n')
             self.check(b'The quick brown fox. ' * 500)
+
+        def test_tcr_decompress_invalid_header(self) -> None:
+            with self.assertRaisesRegex(ValueError, 'invalid TCR header'):
+                decompress(io.BytesIO(b'not a tcr file'))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
