@@ -38,9 +38,12 @@ folder of the calibre library. This is useful if your metadata.db file
 has been corrupted.
 
 WARNING: This command completely regenerates your database. You will lose
-all saved searches, user categories, plugboards, stored per-book conversion
-settings, and custom recipes. Restored metadata will only be as accurate as
-what is found in the OPF files.
+all stored per-book conversion settings and custom recipes. Library preferences
+such as saved searches, user categories and plugboards are restored from the
+metadata_db_prefs_backup.json file in the library folder, which the calibre
+program updates when it shuts down. Changes made after that backup was written, or all
+such preferences if no usable backup exists, will be lost. Restored metadata
+will only be as accurate as what is found in the OPF files.
 
 The exit status is 0 if the restore succeeded, 1 if it failed completely and
 2 if the database was restored but some books or other data could not be.
