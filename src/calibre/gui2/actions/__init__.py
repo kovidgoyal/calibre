@@ -427,7 +427,7 @@ class InterfaceAction(QObject):
     def location_selected(self, loc: str) -> None:
         """
         Called whenever the book list being displayed in calibre changes.
-        Currently values for loc are: ``library, main, card and cardb``.
+        Currently values for loc are: ``'library'``, ``'main'``, ``'carda'`` and ``'cardb'``.
 
         This method should enable/disable this action and its sub actions as
         appropriate for the location.
