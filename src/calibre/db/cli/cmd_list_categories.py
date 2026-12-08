@@ -37,7 +37,9 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 %prog list_categories [options]
 
 Produce a report of the category information in the database. The
-information is the equivalent of what is shown in the Tag browser.
+information is the equivalent of what is shown in the Tag browser, except
+that user categories and saved searches are not included. To list saved
+searches, use the saved_searches command.
 '''
         )
     )
@@ -61,7 +63,7 @@ information is the equivalent of what is shown in the Tag browser.
         '--categories',
         default='',
         dest='report',
-        help=_('Comma-separated list of category lookup names. Default: all'),
+        help=_('Comma-separated list of category lookup names. User categories and saved searches are not supported. Default: all supported categories'),
     )
     parser.add_option(
         '-w',
