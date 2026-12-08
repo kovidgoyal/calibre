@@ -62,8 +62,8 @@ bbc.co.uk
 
 Let's try the following two feeds from *The BBC*:
 
-    #. News Front Page: https://newsrss.bbc.co.uk/rss/newsonline_world_edition/front_page/rss.xml
-    #. Science/Nature: https://newsrss.bbc.co.uk/rss/newsonline_world_edition/science/nature/rss.xml
+    #. News Front Page: https://feeds.bbci.co.uk/news/rss.xml
+    #. Science & Environment: https://feeds.bbci.co.uk/news/science_and_environment/rss.xml
 
 Follow the procedure outlined in :ref:`calibre_blog` above to create a recipe for *The BBC* (using the feeds above). Looking at the downloaded e-book, we see that calibre has done a creditable job of extracting only the content you care about from each article's webpage. However, the extraction process is not perfect. Sometimes it leaves in undesirable content like menus and navigation aids or it removes content that should have been left alone, like article headings. In order, to have perfect content extraction, we will need to customize the fetch process, as described in the next section.
 
