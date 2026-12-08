@@ -69,6 +69,13 @@ Use this function with the find regular expression::
 And it will replace all hyphens with em-dashes, but only in actual text and not
 inside HTML tag definitions.
 
+Note that this expression selects all text between markup delimiters, which
+includes the contents of ``<style>`` and ``<script>`` elements. Replacing
+hyphens in embedded CSS, for example changing ``text-align`` to
+``text—align``, will break the styling. For files with embedded styles or
+scripts, select the body markup, use :guilabel:`Search->Mark selected text`
+and then run the replacement with :guilabel:`Marked text` as the search scope.
+
 
 The power of function mode - using a spelling dictionary to fix mis-hyphenated words
 ------------------------------------------------------------------------------------
