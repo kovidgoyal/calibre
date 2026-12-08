@@ -217,6 +217,25 @@ class ContainerTests(BaseTest):
         img = img_in('text/renamed.html')
         self.assertEqual(img.get('srcset'), '../cover.png 1x, ../images/large%20img.png 2x')
 
+        # Test renaming of files referenced by media overlays
+        c = new_container()
+        text = 'index_split_000.html'
+        c.add_file(
+            'overlay.smil',
+            (
+                '<smil xmlns="http://www.w3.org/ns/SMIL" xmlns:epub="http://www.idpf.org/2007/ops" version="3.0"><body>'
+                f'<seq epub:textref="{text}"><par><text src="{text}#p1"/>'
+                '<audio src="sound.mp3" clipBegin="0:00:01.000" clipEnd="0:00:02.500"/></par></seq></body></smil>'
+            ).encode(),
+            media_type='application/smil+xml',
+        )
+        c.add_file('sound.mp3', b'not really audio', media_type='audio/mpeg')
+        rename_files(c, {text: 'text/renamed.html', 'sound.mp3': 'audio/renamed.mp3'})
+        self.check_links(c)
+        raw = c.serialize_item('overlay.smil').decode()
+        for x in ('epub:textref="text/renamed.html"', 'src="text/renamed.html#p1"', 'src="audio/renamed.mp3" clipBegin="0:00:01.000" clipEnd="0:00:02.500"'):
+            self.assertIn(x, raw)
+
         # self.run_external_tools(c, vim=True)
 
     def test_file_add(self) -> None:

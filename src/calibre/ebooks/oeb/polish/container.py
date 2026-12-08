@@ -35,6 +35,7 @@ from calibre.ebooks.mobi import MobiError
 from calibre.ebooks.mobi.reader.headers import MetadataHeader
 from calibre.ebooks.oeb.base import (
     DC11_NS,
+    EPUB,
     OEB_DOCS,
     OEB_STYLES,
     OPF,
@@ -175,6 +176,20 @@ def href_to_name(href: str | None, root: str, base: str | None = None) -> str | 
         return unicodedata.normalize('NFC', abspath_to_name(fullpath, root))
     except ValueError:
         return None
+
+
+SMIL_MIME = 'application/smil+xml'
+
+
+def iter_smil_links(root: etree._Element) -> Iterator[tuple[etree._Element, str, str]]:
+    """Iterate over the links in an EPUB 3 media overlay (SMIL) document,
+    yielding (element, attribute name, link). These are the src attributes of
+    the text and audio elements and the epub:textref attributes."""
+    textref = EPUB('textref')
+    for elem in root.iter('*'):
+        for attr in ('src', textref):
+            if link := elem.get(attr):
+                yield elem, attr, link
 
 
 def seconds_to_timestamp(duration: float) -> str:
@@ -581,7 +596,8 @@ class Container(ContainerBase):  # {{{
         and is replaced only if replace_func returns a URL of the same form.
 
         Links in SVG images, such as the href of <image> elements, are
-        replaced with file_type set to 'svg'."""
+        replaced with file_type set to 'svg'. Links in EPUB 3 media overlays
+        are replaced with file_type set to 'smil'."""
         media_type = self.mime_map.get(name, guess_type(name))
         if name == self.opf_name:
             replace_func.file_type = 'opf'
@@ -608,6 +624,12 @@ class Container(ContainerBase):  # {{{
             replace_func.file_type = 'svg'
             if (root := self.parsed_svg(name)) is not None:
                 rewrite_links(root, replace_func)
+        elif media_type.lower() == SMIL_MIME:
+            replace_func.file_type = 'smil'
+            root = self.parsed(name)
+            assert isinstance(root, etree._Element)
+            for elem, attr, link in iter_smil_links(root):
+                elem.set(attr, replace_func(link))
         elif media_type.lower() == guess_type('toc.ncx'):
             replace_func.file_type = 'ncx'
             root = self.parsed(name)
@@ -656,6 +678,11 @@ class Container(ContainerBase):  # {{{
                             yield link, lnum, col
             else:
                 yield from iter_urls(self.parsed_stylesheet(name))
+        elif media_type.lower() == SMIL_MIME:
+            root = self.parsed(name)
+            assert isinstance(root, etree._Element)
+            for elem, attr, link in iter_smil_links(root):
+                yield (link, elem.sourceline, 0) if get_line_numbers else link
         elif media_type.lower() == guess_type('toc.ncx'):
             root = self.parsed(name)
             assert isinstance(root, etree._Element)
