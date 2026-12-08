@@ -1288,7 +1288,7 @@ class Container(ContainerBase):  # {{{
         """
         Commit all dirtied parsed objects to the filesystem and write out the e-book file at outpath.
 
-        :param output: The path to write the saved e-book file to. If None, the path of the original book file is used.
+        :param outpath: The path to write the saved e-book file to. If None, the path of the original book file is used.
         :param keep_parsed: If True the parsed representations of committed items are kept in the cache.
         """
         for name in tuple(self.dirtied):
