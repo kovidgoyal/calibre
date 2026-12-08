@@ -325,7 +325,9 @@ def render_options(cmd, groups, options_header=True, add_program=True, header_le
 
 
 def mark_options(raw):
-    raw = re.sub(r'(\s+)--(\s+)', r'\1``--``\2', raw)
+    # Mark standalone -- separators, including ones at the end of a line, as
+    # literals so they are not converted to dashes by smartquotes
+    raw = re.sub(r'(?<!\S)--(?!\S)', '``--``', raw)
 
     def sub(m):
         opt = m.group()
