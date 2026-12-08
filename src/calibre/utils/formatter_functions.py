@@ -3258,10 +3258,13 @@ class BuiltinSwapAroundArticles(BuiltinFormatterFunction):
             r''' ``swap_around_articles(value, separator)`` -- returns the ``value`` with
 articles moved to the end, separated by a semicolon.[/] The ``value`` can be a
 list, in which case each item in the list is processed. If the ``value`` is a
-list then you must provide the ``separator``. If no ``separator`` is provided
-or the separator is the empty string then the ``value`` is treated as being a
-single value, not a list. The `articles` are those used by calibre to generate
-the ``title_sort``.
+list then you must provide the ``separator``. If the ``separator`` is the empty
+string then the ``value`` is treated as being a single value, not a list. In
+Single Function Mode the ``separator`` can be omitted, as in
+``{title:swap_around_articles()}``. In General Program Mode both arguments are
+required, so use an empty string as the ``separator`` for a single value, as in
+``swap_around_articles($title, '')``. The `articles` are those used by calibre
+to generate the ``title_sort``.
 '''
         )
 
