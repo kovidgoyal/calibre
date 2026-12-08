@@ -1676,15 +1676,17 @@ class Cache:
     ) -> bytes | str | SpooledTemporaryFile | QImage | QPixmap | None:
         """
         Return the cover image or None. By default, returns the cover as a
-        bytestring.
+        bytestring. With as_image=True or as_pixmap=True, a missing cover
+        returns a null QImage or QPixmap rather than None. Use isNull() to
+        check whether the returned object contains a cover.
 
         WARNING: Using as_path will copy the cover to a temp file and return
         the path to the temp file. You should delete the temp file when you are
         done with it.
 
         :param as_file: If True return the image as an open file object (a SpooledTemporaryFile)
-        :param as_image: If True return the image as a QImage object
-        :param as_pixmap: If True return the image as a QPixmap object
+        :param as_image: If True return the image as a QImage object, a null QImage if there is no cover
+        :param as_pixmap: If True return the image as a QPixmap object, a null QPixmap if there is no cover
         :param as_path: If True return the image as a path pointing to a
                         temporary file
         """
