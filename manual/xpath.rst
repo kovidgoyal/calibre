@@ -100,7 +100,7 @@ Using XPath, you can even select tags based on the text they contain. The best w
 to use the power of *regular expressions* via the built-in function :term:`re:test()`.
 For example, to select ``<h2>`` tags that contain the words chapter or section::
 
-    //h:h2[re:test(., 'chapter|section', 'i')]
+    //h:h2[re:test(., '\b(chapter|section)\b', 'i')]
 
 Here the ``.`` operator refers to the contents of the tag, just as the ``@`` operator referred
 to its attributes.
