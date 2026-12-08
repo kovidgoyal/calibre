@@ -46,7 +46,9 @@ def implementation(
             _('Full text searching is not enabled on this library. Use the calibredb fts_index enable --wait-until-complete command to enable it')
         )
     l, t = db.fts_indexing_progress()[:2]
-    if l > (1 - adata['threshold']) * t:
+    # Compare the indexed fraction rather than (1 - threshold) * t to avoid
+    # floating point errors rejecting searches at exactly the threshold
+    if t > 0 and (t - l) / t < adata['threshold']:
         raise NoTracebackException(_('{0} files out of {1} are not yet indexed, searching is disabled').format(l, t))
     if rto:
         if isinstance(rto, str):

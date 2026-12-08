@@ -205,6 +205,11 @@ class FTSSearchTest(BaseTest):
         db.remove_books((1,))
         self.assertEqual(db.fts_indexing_progress()[:2], (0, 0))
         self.assertEqual(self.run_fts_search(db, 'test'), '')
+        # searching is allowed when exactly the threshold has been indexed
+        db.fts_indexing_progress = lambda: (1, 10, 0.0)
+        self.assertEqual(self.run_fts_search(db, '--indexing-threshold=90', 'test'), '')
+        with self.assertRaisesRegex(SystemExit, '1 files out of 10'):
+            self.run_fts_search(db, '--indexing-threshold=91', 'test')
 
 
 class NotesTest(BaseTest):
