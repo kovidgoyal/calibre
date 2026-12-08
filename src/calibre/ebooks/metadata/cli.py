@@ -103,7 +103,10 @@ def config() -> StringConfig:
         help=_(
             'Read metadata from the specified OPF file and use it to '
             'set metadata in the e-book. Metadata specified on the '
-            'command line will override metadata read from the OPF file'
+            'command line will override metadata read from the OPF file. '
+            'Note that tags from the OPF file are merged with the existing tags '
+            'in the e-book. To replace the existing tags, specify the complete '
+            'list of tags with --tags as well.'
         ),
     )
 
