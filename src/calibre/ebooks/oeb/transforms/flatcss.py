@@ -124,6 +124,11 @@ class NullMapper:
 
 def FontMapper(sbase: float | None = None, dbase: float | None = None, dkey: Iterable[float] | None = None) -> KeyMapper | ScaleMapper | NullMapper:
     if sbase and dbase and dkey:
+        dkey = list(dkey)
+        if not any(abs(float(x) - float(dbase)) < 0.1 for x in dkey):
+            # The base font size must be in the key, otherwise text at the
+            # base font size is mapped to the nearest size in the key instead
+            dkey.append(dbase)
         return KeyMapper(sbase, dbase, dkey)
     elif sbase and dbase:
         return ScaleMapper(sbase, dbase)

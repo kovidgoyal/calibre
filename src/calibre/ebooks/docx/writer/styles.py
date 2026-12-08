@@ -301,7 +301,7 @@ class TextStyle(DOCXStyle):
     def __init__(self, namespace: DOCXNamespace, css: Style, is_parent_style: bool = False) -> None:
         self.font_family = css_font_family_to_docx(css_keyword(css, 'font-family'))
         try:
-            self.font_size = max(0, int(float(css.fontSize) * 2))  # stylizer normalizes all font sizes into pts
+            self.font_size = max(0, round(float(css.fontSize) * 2))  # stylizer normalizes all font sizes into pts
         except ValueError, TypeError, AttributeError:
             self.font_size = None
 

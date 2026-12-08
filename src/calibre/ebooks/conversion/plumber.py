@@ -215,7 +215,7 @@ class Plumber:
             ),
             OptionRecommendation(
                 name='base_font_size',
-                recommended_value=0,
+                recommended_value=0.0,
                 level=OptionRecommendation.LOW,
                 help=_(
                     'The base font size in pts. All font sizes in the produced book '

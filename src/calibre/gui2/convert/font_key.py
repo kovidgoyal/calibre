@@ -88,9 +88,9 @@ class FontKeyChooser(QDialog, Ui_Dialog):
             if not fsizes:
                 fsizes = pfs
 
-        from calibre.ebooks.oeb.transforms.flatcss import KeyMapper
+        from calibre.ebooks.oeb.transforms.flatcss import FontMapper
 
-        mapper = KeyMapper(sbase, dbase, fsizes)
+        mapper = FontMapper(sbase, dbase, fsizes)
         msize = mapper[fsize]
         self.input_mapped_font_size.setText(f'{msize:.1f} pt')
 
