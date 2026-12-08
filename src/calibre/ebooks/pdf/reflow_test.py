@@ -1174,6 +1174,27 @@ class TestPageBoundaries(unittest.TestCase):
         self.assertIn(text, html)
         self.assertNotRegex(html, rf'<h[1-6][^>]*>[^\n]*{re.escape(text)}')
 
+    def test_titles_in_other_scripts_are_headings(self) -> None:
+        # Titles at the top of a page are centered or in capitals in all alphabets, not only in English letters
+        for title, left in (
+            ('Žalioji šviesa', 750),
+            ('ŽALIOJI ŠVIESA', 337),
+            ('Z\u030cALIOJI S\u030cVIESA', 337),
+            ('ГЛАВА ПЕРВАЯ', 337),
+            ('Ο Κύκλωπας', 750),
+            ('DIE GROßE REISE', 337),
+        ):
+            with self.subTest(title=title):
+                page = [(left, 223, 300, title, 0)] + self.body_lines(300, 8)
+                self.assert_heading(self.convert([page]), title)
+
+    def test_lines_that_are_not_titles(self) -> None:
+        # Poems in scripts without capital letters are often centered, and a line without letters is a scene break, so they stay paragraphs
+        for title, left in (('žalioji šviesa', 337), ('глава первая', 337), ('- - -', 750), ('½', 750), ('第一章', 750), ('第一章NASA', 337)):
+            with self.subTest(title=title):
+                page = [(left, 223, 300, title, 0)] + self.body_lines(300, 8)
+                self.assert_not_heading(self.convert([page]), title)
+
     def test_title_split_into_fragments_is_a_heading(self) -> None:
         # Such as a bold "Chapter 1:" followed by the title in a regular font
         page = [(337, 223, 160, 'Chapter 1:', 0), (505, 223, 330, 'The Beginning', 0)] + self.body_lines(300, 8)

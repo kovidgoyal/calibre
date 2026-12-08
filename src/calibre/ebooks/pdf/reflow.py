@@ -4,6 +4,7 @@
 import os
 import re
 import sys
+import unicodedata
 from bisect import bisect_left
 from html import escape
 from itertools import accumulate
@@ -285,6 +286,21 @@ PAGE_MIN_PAGES_PER_SIDE = 4
 PAGE_INDENT_MAX_FRACTION = 0.1
 # The margins of the two sides must differ by more than this to tell swapped sides from a moved page
 SWAPPED_SIDES_MIN_DIFFERENCE = 4 * SAME_INDENT
+
+
+def is_title_words(text: str) -> bool:
+    # Only scripts with capital letters, as a centered line of a script without them is often a line of a poem
+    letters = [c for c in text if c.isalpha()]
+    return (
+        bool(letters)
+        and all(c.isupper() or c.islower() for c in letters)
+        and all(c.isalpha() or c in ' -' or unicodedata.category(c).startswith('M') for c in text.strip())
+    )
+
+
+def is_capitals(text: str) -> bool:
+    # The German sharp s has no common capital form, so it stays small in a title in capitals
+    return is_title_words(text) and any(c.isupper() for c in text) and not any(c.islower() and c != 'ß' for c in text)
 
 
 def float_attrs(elem: _Element, *names: str) -> map[float]:
@@ -1772,9 +1788,9 @@ class Page:
                 # Some PDFs have chapter starts within the page so this check often fails
                 elif (
                     self.is_chapter_heading(t, self.texts[i + 1] if i + 1 < m else None, first, column_widths[t.column], stats)
-                    or (first and t.align == 'C' and re.match(r'(?i)^\s*[a-z -]+\s*$', t.text_as_string) is not None)
+                    or (first and t.align == 'C' and is_title_words(t.text_as_string))
                     # Not smaller text, such as labels in a figure
-                    or (first and (t.start_font_size_em == 0 or t.start_font_size_em >= 0.95) and re.match(r'^\s*[A-Z -]+\s*$', t.text_as_string) is not None)
+                    or (first and (t.start_font_size_em == 0 or t.start_font_size_em >= 0.95) and is_capitals(t.text_as_string))
                 ):
                     t.tag = 'h2'
             first = False
