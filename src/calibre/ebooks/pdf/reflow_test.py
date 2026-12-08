@@ -15,8 +15,10 @@ justified line, which does not line up from one row to the next.
 import os
 import random
 import re
+import sys
 import unittest
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 from calibre.ebooks.pdf.reflow import Image, Page, PDFDocument, align_page_margins, line_and_para_space
 from calibre.ptempfile import TemporaryDirectory
@@ -454,7 +456,7 @@ class TestPageBoundaries(unittest.TestCase):
 
     BODY = 'Some ordinary text that fills up most of the width of a line'
 
-    def convert(self, pages: Sequence[Sequence[FontFragment]]) -> str:
+    def convert(self, pages: Sequence[Sequence[FontFragment]], pdf_path: str = '') -> str:
         """
         Convert a document whose pages are lists of (left, top, width, text,
         font) fragments, returning the generated HTML.
@@ -481,7 +483,7 @@ class TestPageBoundaries(unittest.TestCase):
             cwd = os.getcwd()
             os.chdir(tdir)
             try:
-                PDFDocument(''.join(parts).encode('utf-8'), opts, default_log)
+                PDFDocument(''.join(parts).encode('utf-8'), opts, default_log, pdf_path)
                 with open('index.html', encoding='utf-8') as f:
                     return f.read()
             finally:
@@ -495,6 +497,16 @@ class TestPageBoundaries(unittest.TestCase):
         if page_number:
             ans.append((892, 1212, 15 * len(str(num)), str(num), 0))
         return ans
+
+    def test_title_is_the_file_name_without_folders(self) -> None:
+        pages = [self.text_page(2)]
+        html = self.convert(pages, os.path.join(os.sep, 'home', 'someone', 'Books', 'Tom & Jerry.pdf'))
+        self.assertIn('<title>Tom &amp; Jerry</title>', html)
+        self.assertNotIn('someone', html)
+        with patch.object(sys, 'argv', ['ebook-convert', os.path.join(os.sep, 'home', 'someone', 'book.pdf')]):
+            html = self.convert(pages)
+        self.assertIn('<title>Converted Ebook</title>', html)
+        self.assertNotIn('someone', html)
 
     def test_bare_page_numbers_are_removed(self) -> None:
         html = self.convert([self.text_page(i + 2) for i in range(6)])

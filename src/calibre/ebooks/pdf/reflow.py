@@ -3428,10 +3428,10 @@ class PDFDocument:
                 last_region = region
 
     def render(self) -> None:
-        #### Where does the title come from if not run from command line?
-        title = 'Converted Ebook'
-        if len(sys.argv) > 1:
-            title = sys.argv[1]
+        # The name of the PDF file, without its folders, as they can name the
+        # user or other private places. The first command line argument is
+        # not used, as the conversion does not always run from the command line.
+        title = escape(os.path.splitext(os.path.basename(self.pdf_path))[0]) if self.pdf_path else 'Converted Ebook'
         # Need to insert font info and styles
         html = [
             '<?xml version="1.0" encoding="UTF-8"?>',
