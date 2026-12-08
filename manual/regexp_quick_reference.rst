@@ -144,9 +144,11 @@ An anchor is a way to match a logical location in a string, rather than a
 character. The most useful anchors for text processing are:
 
   ``\b``
-     Designates a word boundary, i.e. a transition from space to non-space
-     character. For example, you can use ``\bsurd`` to match ``the surd`` but
-     not ``absurd``.
+     Designates a word boundary, i.e. a transition between a word character
+     (letter, digit or underscore) and a non-word character such as a space or
+     punctuation, without consuming any character. For example, you can use
+     ``\bsurd`` to match ``the surd`` or ``(surd)`` but not ``absurd``. To
+     require a preceding whitespace character, use ``(?<=\s)surd``.
 
   ``^``
      Matches the start of a line (in multi-line mode, which is the
