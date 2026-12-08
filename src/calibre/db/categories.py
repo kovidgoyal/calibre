@@ -437,7 +437,7 @@ class CategoriesCache:
                 # books have now, so its books need not be looked at
                 if changed_items is None:
                     return None
-                item_ids |= changed_items
+                item_ids.update(changed_items)
             else:
                 if changed_books is None:
                     return None
