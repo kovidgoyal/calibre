@@ -395,8 +395,10 @@ class BasicNewsRecipe(Recipe):
     # image sizes. Note that if compression is enabled PNG images are converted
     # to JPEG.
 
-    #: Set this to False to ignore all scaling and compression parameters and
-    #: pass images through unmodified. If True and the other compression
+    #: Set this to False to ignore all scaling and compression parameters.
+    #: Note that images that are not in the PNG or JPEG formats are always
+    #: converted, for example, animated GIF images are saved as static PNG
+    #: images, regardless of this setting. If True and the other compression
     #: parameters are left at their default values, images will be scaled to fit
     #: in the screen dimensions set by the output profile and compressed to size at
     #: most (w * h)/16 where w x h are the scaled image dimensions.
