@@ -990,6 +990,10 @@ def set_landmarks(container: Container, root: _Element, tocname: str, landmarks:
             a = create_nav_li(container, ol, entry, tocname)
             a.set(f'{{{EPUB_NS}}}type', etype)
             a.text = entry['title'] or None
+    if not len(ol):
+        # An empty list is invalid and the landmarks nav is optional
+        extract(nav)
+        return
     restore_nav_ids(container, root, tocname, nav, saved_ids)
     pretty_xml_tree(nav)
     collapse_li(nav)
@@ -1057,9 +1061,13 @@ def commit_nav_toc(
             if dest is not None and container.has_name(dest) and container.mime_map[dest] in OEB_DOCS:
                 a = create_nav_li(container, ol, entry, tocname)
                 a.text = str(entry['pagenum'])
-        restore_nav_ids(container, root, tocname, nav, saved_page_list_ids)
-        pretty_xml_tree(nav)
-        collapse_li(nav)
+        if len(ol):
+            restore_nav_ids(container, root, tocname, nav, saved_page_list_ids)
+            pretty_xml_tree(nav)
+            collapse_li(nav)
+        else:
+            # An empty list is invalid and the page-list nav is optional
+            extract(nav)
     container.replace(tocname, root)
 
 

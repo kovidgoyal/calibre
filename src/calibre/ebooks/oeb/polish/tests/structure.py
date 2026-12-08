@@ -460,6 +460,19 @@ class Structure(BaseTest):
         self.assertEqual(['List of illustrations'], nav.xpath('./*[local-name()="h1"]/text()'))
         self.assertEqual([('Figure 1', 'a.html#f1'), ('Figure 2', 'a.html#f2')], [(a.text, a.get('href')) for a in nav.xpath('.//*[local-name()="a"]')])
 
+    def test_upgrade_without_guide_has_no_empty_landmarks(self) -> None:
+        body = '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="start">1</p></body></html>'
+        ncx = (
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head/><docTitle><text>x</text></docTitle>'
+            '<navMap><navPoint id="1" playOrder="1"><navLabel><text>A</text></navLabel><content src="a.html"/></navPoint></navMap></ncx>'
+        )
+        c = self.create_epub([cmi('a.html', body), cmi('toc.ncx', ncx)], ver=2)
+        upgrade_book(c, lambda *a: None)
+        root = c.parsed(find_existing_nav_toc(c))
+        types = [n.get(f'{{{EPUB_NS}}}type') for n in root.xpath('//*[local-name()="nav"]')]
+        self.assertEqual(['toc'], types)
+        self.assertFalse(root.xpath('//*[local-name()="ol" and not(*)]'))
+
     def test_landmarks_detection(self) -> None:
         c = self.create_epub([cmi('xxx.html'), cmi('a.html')], guide=[('xxx.html#moo', 'x', 'XXX'), ('a.html', '', 'YYY')], ver=2)
         self.assertEqual(2, c.opf_version_parsed.major)
