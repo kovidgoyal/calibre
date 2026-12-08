@@ -269,7 +269,7 @@ Remove books
 
     2. **Remove files of a specific format from selected books...**: Allows you to **permanently** remove e-book files of a specified format from books that are selected in the book list.
 
-    3. **Remove all formats from selected books, except...**: Allows you to **permanently** remove e-book files of any format except a specified format from books that are selected in the book list.
+    3. **Remove all formats from selected books, except...**: Allows you to **permanently** remove e-book files of any format except the specified formats from books that are selected in the book list. For each selected book containing at least one of the formats you chose to keep, its other formats are removed. Books containing none of the chosen formats are left unchanged, so this never removes all formats from a book. Removed formats can be restored using :guilabel:`Restore recently deleted` while they are still in the library trash.
 
     4. **Remove all formats from selected books**: Allows you to **permanently** remove all e-book files from books that are selected in the book list. Only the metadata will remain.
 
