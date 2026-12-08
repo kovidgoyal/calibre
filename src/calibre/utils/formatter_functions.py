@@ -3047,8 +3047,9 @@ An author is separated from its link value by the ``val_separator`` string
 with no added spaces. Assuming the ``val_separator`` is a colon,
 ``author:link value`` pairs are separated by the
 ``pair_separator`` string argument with no added spaces. It is up to you to
-choose separators that do not occur in author names or links. An author
-is included even if the author link is empty.
+choose separators that do not occur in author names or links. Only authors
+with a non-empty link are included. If none of the book's authors has a link,
+the result is an empty string.
 '''
         )
 
