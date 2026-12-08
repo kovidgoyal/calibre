@@ -7,10 +7,10 @@ import posixpath
 import re
 import shutil
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from functools import partial
 from io import BytesIO
-from multiprocessing.dummy import Pool
 from tempfile import NamedTemporaryFile
 from typing import IO, TYPE_CHECKING, Literal, TypeGuard
 from urllib.parse import urljoin, urlparse
@@ -190,23 +190,24 @@ def download_external_resources(
     failures: dict[str, str] = {}
     replacements: dict[str, str] = {}
     data_uri_map: dict[bytes, str] = {}
-    with TemporaryDirectory('editor-download') as tdir:
-        pool = Pool(10)
-        with closing(pool):
-            for ok, result in pool.imap_unordered(partial(download_one, tdir, timeout, progress_report, data_uri_map), urls):
-                if ok:
-                    url, suggested_filename, downloaded_file, mt = result
-                    with open(downloaded_file, 'rb') as src:
-                        name = container.add_file(suggested_filename, src, mt, modify_name_if_needed=True)
-                    if mt in OEB_STYLES and urlparse(url).scheme in ('http', 'https', 'ftp', 'file'):
-                        # Relative URLs in the stylesheet were relative to its
-                        # original location, make them absolute so that they
-                        # are detected as external resources and downloaded
-                        container.replace_links(name, absolutizer(url))
-                    replacements[url] = name
-                else:
-                    url, err = result
-                    failures[url] = err
+    # Use concurrent.futures rather than multiprocessing.dummy as the latter
+    # creates multiprocessing semaphores which need the multiprocessing
+    # resource tracker process to be launched.
+    with TemporaryDirectory('editor-download') as tdir, ThreadPoolExecutor(max_workers=10) as pool:
+        for res in pool.map(partial(download_one, tdir, timeout, progress_report, data_uri_map), urls):
+            if res[0]:
+                url, suggested_filename, downloaded_file, mt = res[1]
+                with open(downloaded_file, 'rb') as src:
+                    name = container.add_file(suggested_filename, src, mt, modify_name_if_needed=True)
+                if mt in OEB_STYLES and urlparse(url).scheme in ('http', 'https', 'ftp', 'file'):
+                    # Relative URLs in the stylesheet were relative to its
+                    # original location, make them absolute so that they
+                    # are detected as external resources and downloaded
+                    container.replace_links(name, absolutizer(url))
+                replacements[url] = name
+            else:
+                url, err = res[1]
+                failures[url] = err
     return replacements, failures
 
 
