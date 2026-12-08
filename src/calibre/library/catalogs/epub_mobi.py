@@ -208,7 +208,10 @@ class EPUB_MOBI(CatalogPlugin):
             default=False,
             dest='use_existing_cover',
             action='store_true',
-            help=_("Replace existing cover when generating the catalog.\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_(
+                "Reuse the cover of a matching catalog in the library. Generate a new cover if no existing cover is found.\n"
+                "Default: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"
+            ),
         ),
         Option(
             '--thumb-width',
