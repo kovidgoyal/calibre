@@ -47,6 +47,11 @@ if TYPE_CHECKING:
 
 
 HIGH_QUALITY_SAMPLE_RATE = 22050
+# After a pause longer than this many seconds, the audio sink is recreated on
+# resume instead of being reused, as the OS may have invalidated the audio
+# device in the meantime (for example a Bluetooth headset going to sleep),
+# which causes the old sink to fail with an IOError when resumed.
+REBUILD_SINK_AFTER_PAUSE = 5.0
 
 
 def debug(*a: object, **kw: Unpack[PrintKwargs]) -> None:
@@ -329,6 +334,18 @@ class UtteranceAudioQueue(QIODevice):
             self.readyRead.emit()
             self.saying.emit(u.start, u.length)
 
+    def requeue_current(self) -> None:
+        """
+        Put the utterance being played back at the front of the queue, so that
+        it is played again from its start, as the audio already sent to an
+        audio sink that is being discarded is lost.
+        """
+        if self.utterance_being_played is not None:
+            self.utterances.appendleft(self.utterance_being_played)
+        self.utterance_being_played = None
+        self.current_audio_data = QByteArray()
+        self.audio_state = QAudio.State.IdleState
+
     def close(self) -> None:
         self.utterances.clear()
         self.current_audio_data = QByteArray()
@@ -397,6 +414,9 @@ class Piper(TTSBackend):
         self._last_error = ''
         self._errors_from_piper: list[str] = []
         self._pending_stderr_data = b''
+        self._audio_rate = HIGH_QUALITY_SAMPLE_RATE
+        self._paused_at: float | None = None
+        self._recovered_utterance_id: int | None = None
 
         self._synthesis_done.connect(self._on_synthesis_done, type=Qt.ConnectionType.QueuedConnection)
         atexit.register(self.shutdown)
@@ -408,7 +428,13 @@ class Piper(TTSBackend):
 
     def say(self, text: str) -> None:
         if self._last_error:
-            return
+            # The user is starting read aloud again after an error, for example
+            # the audio device being lost: discard the failed audio sink and
+            # start afresh rather than doing nothing until the viewer is
+            # restarted.
+            debug(f'Recovering from previous error: {self._last_error}')
+            self._last_error = ''
+            self.shutdown()
         self.stop()
         self.ensure_started()
         lang = 'en'
@@ -419,11 +445,17 @@ class Piper(TTSBackend):
 
     def pause(self) -> None:
         if self._audio_sink is not None:
+            self._paused_at = monotonic()
             self._audio_sink.suspend()
 
     def resume(self) -> None:
         if self._audio_sink is not None:
-            self._audio_sink.resume()
+            paused_at, self._paused_at = self._paused_at, None
+            if paused_at is not None and (paused_for := monotonic() - paused_at) > REBUILD_SINK_AFTER_PAUSE:
+                debug(f'Resuming after a pause of {paused_for:.1f} seconds, recreating the audio sink')
+                self._rebuild_audio_sink()
+            else:
+                self._audio_sink.resume()
 
     def stop(self) -> None:
         if self._audio_sink is not None:
@@ -438,21 +470,14 @@ class Piper(TTSBackend):
             gp = global_piper_instance_if_exists()
             if gp is not None:
                 gp.cancel()
-            self._audio_sink.stateChanged.disconnect()
-            with suppress(TypeError):
-                self._utterances_being_spoken.readyRead.disconnect()
-            # this dance is needed otherwise stop() is very slow on Linux
-            self._audio_sink.suspend()
-            self._audio_sink.reset()
-            self._audio_sink.stop()
-            sip.delete(self._audio_sink)
-            self._audio_sink = None
+            self._dispose_audio_sink()
             self._utterances_being_synthesized.clear()
             self._utterances_being_spoken.clear()
             self._set_state(QTextToSpeech.State.Ready)
             debug('Audio sink has been shutdown')
 
     def reload_after_configure(self) -> None:
+        self._last_error = ''
         self.shutdown()
 
     def execution_provider_for_voice(self, voice: Voice | None = None) -> str:
@@ -503,22 +528,54 @@ class Piper(TTSBackend):
             self._errors_from_piper.clear()
             self._set_state(QTextToSpeech.State.Ready)
 
-            audio_rate = load_voice_into_synthesizer(self.on_synthesis_done, s, voice)
-            fmt = audio_format(audio_rate)
-            dev = None
-            if s.audio_device_id:
-                for q in QMediaDevices.audioOutputs():
-                    if bytes(q.id()) == s.audio_device_id.id:
-                        dev = q
-                        break
-            if dev:
-                self._audio_sink = QAudioSink(dev, fmt, self)
-            else:
-                self._audio_sink = QAudioSink(fmt, self)
-            if s.volume is not None:
-                self._audio_sink.setVolume(s.volume)
-            self._audio_sink.stateChanged.connect(self._utterances_being_spoken.audio_state_changed)
-            self._audio_sink.start(self._utterances_being_spoken)
+            self._audio_rate = load_voice_into_synthesizer(self.on_synthesis_done, s, voice)
+            self._recovered_utterance_id = None
+            self._create_audio_sink(s)
+
+    def _create_audio_sink(self, s: EngineSpecificSettings) -> None:
+        fmt = audio_format(self._audio_rate)
+        dev = None
+        if s.audio_device_id:
+            for q in QMediaDevices.audioOutputs():
+                if bytes(q.id()) == s.audio_device_id.id:
+                    dev = q
+                    break
+        if dev:
+            self._audio_sink = QAudioSink(dev, fmt, self)
+        else:
+            self._audio_sink = QAudioSink(fmt, self)
+        if s.volume is not None:
+            self._audio_sink.setVolume(s.volume)
+        self._audio_sink.stateChanged.connect(self._utterances_being_spoken.audio_state_changed)
+        self._audio_sink.start(self._utterances_being_spoken)
+
+    def _dispose_audio_sink(self) -> None:
+        if self._audio_sink is None:
+            return
+        self._paused_at = None
+        self._audio_sink.stateChanged.disconnect()
+        with suppress(TypeError):
+            self._utterances_being_spoken.readyRead.disconnect()
+        # this dance is needed otherwise stop() is very slow on Linux
+        self._audio_sink.suspend()
+        self._audio_sink.reset()
+        self._audio_sink.stop()
+        sip.delete(self._audio_sink)
+        self._audio_sink = None
+
+    def _rebuild_audio_sink(self) -> None:
+        """
+        Replace the audio sink by a fresh one, keeping the queued utterances
+        and the synthesis in progress. The utterance that was being played is
+        restarted from its beginning.
+        """
+        if self._audio_sink is None:
+            return
+        self._dispose_audio_sink()
+        self._utterances_being_spoken.requeue_current()
+        self._create_audio_sink(EngineSpecificSettings.create_from_config(self.engine_name))
+        self._utterances_being_spoken.start_utterance()
+        debug('Audio sink has been recreated')
 
     def on_synthesis_done(self, sr: SynthesisResult | None, err: Exception | None, tb: str | None) -> None:
         self._synthesis_done.emit(sr, err, tb)
@@ -559,13 +616,30 @@ class Piper(TTSBackend):
         elif state is QAudio.State.StoppedState:
             _audio_sink = self._audio_sink
             assert _audio_sink is not None
-            if _audio_sink.error() not in (QAudio.Error.NoError, QAudio.Error.UnderrunError):
-                self._set_error(f'Audio playback failed with error: {_audio_sink.error()}')
+            err = _audio_sink.error()
+            if err is QAudio.Error.IOError and self._try_recover_from_io_error():
+                return
+            if err not in (QAudio.Error.NoError, QAudio.Error.UnderrunError):
+                self._set_error(f'Audio playback failed with error: {err}')
             elif self._state is not QTextToSpeech.State.Error:
                 self._set_state(QTextToSpeech.State.Ready)
         elif state is QAudio.State.IdleState:
             if not self._utterances_being_synthesized and not self._utterances_being_spoken:
                 self._set_state(QTextToSpeech.State.Ready)
+
+    def _try_recover_from_io_error(self) -> bool:
+        # The audio device was probably invalidated by the OS (device
+        # unplugged, Bluetooth headset asleep, default device changed). Try
+        # once per utterance with a new sink, so that a device that stays
+        # broken results in an error rather than an endless loop.
+        q = self._utterances_being_spoken
+        u = q.utterance_being_played or (q.utterances[0] if q.utterances else None)
+        if u is None or u.id == self._recovered_utterance_id:
+            return False
+        self._recovered_utterance_id = u.id
+        debug(f'Audio sink failed with IOError during utterance {u.id}, recreating it')
+        self._rebuild_audio_sink()
+        return True
 
     def _queue_current_utterance(self) -> None:
         if self._utterances_being_synthesized and not (u := self._utterances_being_synthesized[0]).started:
