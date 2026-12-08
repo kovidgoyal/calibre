@@ -22,6 +22,7 @@ from calibre.utils.xml_parse import safe_xml_fromstring
 from polyglot.binary import as_base64_unicode
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Iterable
     from optparse import Values
 
@@ -54,6 +55,9 @@ class FB2MLizer:
         self.toc: dict[str, dict[str | None, int | str] | None] = {}
         # Used to see whether a new <section> needs to be opened
         self.section_level = 0
+        # Set when a <section> was started for a <body> the TOC points to, the
+        # first element with text in it is used as the <title>
+        self.pending_title = False
 
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to FB2 markup...')
@@ -319,6 +323,7 @@ class FB2MLizer:
             body = root.find(XHTML('body'))
             assert body is not None
             text += self.dump_text(body, stylizer, item)
+            self.pending_title = False
 
             if page_section_open:
                 text.append('</section>')
@@ -473,6 +478,7 @@ class FB2MLizer:
                 # this page (then we use the first non-<body> on the page as a <title>), or
                 # the TOC pointed to a specific element
                 newlevel = 0
+                start_title = False
                 toc_entry = self.toc.get(page.href, None)
                 if toc_entry is not None:
                     if None in toc_entry:
@@ -482,6 +488,9 @@ class FB2MLizer:
                     if not newlevel and elem_tree.attrib.get('id', None) is not None:
                         # only the None key maps to a str
                         newlevel = cast('int | None', toc_entry.get(elem_tree.attrib.get('id', None), None))
+                if self.pending_title and tag != 'body' and hasattr(elem_tree, 'text') and elem_tree.text:
+                    self.pending_title = False
+                    start_title = True
 
                 # Start a new section if necessary
                 if newlevel:
@@ -490,6 +499,14 @@ class FB2MLizer:
                         self.section_level -= 1
                     fb2_out.append('<section>')
                     self.section_level += 1
+                    if tag == 'body':
+                        # The whole page would be the title, use its first
+                        # element with text instead
+                        self.pending_title = True
+                    else:
+                        self.pending_title = False
+                        start_title = True
+                if start_title:
                     fb2_out.append('<title>')
                     tags.append('title')
             if self.section_level == 0:
@@ -600,3 +617,63 @@ class FB2MLizer:
                 self.in_p = False
 
         return text
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from calibre.ebooks.conversion.plumber import Plumber
+    from calibre.utils.logging import DevNull
+
+    def convert(files: dict[str, str], toc: dict[str, str], *recommendations: tuple[str, object, int]) -> _Element:
+        with TemporaryDirectory() as tdir:
+            base = Path(tdir)
+            manifest, spine, nav = [], [], []
+            for i, (name, body) in enumerate(files.items()):
+                (base / name).write_text(f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head>{body}</html>', encoding='utf-8')
+                manifest.append(f'<item id="i{i}" href="{name}" media-type="application/xhtml+xml"/>')
+                spine.append(f'<itemref idref="i{i}"/>')
+            for i, (href, title) in enumerate(toc.items()):
+                nav.append(f'<navPoint id="n{i}" playOrder="{i + 1}"><navLabel><text>{title}</text></navLabel><content src="{href}"/></navPoint>')
+            (base / 'toc.ncx').write_text(
+                '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head/><docTitle><text>t</text></docTitle>'
+                f'<navMap>{"".join(nav)}</navMap></ncx>',
+                encoding='utf-8',
+            )
+            (base / 'content.opf').write_text(
+                '<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">'
+                '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>t</dc:title><dc:identifier id="id">x</dc:identifier></metadata>'
+                f'<manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>{"".join(manifest)}</manifest>'
+                f'<spine toc="ncx">{"".join(spine)}</spine></package>',
+                encoding='utf-8',
+            )
+            dest = base / 'output.fb2'
+            plumber = Plumber(str(base / 'content.opf'), str(dest), DevNull())
+            plumber.merge_ui_recommendations(list(recommendations))
+            plumber.run()
+            return safe_xml_fromstring(dest.read_bytes())
+
+    def sections(root: _Element) -> list[tuple[str, str]]:
+        def text(elems: list[_Element]) -> str:
+            return ' '.join(' '.join(''.join(e.itertext()).split()) for e in elems)
+
+        return [
+            (text(s.xpath('*[local-name()="title"]')), text(s.xpath('*[local-name()="p"]')))
+            for s in root.xpath('//*[local-name()="body"]/*[local-name()="section"]')
+        ]
+
+    class FB2OutputTest(unittest.TestCase):
+        def test_sectionize_toc_body_id(self) -> None:
+            files = {
+                'a.html': '<body id="ch1"><h1>One</h1><p>a</p><p>b</p></body>',
+                'b.html': '<body id="ch2"><h1>Two</h1><p>c</p></body>',
+            }
+            root = convert(files, {'a.html#ch1': 'One', 'b.html#ch2': 'Two'}, ('sectionize', 'toc', 3))
+            self.assertEqual(sections(root), [('One', 'a b'), ('Two', 'c')])
+            files = {'a.html': '<body><h1 id="ch1">One</h1><p>a</p><h1 id="ch2">Two</h1><p>c</p></body>'}
+            root = convert(files, {'a.html#ch1': 'One', 'a.html#ch2': 'Two'}, ('sectionize', 'toc', 3))
+            self.assertEqual(sections(root), [('One', 'a'), ('Two', 'c')])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(FB2OutputTest)
