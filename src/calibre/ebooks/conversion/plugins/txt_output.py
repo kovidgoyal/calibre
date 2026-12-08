@@ -68,14 +68,18 @@ class TXTOutput(OutputFormatPlugin):
                 'the first space before the specified value. If no space is found '
                 'the line will be broken at the space after and will exceed the '
                 'specified value. Also, there is a minimum of 25 characters. '
-                'Use 0 to disable line splitting.'
+                'Use 0 to disable line splitting. Only applies to plain formatting,'
+                ' it is ignored for Markdown and Textile formatting.'
             ),
         ),
         OptionRecommendation(
             name='force_max_line_length',
             recommended_value=False,
             level=OptionRecommendation.LOW,
-            help=_('Force splitting on the max-line-length value when no space is present. Also allows max-line-length to be below the minimum'),
+            help=_(
+                'Force splitting on the max-line-length value when no space is present. Also allows max-line-length to be below the minimum.'
+                ' Only applies to plain formatting, it is ignored for Markdown and Textile formatting.'
+            ),
         ),
         OptionRecommendation(
             name='txt_output_formatting',
