@@ -45,8 +45,9 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
             '''\
 %prog add_custom_column [options] label name datatype
 
-Create a custom column. label is the machine friendly name of the column. Should
-not contain spaces or colons. name is the human friendly name of the column.
+Create a custom column. label is the machine friendly name of the column. It must
+start with a letter and contain only lower case letters, digits and underscores.
+name is the human friendly name of the column, it can contain spaces.
 datatype is one of: {0}
 '''
         ).format(', '.join(sorted(CUSTOM_DATA_TYPES)))
@@ -56,7 +57,7 @@ datatype is one of: {0}
         '--is-multiple',
         default=False,
         action='store_true',
-        help=_('This column stores tag like data (i.e. multiple comma separated values). Only applies if datatype is text.'),
+        help=_('This column stores tag like data (i.e. multiple comma separated values). Only applies if datatype is text or composite.'),
     )
     parser.add_option(
         '--display',
