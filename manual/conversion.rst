@@ -888,7 +888,9 @@ Headers and Footers
 ^^^^^^^^^^^^^^^^^^^^
 You can insert arbitrary headers and footers on each page of the PDF by
 specifying header and footer templates. Templates are just snippets of HTML
-code that get rendered in the header and footer locations. For example, to
+code that get rendered in the header and footer locations. Note that header and
+footer templates only apply to text based books. Comics, such as CBZ files,
+are written directly as page images, so these templates are ignored for them. For example, to
 display page numbers centered at the bottom of every page, in green, use the following
 footer template::
 
