@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from calibre import fit_image
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.conversion.plumber import OptionValues
@@ -56,12 +57,6 @@ class RescaleImages:
                 page_height = no_scale_size
         for item in self.oeb.manifest:
             if item.media_type.startswith('image'):
-                ext = item.media_type.split('/')[-1].upper()
-                if ext == 'JPG':
-                    ext = 'JPEG'
-                if ext not in ('PNG', 'JPEG', 'GIF'):
-                    ext = 'JPEG'
-
                 raw = item.data
                 if hasattr(raw, 'xpath') or not raw:
                     # Probably an svg image
@@ -72,6 +67,10 @@ class RescaleImages:
                 except Exception:
                     continue
                 width, height = img.size
+                # Save the rescaled image in the same format, so that it
+                # matches the media type and filename of the item and keeps
+                # any transparency
+                fmt = img.format
 
                 try:
                     if self.check_colorspaces and img.mode == 'CMYK':
@@ -81,7 +80,9 @@ class RescaleImages:
                     self.log.exception(f'Failed to convert image {item.href} from CMYK to RGB')
 
                 scaled, new_width, new_height = fit_image(width, height, page_width, page_height)
-                if scaled:
+                if scaled and not fmt:
+                    self.log.warn(f'Not rescaling image of unknown format: {item.href}')
+                elif scaled and fmt:
                     new_width = max(1, new_width)
                     new_height = max(1, new_height)
                     self.log(f'Rescaling image from {width}x{height} to {new_width}x{new_height}', item.href)
@@ -92,9 +93,43 @@ class RescaleImages:
                         continue
                     buf = BytesIO()
                     try:
-                        img.save(buf, ext)
+                        img.save(buf, fmt)
                     except Exception:
                         self.log.exception(f'Failed to rescale image: {item.href}')
                     else:
                         item.data = buf.getvalue()
                         item.unload_data_from_memory()
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from io import BytesIO
+    from optparse import Values
+
+    from PIL import Image
+
+    from calibre.ebooks.oeb.base import OEBBook
+    from calibre.utils.logging import Log
+
+    class RescaleImagesTest(unittest.TestCase):
+        def test_rescaled_images_keep_their_format(self) -> None:
+            oeb = OEBBook(Log(level=Log.ERROR))
+            images = {
+                'rgb.webp': ('image/webp', 'WEBP', Image.new('RGB', (800, 400), (255, 0, 0))),
+                'rgba.webp': ('image/webp', 'WEBP', Image.new('RGBA', (800, 400), (255, 0, 0, 0))),
+                'rgb.png': ('image/png', 'PNG', Image.new('RGB', (800, 400), (255, 0, 0))),
+            }
+            for href, (mt, fmt, img) in images.items():
+                buf = BytesIO()
+                img.save(buf, fmt)
+                oeb.manifest.add(href, href, mt, data=buf.getvalue())
+            dest = Values({'width': 600, 'height': 800, 'dpi': 72})
+            opts = Values({'is_image_collection': False, 'dest': dest, 'margin_left': 0, 'margin_right': 0, 'margin_top': 0, 'margin_bottom': 0})
+            RescaleImages()(oeb, opts, max_size='100x200')
+            for href, (mt, fmt, img) in images.items():
+                data = oeb.manifest.hrefs[href].data
+                assert isinstance(data, bytes)
+                out = Image.open(BytesIO(data))
+                self.assertEqual((out.format, out.size, out.mode), (fmt, (100, 50), img.mode), href)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(RescaleImagesTest)
