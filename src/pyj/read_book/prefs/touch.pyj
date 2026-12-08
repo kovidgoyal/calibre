@@ -16,12 +16,14 @@ from read_book.gestures import (
 )
 from read_book.prefs.utils import create_button_box
 from read_book.touch import GESTURE, GESTURE_NAMES
+from session import session_defaults
 
 CONTAINER = unique_id('touch-settings')
 
 
 def restore_defaults():
     apply_settings_to_ui({})
+    get_container().querySelector('input[name="touch_hold_duration"]').valueAsNumber = session_defaults().touch_hold_duration
 
 
 def get_container():
@@ -114,6 +116,12 @@ def create_touch_panel(container, apply_func, cancel_func):
     c.appendChild(make_setting(GESTURE.forward_zone_tap, aat))
     c.appendChild(make_setting(GESTURE.back_zone_tap, aat))
     c.appendChild(make_setting(GESTURE.long_tap, aat))
+    hold = E.input(type='number', name='touch_hold_duration', id='touch_hold_duration', min='100', max='5000', step='50')
+    hold.valueAsNumber = sd.get('touch_hold_duration')
+    container.appendChild(E.div(
+        style='display:flex; flex-wrap: wrap; align-items: center; gap: 1ex; margin-top: 1ex',
+        E.label('for'='touch_hold_duration', _('Long tap duration (milliseconds):')), hold,
+    ))
     container.appendChild(E.hr(style='margin-top:1ex; margin-bottom: 1ex'))
 
     container.appendChild(E.h2(_('Two finger gestures')))
@@ -175,4 +183,9 @@ def commit_touch(onchange):
     changed = overrides != current_overrides
     if changed:
         sd.set('gesture_overrides', overrides)
+    control = get_container().querySelector('input[name="touch_hold_duration"]')
+    if control.validity.valid and not isNaN(control.valueAsNumber) and control.valueAsNumber is not sd.get('touch_hold_duration'):
+        sd.set('touch_hold_duration', control.valueAsNumber)
+        changed = True
+    if changed:
         onchange()

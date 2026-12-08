@@ -36,6 +36,7 @@ def update_settings(settings):
     opts.reverse_page_turn_zones = v'!!settings.reverse_page_turn_zones'
     opts.user_stylesheet = settings.user_stylesheet
     opts.gesture_overrides = settings.gesture_overrides
+    opts.touch_hold_duration = max(100, min(parseInt(settings.touch_hold_duration) or 750, 5000))
 
 update_settings()
 

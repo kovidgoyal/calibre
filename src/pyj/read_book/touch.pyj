@@ -8,11 +8,17 @@ from read_book.globals import get_boss, ltr_page_progression, ui_operations
 from read_book.settings import opts
 from read_book.viewport import get_unit_size_in_pixels, scroll_viewport
 
-HOLD_THRESHOLD = 750  # milliseconds
+HOLD_THRESHOLD = 750  # milliseconds, default for opts.touch_hold_duration
 TAP_THRESHOLD = 8  # pixels
 SWIPE_THRESHOLD = 64  # pixels
 TAP_LINK_THRESHOLD = 5  # pixels
 PINCH_THRESHOLD = 20  # pixels
+
+
+def hold_threshold():
+    return opts.touch_hold_duration or HOLD_THRESHOLD
+
+
 GESTURE = {k: k for k in v"""[
     'back_zone_tap',
     'forward_zone_tap',
@@ -82,7 +88,12 @@ def copy_touch(t):
     return {
         'identifier': touch_id(t),
         'page_x': [t.pageX], 'page_y': [t.pageY], 'viewport_x': [t.clientX], 'viewport_y': [t.clientY],
-        'active': True, 'mtimes': [now], 'ctime': now, 'is_held': False, 'x_velocity': 0, 'y_velocity': 0
+        'active': True, 'mtimes': [now], 'ctime': now, 'is_held': False, 'x_velocity': 0, 'y_velocity': 0,
+        # Position and time of the last movement of at least TAP_THRESHOLD.
+        # Holds are measured from it, so that the small movements touchscreens
+        # (E Ink ones in particular) report for a finger held still do not
+        # restart the hold timer.
+        'anchor_x': t.clientX, 'anchor_y': t.clientY, 'anchor_time': now,
     }
 
 
@@ -91,6 +102,8 @@ def update_touch(t, touch):
     t.mtimes.push(now)
     t.page_x.push(touch.pageX), t.page_y.push(touch.pageY)
     t.viewport_x.push(touch.clientX), t.viewport_y.push(touch.clientY)
+    if max(abs(touch.clientX - t.anchor_x), abs(touch.clientY - t.anchor_y)) >= TAP_THRESHOLD:
+        t.anchor_x, t.anchor_y, t.anchor_time = touch.clientX, touch.clientY, now
 
 
 def max_displacement(points):
@@ -232,7 +245,7 @@ class TouchHandler:
             found_hold = False
             for touchid in self.ongoing_touches:
                 touch = self.ongoing_touches[touchid]
-                if touch.active and now - touch.mtimes[-1] > HOLD_THRESHOLD:
+                if touch.active and now - touch.anchor_time > hold_threshold():
                     touch.is_held = True
                     found_hold = True
             if found_hold:
@@ -317,7 +330,7 @@ class BookTouchHandler(TouchHandler):
     def handle_gesture(self, gesture):
         if gesture.type is GESTURE.tap:
             if gesture.is_held:
-                if not self.for_side_margin and not self.handled_tap_hold and window.performance.now() - gesture.start_time >= HOLD_THRESHOLD:
+                if not self.for_side_margin and not self.handled_tap_hold and window.performance.now() - gesture.start_time >= hold_threshold():
                     self.handled_tap_hold = True
                     gesture.type = GESTURE.long_tap
                     get_boss().handle_gesture(gesture)

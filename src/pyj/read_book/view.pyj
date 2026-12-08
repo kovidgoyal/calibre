@@ -1102,6 +1102,7 @@ class View:
             'scroll_stop_boundaries': sd.get('scroll_stop_boundaries'),
             'reverse_page_turn_zones': sd.get('reverse_page_turn_zones'),
             'gesture_overrides': sd.get('gesture_overrides'),
+            'touch_hold_duration': sd.get('touch_hold_duration'),
         }
 
     def show_name(self, name, initial_position=None, animated=False):
