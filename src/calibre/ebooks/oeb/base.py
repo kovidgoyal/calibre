@@ -284,6 +284,52 @@ def itercsslinks(raw: str) -> Iterator[tuple[str, int]]:
 
 
 _link_attrs = set(html.defs.link_attrs) | {XLINK('href'), 'poster', 'altimg'}  # type: ignore
+# Tags whose srcset attribute is a list of image candidates, see
+# https://html.spec.whatwg.org/multipage/images.html#srcset-attributes
+SRCSET_TAGS = frozenset(('img', 'source'))
+
+
+def iter_srcset(value: str) -> Iterator[tuple[str, int, str]]:
+    """Iterate over the image candidates in the value of a srcset attribute,
+    yielding (url, offset of url in value, descriptors) for each candidate."""
+    i, n = 0, len(value)
+    while i < n:
+        while i < n and (value[i].isspace() or value[i] == ','):
+            i += 1
+        if i >= n:
+            break
+        start = i
+        while i < n and not value[i].isspace():
+            i += 1
+        url, descriptors = value[start:i], ''
+        if url.endswith(','):
+            # A URL followed immediately by a comma has no descriptors
+            url = url.rstrip(',')
+        else:
+            end = value.find(',', i)
+            if end < 0:
+                end = n
+            descriptors = ' '.join(value[i:end].split())
+            i = end
+        if url:
+            yield url, start, descriptors
+
+
+def rewrite_srcset(value: str, link_repl_func: Callable[[str], str | None]) -> str | None:
+    """Rewrite the URLs of the image candidates in a srcset attribute value,
+    preserving their descriptors. Candidates for which link_repl_func returns
+    None are removed. Returns None if no candidates remain."""
+    candidates: list[str] = []
+    changed = False
+    for url, pos, descriptors in iter_srcset(value):
+        new_url = link_repl_func(url)
+        if new_url != url:
+            changed = True
+        if new_url is not None:
+            candidates.append(f'{new_url} {descriptors}' if descriptors else new_url)
+    if not changed:
+        return value
+    return ', '.join(candidates) or None
 
 
 def iterlinks(root: etree._Element, find_links_in_css: bool = True) -> Iterator[tuple[etree._Element, str | None, str, int]]:
@@ -326,6 +372,9 @@ def iterlinks(root: etree._Element, find_links_in_css: bool = True) -> Iterator[
             for attr in attribs:
                 if attr in _link_attrs:
                     yield (el, attr, attribs[attr], 0)
+            if tag in SRCSET_TAGS and (srcset := attribs.get('srcset')):
+                for url, pos, descriptors in iter_srcset(srcset):
+                    yield (el, 'srcset', url, pos)
 
         if not find_links_in_css:
             continue
@@ -392,6 +441,10 @@ def rewrite_links(root: etree._Element, link_repl_func: Callable[[str], str | No
     if resolve_base_href:
         _resolve_base_href(root)
     for el, attrib, link, pos in iterlinks(root, find_links_in_css=False):
+        if attrib == 'srcset':
+            # Handled below, as replacing a candidate can change the
+            # offsets of the others
+            continue
         new_link = link_repl_func(link.strip())
         if new_link == link:
             continue
@@ -421,6 +474,13 @@ def rewrite_links(root: etree._Element, link_repl_func: Callable[[str], str | No
             tag = el.tag
         except UnicodeDecodeError:
             continue
+
+        if isinstance(tag, str) and (srcset := el.get('srcset')) and barename(tag).lower() in SRCSET_TAGS:
+            new_srcset = rewrite_srcset(srcset, link_repl_func)
+            if new_srcset is None:
+                del el.attrib['srcset']
+            elif new_srcset != srcset:
+                el.set('srcset', new_srcset)
 
         if tag in (XHTML('style'), SVG('style')) and el.text and (_css_url_re.search(el.text) is not None or '@import' in el.text):
             # A link replaced by None, which has no meaning in CSS, is left as it is

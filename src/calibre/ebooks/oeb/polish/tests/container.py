@@ -12,7 +12,7 @@ from lxml import etree
 from calibre import CurrentDir
 from calibre.ebooks.oeb.polish.container import OCF_NS, clone_container
 from calibre.ebooks.oeb.polish.container import get_container as _gc
-from calibre.ebooks.oeb.polish.replace import rationalize_folders, rename_files
+from calibre.ebooks.oeb.polish.replace import rationalize_folders, remove_links_to, rename_files
 from calibre.ebooks.oeb.polish.split import do_split, merge, split, split_at_body_children
 from calibre.ebooks.oeb.polish.tests.base import BaseTest, get_simple_book, get_split_book
 from calibre.ptempfile import TemporaryDirectory, TemporaryFile
@@ -191,6 +191,31 @@ class ContainerTests(BaseTest):
         c = new_container()
         rename_files(c, {'index_split_000.html': 'Index_split_000.html'})
         self.check_links(c)
+
+        # Test renaming of images in srcset
+        c = new_container()
+        text = 'index_split_000.html'
+
+        def img_in(name: str) -> etree._Element:
+            root = c.parsed(name)
+            assert isinstance(root, etree._Element)
+            return root.xpath('//*[local-name()="img"]')[-1]
+
+        root = c.parsed(text)
+        assert isinstance(root, etree._Element)
+        body = root.xpath('//*[local-name()="body"]')[0]
+        img = body.makeelement(body.tag.replace('body', 'img'), src='cover.png', srcset='cover.png 1x,marked.png  2x , light_wood.png')
+        body.append(img)
+        c.dirty(text)
+        rename_files(c, {text: 'text/renamed.html', 'marked.png': 'images/large img.png', 'light_wood.png': 'wood.png'})
+        self.check_links(c)
+        img = img_in('text/renamed.html')
+        self.assertEqual(img.get('src'), '../cover.png')
+        self.assertEqual(img.get('srcset'), '../cover.png 1x, ../images/large%20img.png 2x, ../wood.png')
+        # Removing links to a file removes only its srcset candidate
+        remove_links_to(c, lambda name, href, frag: name == 'wood.png')
+        img = img_in('text/renamed.html')
+        self.assertEqual(img.get('srcset'), '../cover.png 1x, ../images/large%20img.png 2x')
 
         # self.run_external_tools(c, vim=True)
 
