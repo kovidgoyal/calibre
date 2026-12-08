@@ -237,8 +237,12 @@ class BasicNewsRecipe(Recipe):
     #:
     #: will match all URLs that have `page=some number` in them.
     #:
-    #: Only one of :attr:`BasicNewsRecipe.match_regexps` or
-    #: :attr:`BasicNewsRecipe.filter_regexps` should be defined.
+    #: You can use both :attr:`BasicNewsRecipe.match_regexps` and
+    #: :attr:`BasicNewsRecipe.filter_regexps` together. In that case,
+    #: :attr:`BasicNewsRecipe.filter_regexps` is checked first and any link that
+    #: matches it is excluded. Of the remaining links, all are followed if
+    #: :attr:`BasicNewsRecipe.match_regexps` is empty, otherwise only links that
+    #: match at least one of its patterns are followed.
     match_regexps = []
 
     #: List of regular expressions that determines which links to ignore.
@@ -249,8 +253,12 @@ class BasicNewsRecipe(Recipe):
     #:
     #: will remove all URLs that have `ads.doubleclick.net` in them.
     #:
-    #: Only one of :attr:`BasicNewsRecipe.match_regexps` or
-    #: :attr:`BasicNewsRecipe.filter_regexps` should be defined.
+    #: You can use both :attr:`BasicNewsRecipe.match_regexps` and
+    #: :attr:`BasicNewsRecipe.filter_regexps` together. In that case,
+    #: :attr:`BasicNewsRecipe.filter_regexps` is checked first and any link that
+    #: matches it is excluded. Of the remaining links, all are followed if
+    #: :attr:`BasicNewsRecipe.match_regexps` is empty, otherwise only links that
+    #: match at least one of its patterns are followed.
     filter_regexps = []
 
     #: Recipe specific options to control the conversion of the downloaded
