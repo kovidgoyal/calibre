@@ -557,8 +557,13 @@ class RecursiveFetcher:
                 if nurl in self.filemap:
                     self.localize_link(tag, 'href', self.filemap[nurl])
                     continue
-                if self.files > self.max_files:
-                    return res
+                if recursion_level > 0:
+                    # Count each linked file before descending into it, so
+                    # that the limit applies to the whole chain of links.
+                    # The starting URL is not counted.
+                    if self.files >= self.max_files:
+                        return res
+                    self.files += 1
                 linkdir = 'link' + str(c) if into_dir else ''
                 linkdiskpath = os.path.join(diskpath, linkdir)
                 if not os.path.exists(linkdiskpath):
@@ -626,7 +631,6 @@ class RecursiveFetcher:
                     self.log.exception('Could not fetch link', iurl)
                 finally:
                     self.current_dir = diskpath
-                    self.files += 1
         finally:
             self.current_dir = prev_dir
         if self.show_progress:
@@ -668,7 +672,7 @@ def option_parser(usage: str | None = None) -> OptionParser:
         default=sys.maxsize,
         type='int',
         dest='max_files',
-        help=_('The maximum number of files to download. This only applies to files from <a href> tags. Default is %default'),
+        help=_('The maximum number of files to download. This only applies to files from <a href> tags, the starting URL is not counted. Default is %default'),
     )
     parser.add_option(
         '--delay',
