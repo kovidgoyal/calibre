@@ -730,17 +730,24 @@ class CatalogPlugin(Plugin):  # {{{
     ) -> object:
         """
         Run the plugin. Must be implemented in subclasses.
-        It should generate the catalog in the format specified
-        in file_types, returning the absolute path to the
-        generated catalog file. If an error is encountered
+        It must generate the catalog in the format specified
+        in file_types and write the finished catalog to
+        ``path_to_output``. If an error is encountered
         it should raise an Exception.
 
-        The generated catalog file should be created with the
-        :meth:`temporary_file` method.
+        You can use the :meth:`temporary_file` method to create
+        intermediate files, but the finished catalog must be
+        written to ``path_to_output``.
 
-        :param path_to_output: Absolute path to the generated catalog file.
-        :param opts: A dictionary of keyword arguments
-        :param db: A LibraryDatabase2 object
+        Return None on success. In the GUI, a non-empty return
+        value is interpreted as a list of diagnostic messages,
+        the first entry being the title of the dialog used to
+        display the remaining messages.
+
+        :param path_to_output: Absolute path to which the generated catalog must be written.
+        :param opts: An options object, with the options available as attributes, for example: ``opts.verbose``
+        :param db: A LibraryDatabase object
+        :param notification: A callable used to report progress
         """
         # Default implementation does nothing
         raise NotImplementedError('CatalogPlugin.generate_catalog() default method, should be overridden in subclass')
