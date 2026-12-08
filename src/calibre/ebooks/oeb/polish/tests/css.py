@@ -17,6 +17,8 @@ from calibre.ebooks.oeb.polish.tests.base import BaseTest
 from calibre.ebooks.oeb.polish.tests.structure import cmi, create_epub
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from calibre.ebooks.oeb.polish.container import Container
 
 counter = count()
@@ -86,6 +88,34 @@ class PolishCSS(BaseTest):
         sheet = c.parsed_stylesheet('s.css')
         # Merged in the same list of rules only
         self.assertEqual(sheet.css_text, 'p {\n  x: 1;\n  y: 2;\n}\n@media print {\n  p {\n    x: 1;\n    y: 2;\n  }\n}')
+
+    def test_merging_preserves_cascade(self) -> None:
+        from calibre.ebooks.oeb.polish.css import merge_identical_properties, merge_identical_selectors
+
+        c = self.container({'a.html': html('<p>x</p>')})
+
+        def selectors(css: str, func: Callable[[Stylesheet], int]) -> list[str]:
+            sheet = c.parse_stylesheet(css)
+            func(sheet)
+            return self.style_rules(sheet)
+
+        # A conflicting rule in between prevents merging
+        ms, mp = merge_identical_selectors, merge_identical_properties
+        self.assertEqual(selectors('.a { font-style: italic } .b { font-weight: normal } .a { font-weight: bold }', ms), ['.a', '.b', '.a'])
+        self.assertEqual(selectors('.a { font-style: italic } .b { font: 1em serif } .a { font-weight: bold }', merge_identical_selectors), ['.a', '.b', '.a'])
+        self.assertEqual(selectors('.a { font-weight: bold } .b { font-weight: normal } .c { font-weight: bold }', mp), ['.a', '.b', '.c'])
+        self.assertEqual(selectors('.a { color: red } @media print { .b { color: blue } } .a { x: y }', merge_identical_selectors), ['.a', '.b', '.a'])
+        # Rules in between that do not conflict do not prevent merging
+        self.assertEqual(selectors('.a { font-style: italic } .b { color: red } .a { font-weight: bold }', merge_identical_selectors), ['.a', '.b'])
+        self.assertEqual(selectors('.a { font-weight: bold } .b { color: red } .c { font-weight: bold }', merge_identical_properties), ['.a, .c', '.b'])
+        # A merged rule can no longer be merged across the conflicting rule, but
+        # the later rules can still be merged with each other
+        self.assertEqual(selectors('.a { x: 1 } .b { x: 2 } .a { x: 3 } .a { y: 4 }', merge_identical_selectors), ['.a', '.b', '.a'])
+        # Merged properties come after shorthands that would override them
+        sheet = c.parse_stylesheet('.a { font-weight: normal; font: italic 1em serif } .a { font-weight: bold }')
+        merge_identical_selectors(sheet)
+        style = next(iter(sheet.rules)).style
+        self.assertEqual([p.name for p in style], ['font', 'font-weight'])
 
     def test_filter_and_rename(self) -> None:
         from calibre.ebooks.oeb.polish.css import filter_css, rename_class, rename_ids_in_css, sort_sheet

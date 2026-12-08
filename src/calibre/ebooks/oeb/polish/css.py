@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2014, Kovid Goyal <kovid at kovidgoyal.net>
 
-from collections import defaultdict
+import re
 from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
@@ -17,7 +17,7 @@ from calibre.utils.icu import numeric_sort_key
 from calibre.utils.localization import _, ngettext
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator, Mapping
+    from collections.abc import Collection, Hashable, Iterable, Iterator, Mapping
 
     from kgcss import Rule, RuleList, Selector
     from lxml.etree import _Element
@@ -97,52 +97,91 @@ def get_imported_sheets(
 
 def merge_declarations(first: DeclarationBlock, second: DeclarationBlock) -> None:
     for prop in second:
+        # Remove first so that the property is placed after any shorthand
+        # properties in first that it would otherwise be overridden by
+        first.remove(prop.name)
         first.set_property(prop)
 
 
-def merge_identical_selectors(sheet: Stylesheet) -> int:
-    "Merge rules that have identical selectors, in the same list of rules"
+#: Rules that do not contain style declarations, and so cannot change the cascade
+NON_CASCADING_RULE_TYPES = frozenset((RuleType.FONT_FACE, RuleType.PAGE, RuleType.CHARSET, RuleType.NAMESPACE, RuleType.IMPORT, RuleType.COMMENT))
+VENDOR_PREFIX_PAT = re.compile(r'^-[a-z]+-')
+
+
+def property_families(style: DeclarationBlock) -> set[str]:
+    """The families of the properties in style, used to check if two
+    declarations could conflict. Shorthand and longhand properties, such as
+    font and font-weight, and vendor prefixed properties are in the same family."""
+    ans = set()
+    for prop in style:
+        name = prop.name.lower()
+        ans.add(name if name.startswith('--') else VENDOR_PREFIX_PAT.sub('', name).partition('-')[0])
+    return ans
+
+
+def can_move_across(rules: Iterable[Rule], families: set[str]) -> bool:
+    """Whether declarations with the specified property families can be moved
+    across rules, without changing the result of the cascade"""
+    for rule in rules:
+        if isinstance(rule, StyleRule) and not rule.rules:
+            if families & property_families(rule.style):
+                return False
+        elif rule.type not in NON_CASCADING_RULE_TYPES:
+            return False
+    return True
+
+
+def merge_rules(sheet: Stylesheet, key_for_rule: Callable[[StyleRule], Hashable], merge: Callable[[StyleRule, StyleRule], None]) -> tuple[int, int]:
+    """Merge rules having the same key into the first such rule, in the same
+    list of rules. Rules are merged only when the cascade order is preserved,
+    that is, when no rule in between could conflict with the moved declarations.
+    Returns the number of rules removed and the number of rules they were merged into."""
     num_removed = 0
+    targets_merged_into: set[int] = set()
     for rules in rule_lists(sheet):
-        selector_map: defaultdict[str, list[StyleRule]] = defaultdict(list)
-        for rule in rules.of_type(RuleType.STYLE):
-            # Merging moves declarations only, not nested rules
-            if not rule.rules:
-                selector_map[rule.selector_text].append(rule)
-        for rule_group in selector_map.values():
-            for rule in rule_group[1:]:
-                merge_declarations(rule_group[0].style, rule.style)
+        items = list(rules)
+        removed: set[int] = set()
+        targets: dict[Hashable, int] = {}
+        for idx, rule in enumerate(items):
+            # Merging does not move nested rules
+            if not isinstance(rule, StyleRule) or rule.rules:
+                continue
+            key = key_for_rule(rule)
+            t = targets.get(key)
+            if t is not None and can_move_across((items[i] for i in range(t + 1, idx) if i not in removed), property_families(rule.style)):
+                target = items[t]
+                assert isinstance(target, StyleRule)
+                merge(target, rule)
                 rules.remove(rule)
+                removed.add(idx)
                 num_removed += 1
-    return num_removed
+                targets_merged_into.add(id(target))
+            else:
+                targets[key] = idx
+    return num_removed, len(targets_merged_into)
+
+
+def merge_identical_selectors(sheet: Stylesheet) -> int:
+    "Merge rules that have identical selectors, in the same list of rules, when that does not change the cascade"
+    return merge_rules(sheet, lambda rule: rule.selector_text, lambda first, second: merge_declarations(first.style, second.style))[0]
 
 
 def merge_identical_properties(sheet: Stylesheet) -> int:
-    "Merge rules having identical properties, in the same list of rules"
+    "Merge rules having identical properties, in the same list of rules, when that does not change the cascade"
 
-    def declaration_key(declaration: DeclarationBlock) -> tuple[tuple[str, str, str], ...]:
-        return tuple(sorted((prop.name, prop.value_to_css(), prop.priority) for prop in declaration))
+    def declaration_key(rule: StyleRule) -> tuple[tuple[str, str, str], ...]:
+        return tuple(sorted((prop.name, prop.value_to_css(), prop.priority) for prop in rule.style))
 
-    num_merged = 0
-    for rules in rule_lists(sheet):
-        properties_map: defaultdict[tuple[tuple[str, str, str], ...], list[StyleRule]] = defaultdict(list)
-        for rule in rules.of_type(RuleType.STYLE):
-            # Merging moves selectors only, not nested rules
-            if not rule.rules:
-                properties_map[declaration_key(rule.style)].append(rule)
-        for rule_group in properties_map.values():
-            if len(rule_group) < 2:
-                continue
-            num_merged += len(rule_group)
-            selectors = rule_group[0].selectors
-            seen = {s.text for s in selectors}
-            for rule in rule_group[1:]:
-                for s in rule.selectors:
-                    if s.text not in seen:
-                        seen.add(s.text)
-                        selectors.append(s)
-                rules.remove(rule)
-    return num_merged
+    def merge(first: StyleRule, second: StyleRule) -> None:
+        selectors = first.selectors
+        seen = {s.text for s in selectors}
+        for s in second.selectors:
+            if s.text not in seen:
+                seen.add(s.text)
+                selectors.append(s)
+
+    num_removed, num_targets = merge_rules(sheet, declaration_key, merge)
+    return num_removed + num_targets
 
 
 def remove_unused_selectors_and_rules(rules: Iterable[StyleRule], removal_stats: dict[str, int], used: UsedSelectors) -> SelectorStatus:
