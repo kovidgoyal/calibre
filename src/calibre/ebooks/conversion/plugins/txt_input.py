@@ -83,6 +83,9 @@ class TXTInput(InputFormatPlugin):
                 '* heuristic: {heuristic}\n'
                 '* textile: {textile}\n'
                 '* markdown: {markdown}\n'
+                'Note that for input files with the extensions .md, .markdown and .textile, '
+                'the formatting type associated with the extension is always used, regardless of this setting. '
+                'To treat such a file as plain text, rename it to have the .txt extension.\n'
                 'To learn more about Markdown see {url}'
             ).format(url='https://daringfireball.net/projects/markdown/', **ui_data['formatting_types']),
         ),

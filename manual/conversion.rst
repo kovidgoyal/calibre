@@ -747,6 +747,10 @@ TXT input supports a number of options to differentiate how paragraphs are detec
     :guilabel:`Formatting style: plain`
         Applies no special formatting to the text, the document is converted to HTML with no other changes.
 
+    Note that for input files with the extensions :file:`.md`, :file:`.markdown` and :file:`.textile`, the
+    formatting style associated with the extension is always used, regardless of the selected formatting style.
+    To treat such a file as plain text, make a copy of it with the :file:`.txt` extension and convert that.
+
 .. _pdfconversion:
 
 Convert PDF documents
