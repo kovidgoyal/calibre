@@ -42,7 +42,9 @@ list of book ids matching the search expression. The output format is useful
 to feed into other commands that accept a list of ids as input.
 
 The search expression can be anything from calibre's powerful search query
-language, for example: %prog search {0}
+language, for example:
+
+    %prog search {0}
 '''
         ).format('author:asimov \'title:"i robot"\'')
     )

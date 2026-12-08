@@ -217,9 +217,14 @@ details and examples.
         usage = usage.replace('%prog', 'calibredb').splitlines()
         cmdline = '    ' + usage[0]
         usage = usage[1:]
-        usage = [re.sub(rf'({cmd})([^a-zA-Z0-9])', r':command:`\1`\2', i) for i in usage]
         lines += ['.. code-block:: none', '', cmdline, '']
-        lines += usage
+        for line in usage:
+            if line.startswith('    calibredb '):
+                # Render example command lines literally so that they can be
+                # copied without smartquotes changing the quotes
+                lines += ['.. code-block:: none', '', line, '']
+            else:
+                lines.append(re.sub(rf'({cmd})([^a-zA-Z0-9])', r':command:`\1`\2', line))
         groups = [(None, None, parser.option_list)]
         lines += ['']
         lines += render_options('calibredb ' + cmd, groups, False)
