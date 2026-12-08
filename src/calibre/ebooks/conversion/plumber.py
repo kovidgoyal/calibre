@@ -383,8 +383,10 @@ class Plumber:
                 recommended_value=50,
                 level=OptionRecommendation.LOW,
                 help=_(
-                    'Maximum number of links to insert into the TOC. Set to 0 '
-                    'to disable. Default is: %default. Links are only added to the '
+                    'Maximum number of links to insert into the TOC. A positive value '
+                    'limits how many links are added. Zero allows any number of links. '
+                    'To skip link collection, set the chapter threshold to zero. '
+                    'Default is: %default. Links are only added to the '
                     'TOC if less than the threshold number of chapters were detected.'
                 ),
             ),
