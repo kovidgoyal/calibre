@@ -46,7 +46,9 @@ exporting files from calibre, this command is useful if you want the files to
 be updated in place. Note that different file formats support different amounts
 of metadata. You can use the special value 'all' for book_id to update metadata
 in all books. You can also specify many book ids separated by spaces and id ranges
-separated by hyphens. For example: %prog embed_metadata 1 2 10-15 23'''
+separated by hyphens. When specifying a range, the last number in the range is
+not included. For example: %prog embed_metadata 1 2 10-15 23 processes the ids
+1, 2, 10 through 14 and 23. Use 10-16 to include id 15.'''
         )
     )
     parser.add_option(
