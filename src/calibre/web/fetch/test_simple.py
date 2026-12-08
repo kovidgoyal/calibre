@@ -28,6 +28,27 @@ class TestRecursiveFetcher(unittest.TestCase):
                 saved = list(Path(dest).rglob('*.xhtml'))
                 self.assertEqual(len(saved), limit + 1, f'max-files: {limit}')
 
+    def test_stylesheet_link_without_type(self) -> None:
+        with TemporaryDirectory('web2disk-test') as tdir:
+            src = Path(tdir) / 'src'
+            src.mkdir()
+            (src / 'site.css').write_text('p { font-style: italic; }')
+            (src / 'alt.css').write_text('p { color: red; }')
+            (src / 'index.html').write_text(
+                '<!doctype html><html><head><link rel="stylesheet" href="site.css"><link rel="icon" href="alt.css"></head><body><p>Test.</p></body></html>'
+            )
+            start = (src / 'index.html').as_uri()
+            dest = os.path.join(tdir, 'saved')
+            opts, _ = option_parser().parse_args(['web2disk', '--base-dir', dest, start])
+            fetcher = create_fetcher(opts, log=Log(level=Log.ERROR))
+            fetcher.show_progress = False
+            fetcher.start_fetch(start)
+            css = list(Path(dest).rglob('*.css'))
+            self.assertEqual(1, len(css))
+            self.assertIn('italic', css[0].read_text())
+            html = next(Path(dest).rglob('*.xhtml')).read_text()
+            self.assertIn(f'stylesheets/{css[0].name}', html)
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestRecursiveFetcher)

@@ -130,6 +130,15 @@ def default_is_link_wanted(url: str, tag: Tag) -> bool:
     raise NotImplementedError()
 
 
+def is_stylesheet_link(tag: Tag) -> bool:
+    """Return True if tag is a <link> whose rel contains the stylesheet token"""
+    if tag.name.lower() != 'link':
+        return False
+    rel = tag.get('rel') or ''
+    tokens = rel.split() if isinstance(rel, str) else [str(x) for x in rel]
+    return 'stylesheet' in (t.lower() for t in tokens)
+
+
 class RecursiveFetcher:
     LINK_FILTER = tuple(re.compile(i, re.IGNORECASE) for i in (r'.exe\s*$', r'.mp3\s*$', r'.ogg\s*$', r'^\s*mailto:', r'^\s*$'))
     # ADBLOCK_FILTER = tuple(re.compile(i, re.IGNORECASE) for it in
@@ -369,7 +378,7 @@ class RecursiveFetcher:
             try:
                 mtype = cast('str', tag['type'])
             except KeyError:
-                mtype = 'text/css' if tag.name.lower() == 'style' else ''
+                mtype = 'text/css' if tag.name.lower() == 'style' or is_stylesheet_link(tag) else ''
             if mtype.lower() != 'text/css':
                 continue
             if tag.has_attr('href'):
