@@ -16,7 +16,7 @@ The language is built around the notion of a `template`, which specifies which b
 Basic templates
 ---------------
 
-A basic template consists of one or more ``template expressions``. A ``template expression`` consists of text and names in curly brackets (``{}``) that is replaced by the corresponding metadata from the book being processed. For example, the default template in calibre used for saving books to device has 4 ``template expressions``::
+A basic template consists of one or more ``template expressions``. A ``template expression`` consists of text and names in curly brackets (``{}``) that is replaced by the corresponding metadata from the book being processed. For example, the default template in calibre used for saving books to disk has 4 ``template expressions``::
 
     {author_sort}/{title}/{title} - {authors}
 
