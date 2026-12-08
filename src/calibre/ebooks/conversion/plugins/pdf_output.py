@@ -55,9 +55,10 @@ class PDFOutput(OutputFormatPlugin):
             recommended_value='letter',
             level=OptionRecommendation.LOW,
             choices=PAPER_SIZES,
-            help=_('The size of the paper. This size will be overridden when a non default output profile is used. Default is letter. Choices are {}').format(
-                ', '.join(PAPER_SIZES)
-            ),
+            help=_(
+                'The size of the paper. This size will be overridden by a valid custom size or, when the option to use the'
+                ' page size of the output profile is enabled, by the size of a non default output profile. Default is letter. Choices are {}'
+            ).format(', '.join(PAPER_SIZES)),
         ),
         OptionRecommendation(
             name='custom_size',
