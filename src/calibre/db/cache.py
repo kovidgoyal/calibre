@@ -1955,7 +1955,7 @@ class Cache:
     ) -> bytes | str | SpooledTemporaryFile | None:
         """
         Return the e-book format as a bytestring or `None` if the format doesn't exist,
-        or we don't have permission to write to the e-book file.
+        its file is missing, or we don't have permission to write to the e-book file.
 
         :param as_file: If True the e-book format is returned as a file object. Note
                         that the file object is a SpooledTemporaryFile, so if what you want to
@@ -1987,16 +1987,21 @@ class Cache:
                     pass
                 ret = os.path.join(d, fname)
                 try:
-                    self.copy_format_to(book_id, fmt, ret)
+                    if not self.copy_format_to(book_id, fmt, ret):
+                        # The file of the format is missing
+                        return None
                 except NoSuchFormat:
                     return None
             else:
                 with PersistentTemporaryFile(ext) as pt:
                     try:
-                        self.copy_format_to(book_id, fmt, pt)
+                        copied = self.copy_format_to(book_id, fmt, pt)
                     except NoSuchFormat:
-                        return None
+                        copied = False
                     ret = pt.name
+                if not copied:
+                    os.remove(ret)
+                    return None
         elif as_file:
             with self.safe_read_lock:
                 try:
@@ -2007,8 +2012,10 @@ class Cache:
 
             ret = SpooledTemporaryFile(SPOOL_SIZE)
             try:
-                self.copy_format_to(book_id, fmt, ret)
+                copied = self.copy_format_to(book_id, fmt, ret)
             except NoSuchFormat:
+                copied = False
+            if not copied:
                 ret.close()
                 return None
             ret.seek(0)
@@ -2018,7 +2025,9 @@ class Cache:
         else:
             buf = BytesIO()
             try:
-                self.copy_format_to(book_id, fmt, buf)
+                if not self.copy_format_to(book_id, fmt, buf):
+                    # The file of the format is missing
+                    return None
             except NoSuchFormat:
                 return None
 

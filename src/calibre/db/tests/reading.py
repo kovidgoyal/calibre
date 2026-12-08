@@ -3,6 +3,7 @@
 
 import datetime
 import os
+import shutil
 import unittest
 from io import BytesIO
 from time import time
@@ -834,6 +835,19 @@ class ReadingTest(BaseTest):
         os.rename(path, changed_path)
         self.assertEqual(cache.format_abspath(1, fmt), path)
         self.assertFalse(os.path.exists(changed_path))
+
+        # A registered format whose file is missing is returned as None
+        changed_path = os.path.join(self.mkdtemp(), os.path.basename(path))
+        shutil.move(path, changed_path)
+        try:
+            self.assertIn(fmt, cache.formats(1, verify_formats=False))
+            self.assertIsNone(cache.format(1, fmt))
+            self.assertIsNone(cache.format(1, fmt, as_file=True))
+            self.assertIsNone(cache.format(1, fmt, as_path=True))
+            self.assertIsNone(cache.format(1, fmt, as_path=True, preserve_filename=True))
+        finally:
+            shutil.move(changed_path, path)
+        self.assertTrue(cache.format(1, fmt))
 
     # }}}
 
