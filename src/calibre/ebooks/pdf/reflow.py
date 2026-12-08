@@ -2334,9 +2334,12 @@ class Page:
             region.collect_stats()
             region.linearize()
 
-    def to_html(self) -> list[str]:
+    def to_html(self, follows_heading: bool = False) -> list[str]:
         # If ans.append is used, newlines are inserted between each element
         ans: list[str] = []
+        # Whether the last element output is an h1 or h2, which is so across
+        # pages when follows_heading is True
+        prev_heading = follows_heading
         iind = 0
         itop = 0
         ilen = len(self.imgs)
@@ -2356,12 +2359,20 @@ class Page:
                 ans[-1] += self.imgs[iind].to_html()
                 ans[-1] += '</p>'
                 iind += 1
+                prev_heading = False
             if text.blank_line_before > 0:
                 ans.append('<p style="text-align:center">&#160;</p>')
+                prev_heading = False
             ans.append(f'<{text.tag}')
-            # The class lets calibre find a heading of the layout, in any language, as a chapter for the Table of Contents
-            if text.tag in ('h1', 'h2'):
+            is_heading = text.tag in ('h1', 'h2')
+            # The class lets calibre find a heading of the layout, in any
+            # language, as a chapter for the Table of Contents. Not for a
+            # heading right after another one, such as the author after the
+            # title, as calibre puts a page break before every chapter, and
+            # keeps adjacent headings together only when they are not chapters
+            if is_heading and not prev_heading:
                 ans[-1] += ' class="chapter"'
+            prev_heading = is_heading
             # Should be only for Headings, but there is no guarantee that the heading will be recognised
             # So put in an ID once per page in case the Contents references it
             #   and  text.tag[0] == 'h'
@@ -2391,6 +2402,7 @@ class Page:
             ans[-1] += f'</{text.tag}>'  # Closing tag
             if text.blank_line_after > 0:
                 ans.append('<p style="text-align:center">&#160;</p>')
+                prev_heading = False
 
         # Any remaining images
         while iind < ilen:
@@ -3509,10 +3521,16 @@ class PDFDocument:
             '</head>',
         ]
         body: list[str] = []
+        follows_heading = False
         for page in self.pages:
-            body.extend(page.to_html())
+            html_elements = page.to_html(follows_heading)
+            body.extend(html_elements)
+            # A page without elements leaves the previous heading adjacent to the next page
+            if html_elements:
+                follows_heading = html_elements[-1].startswith(('<h1', '<h2'))
             if page.page_break_after:
                 body += ['<div style="page-break-after:always"></div>']
+                follows_heading = False
         # Without this right-to-left text renders with its punctuation in the
         # wrong places, as the reading system assumes left-to-right paragraphs
         raw_body = '\n'.join(body)

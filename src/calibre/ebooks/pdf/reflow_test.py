@@ -1201,6 +1201,16 @@ class TestPageBoundaries(unittest.TestCase):
                 self.assertRegex(self.convert([page]), rf'<{tag} class="chapter"[^>]*>[^\n]*{re.escape(title)}')
         page = self.body_lines(223, 8)
         self.assertNotIn('class="chapter"', self.convert([page]))
+        # A heading right after another one, on the same page or the next, is
+        # not a chapter, so that calibre does not put a page break between them
+        for pages in (
+            [[(750, 223, 300, 'Part One', 0), (700, 280, 400, 'Chapter One', 0)] + self.body_lines(350, 8)],
+            [self.body_lines(223, 8) + [(750, 600, 300, 'Part One', 0)], [(700, 223, 400, 'Chapter One', 0)] + self.body_lines(300, 8)],
+        ):
+            with self.subTest(pages=len(pages)):
+                html = self.convert(pages)
+                self.assertRegex(html, r'<h1 class="chapter"[^>]*>Part One')
+                self.assertRegex(html, r'<h2(?! class="chapter")[^>]*>Chapter One')
 
     def test_lines_that_are_not_titles(self) -> None:
         # Poems in scripts without capital letters are often centered, and a line without letters is a scene break, so they stay paragraphs
