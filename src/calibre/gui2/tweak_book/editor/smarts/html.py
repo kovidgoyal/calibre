@@ -355,7 +355,9 @@ def set_style_property(tag: Tag, property_name: str, value: str, editor: TextEdi
         c.insertText(f'"{css(d)}"')
 
 
-entity_pat = re.compile(r'&(#{0,1}[a-zA-Z0-9]{1,8});$')
+# The longest named HTML entity is &CounterClockwiseContourIntegral; with 31 characters in its name
+MAX_ENTITY_NAME_LENGTH = 31
+entity_pat = re.compile(r'&(#{0,1}[a-zA-Z0-9]{1,' + str(MAX_ENTITY_NAME_LENGTH) + '});$')
 
 
 class Smarts(NullSmarts):
@@ -809,7 +811,7 @@ class Smarts(NullSmarts):
     def replace_possible_entity(self, editor: TextEdit) -> None:
         c = editor.textCursor()
         c.insertText(';')
-        c.setPosition(c.position() - min(c.positionInBlock(), 10), QTextCursor.MoveMode.KeepAnchor)
+        c.setPosition(c.position() - min(c.positionInBlock(), MAX_ENTITY_NAME_LENGTH + 2), QTextCursor.MoveMode.KeepAnchor)
         text = editor.selected_text_from_cursor(c)
         m = entity_pat.search(text)
         if m is not None:
