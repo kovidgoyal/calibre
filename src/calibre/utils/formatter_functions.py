@@ -1573,9 +1573,15 @@ class BuiltinFormatsPaths(BuiltinFormatterFunction):
 ``formats_paths([separator])`` -- return a ``separator``-separated list of
 colon-separated items ``FMT:PATH`` giving the full path to the formats of a
 book.[/] The ``separator`` argument is optional. If not supplied then the
-separator is ``', '`` (comma space). If the separator is a comma then you can
-use the ``select()`` function to get the path for a specific format. Note that
-format names are always uppercase, as in EPUB.
+separator is ``','`` (a comma without a space). Note that format names are
+always uppercase, as in EPUB. To get the path for a specific format, use a
+separator that cannot appear in the paths, such as a vertical bar, along with
+the ``list_re()`` function. For example:
+[CODE]
+program: list_re(formats_paths('|'), '|', '^EPUB:(.*)$', '\1')
+[/CODE]
+Do not use the ``select()`` function for this, as it splits the list at every
+comma, including commas in the paths, which can result in incorrect paths.
 '''
         )
 
