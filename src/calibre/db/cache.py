@@ -1419,7 +1419,8 @@ class Cache:
     @read_api
     def author_data(self, author_ids: Iterable[int] | None = None) -> dict[int, dict[str, str]]:
         """
-        Return author data as a dictionary with keys: name, sort, link
+        Return a dictionary mapping each matching author id to a dictionary
+        with the keys: name, sort, link
 
         If no authors with the specified ids are found an empty dictionary is
         returned. If author_ids is None, data for all authors is returned.
