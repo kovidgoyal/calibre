@@ -93,6 +93,8 @@ class TXTOutput(OutputFormatPlugin):
                 'Do not remove links within the document. This is only '
                 'useful when paired with a TXT output formatting option that '
                 'is not none because links are always removed with plain text output.'
+                ' With Markdown formatting, only links to external URLs and email addresses'
+                ' are kept, as links to locations inside the document cannot be preserved.'
             ),
         ),
         OptionRecommendation(
@@ -103,6 +105,8 @@ class TXTOutput(OutputFormatPlugin):
                 'Do not remove image references within the document. This is only '
                 'useful when paired with a TXT output formatting option that '
                 'is not none because links are always removed with plain text output.'
+                ' With Markdown formatting, only links to external URLs and email addresses'
+                ' are kept, as links to locations inside the document cannot be preserved.'
             ),
         ),
         OptionRecommendation(

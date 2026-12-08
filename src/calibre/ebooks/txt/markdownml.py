@@ -186,8 +186,11 @@ class MarkdownMLizer(OEB2HTML):
             text.append('\n* * *')
             tags.append('\n')
         elif tag == 'a':
-            # Only write links with absolute (external) urls.
-            if self.opts.keep_links and 'href' in attribs and '://' in attribs['href']:
+            # Only write links with absolute (external) urls and email links
+            # as Markdown output does not preserve link destinations inside
+            # the document.
+            href = attribs.get('href', '')
+            if self.opts.keep_links and ('://' in href or href.lower().startswith('mailto:')):
                 title = ''
                 if 'title' in attribs:
                     title = ' "' + attribs['title'] + '"'
