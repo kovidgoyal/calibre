@@ -8,7 +8,7 @@ from read_book.globals import get_boss, ltr_page_progression, ui_operations
 from read_book.settings import opts
 from read_book.viewport import get_unit_size_in_pixels, scroll_viewport
 
-HOLD_THRESHOLD = 750  # milliseconds
+HOLD_THRESHOLD = 750  # milliseconds, for drag and hold, see opts.long_tap_duration for taps
 TAP_THRESHOLD = 8  # pixels
 SWIPE_THRESHOLD = 64  # pixels
 TAP_LINK_THRESHOLD = 5  # pixels
@@ -105,11 +105,23 @@ def max_displacement(points):
     return ans
 
 
+def is_tap(touch):
+    return max(max_displacement(touch.viewport_x), max_displacement(touch.viewport_y)) < TAP_THRESHOLD
+
+
+def is_held(touch, now):
+    if is_tap(touch):
+        # A long tap. Touchscreens, E Ink ones in particular, report small
+        # movements for a finger held still, so measure from when the touch
+        # started rather than from its last movement.
+        return now - touch.ctime >= opts.long_tap_duration
+    # A drag and hold: the finger has not moved for a while after dragging.
+    return now - touch.mtimes[-1] > HOLD_THRESHOLD
+
+
 def interpret_single_gesture(touch, gesture_id):
-    max_x_displacement = max_displacement(touch.viewport_x)
-    max_y_displacement = max_displacement(touch.viewport_y)
     ans = {'active': touch.active, 'is_held': touch.is_held, 'id': gesture_id, 'start_time': touch.ctime}
-    if max(max_x_displacement, max_y_displacement) < TAP_THRESHOLD:
+    if is_tap(touch):
         ans.type = GESTURE.tap
         ans.viewport_x = touch.viewport_x[0]
         ans.viewport_y = touch.viewport_y[0]
@@ -232,7 +244,7 @@ class TouchHandler:
             found_hold = False
             for touchid in self.ongoing_touches:
                 touch = self.ongoing_touches[touchid]
-                if touch.active and now - touch.mtimes[-1] > HOLD_THRESHOLD:
+                if touch.active and is_held(touch, now):
                     touch.is_held = True
                     found_hold = True
             if found_hold:
@@ -317,7 +329,7 @@ class BookTouchHandler(TouchHandler):
     def handle_gesture(self, gesture):
         if gesture.type is GESTURE.tap:
             if gesture.is_held:
-                if not self.for_side_margin and not self.handled_tap_hold and window.performance.now() - gesture.start_time >= HOLD_THRESHOLD:
+                if not self.for_side_margin and not self.handled_tap_hold and window.performance.now() - gesture.start_time >= opts.long_tap_duration:
                     self.handled_tap_hold = True
                     gesture.type = GESTURE.long_tap
                     get_boss().handle_gesture(gesture)

@@ -1,0 +1,62 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+from __python__ import bound_methods, hash_literals
+
+from read_book.settings import update_settings
+from read_book.touch import GESTURE, TouchHandler, copy_touch, is_held, update_touch
+from testing import assert_equal, assert_false, assert_true, test
+
+
+def make_touch(age, x=100, y=100):
+    t = copy_touch({'identifier': 1, 'pageX': x, 'pageY': y, 'clientX': x, 'clientY': y})
+    t.ctime -= age
+    t.mtimes[0] -= age
+    return t
+
+
+def move(t, x, y, age=0):
+    update_touch(t, {'pageX': x, 'pageY': y, 'clientX': x, 'clientY': y})
+    t.mtimes[-1] -= age
+
+
+@test
+def long_tap_is_detected_despite_jitter():
+    h = TouchHandler()
+    gestures = []
+    h.handle_gesture = gestures.push.bind(gestures)
+    t = make_touch(1000)
+    move(t, 101, 99)  # jitter just now, used to restart the hold timer
+    h.ongoing_touches[t.identifier] = t
+    h.check_for_hold()
+    h.stop_hold_timer()
+    assert_true(t.is_held)
+    assert_equal(gestures.length, 1)
+    assert_equal(gestures[0].type, GESTURE.tap)
+    assert_true(gestures[0].is_held)
+
+
+def held(t):
+    return is_held(t, window.performance.now())
+
+
+@test
+def hold_thresholds_for_taps_and_drags():
+    assert_false(held(make_touch(500)))
+    # A slow drag is not held while it keeps moving, only once it stops
+    t = make_touch(1000)
+    move(t, 104, 100, 600)
+    move(t, 112, 100)
+    assert_false(held(t))
+    t = make_touch(2000)
+    move(t, 150, 100, 1000)
+    assert_true(held(t))
+    # The long tap duration setting applies to taps only, and is clamped
+    try:
+        update_settings({'long_tap_duration': 2000})
+        assert_false(held(make_touch(1000)))
+        assert_true(held(make_touch(2000)))
+        update_settings({'long_tap_duration': 1})
+        assert_false(held(make_touch(100)))
+        assert_true(held(make_touch(250)))
+    finally:
+        update_settings()

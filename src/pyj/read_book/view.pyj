@@ -42,6 +42,7 @@ from read_book.resources import load_resources
 from read_book.scrollbar import BookScrollbar
 from read_book.search import SearchOverlay
 from read_book.selection_bar import SelectionBar
+from read_book.settings import update_long_tap_duration
 from read_book.shortcuts import create_shortcut_map
 from read_book.smil import get_smil_audio_map
 from read_book.timers import Timers
@@ -1102,6 +1103,7 @@ class View:
             'scroll_stop_boundaries': sd.get('scroll_stop_boundaries'),
             'reverse_page_turn_zones': sd.get('reverse_page_turn_zones'),
             'gesture_overrides': sd.get('gesture_overrides'),
+            'long_tap_duration': sd.get('long_tap_duration'),
         }
 
     def show_name(self, name, initial_position=None, animated=False):
@@ -1116,6 +1118,7 @@ class View:
             'loading': True, 'spine_index': idx, 'selection': {'empty': True}, 'on_load': [],
             'animated': v'!!animated',
         }
+        update_long_tap_duration(self.currently_showing.settings.long_tap_duration)
         self.timers.set_chapter(name)
         self.show_loading()
         set_current_spine_item(name)

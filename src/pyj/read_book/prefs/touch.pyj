@@ -15,17 +15,24 @@ from read_book.gestures import (
     get_action_descriptions
 )
 from read_book.prefs.utils import create_button_box
+from read_book.settings import MAX_LONG_TAP_DURATION, MIN_LONG_TAP_DURATION
 from read_book.touch import GESTURE, GESTURE_NAMES
+from session import session_defaults
 
 CONTAINER = unique_id('touch-settings')
 
 
 def restore_defaults():
     apply_settings_to_ui({})
+    long_tap_duration_control().valueAsNumber = session_defaults().long_tap_duration
 
 
 def get_container():
     return document.getElementById(CONTAINER)
+
+
+def long_tap_duration_control():
+    return get_container().querySelector('input[name=long_tap_duration]')
 
 
 def apply_settings_to_ui(overrides):
@@ -114,6 +121,21 @@ def create_touch_panel(container, apply_func, cancel_func):
     c.appendChild(make_setting(GESTURE.forward_zone_tap, aat))
     c.appendChild(make_setting(GESTURE.back_zone_tap, aat))
     c.appendChild(make_setting(GESTURE.long_tap, aat))
+    sid = unique_id('long_tap_duration')
+    duration = E.input(
+        type='number', name='long_tap_duration', id=sid,
+        min=str(MIN_LONG_TAP_DURATION), max=str(MAX_LONG_TAP_DURATION))
+    duration.valueAsNumber = sd.get('long_tap_duration')
+    container.appendChild(E.div(
+        style='margin-top: 1ex; display: flex; flex-direction: column',
+        E.h4(E.label(_('Long tap duration (milliseconds)'), 'for'=sid)),
+        E.div(
+            duration, E.span(
+                _('How long a finger must rest on the screen for a tap to count as a long tap'),
+                style='font-size: smaller; font-style: italic'),
+            style='display: flex; flex-wrap: wrap; gap: 1ex; align-items: center'
+        ),
+    ))
     container.appendChild(E.hr(style='margin-top:1ex; margin-bottom: 1ex'))
 
     container.appendChild(E.h2(_('Two finger gestures')))
@@ -175,4 +197,10 @@ def commit_touch(onchange):
     changed = overrides != current_overrides
     if changed:
         sd.set('gesture_overrides', overrides)
+    control = long_tap_duration_control()
+    duration = control.valueAsNumber
+    if control.validity.valid and not isNaN(duration) and duration is not sd.get('long_tap_duration'):
+        sd.set('long_tap_duration', duration)
+        changed = True
+    if changed:
         onchange()
