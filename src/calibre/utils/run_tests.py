@@ -1040,6 +1040,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.pdf.page_images_test import find_tests
 
         a(find_tests())
+        from calibre.ebooks.covers_test import find_tests
+
+        a(find_tests())
         from calibre.ebooks.djvu.render_test import find_tests
 
         a(find_tests())

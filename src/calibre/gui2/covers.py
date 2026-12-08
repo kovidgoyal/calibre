@@ -261,6 +261,18 @@ class CoverSettingsWidget(QWidget):
             fs.valueChanged.connect(self.emit_changed)
             l.addRow(size_label, fs)
             add_hline()
+        self.shrink_to_fit = s2f = QCheckBox(_('Shrin&k text to fit'), fp)
+        s2f.setToolTip(
+            '<p>'
+            + _(
+                'Treat the font sizes above as the maximum sizes, using smaller fonts for text, such as long titles,'
+                ' that would otherwise not fit on the cover or would have words broken across lines'
+            )
+        )
+        s2f.setChecked(prefs['shrink_to_fit'])
+        s2f.toggled.connect(self.emit_changed)
+        l.addRow(s2f)
+        add_hline()
         self.changed_timer = t = QTimer(self)
         t.setSingleShot(True), t.setInterval(500), t.timeout.connect(self.emit_changed)
 
@@ -354,6 +366,8 @@ class CoverSettingsWidget(QWidget):
             getattr(self, attr).font_family = prefs[attr]
             attr = f'{x}_font_size'
             getattr(self, attr).setValue(prefs[attr])
+        # Settings exported by older versions of calibre do not have this
+        self.shrink_to_fit.setChecked(bool(prefs.get('shrink_to_fit', True)))
 
         for x in ('title', 'subtitle', 'footer'):
             x += '_template'
@@ -442,6 +456,7 @@ class CoverSettingsWidget(QWidget):
             prefs[attr] = getattr(self, attr).font_family
             attr = f'{x}_font_size'
             prefs[attr] = getattr(self, attr).value()
+        prefs['shrink_to_fit'] = self.shrink_to_fit.isChecked()
         prefs['color_themes'] = self.custom_colors
         prefs['disabled_styles'] = list(self.disabled_styles)
         prefs['disabled_color_themes'] = list(self.disabled_colors)

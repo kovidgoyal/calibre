@@ -26,6 +26,7 @@ from qt.core import (
     QRect,
     QRectF,
     Qt,
+    QTextBoundaryFinder,
     QTextCharFormat,
     QTextLayout,
     QTextOption,
@@ -58,6 +59,8 @@ cprefs.defaults['cover_height'] = 1600  # px
 cprefs.defaults['title_font_family'] = None
 cprefs.defaults['subtitle_font_family'] = None
 cprefs.defaults['footer_font_family'] = None
+# Treat the font sizes as maximums, using smaller fonts for text that does not fit otherwise
+cprefs.defaults['shrink_to_fit'] = True
 cprefs.defaults['color_themes'] = {}
 cprefs.defaults['disabled_color_themes'] = []
 cprefs.defaults['disabled_styles'] = []
@@ -84,6 +87,7 @@ class CoverPrefs(TypedDict):
     footer_font_family: str | None
     footer_font_size: int
     footer_template: str
+    shrink_to_fit: bool
     subtitle_font_family: str | None
     subtitle_font_size: int
     subtitle_template: str
@@ -181,6 +185,11 @@ class Block:
         self.layouts: list[int | QTextLayout] = []
         self._position = Point(0, 0)
         self.leading = self.line_spacing = 0
+        self.font_size = 0 if font is None else font.pixelSize()
+        # Whether some of the text did not fit in max_height and was dropped
+        self.truncated = False
+        # Whether some words were too wide for a line and had to be broken
+        self.broke_words = False
         if font is not None:
             fm = QFontMetrics(font, img)
             self.leading = fm.leading()
@@ -196,6 +205,10 @@ class Block:
 
             l.beginLayout()
             height = 0
+            laid_out = 0
+            # Qt positions are in UTF-16 code units, not code points
+            text_length = len(l.text().encode('utf-16-le')) // 2
+            line_breaks = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Line, l.text())
             while height + 3 * self.leading < max_height:
                 line = l.createLine()
                 if not line.isValid():
@@ -204,6 +217,13 @@ class Block:
                 height += self.leading
                 line.setPosition(QPointF(0, height))
                 height += line.height()
+                laid_out = line.textStart() + line.textLength()
+                if laid_out < text_length:
+                    line_breaks.setPosition(laid_out)
+                    if not line_breaks.isAtBoundary():
+                        self.broke_words = True
+            if laid_out < text_length:
+                self.truncated = True
             max_height -= height
             l.endLayout()
             if self.layouts:
@@ -253,27 +273,105 @@ class Block:
                 painter.restore()
 
 
+# The smallest size, as a fraction of the size from the preferences, that text
+# is shrunk to when shrinking it to fit
+MIN_SHRINK_FACTOR = 0.4
+
+
+def fits(block: Block, max_height: float, allow_broken_words: bool = False) -> bool:
+    return not block.truncated and (allow_broken_words or not block.broke_words) and block.height <= max_height
+
+
+def fitted_block(
+    text: str,
+    width: int,
+    family: str,
+    font_size: int,
+    img: QImage,
+    max_height: float,
+    align: Qt.AlignmentFlag,
+    shrink_to_fit: bool,
+    min_size: int | None = None,
+) -> Block:
+    """
+    Lay out text using a font of font_size. If shrink_to_fit is True and the
+    text does not fit in max_height without dropping text or breaking words,
+    use the largest smaller font size with which it does fit, down to min_size,
+    which defaults to MIN_SHRINK_FACTOR * font_size.
+    """
+
+    def block(size: int) -> Block:
+        font = QFont(family)
+        font.setPixelSize(size)
+        font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
+        return Block(text, width, font, img, max_height, align)
+
+    ans = block(font_size)
+    if min_size is None:
+        min_size = int(MIN_SHRINK_FACTOR * font_size)
+    min_size = max(1, min_size)
+    if not shrink_to_fit or fits(ans, max_height) or min_size >= font_size:
+        return ans
+
+    def largest_fitting(allow_broken_words: bool) -> Block | None:
+        # Binary search, which assumes that text that fits with a font size
+        # fits with all smaller sizes. That is not strictly true, as wrapping
+        # can change, but it is close enough and needs few layouts.
+        lo, hi, ans = min_size, font_size - 1, None
+        while lo <= hi:
+            size = (lo + hi) // 2
+            b = block(size)
+            if fits(b, max_height, allow_broken_words):
+                ans, lo = b, size + 1
+            else:
+                hi = size - 1
+        return ans
+
+    # When some word is too wide for a line even with the smallest size, there
+    # is no point in shrinking further than needed to show all the text. When
+    # not even that is possible, use the smallest size, which shows the most
+    # text.
+    return largest_fitting(False) or (ans if fits(ans, max_height, True) else largest_fitting(True)) or block(min_size)
+
+
 def layout_text(prefs: Prefs, img: QImage, title: str, subtitle: str, footer: str, max_height: int, style: Style) -> tuple[Block, Block, Block]:
     width = img.width() - 2 * style.hmargin
-    title_font = QFont(prefs.title_font_family or 'Liberation Serif')
-    title_font.setPixelSize(prefs.title_font_size)
-    title_font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
-    title_block = Block(title, width, title_font, img, max_height, style.TITLE_ALIGN)
+    shrink_to_fit = prefs.shrink_to_fit is not False  # None when absent from the prefs passed to generate_cover()
+    title_family = prefs.title_font_family or 'Liberation Serif'
+    subtitle_family = prefs.subtitle_font_family or 'Liberation Sans'
+    title_max_height = max_height
+    if subtitle and shrink_to_fit:
+        # Leave room for the subtitle, so that shrinking the title to fit
+        # does not push the subtitle off the cover
+        title_font = QFont(title_family)
+        title_font.setPixelSize(prefs.title_font_size)
+        gap = 2 * QFontMetrics(title_font, img).leading()
+        sb = fitted_block(subtitle, width, subtitle_family, prefs.subtitle_font_size, img, max_height // 2, style.SUBTITLE_ALIGN, True)
+        title_max_height = max(max_height // 2, max_height - sb.height - gap)
+    title_block = fitted_block(title, width, title_family, prefs.title_font_size, img, title_max_height, style.TITLE_ALIGN, shrink_to_fit)
     title_block.position = style.hmargin, style.vmargin
     subtitle_block = Block()
     if subtitle:
-        subtitle_font = QFont(prefs.subtitle_font_family or 'Liberation Sans')
-        subtitle_font.setPixelSize(prefs.subtitle_font_size)
-        subtitle_font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
         gap = 2 * title_block.leading
         mh = max_height - title_block.height - gap
-        subtitle_block = Block(subtitle, width, subtitle_font, img, mh, style.SUBTITLE_ALIGN)
+        # Shrink the subtitle along with the title, so that it does not end up larger than the title
+        subtitle_font_size = max(1, (prefs.subtitle_font_size * title_block.font_size) // max(1, prefs.title_font_size))
+        subtitle_font_size = min(prefs.subtitle_font_size, subtitle_font_size)
+        subtitle_block = fitted_block(
+            subtitle,
+            width,
+            subtitle_family,
+            subtitle_font_size,
+            img,
+            mh,
+            style.SUBTITLE_ALIGN,
+            shrink_to_fit,
+            min_size=int(MIN_SHRINK_FACTOR * prefs.subtitle_font_size),
+        )
         subtitle_block.position = style.hmargin, title_block.position.y + title_block.height + gap
 
-    footer_font = QFont(prefs.footer_font_family or 'Liberation Serif')
-    footer_font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
-    footer_font.setPixelSize(prefs.footer_font_size)
-    footer_block = Block(footer, width, footer_font, img, max_height, style.FOOTER_ALIGN)
+    footer_family = prefs.footer_font_family or 'Liberation Serif'
+    footer_block = fitted_block(footer, width, footer_family, prefs.footer_font_size, img, max_height, style.FOOTER_ALIGN, shrink_to_fit)
     footer_block.position = style.hmargin, img.height() - style.vmargin - footer_block.height
 
     return title_block, subtitle_block, footer_block
