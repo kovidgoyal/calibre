@@ -3810,7 +3810,11 @@ class Cache:
     @read_api
     def find_identical_books(self, mi: Metadata, search_restriction: str = '', book_ids: set[int] | None = None) -> set[int]:
         """Finds books that have a superset of the authors in mi and the same
-        title (title is fuzzy matched). See also :meth:`data_for_find_identical_books`."""
+        title (title is fuzzy matched). In addition, if both mi and the book
+        have languages, the languages must be the same, in the same order.
+        The language codes in mi are normalized and undefined languages are
+        ignored before the comparison. If either has no languages, the
+        languages are not compared. See also :meth:`data_for_find_identical_books`."""
         from calibre.db.utils import fuzzy_title
 
         identical_book_ids = set()
