@@ -363,7 +363,9 @@ class Plumber:
                 help=_(
                     'Normally, if the source file already has a Table of '
                     'Contents, it is used in preference to the auto-generated one. '
-                    'With this option, the auto-generated one is always used.'
+                    'With this option, the auto-generated one is used instead, '
+                    'unless it has fewer than two entries and the original '
+                    'one has more than two entries.'
                 ),
             ),
             OptionRecommendation(

@@ -489,7 +489,9 @@ generate a Table of Contents in the converted e-book, based on the actual conten
 
 The first option is :guilabel:`Force use of auto-generated Table of Contents`. By checking this option
 you can have calibre override any Table of Contents found in the metadata of the input document with the
-auto generated one.
+auto generated one. Note that if the auto generated Table of Contents has fewer than two entries and the
+Table of Contents of the input document has more than two entries, the Table of Contents of the input document
+is kept.
 
 The default way that the creation of the auto generated Table of Contents works is that, calibre will first try
 to add any detected chapters to the generated table of contents. You can learn how to customize the detection of chapters
