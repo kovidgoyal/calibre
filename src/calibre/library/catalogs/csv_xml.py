@@ -40,6 +40,9 @@ class CSV_XML(CatalogPlugin):
                 'Available fields: %(fields)s,\n'
                 'plus user-created custom fields.\n'
                 'Example: %(opt)s=title,authors,tags\n'
+                'For XML output, title_sort, author_sort and series_index are output as the '
+                'sort attribute of the title element, the sort attribute of the authors element and the '
+                'index attribute of the series element, so select title, authors and series to include them.\n'
                 "Default: '%%default'\n"
                 "Applies to: CSV, XML output formats"
             )
