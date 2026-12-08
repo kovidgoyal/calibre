@@ -24,6 +24,7 @@ from calibre.ebooks.mobi.huffcdic import HuffReader
 from calibre.ebooks.mobi.reader.headers import BookHeader
 from calibre.utils import StreamOrPath
 from calibre.utils.cleantext import clean_ascii_chars, clean_xml_chars
+from calibre.utils.filenames import is_existing_subpath
 from calibre.utils.img import AnimatedGIF, gif_data_to_png_data, save_cover_data_to
 from calibre.utils.imghdr import what
 from calibre.utils.localization import _
@@ -703,8 +704,11 @@ class MobiReader:
         cover = opf.cover
         cover_copied = None
         if cover is not None:
-            cover = cover.replace('/', os.sep)
-            if os.path.exists(cover):
+            # The cover can come from the embedded metadata in the book, make
+            # sure it is inside the extracted book
+            base = os.path.dirname(os.path.abspath(htmlfile))
+            cover = os.path.join(base, cover.replace('/', os.sep))
+            if is_existing_subpath(cover, base):
                 ncover = 'images' + os.sep + 'calibre_cover.jpg'
                 if os.path.exists(ncover):
                     os.remove(ncover)

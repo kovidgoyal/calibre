@@ -68,6 +68,11 @@ def metadata_as_dict(mi: Metadata, encode_cover_data: bool = False) -> dict[str,
 def metadata_from_dict(src: Mapping[str, object]) -> Metadata:
     ans = Metadata('Unknown')
     for key, value in src.items():
+        if key == 'cover':
+            # metadata_as_dict() never includes cover, which is a path that
+            # set_metadata() would read, so do not accept it from a
+            # potentially untrusted source, such as a content server client
+            continue
         if key == 'user_metadata':
             ans.set_all_user_metadata(cast('dict[str, FieldMetadataDict]', value))  # as created by metadata_as_dict()
         else:

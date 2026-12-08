@@ -593,6 +593,12 @@ def get_file_type_metadata(stream: IO[bytes], ftype: str) -> Metadata:
                     except Exception:
                         traceback.print_exc()
                         continue
+    if ftype != 'opf':
+        # The cover of a book file must be returned as cover_data. A path in
+        # mi.cover comes from the untrusted contents of the file (for example
+        # the guide of the OPF in an EPUB or the embedded metadata of a MOBI)
+        # and must never be read, as it could point to any file on the computer.
+        mi.cover = None
     return mi
 
 

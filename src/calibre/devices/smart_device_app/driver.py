@@ -24,7 +24,7 @@ from functools import wraps
 from threading import Event, RLock, Thread
 from typing import IO, TYPE_CHECKING, Concatenate, TypedDict, cast
 
-from calibre import prints
+from calibre import prints, sanitize_file_name
 from calibre.constants import DEBUG, cache_dir, numeric_version
 from calibre.devices.errors import ControlError, InitialConnectionError, OpenFailed, OpenFeedback, PacketError, TimeoutError, UserFeedback
 from calibre.devices.interface import DevicePlugin, currently_connected_device
@@ -946,7 +946,7 @@ class SMART_DEVICE_APP(DeviceConfig, DevicePlugin):
         except Exception:
             pass
 
-        cache_file_name = os.path.join(cache_dir(), 'wireless_device_' + self.device_uuid + '_metadata_cache.json')
+        cache_file_name = os.path.join(cache_dir(), 'wireless_device_' + sanitize_file_name(self.device_uuid) + '_metadata_cache.json')
         self.device_book_cache = defaultdict(dict)
         self.known_metadata = {}
         try:
@@ -990,7 +990,7 @@ class SMART_DEVICE_APP(DeviceConfig, DevicePlugin):
         try:
             purged = 0
             count = 0
-            prefix = os.path.join(cache_dir(), 'wireless_device_' + self.device_uuid + '_metadata_cache')
+            prefix = os.path.join(cache_dir(), 'wireless_device_' + sanitize_file_name(self.device_uuid) + '_metadata_cache')
             with open(prefix + '.tmp', mode='wb') as fd:
                 for key, book in self.device_book_cache.items():
                     if (now_ - book['last_used']).days > self.PURGE_CACHE_ENTRIES_DAYS:

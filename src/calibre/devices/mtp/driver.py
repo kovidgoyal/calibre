@@ -10,7 +10,7 @@ import traceback
 from io import BytesIO
 from typing import IO, TYPE_CHECKING, Literal, NamedTuple, cast, overload
 
-from calibre import human_readable, prints
+from calibre import human_readable, prints, sanitize_file_name
 from calibre.constants import iswindows, numeric_version
 from calibre.devices.errors import PathError
 from calibre.devices.mtp.base import debug
@@ -506,7 +506,8 @@ class MTP_DEVICE(BASE):
                 continue
             base = os.path.join(tdir, f'{f.object_id}')
             os.mkdir(base)
-            name = f.name
+            # The name comes from the device, so it must not be able to escape base
+            name = sanitize_file_name(f.name)
             if iswindows:
                 plen = len(base)
                 max_len = 225 if self.is_kindle and path.endswith('.kfx') else 245  # allow for len of additional files
@@ -536,7 +537,10 @@ class MTP_DEVICE(BASE):
             if ff.is_folder:
                 self.scan_sdr_for_kfx_files(parent, folders + (ff.name,), new_sdr_path)
             elif ff.name.endswith('.kfx') or ff.name == 'voucher':
-                name = ''.join(shorten_components_to(245 - len(new_sdr_path), [ff.name])) if iswindows else ff.name
+                # The name comes from the device, so it must not be able to escape new_sdr_path
+                name = sanitize_file_name(ff.name)
+                if iswindows:
+                    name = ''.join(shorten_components_to(245 - len(new_sdr_path), [name]))
                 with open(os.path.join(new_sdr_path, name), 'wb') as out:
                     self.get_file_by_name(out, parent, *(folders + (ff.name,)))
 

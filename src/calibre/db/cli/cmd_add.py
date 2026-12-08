@@ -12,7 +12,8 @@ from calibre.db.adding import cdb_find_in_dir, cdb_recursive_find, compile_rule,
 from calibre.db.utils import find_identical_books
 from calibre.ebooks.metadata import MetaInformation, string_to_authors
 from calibre.ebooks.metadata.book.serialize import read_cover, serialize_cover
-from calibre.ebooks.metadata.meta import get_metadata, metadata_from_formats
+from calibre.ebooks.metadata.meta import get_metadata, metadata_from_formats, opf_cover_path
+from calibre.ebooks.metadata.opf import get_metadata as get_opf_metadata
 from calibre.ptempfile import TemporaryDirectory
 from calibre.srv.changes import books_added, formats_added
 from calibre.srv.utils import is_recipe_fmt
@@ -360,15 +361,15 @@ def do_add(
                 for fmt in formats:
                     if fmt.lower().endswith('.opf'):
                         with open(fmt, 'rb') as f:
-                            mi = get_metadata(f, stream_type='opf')
-                            if mi.cover_data[1]:
-                                cover_data = mi.cover_data[1]
-                            elif mi.cover:
-                                try:
-                                    with open(mi.cover, 'rb') as f:
-                                        cover_data = f.read()
-                                except OSError:
-                                    pass
+                            mi = get_opf_metadata(f)[0]
+                        if mi.cover_data[1]:
+                            cover_data = mi.cover_data[1]
+                        elif cpath := opf_cover_path(mi, fmt):
+                            try:
+                                with open(cpath, 'rb') as f:
+                                    cover_data = f.read()
+                            except OSError:
+                                pass
 
                 book_title, ids, mids, dups = cast(
                     'tuple[str | None, Iterable[int], Iterable[int], bool]',

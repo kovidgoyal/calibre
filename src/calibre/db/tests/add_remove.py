@@ -522,6 +522,64 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_untrusted_paths(self) -> None:  # {{{
+        "Test that paths from books, clients and metadata.db cannot escape the library"
+        from calibre.db.cli.cmd_set_metadata import implementation as set_metadata
+        from calibre.ebooks.metadata.book.serialize import metadata_from_dict
+        from calibre.ebooks.metadata.meta import get_metadata
+        from calibre.utils.zipfile import ZipFile
+
+        victim = os.path.join(os.path.dirname(self.library_path), 'victim')
+        os.mkdir(victim)
+        self.addCleanup(__import__('shutil').rmtree, victim, ignore_errors=True)
+        secret = os.path.join(victim, 'secret.png')
+        with open(secret, 'wb') as f:
+            f.write(IMG)
+        cache = self.init_cache()
+
+        # A cover path in the OPF of an EPUB must not be read when adding it
+        opf = f'''<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>T</dc:title></metadata>
+<manifest/><spine/><guide><reference type="cover" href="{secret}"/></guide></package>'''
+        epub = BytesIO()
+        with ZipFile(epub, 'w') as zf:
+            zf.writestr('mimetype', 'application/epub+zip')
+            zf.writestr(
+                'META-INF/container.xml',
+                '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
+                '<rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+            )
+            zf.writestr('c.opf', opf)
+        mi = get_metadata(epub, 'epub', force_read_metadata=True)
+        self.assertEqual(mi.title, 'T')
+        self.assertIsNone(mi.cover)
+        (book_id,), _ = cache.add_books([(mi, {'epub': epub})])
+        self.assertIsNone(cache.cover(book_id))
+
+        # A cover path sent by a content server client must not be read
+        set_metadata(cache, lambda *a: None, 'opf', book_id, metadata_from_dict({'title': 'T', 'authors': ['A'], 'cover': secret}))
+        self.assertIsNone(cache.cover(book_id))
+
+        # Paths in metadata.db must not escape the library
+        cache.add_format(1, 'PNG', BytesIO(b'real'))
+        rel = os.path.relpath(victim, self.library_path).replace(os.sep, '/')
+        cache.backend.execute('UPDATE books SET path=? WHERE id=1', (rel,))
+        cache.backend.execute('UPDATE data SET name=? WHERE book=1 AND format="PNG"', ('../' * 8 + os.path.splitext(secret)[0].lstrip('/'),))
+        cache.backend.execute('INSERT INTO data (book, format, name, uncompressed_size) VALUES (2, "X/../../Y", "a", 1)')
+        cache.close()
+        cache = self.init_cache()
+        self.assertEqual(cache.field_for('path', 1), '')
+        self.assertNotIn('X/../../Y', cache.formats(2))
+        self.assertNotEqual(cache.format(1, 'PNG'), IMG)
+        cache.set_field('title', {1: 'Changed title'})
+        self.assertTrue(os.path.exists(secret))
+        with open(secret, 'rb') as f:
+            self.assertEqual(f.read(), IMG)
+        self.assertNotEqual(cache.field_for('path', 1), '')
+        self.assertRaises(ValueError, cache.backend.add_format, 1, '/../x', BytesIO(b'x'), 't', 'a', 'p', None)
+
+    # }}}
+
     def test_remove_books(self) -> None:  # {{{
         "Test removal of books"
         cl = self.cloned_library

@@ -44,7 +44,7 @@ from calibre.db.locking import DowngradeLockError, LockingError, RWLockWrapper, 
 from calibre.db.notes.connect import copy_marked_up_text
 from calibre.db.page_count import MaintainPageCounts
 from calibre.db.search import Search
-from calibre.db.tables import VirtualTable
+from calibre.db.tables import VirtualTable, is_safe_file_name
 from calibre.db.utils import type_safe_sort_key_function
 from calibre.db.write import get_series_values, sqlite_datetime, uniq
 from calibre.ebooks import check_ebook_format
@@ -4941,6 +4941,8 @@ def import_library(
                     with importer.start_file(fmtkey, _('Cover for %s') % title) as stream:
                         path = cache._get_book_path(book_id)
                         cache.backend.set_cover(book_id, path, stream, no_processing=True)  # ty: ignore[invalid-argument-type]
+                elif not is_safe_file_name('x.' + fmt):
+                    print(f'Ignoring invalid format {fmt!r} for book {book_id} in the exported library', file=sys.stderr)
                 else:
                     with importer.start_file(fmtkey, _('{0} format for {1}').format(fmt.upper(), title)) as stream:
                         size, fname = cache._do_add_format(book_id, fmt, stream, mtime=stream.mtime)  # ty: ignore[invalid-argument-type]

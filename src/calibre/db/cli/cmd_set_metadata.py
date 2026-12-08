@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 from calibre import prints
 from calibre.ebooks.metadata.book.base import field_from_string
 from calibre.ebooks.metadata.book.serialize import read_cover
+from calibre.ebooks.metadata.meta import opf_cover_path
 from calibre.ebooks.metadata.opf import get_metadata
 from calibre.srv.changes import metadata
 from calibre.utils.localization import _
@@ -151,8 +152,7 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
             raise SystemExit(_('The OPF file %s does not exist') % opf)
         with open(opf, 'rb') as stream:
             mi = get_metadata(stream)[0]
-        if mi.cover:
-            mi.cover = os.path.join(os.path.dirname(opf), os.path.relpath(mi.cover, os.getcwd()))
+        mi.cover = opf_cover_path(mi, opf)
         final_mi = cast('Metadata | None', dbctx.run('set_metadata', 'opf', book_id, read_cover(mi)))
         if not final_mi:
             raise SystemExit(_('No book with id: %s in the database') % book_id)

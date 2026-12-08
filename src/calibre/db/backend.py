@@ -46,6 +46,7 @@ from calibre.db.tables import (
     RatingTable,
     SizeTable,
     UUIDTable,
+    is_safe_file_name,
     read_books_table_columns,
 )
 from calibre.db.utils import atomic_write
@@ -2327,6 +2328,8 @@ class DB:
         current_name: str | None,
         mtime: float | None = None,
     ) -> tuple[int, str]:
+        if fmt and not is_safe_file_name('x.' + fmt):
+            raise ValueError(f'Invalid format: {fmt!r}')
         fmt = ('.' + fmt.lower()) if fmt else ''
         fname = self.construct_file_name(book_id, title, author, len(fmt))
         path = os.path.join(self.library_path, path)

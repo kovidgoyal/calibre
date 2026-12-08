@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2011, Kovid Goyal <kovid@kovidgoyal.net>
 
+import ntpath
 import numbers
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, cast
@@ -170,7 +172,38 @@ def read_books_table_columns(db: DB, tables: Iterable[OneToOneTable]) -> bool:
     return True
 
 
+def is_safe_book_path(path: object) -> bool:
+    "Return True if path is a relative path that stays inside the folder it is joined to on every platform"
+    if not isinstance(path, str) or not path or '\0' in path or path[0] in '/\\' or ntpath.splitdrive(path)[0]:
+        return False
+    return not any(x in ('', '.', '..') for x in path.replace('\\', '/').split('/'))
+
+
+def is_safe_file_name(name: object) -> bool:
+    "Return True if name is a single path component on every platform"
+    return isinstance(name, str) and is_safe_book_path(name) and '/' not in name and '\\' not in name
+
+
 class PathTable(OneToOneTable):
+    def read(self, db: DB) -> None:
+        super().read(db)
+        self.ignore_invalid_paths()
+
+    def read_from_column_data(self, book_ids: Iterable[int], vals: Iterable[SQLiteValue]) -> None:
+        super().read_from_column_data(book_ids, vals)
+        self.ignore_invalid_paths()
+
+    def ignore_invalid_paths(self) -> None:
+        # The path of a book is joined to the library folder to read, write,
+        # move and delete files, so ignore paths that would escape it, which
+        # can only come from a damaged or malicious metadata.db, for example
+        # in a library or an export of one from someone else. Such books get
+        # a new path the next time their title or authors are changed.
+        for book_id, path in self.book_col_map.items():
+            if path and not is_safe_book_path(path):
+                print(f'Ignoring invalid path for book {book_id}: {path!r}', file=sys.stderr)
+                self.book_col_map[book_id] = ''
+
     def set_path(self, book_id: int, path: str, db: DB) -> None:
         self.book_col_map[book_id] = path
         db.execute('UPDATE books SET path=? WHERE id=?', (path, book_id))
@@ -719,6 +752,15 @@ class FormatsTable(ManyToManyTable):
                         msz[book] = sz
             if fmt is not None:
                 fmt = fmt.upper()
+                # The format and name are joined to the book folder to get the
+                # path of the format file, so ignore values that would escape
+                # it, which can only come from a damaged or malicious metadata.db
+                if not is_safe_file_name(f'x.{fmt}'):
+                    print(f'Ignoring invalid format for book {book}: {fmt!r}', file=sys.stderr)
+                    continue
+                if not is_safe_file_name(f'{name}.{fmt}'):
+                    print(f'Ignoring invalid file name for the {fmt} format of book {book}: {name!r}', file=sys.stderr)
+                    name = f'book_{book}'
                 cbm[fmt].add(book)
                 bcm[book].append(fmt)
                 fnm[book][fmt] = name

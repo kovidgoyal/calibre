@@ -19,6 +19,7 @@ from typing import IO, TYPE_CHECKING, NamedTuple
 from calibre import prints
 from calibre.ptempfile import SpooledTemporaryFile
 from calibre.utils import StreamOrPath
+from calibre.utils.filenames import is_path_inside
 
 if TYPE_CHECKING:
     import unittest
@@ -317,6 +318,9 @@ def _extractall(f: IO[bytes], path: str | None = None, file_info: dict[str | Non
         fname = (header.filename or '').replace(os.sep, '/')
         fname = os.path.splitdrive(fname)[1]
         parts = tuple(x for x in fname.split('/') if x not in {'', os.path.pardir, os.path.curdir})
+        if parts and path is not None and not is_path_inside(path, os.path.join(path, *parts)):
+            # A component such as D: on Windows discards the preceding path when joined
+            parts = ()
         if not parts:
             # Skip over the data for this entry
             f.seek(f.tell() + seekval)

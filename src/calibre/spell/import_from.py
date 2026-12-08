@@ -131,7 +131,8 @@ def _import_from_virtual_directory(read_file_func: Callable[[str], bytes], name:
     )
     for (dic, aff), locales in parse_xcu(read_file_func(xcu), origin='').items():
         dic, aff = dic.lstrip('/'), aff.lstrip('/')
-        locales = uniq(list(map(fill_country_code, locales)))
+        # The locale is used as a file name, so only accept plain language codes
+        locales = uniq([x for x in map(fill_country_code, locales) if re.fullmatch(r'[a-zA-Z0-9_-]+', x)])
         # Some languages, such as Esperanto, are not tied to a country
         locales = tuple(x for x in locales if parse_lang_code(x).countrycode) or locales
         if not locales:
