@@ -273,7 +273,7 @@ def main(args: list[str] = sys.argv) -> int:
 
     trying_to_set = False
     for pref in config().option_set.preferences:
-        if pref.name in ('to_opf', 'get_cover'):
+        if pref.name in ('to_opf', 'get_cover', 'disallow_rendered_cover'):
             continue
         if getattr(opts, pref.name) is not None:
             trying_to_set = True

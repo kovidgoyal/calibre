@@ -546,6 +546,26 @@ class Structure(BaseTest):
         self.assertEqual('a.html', find_cover_page(c))
         self.assertEqual('a.html', next(c.spine_names)[0])
 
+    def test_ebook_meta_get_cover_is_read_only(self) -> None:
+        from unittest.mock import patch
+
+        from calibre.ebooks.metadata.cli import main as ebook_meta
+        from calibre.utils.img import create_canvas, image_to_data
+
+        html = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>x</p></body></html>'
+        cover_data = image_to_data(create_canvas(20, 30, '#ff0000'), fmt='JPEG')
+        raw = create_epub([cmi('c.jpg', cover_data), cmi('a.html', html)], meta_cover='c.jpg', ver=2).getvalue()
+        ep = os.path.join(self.tdir, 'get-cover.epub')
+        with open(ep, 'wb') as f:
+            f.write(raw)
+        cover = os.path.join(self.tdir, 'get-cover.jpg')
+        with patch('calibre.ebooks.metadata.cli.prints'):
+            ebook_meta(['ebook-meta', ep, '--get-cover', cover, '--disallow-rendered-cover'])
+        with open(cover, 'rb') as f:
+            self.assertEqual(f.read(), cover_data)
+        with open(ep, 'rb') as f:
+            self.assertEqual(f.read(), raw)
+
     def test_cover_page_metadata(self) -> None:
         from calibre.ebooks.oeb.polish.check.accessibility import MissingAltText, MissingLanguage, check_accessibility
         from calibre.ebooks.oeb.polish.cover import set_cover
