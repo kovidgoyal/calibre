@@ -695,7 +695,12 @@ class BuiltinFractionalPart(BuiltinFormatterFunction):
         return translate_ffml(
             r'''
 ``fractional_part(value)`` -- returns the part of the value after the decimal
-point.[/] For example, ``fractional_part(3.14)`` returns ``0.14``. Throws an
+point.[/] For example, ``fractional_part(3.125)`` returns ``0.125``. As the
+value is converted to a binary floating point number, the result can have
+rounding errors, for example, ``fractional_part(3.14)`` returns
+``0.14000000000000012``. Use :ref:`format_number` to
+display the result with fewer decimal places, for example,
+``format_number(fractional_part(3.14), '{:.2f}')`` returns ``0.14``. Throws an
 exception if ``value`` is not a number.
 '''
         )
