@@ -22,19 +22,19 @@ The simplest form of selection is to select tags by name. For example,
 suppose you want to select all the ``<h2>`` tags in a document. The XPath
 query for this is simply::
 
-    //h:h2        (Selects all <h2> tags)
+    //h:h2
 
 The prefix `//` means *search at any level of the document*. Now suppose you
 want to search for ``<span>`` tags that are inside ``<a>`` tags. That can be
 achieved with::
 
-    //h:a/h:span    (Selects <span> tags inside <a> tags)
+    //h:a/h:span
 
 If you want to search for tags at a particular level in the document, change
-the prefix::
+the prefix. For example, to select ``<p>`` tags that are children of ``<div>`` tags
+that are children of the ``<body>`` tag::
 
-    /h:html/h:body/h:div/h:p (Selects <p> tags that are children of <div> tags
-                              that are children of the <body> tag)
+    /h:html/h:body/h:div/h:p
 
 This will match only ``<p>A very short e-book to demonstrate the use of XPath.</p>``
 in the :ref:`sample_ebook` but not any of the other ``<p>`` tags. The ``h:`` prefix
@@ -65,11 +65,18 @@ functions. A few more will be introduced in this tutorial.
 Selecting by attributes
 -----------------------
 
-To select tags based on their attributes, the use of predicates is required::
+To select tags based on their attributes, the use of predicates is required.
+To select all tags that have a ``style`` attribute::
 
-    //*[@style]              (Select all tags that have a style attribute)
-    //*[@class="chapter"]    (Select all tags that have class="chapter")
-    //h:h1[@class="bookTitle"] (Select all h1 tags that have class="bookTitle")
+    //*[@style]
+
+To select all tags that have ``class="chapter"``::
+
+    //*[@class="chapter"]
+
+To select all ``<h1>`` tags that have ``class="bookTitle"``::
+
+    //h:h1[@class="bookTitle"]
 
 Here, the ``@`` operator refers to the attributes of the tag. You can use some
 of the :ref:`XPath built-in functions <xpath-built-in-functions>` to perform more sophisticated
@@ -90,10 +97,10 @@ Selecting by tag content
 ------------------------
 
 Using XPath, you can even select tags based on the text they contain. The best way to do this is
-to use the power of *regular expressions* via the built-in function :term:`re:test()`::
+to use the power of *regular expressions* via the built-in function :term:`re:test()`.
+For example, to select ``<h2>`` tags that contain the words chapter or section::
 
-    //h:h2[re:test(., 'chapter|section', 'i')] (Selects <h2> tags that contain the words chapter or
-                                              section)
+    //h:h2[re:test(., 'chapter|section', 'i')]
 
 Here the ``.`` operator refers to the contents of the tag, just as the ``@`` operator referred
 to its attributes.
