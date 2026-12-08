@@ -152,12 +152,15 @@ font rescaling wizard, which can be accessed by clicking the little button next 
 All the font size rescaling in the conversion can also be disabled here, if you would
 like to preserve the font sizes in the input document.
 
-A related setting is :guilabel:`Line height`. Line height controls the vertical height of
-lines. By default, (a line height of 0), no manipulation of line heights is performed. If
-you specify a non-default value, line heights will be set in all locations that don't specify their
-own line heights. However, this is something of a blunt weapon and should be used sparingly.
-If you want to adjust the line heights for some section of the input, it's better to use
-the :ref:`Extra CSS <extra-css>`.
+Related settings are :guilabel:`Line height` and :guilabel:`Minimum line height`.
+Line height controls the vertical height of lines. By default, (a line height of 0),
+the direct line height override is disabled. If you specify a non-default value,
+line heights will be set in all locations that don't specify their own line
+heights. However, this is something of a blunt weapon and should be used
+sparingly. :guilabel:`Minimum line height` defaults to 120% of the font size
+and can still increase tighter line spacing specified by the book. Set it to
+zero to disable that adjustment. If you want to adjust the line heights for
+some section of the input, it's better to use the :ref:`Extra CSS <extra-css>`.
 
 In this section you can also tell calibre to embed any referenced fonts into
 the book. This will allow the fonts to work on reader devices even if they are
