@@ -11,6 +11,7 @@ from lxml import etree
 
 from calibre.ebooks.pdb.ereader import image_name
 from calibre.ebooks.pml import unipmlcode
+from calibre.utils.localization import _
 from calibre.utils.xml_parse import safe_xml_fromstring
 
 if TYPE_CHECKING:
@@ -112,7 +113,9 @@ class PMLMLizer:
         self.link_hrefs = {}
         output = ['']
         output.append(self.get_cover_page())
-        output.append(self.get_text())
+        text = self.get_text()
+        output.append(self.get_toc(text))
+        output.append(text)
         output = ''.join(output)
         output = self.clean_text(output)
         return output
@@ -137,6 +140,36 @@ class PMLMLizer:
                 assert body is not None
                 output += ''.join(self.dump_text(body, stylizer, item))
         return output
+
+    def get_toc(self, text: str) -> str:
+        if not getattr(self.opts, 'inline_toc', False) or not self.oeb_book.toc.count():
+            return ''
+        self.log.debug('Generating table of contents...')
+        anchors = set(re.findall(r'(?<=\\Q=").+?(?=")', text))
+        toc = ['\\B{}\\B\n\n'.format(self.prepare_string_for_pml(_('Table of Contents:')))]
+
+        def add_nodes(nodes: Iterable[TOC], level: int) -> None:
+            for node in nodes:
+                title = self.prepare_string_for_pml(node.title or '')
+                if title.strip():
+                    if level:
+                        toc.append(f'\\T="{min(level, 4) * 5}%"')
+                    aid = None
+                    if node.href:
+                        href, sep, frag = node.href.partition('#')
+                        aid = self.get_anchor_id(href, frag)
+                    if aid in anchors:
+                        toc.append(f'\\q="#{aid}"{title}\\q\n\n')
+                    else:
+                        self.log.warn(f'Table of Contents entry {node.title!r} does not point to a location in the book, not linking it')
+                        toc.append(f'{title}\n\n')
+                add_nodes(node.nodes, level + 1)
+
+        add_nodes(self.oeb_book.toc.nodes, 0)
+        # Add a page break unless the text already starts with one
+        if re.match(r'\s*(\\Q="[^"]*"\s*)*\\p', text) is None:
+            toc.append('\\p\n')
+        return ''.join(toc)
 
     def get_text(self) -> str:
         from calibre.ebooks.oeb.base import XHTML
