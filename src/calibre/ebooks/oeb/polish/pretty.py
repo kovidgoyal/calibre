@@ -250,7 +250,11 @@ def pretty_html_tree(container: Container | None, root: _Element) -> None:
 
 
 def fix_html(container: Container, raw: str) -> bytes:
-    "Fix any parsing errors in the HTML represented as a string in raw. Fixing is done using the HTML5 parsing algorithm."
+    """Fix any parsing errors in the HTML represented as a string in raw.
+    The HTML is first parsed as XML. If that fails or the root element is not
+    ``<html>`` in the XHTML namespace, the HTML5 parsing algorithm is used
+    instead. This means that markup that is well-formed XML but invalid HTML,
+    such as nested paragraphs, is not fixed."""
     root = container.parse_xhtml(raw)
     return serialize(root, 'text/html')
 
@@ -277,7 +281,11 @@ def pretty_xml(container: Container, name: str, raw: str) -> bytes:
 
 
 def fix_all_html(container: Container) -> None:
-    "Fix any parsing errors in all HTML files in the container. Fixing is done using the HTML5 parsing algorithm."
+    """Fix any parsing errors in all HTML files in the container.
+    The HTML is first parsed as XML. If that fails or the root element is not
+    ``<html>`` in the XHTML namespace, the HTML5 parsing algorithm is used
+    instead. This means that markup that is well-formed XML but invalid HTML,
+    such as nested paragraphs, is not fixed."""
     for name, mt in container.mime_map.items():
         if mt in OEB_DOCS:
             container.parsed(name)
