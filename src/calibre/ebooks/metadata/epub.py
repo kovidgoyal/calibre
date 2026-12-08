@@ -14,6 +14,7 @@ from calibre.ebooks.metadata.opf import get_metadata as get_metadata_from_opf
 from calibre.ebooks.metadata.opf import set_metadata as set_metadata_opf
 from calibre.ebooks.metadata.opf2 import OPF
 from calibre.ptempfile import TemporaryDirectory
+from calibre.utils.filenames import is_existing_subpath
 from calibre.utils.imghdr import what as what_image_type
 from calibre.utils.localunzip import LocalZipFile
 from calibre.utils.xml_parse import safe_xml_fromstring
@@ -216,7 +217,10 @@ def render_cover(cpage: str | None, zf: ZipFile | LocalZipFile, reader: OCFReade
         with CurrentDir(tdir):
             zf.extractall()
             cpage = os.path.join(tdir, cpage)
-            if not os.path.exists(cpage):
+            # The cover page href comes from the untrusted OPF, ensure it
+            # does not point outside the extracted book (absolute paths, ../
+            # or symlinks)
+            if not is_existing_subpath(cpage, tdir):
                 return
 
             with suppress(Exception):
@@ -472,5 +476,22 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(extract_cover_from_embedded_svg(titled, text_dir, default_log, root=root), png)
                 extra = svg('../images/cover.png').replace('<image ', '<rect width="1"/><image ')
                 self.assertIsNone(extract_cover_from_embedded_svg(extra, text_dir, default_log, root=root))
+
+        def test_render_cover_confined_to_root(self) -> None:
+            from calibre.ptempfile import TemporaryDirectory
+
+            jpeg = b'\xff\xd8\xff\xe0\0\x10JFIF\0' + b'\0' * 32
+            stream = io.BytesIO()
+            with ZipFile(stream, 'w') as zf:
+                zf.writestr('OPS/cover.jpg', jpeg)
+            with TemporaryDirectory() as tdir:
+                secret = os.path.join(tdir, 'secret.jpg')
+                with open(secret, 'wb') as f:
+                    f.write(jpeg)
+                zf = ZipFile(stream)
+                self.assertEqual(render_cover('OPS/cover.jpg', zf), jpeg)
+                self.assertIsNone(render_cover(secret, zf))
+                self.assertIsNone(render_cover('../' * 64 + secret.lstrip('/'), zf))
+                self.assertIsNone(render_cover('OPS/missing.jpg', zf))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestEPUBMetadata)

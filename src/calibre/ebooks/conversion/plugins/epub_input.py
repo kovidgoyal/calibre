@@ -242,7 +242,9 @@ class EPUBInput(InputFormatPlugin):
             guide_elem.set('href', 'calibre_raster_cover.jpg')
             t = etree.SubElement(elem[0].getparent(), OPF('item'), href=guide_elem.get('href'), id='calibre_raster_cover')  # ty: ignore[no-matching-overload] manifest items always have a parent
             t.set('media-type', 'image/jpeg')
-            if os.path.exists(guide_cover):
+            from calibre.utils.filenames import is_existing_subpath
+
+            if is_existing_subpath(guide_cover, os.getcwd()):
                 renderer = render_html_svg_workaround(guide_cover, log, root=os.getcwd())
                 if renderer is not None:
                     with open('calibre_raster_cover.jpg', 'wb') as f:
