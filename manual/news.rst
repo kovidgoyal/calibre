@@ -34,8 +34,8 @@ blog into an e-book, we rely on the :term:`RSS` feed of the blog::
 I got the RSS URL by looking under "Subscribe to" at the bottom of the blog
 page and choosing :guilabel:`Posts->Atom`. To make calibre download the feeds and convert
 them into an e-book, you should right click the :guilabel:`Fetch news` button
-and then the :guilabel:`Add a custom news source` menu item and then the
-:guilabel:`New Recipe` button. A dialog similar to that shown below should open up.
+and then the :guilabel:`Add or edit a custom news source` menu item and then the
+:guilabel:`New recipe` button. A dialog similar to that shown below should open up.
 
 .. image:: images/custom_news.png
     :align: center
@@ -46,9 +46,12 @@ The next two fields (:guilabel:`Oldest article` and :guilabel:`Max. number of ar
 
 To add the feeds to the recipe, enter the feed title and the feed URL and click
 the :guilabel:`Add feed` button. Once you have added the feed, simply click the
-:guilabel:`Save` button and you're done! Close the dialog.
+:guilabel:`Save` button and you're done!
 
-To test your new :term:`recipe`, click the :guilabel:`Fetch news` button and in the :guilabel:`Custom news sources` sub-menu click :guilabel:`calibre Blog`. After a couple of minutes, the newly downloaded e-book of blog posts will appear in the main library view (if you have your reader connected, it will be put onto the reader instead of into the library). Select it and hit the :guilabel:`View` button to read!
+To test your new :term:`recipe`, select the saved recipe and click
+:guilabel:`Download this recipe`. When the download finishes, the newly
+downloaded e-book of blog posts will appear in your calibre library. Select it
+and hit the :guilabel:`View` button to read!
 
 The reason this worked so well, with so little effort is that the blog provides *full-content* :term:`RSS` feeds, i.e., the article content is embedded in the feed itself. For most news sources that provide news in this fashion, with *full-content* feeds, you don't need any more effort to convert them to e-books. Now we will look at a news source that does not provide full content feeds. In such feeds, the full article is a webpage and the feed only contains a link to the webpage with a short summary of the article.
 
