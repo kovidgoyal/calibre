@@ -492,9 +492,12 @@ class BackupMetadataTest(BaseTest):
         ret, out = run()
         self.assertEqual(ret, 0, out)
         orig = cache.backend.write_backup
+        # Use get_book_path() as that is what Cache.write_backup() passes to
+        # the backend, with OS specific separators
+        bad_path = cache.get_book_path(bad_id)
 
         def write_backup(path: str, raw: bytes) -> None:
-            if path == cache.field_for('path', bad_id):
+            if path == bad_path:
                 raise OSError('test failure')
             orig(path, raw)
 
