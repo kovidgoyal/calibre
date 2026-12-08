@@ -270,7 +270,7 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
     files.
 
     :param loc_or_xpath: Should be an XPath expression such as
-        //h:div[@id="split_here"]. Can also be a *loc* which is used internally to
+        ``//*[@id="split_here"]``. Can also be a *loc* which is used internally to
         implement splitting in the preview panel.
     :param before: If True the split occurs before the identified element otherwise after it.
     :param totals: Used internally
