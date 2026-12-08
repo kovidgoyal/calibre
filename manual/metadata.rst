@@ -8,7 +8,7 @@ Editing e-book metadata
   :local:
 
 E-books come in all shapes and sizes and more often than not, their metadata (things like title/author/series/publisher) is incomplete or incorrect.
-The simplest way to change metadata in calibre is to simply double click on an entry and type in the correct replacement.
+The simplest way to change metadata in calibre is to select the cell in the book list and press :kbd:`F2` (:kbd:`Enter` on macOS), then type in the correct replacement.
 For more sophisticated, "power editing" use the edit metadata tools discussed below.
 
 Editing the metadata of one book at a time
