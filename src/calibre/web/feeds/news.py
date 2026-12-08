@@ -357,7 +357,9 @@ class BasicNewsRecipe(Recipe):
             }
     '''
 
-    #: By default, calibre will use a default image for the masthead (Kindle only).
+    #: By default, calibre will use a default image for the masthead.
+    #: The masthead is displayed at the top of the generated issue index,
+    #: including in EPUB output. It is also used as the masthead for Kindle periodicals.
     #: Override this in your recipe to provide a URL to use as a masthead.
     masthead_url = None
 
@@ -517,7 +519,8 @@ class BasicNewsRecipe(Recipe):
         is normally `None`. If you want your recipe to download a masthead for the e-book
         override this method in your subclass, or set the member variable `self.masthead_url`
         before this method is called.
-        Masthead images are used in Kindle MOBI files.
+        Masthead images are displayed at the top of the generated issue index,
+        including in EPUB output, and are also used as the masthead for Kindle periodicals.
         """
         return getattr(self, 'masthead_url', None)
 
