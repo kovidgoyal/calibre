@@ -59,7 +59,12 @@ def _init_mimetypes() -> None:
     global _mt_inited
     import mimetypes
 
-    mimetypes.init([P('mime.types')])
+    # Always load the bundled mime.types first so that a stale user override
+    # in the config dir resources folder can add to or override, but never
+    # remove, the types calibre needs.
+    bundled = P('mime.types', allow_user_override=False)
+    user = P('mime.types')
+    mimetypes.init([bundled] if user == bundled else [bundled, user])
     _mt_inited = True
 
 
