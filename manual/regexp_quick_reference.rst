@@ -308,6 +308,10 @@ be without any other consequence)::
 
     { } ! < > = :
 
+The exception is when curly braces form a repetition count. In ``x{2}``, the
+braces specify a repetition count and the pattern matches ``xx``. To search for
+the literal text ``x{2}``, use ``x\{2\}``.
+
 
 Special characters lose their status if they are used inside a class (between
 brackets ``[]``). The closing bracket and the dash have a special status in a
