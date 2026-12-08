@@ -388,11 +388,19 @@ class PageFlip(QWidget):
             return
         n, m = g.normal, g.fold
         width = leaf.source.width()
+        # Shadows and shading fade out as the page approaches lying flat at
+        # either end of the turn, so that they do not vanish abruptly when
+        # the animation ends (or appear abruptly when a backward turn starts)
+        curl = max(0.0, min(1.0, 3 * math.sin(math.pi * t)))
+
+        def shade(alpha: int, white: bool = False) -> QColor:
+            v = 255 if white else 0
+            return QColor(v, v, v, round(alpha * curl))
 
         # Shadow cast by the curling page onto the page being uncovered
         shadow_length = max(1, min(g.depth, 0.04 * width + 25))
         grad = QLinearGradient(m, m + n * shadow_length)
-        grad.setColorAt(0, QColor(0, 0, 0, 90))
+        grad.setColorAt(0, shade(90))
         grad.setColorAt(1, QColor(0, 0, 0, 0))
         p.fillPath(g.folded, QBrush(grad))
 
@@ -401,7 +409,7 @@ class PageFlip(QWidget):
 
         # Soft shadow around the edges of the curling part
         for pen_width, alpha in ((16, 14), (9, 18), (4, 26)):
-            pen = QPen(QColor(0, 0, 0, alpha), pen_width)
+            pen = QPen(shade(alpha), pen_width)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             p.strokePath(g.flap, pen)
 
@@ -419,9 +427,9 @@ class PageFlip(QWidget):
 
         # Shading that makes the paper look curved near the fold
         grad = QLinearGradient(m, m - n * max(1, g.depth))
-        grad.setColorAt(0, QColor(0, 0, 0, 80))
-        grad.setColorAt(0.05, QColor(0, 0, 0, 30))
-        grad.setColorAt(0.16, QColor(255, 255, 255, 50))
+        grad.setColorAt(0, shade(80))
+        grad.setColorAt(0.05, shade(30))
+        grad.setColorAt(0.16, shade(50, white=True))
         grad.setColorAt(0.35, QColor(255, 255, 255, 0))
-        grad.setColorAt(1, QColor(0, 0, 0, 30))
+        grad.setColorAt(1, shade(30))
         p.fillPath(g.flap, QBrush(grad))
