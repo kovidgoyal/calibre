@@ -129,7 +129,13 @@ Method 2
 
 ``"Blabla"\K|(Blabla)``
 
-selects Blabla, in the strings Blabla or "Blabla or Blabla", but not in "Blabla".
+captures Blabla, in the strings Blabla or "Blabla or Blabla", but not in "Blabla".
+Note that, unlike Method 1, the first alternative still produces a match: ``\K``
+resets the start of the match to its end, leaving an empty match right after
+the excluded text. So this method is not suitable for replacing text. For
+example, using :guilabel:`Replace all` with ``X`` on the text ``"Blabla" Blabla``
+gives ``"Blabla"X X`` rather than ``"Blabla" X``. Use Method 1 to exclude text
+from replacement.
 
 Anchors
 -------
