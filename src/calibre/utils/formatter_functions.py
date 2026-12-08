@@ -4007,11 +4007,11 @@ returns
 https://en.wikipedia.org/w/index.php?search=Niccol%C3%B2+Machiavelli
 [/CODE]
 
-If you are writing a custom column book details URL template then use ``$item_name`` or
-``field('item_name')`` to obtain the value of the field that was clicked on.
+If you are writing a custom column book details URL template then use ``$item_value`` or
+``field('item_value')`` to obtain the value of the field that was clicked on.
 Example: if `{0}` was clicked then you can construct the URL using:
 [CODE]
-make_url('https://en.wikipedia.org/w/index.php', 'search', $item_name)
+make_url('https://en.wikipedia.org/w/index.php', 'search', $item_value)
 [/CODE]
 
 See also the functions :ref:`make_url_extended`, :ref:`query_string` and :ref:`encode_for_url`.
@@ -4071,11 +4071,11 @@ https://en.wikipedia.org/w/index.php?search=Niccol%C3%B2+Machiavelli
 
 See the :ref:`query_string` function for an example using ``make_url_extended()`` with a ``query_string``.
 
-If you are writing a custom column book details URL template then use ``$item_name`` or
-``field('item_name')`` to obtain the value of the field that was clicked on.
+If you are writing a custom column book details URL template then use ``$item_value`` or
+``field('item_value')`` to obtain the value of the field that was clicked on.
 Example: if `{0}` was clicked on then you can construct the URL using :
 [CODE]
-make_url_extended('https', 'en.wikipedia.org', '/w/index.php', 'search', $item_name')
+make_url_extended('https', 'en.wikipedia.org', '/w/index.php', 'search', $item_value)
 [/CODE]
 
 See also the functions :ref:`make_url`, :ref:`query_string` and :ref:`encode_for_url`.
@@ -4141,8 +4141,8 @@ The returned value is a URL query string with all the specified items, for examp
 ``name1=val1[&nameN=valN]*``. Note that the ``'?'`` `path` / `query string` separator
 is not included in the returned result.
 
-If you are writing a custom column book details URL template then use ``$item_name`` or
-``field('item_name')`` to obtain the unencoded value of the field that was clicked.
+If you are writing a custom column book details URL template then use ``$item_value`` or
+``field('item_value')`` to obtain the unencoded value of the field that was clicked.
 You also have ``item_value_quoted`` where the value is already encoded with plus signs
 replacing spaces, and ``item_value_no_plus`` where the value is already encoded
 with ``%20`` replacing spaces.
