@@ -1003,8 +1003,18 @@ class Container(ContainerBase):  # {{{
 
     def remove_from_spine(self, spine_items: Iterable[tuple[str, bool]], remove_if_no_longer_in_spine: bool = True) -> None:
         """
-        Remove the specified items (by canonical name) from the spine. If ``remove_if_no_longer_in_spine``
-        is True, the items are also deleted from the book, not just from the spine.
+        Remove the specified items from the spine. ``spine_items`` must be an
+        iterable of ``(name, remove)`` pairs, in the same order as the items in
+        the current spine, as returned by :attr:`spine_names`, where ``name``
+        is the canonical name of the item and ``remove`` is True if the item
+        should be removed. Items are matched by position, so a pair whose
+        name does not match the spine item at the same position is ignored. If
+        ``remove_if_no_longer_in_spine`` is True, the items are also deleted
+        from the book, not just from the spine. For example, to remove only
+        :file:`second.xhtml` from the spine, while keeping the file in the book::
+
+            flags = [(name, name == 'second.xhtml') for name, linear in container.spine_names]
+            container.remove_from_spine(flags, remove_if_no_longer_in_spine=False)
         """
         nixed: set[str] = set()
         for (name, remove), (item, xname, linear) in zip(spine_items, self.spine_iter):
