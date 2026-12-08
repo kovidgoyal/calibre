@@ -4342,8 +4342,10 @@ class BuiltinSelectedBooks(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``selected_books([sorted_by, ascending])`` -- returns a list of book ids in
-selection order for the currently selected books.
+``selected_books()`` -- returns a list of book ids in selection order for the
+currently selected books. To sort the selected books, use
+:ref:`sort_book_ids`, for example:
+``sort_book_ids(selected_books(), 'title', 1)``.
 
 This function can be used only in the GUI.
 '''
