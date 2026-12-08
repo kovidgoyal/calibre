@@ -63,7 +63,8 @@ The first thing to note is that this ZIP file has a lot more files in it, explai
 
     **plugin-import-name-interface_demo.txt**
         An empty text file used to enable the multi-file plugin magic. This file must be present in all plugins that use
-        more than one .py file. It should be empty and its filename must be of the form: ``plugin-import-name-**some_name**.txt``.
+        more than one .py file. It should be empty and its filename must be of the form: ``plugin-import-name-some_name.txt``,
+        where ``some_name`` is the Python import name of your plugin.
         The presence of this file allows you to import code from the .py files present inside the ZIP file, using a statement like::
 
             from calibre_plugins.some_name.some_module import some_object
