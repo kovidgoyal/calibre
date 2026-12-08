@@ -133,9 +133,10 @@ as a shebang in scripts, like this:
         help=_(
             'Explode the book into the specified folder.\nUsage: '
             '-x file.epub output_dir\n'
-            'Exports the book as a collection of HTML '
-            'files and metadata, which you can edit using standard HTML '
-            'editing tools. Works with EPUB, AZW3, HTMLZ and DOCX files.'
+            'Unpacks the book into the specified folder for editing. The files '
+            'depend on the input format. For EPUB, AZW3 and HTMLZ files, these are HTML '
+            'files and metadata, which you can edit using standard HTML editing tools. '
+            'For DOCX files, edit the WordprocessingML in word/document.xml.'
         ),
     )
     parser.add_option(
