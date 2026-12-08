@@ -35,6 +35,14 @@ Supported formats for writing metadata: {1}
 Different file types support different kinds of metadata. If you try to set
 some metadata on a file type that does not support it, the metadata will be
 silently ignored.
+
+Note that if an OPF file with the same base name as the e-book file is present
+in the same folder, for example book.opf next to book.epub, the metadata from
+it takes precedence over the metadata embedded in the e-book file. This applies
+when writing metadata as well, so changing one field can cause metadata from
+that OPF file to be written into the e-book file. To read or edit only the
+embedded metadata, work on a copy of the e-book file in a folder without the
+matching OPF file.
 ''')
 
 
