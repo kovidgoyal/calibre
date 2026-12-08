@@ -52,7 +52,7 @@ Perform some checks on the filesystem representing a library. Reports are {0}
         '--ignore_extensions',
         default=None,
         dest='exts',
-        help=_('Comma-separated list of extensions to ignore.\nDefault: all'),
+        help=_('Comma-separated list of extensions to ignore.\nBy default, no additional file extensions are ignored'),
     )
 
     parser.add_option(
@@ -60,7 +60,7 @@ Perform some checks on the filesystem representing a library. Reports are {0}
         '--ignore_names',
         default=None,
         dest='names',
-        help=_('Comma-separated list of names to ignore.\nDefault: all'),
+        help=_('Comma-separated list of names to ignore.\nBy default, no additional file names are ignored'),
     )
     parser.add_option(
         '--vacuum-fts-db',
