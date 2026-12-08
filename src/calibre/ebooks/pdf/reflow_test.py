@@ -1193,6 +1193,15 @@ class TestPageBoundaries(unittest.TestCase):
                 page = [(left, 223, 300, title, 0)] + self.body_lines(300, 8)
                 self.assert_heading(self.convert([page]), title)
 
+    def test_headings_are_chapters(self) -> None:
+        # calibre finds chapters for the Table of Contents by English words such as Chapter, or by this class
+        for title, tag in (('Žalioji šviesa', 'h2'), ('Part One', 'h1')):
+            with self.subTest(title=title):
+                page = [(750, 223, 300, title, 0)] + self.body_lines(300, 8)
+                self.assertRegex(self.convert([page]), rf'<{tag} class="chapter"[^>]*>[^\n]*{re.escape(title)}')
+        page = self.body_lines(223, 8)
+        self.assertNotIn('class="chapter"', self.convert([page]))
+
     def test_lines_that_are_not_titles(self) -> None:
         # Poems in scripts without capital letters are often centered, and a line without letters is a scene break, so they stay paragraphs
         for title, left in (

@@ -2359,6 +2359,9 @@ class Page:
             if text.blank_line_before > 0:
                 ans.append('<p style="text-align:center">&#160;</p>')
             ans.append(f'<{text.tag}')
+            # The class lets calibre find a heading of the layout, in any language, as a chapter for the Table of Contents
+            if text.tag in ('h1', 'h2'):
+                ans[-1] += ' class="chapter"'
             # Should be only for Headings, but there is no guarantee that the heading will be recognised
             # So put in an ID once per page in case the Contents references it
             #   and  text.tag[0] == 'h'
