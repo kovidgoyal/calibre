@@ -76,7 +76,7 @@ class DOCXOutput(OutputFormatPlugin):
             name='docx_page_margin_left',
             recommended_value=72.0,
             level=OptionRecommendation.LOW,
-            help=_('The size of the left page margin, in pts. Default is 72pt. Overrides the common left page margin setting.'),
+            help=_('The size of the left page margin, in pts. Default is 72pt. Overrides the common left page margin setting, unless set to zero.'),
         ),
         OptionRecommendation(
             name='docx_page_margin_top',
