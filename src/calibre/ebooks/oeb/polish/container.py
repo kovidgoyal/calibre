@@ -1033,16 +1033,19 @@ class Container(ContainerBase):  # {{{
         present in the manifest."""
         imap = self.manifest_id_map
         imap = {name: item_id for item_id, name in imap.items()}
+        # Resolve all names before changing the spine, so that passing in
+        # spine_names works and an invalid name leaves the spine unchanged
+        new_items = [(imap[name], linear) for name, linear in spine_items]
         items = [item for item, name, linear in self.spine_iter]
         tail, last_tail = (items[0].tail, items[-1].tail) if items else ('\n    ', '\n  ')
         for i in items:
             self.remove_from_xml(i)
         spine = self.opf_xpath('//opf:spine')[0]
         spine.text = tail
-        for name, linear in spine_items:
+        for item_id, linear in new_items:
             i = spine.makeelement('{{{}}}itemref'.format(OPF_NAMESPACES['opf']), nsmap={'opf': OPF_NAMESPACES['opf']})
             i.tail = tail
-            i.set('idref', imap[name])
+            i.set('idref', item_id)
             spine.append(i)
             if not linear:
                 i.set('linear', 'no')

@@ -473,6 +473,20 @@ class Structure(BaseTest):
         self.assertEqual(['toc'], types)
         self.assertFalse(root.xpath('//*[local-name()="ol" and not(*)]'))
 
+    def test_set_spine(self) -> None:
+        c = self.create_epub([cmi('a.html'), cmi('b.html')])
+        orig = list(c.spine_names)
+        self.assertEqual(['a.html', 'b.html'], [name for name, linear in orig])
+        # Passing in the spine_names iterator must not clear the spine
+        c.set_spine(c.spine_names)
+        self.assertEqual(orig, list(c.spine_names))
+        c.set_spine([('b.html', True), ('a.html', True)])
+        self.assertEqual([('b.html', True), ('a.html', True)], list(c.spine_names))
+        # An invalid name leaves the spine unchanged
+        with self.assertRaises(KeyError):
+            c.set_spine([('a.html', True), ('missing.html', True)])
+        self.assertEqual([('b.html', True), ('a.html', True)], list(c.spine_names))
+
     def test_landmarks_detection(self) -> None:
         c = self.create_epub([cmi('xxx.html'), cmi('a.html')], guide=[('xxx.html#moo', 'x', 'XXX'), ('a.html', '', 'YYY')], ver=2)
         self.assertEqual(2, c.opf_version_parsed.major)
