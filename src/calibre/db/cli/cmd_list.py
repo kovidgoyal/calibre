@@ -54,6 +54,8 @@ FIELDS = {
     'languages',
     'template',
 }
+# Fields that are computed for display and cannot be used for sorting
+SORT_FIELDS = FIELDS - {'isbn', 'template'}
 
 
 def formats(db: Cache, book_id: int) -> Iterator[str]:
@@ -94,8 +96,9 @@ def implementation(
             fields = sorted(afields if template else (afields - {'template'}))
         sort_by = sort_by or 'id'
         sort_fields = sort_by.split(',')
+        sfields = (afields - FIELDS) | SORT_FIELDS
         for sf in sort_fields:
-            if sf not in afields:
+            if sf not in sfields:
                 return f'Unknown sort field: {sf}'
         sort_spec = [((sf if not sf.startswith('*') else '#' + sf[1:]), ascending) for sf in sort_fields]
         if not set(fields).issubset(afields):
@@ -334,7 +337,7 @@ List the books available in the calibre database.
             ' In addition to the builtin fields above, custom fields are'
             ' also available as *field_name, for example, for a custom field'
             ' #rating, use the name: *rating'
-        ).format(', '.join(sorted(FIELDS)), 'id'),
+        ).format(', '.join(sorted(SORT_FIELDS)), 'id'),
     )
     parser.add_option('--ascending', default=False, action='store_true', help=_('Sort results in ascending order'))
     parser.add_option(
