@@ -11,8 +11,10 @@ from typing import TypedDict
 LONG_TITLE = 'The Extraordinary and Unbelievable Adventures of a Remarkably Unremarkable Gentleman Named Bartholomew in the Far North'
 LONG_WORDS = 'Supercalifragilisticexpialidocious Incomprehensibilities'
 SHORT_TITLE = 'Short'
-# Characters outside the BMP take two UTF-16 code units in Qt
-EMOJI_TITLE = '\U0001f600' * 40 + ' The End'
+# Characters outside the BMP take two UTF-16 code units in Qt. Long enough
+# to need more lines than fit at the full font size, regardless of the width
+# of the emoji glyphs, which depends on the fonts available.
+EMOJI_TITLE = '\U0001f600' * 80 + ' The End'
 # Too wide for a line even with the smallest font size
 UNBREAKABLE_WORD = 'Donaudampfschifffahrtsgesellschaftskapitänswitwe'
 LONG_SERIES = 'A Very Long Series Name That Goes On and On Across Several Lines of the Cover'
