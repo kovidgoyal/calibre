@@ -84,6 +84,9 @@ write a simple function to automatically find and fix such words.
     from calibre import prepare_string_for_xml
 
     def replace(match, number, file_name, metadata, dictionaries, data, functions, *args, **kwargs):
+        # Do nothing if no spelling dictionary is installed for the book's language
+        if dictionaries.dictionary_for_locale(dictionaries.default_locale) is None:
+            return match.group()
 
         def replace_word(wmatch):
             # Try to remove the hyphen and replace the words if the resulting
@@ -112,7 +115,10 @@ free composite word.
 
 Note that one limitation of this technique is it will only work for
 mono-lingual books, because, by default, ``dictionaries.recognized()`` uses the
-main language of the book.
+main language of the book. Also, it requires a spelling dictionary for the
+book's language to be installed, since ``dictionaries.recognized()`` accepts
+all words when no dictionary is available. The check at the start of the
+function ensures that nothing is changed in that case.
 
 
 Auto numbering sections
@@ -273,7 +279,8 @@ The ``dictionaries`` argument
 This represents the collection of dictionaries used for spell checking the
 current book. Its most useful method is ``dictionaries.recognized(word)``
 which will return ``True`` if the passed in word is recognized by the dictionary
-for the current book's language.
+for the current book's language. Note that if no spelling dictionary is
+available for the book's language, all words are treated as recognized.
 
 The ``data`` argument
 ^^^^^^^^^^^^^^^^^^^^^
