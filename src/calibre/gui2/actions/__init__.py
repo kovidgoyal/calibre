@@ -321,8 +321,11 @@ class InterfaceAction(QObject):
         """
         Convenience method to easily add actions to a QMenu.
         Returns the created QAction. This action has one extra attribute
-        calibre_shortcut_unique_name which if not None refers to the unique
-        name under which this action is registered with the keyboard manager.
+        calibre_shortcut_unique_name which holds the unique name generated
+        for this action. It is set even when ``shortcut`` is False, in which
+        case the action is not registered with the keyboard manager. To check
+        whether the action was registered, test whether this name is in
+        ``self.gui.keyboard.shortcuts``.
 
         :param menu: The QMenu the newly created action will be added to
         :param unique_name: A unique name for this action, this must be
