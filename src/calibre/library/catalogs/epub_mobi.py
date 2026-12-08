@@ -218,7 +218,9 @@ class EPUB_MOBI(CatalogPlugin):
             default='1.0',
             dest='thumb_width',
             action=None,
-            help=_("Size hint (in inches) for book covers in catalog.\nRange: 1.0 - 2.0\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_(
+                "Size hint (in inches) for book covers in catalog.\nRange: {0} - {1}\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"
+            ).format(THUMB_SMALLEST, THUMB_LARGEST),
         ),
     ]
     # }}}
@@ -390,7 +392,7 @@ class EPUB_MOBI(CatalogPlugin):
         opts.log(' Sections: {}'.format(', '.join(sections_list)))
         opts.section_list = sections_list
 
-        # Limit thumb_width to 1.0" - 2.0"
+        # Limit thumb_width to THUMB_SMALLEST - THUMB_LARGEST
         try:
             if float(opts.thumb_width) < float(self.THUMB_SMALLEST):
                 log.warning(f"coercing thumb_width from '{opts.thumb_width}' to '{self.THUMB_SMALLEST}'")
