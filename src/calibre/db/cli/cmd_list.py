@@ -392,15 +392,19 @@ List the books available in the calibre database.
     parser.add_option(
         '--template',
         default=None,
-        help=_('The template to run if "{}" is in the field list. Note that templates are ignored while connecting to a calibre server. Default: None').format(
-            'template'
-        ),
+        help=_(
+            'The template to run if "{}" is in the field list. This option requires a local library path.'
+            ' Using it when connecting to a calibre server causes the command to exit with an error. Default: None'
+        ).format('template'),
     )
     parser.add_option(
         '--template_file',
         '-t',
         default=None,
-        help=_('Path to a file containing the template to run if "{}" is in the field list. Default: None').format('template'),
+        help=_(
+            'Path to a file containing the template to run if "{}" is in the field list. This option requires a local library path.'
+            ' Using it when connecting to a calibre server causes the command to exit with an error. Default: None'
+        ).format('template'),
     )
     parser.add_option(
         '--template_heading',
