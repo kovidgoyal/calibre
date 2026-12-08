@@ -135,15 +135,18 @@ class TCRCompressor:
 def decompress(stream: IO[bytes]) -> bytes:
     txt = []
     stream.seek(0)
+    name = getattr(stream, 'name', None) or repr(stream)
     if stream.read(9) != b'!!8-Bit!!':
-        name = getattr(stream, 'name', None) or repr(stream)
         raise ValueError(f'File {name} contains an invalid TCR header.')
 
     # Codes that the file contents are broken down into.
     entries = []
     for i in range(256):
-        entry_len = ord(stream.read(1))
-        entries.append(stream.read(entry_len))
+        entry_len = stream.read(1)
+        entry = stream.read(ord(entry_len)) if entry_len else b''
+        if not entry_len or len(entry) != ord(entry_len):
+            raise ValueError(f'TCR file {name} has a truncated code dictionary.')
+        entries.append(entry)
 
     # Map the values in the file to locations in the string list.
     entry_loc = stream.read(1)
@@ -193,5 +196,11 @@ def find_tests() -> unittest.TestSuite:
         def test_tcr_decompress_invalid_header(self) -> None:
             with self.assertRaisesRegex(ValueError, 'invalid TCR header'):
                 decompress(io.BytesIO(b'not a tcr file'))
+
+        def test_tcr_decompress_truncated(self) -> None:
+            data = compress(b'Some text.\n')
+            for truncated in (b'!!8-Bit!!', b'!!8-Bit!!\x01', b'!!8-Bit!!\x05ab', data[:100]):
+                with self.assertRaisesRegex(ValueError, 'truncated'):
+                    decompress(io.BytesIO(truncated))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
