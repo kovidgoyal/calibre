@@ -917,12 +917,13 @@ class BuiltinSubstr(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``substr(value, start, end)`` -- returns the ``start``'th through the ``end``'th
-characters of ``value``.[/] The first character in ``value`` is the zero'th character.
-If ``end`` is negative then it indicates that many characters counting from the
-right. If ``end`` is zero, then it indicates the last character. For example,
-``substr('12345', 1, 0)`` returns ``'2345'``, and ``substr('12345', 1, -1)``
-returns ``'234'``.
+``substr(value, start, end)`` -- returns the characters of ``value`` beginning
+at the ``start``'th character and stopping just before the ``end``'th
+character.[/] The first character in ``value`` is the zero'th character. If
+``end`` is negative then it indicates that many characters counting from the
+right. If ``end`` is zero, then the rest of ``value`` is included. For example,
+``substr('12345', 1, 3)`` returns ``'23'``, ``substr('12345', 1, 0)`` returns
+``'2345'``, and ``substr('12345', 1, -1)`` returns ``'234'``.
 '''
         )
 
