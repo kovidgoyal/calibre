@@ -3406,7 +3406,15 @@ class Cache:
     @quiet_write_api
     def delete_custom_book_data(self, name: str, book_ids: Collection[int] = ()) -> None:
         """Delete data for name. By default deletes all data, if you only want
-        to delete data for some book ids, pass in a list of book ids."""
+        to delete data for some book ids, pass in a list of book ids.
+
+        Note that passing an empty collection of book ids also deletes the data
+        for name for every book. If you build the list of book ids from a
+        selection or search that could be empty, check it first, for example::
+
+            if selected_ids:
+                db.delete_custom_book_data(name, selected_ids)
+        """
         self.backend.delete_custom_book_data(name, book_ids)
 
     _delete_custom_book_data = delete_custom_book_data
