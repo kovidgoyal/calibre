@@ -229,11 +229,15 @@ def snippets(refresh: bool = False) -> list[tuple[SnipKey, Snippet]]:
     global _snippets
     if _snippets is None or refresh:
         all_snippets = copy.deepcopy(builtin_snippets)
+        user_keys: set[SnipKey] = set()
         for snip in user_snippets.get('snippets', []):
             if snip['trigger'] and isinstance(snip['trigger'], str):
                 key = snip_key(snip['trigger'], *snip['syntaxes'])
                 all_snippets[key] = {'template': snip['template'], 'description': snip['description']}
-        _snippets = sorted(all_snippets.items(), key=(lambda key_snip: string_length(key_snip[0].trigger)), reverse=True)
+                user_keys.add(key)
+        # Longer triggers are matched first, and for the same trigger, user
+        # snippets override builtin ones regardless of the file types they apply to
+        _snippets = sorted(all_snippets.items(), key=(lambda key_snip: (string_length(key_snip[0].trigger), key_snip[0] in user_keys)), reverse=True)
     return _snippets
 
 
