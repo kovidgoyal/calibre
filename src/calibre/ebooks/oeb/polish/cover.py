@@ -103,7 +103,7 @@ def set_cover(container: Container, cover_path: str, report: Reporter | None = N
         be called with information about the tasks being processed.
     :param options: None or a dictionary that controls how the cover is set. The dictionary can have entries:
         **keep_aspect**: True or False  (Preserve aspect ratio of covers in EPUB)
-        **no_svg**: True or False  (Use an SVG cover wrapper in the EPUB titlepage)
+        **no_svg**: True or False  (If True, use a HTML img element for the cover in the EPUB titlepage, otherwise wrap the cover image in SVG)
         **existing**: True or False  (``cover_path`` refers to an existing image in the book)
     """
     report = report or (lambda x: x)
