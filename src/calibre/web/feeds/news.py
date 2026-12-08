@@ -218,7 +218,7 @@ class BasicNewsRecipe(Recipe):
     #: the :meth:`get_extra_css()` method instead.
     #: For example::
     #:
-    #:     extra_css = '.heading { font: serif x-large }'
+    #:     extra_css = '.heading { font: x-large serif; }'
     #:
     extra_css = None
 

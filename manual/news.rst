@@ -175,7 +175,7 @@ A reasonably complex real life example that exposes more of the :term:`API` of `
                    dict(name=['script', 'noscript', 'style'])]
        encoding = 'cp1252'
        no_stylesheets = True
-       extra_css = 'h1 {font: sans-serif large;}\n.byline {font:monospace;}'
+       extra_css = 'h1 {font: large sans-serif;}\n.byline {font-family: monospace;}'
 
        def get_browser(self):
            br = BasicNewsRecipe.get_browser(self)
