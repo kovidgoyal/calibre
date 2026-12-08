@@ -849,7 +849,12 @@ class BasicNewsRecipe(Recipe):
 
     def extract_readable_article(self, html: str, url: str) -> str:
         """
-        Extracts main article content from 'html', cleans up and returns as a (article_html, extracted_title) tuple.
+        Extracts main article content from 'html', cleans it up and returns it
+        as a single string containing the cleaned article HTML. The extracted
+        title is included in the HTML. For example::
+
+            article_html = self.extract_readable_article(html, url)
+
         Based on the original readability algorithm by Arc90.
         """
         from lxml.html import HtmlElement, tostring
