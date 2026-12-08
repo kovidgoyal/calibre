@@ -38,7 +38,7 @@ class TCRCompressor:
         # Nothing follows the last code, so it cannot be combined with a following code
         last_code = self.coded_txt[-1:]
 
-        for code in a_code:
+        for code in sorted(a_code):
             if code == last_code:
                 continue
             single_code = set(re.findall(b'(?ms)%s.' % re.escape(code), self.coded_txt))
@@ -74,7 +74,7 @@ class TCRCompressor:
         """
         Create new codes from codes that occur in pairs often.
         """
-        possible_new_codes = list(set(re.findall(rb'(?ms)..', self.coded_txt)))
+        possible_new_codes = sorted(set(re.findall(rb'(?ms)..', self.coded_txt)))
         new_codes_count = []
 
         for c in possible_new_codes:
@@ -91,7 +91,7 @@ class TCRCompressor:
     def compress(self, txt: bytes) -> bytes:
         self._reset()
 
-        self.codes = list(set(re.findall(rb'(?ms).', txt)))
+        self.codes = sorted(set(re.findall(rb'(?ms).', txt)))
 
         # Replace the text with their corresponding code
         # FIXME: python3 is native bytearray, but all we want are bytes
