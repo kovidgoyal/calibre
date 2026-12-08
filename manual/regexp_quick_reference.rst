@@ -239,7 +239,12 @@ Example of negative lookahead:
 
 ``(?![^<>{}]*[>}])``
 
-Placed at the end of the pattern prevents selecting within a tag or a style embedded in the file.
+Placed at the end of the pattern, it tries to prevent selecting within a tag or a style embedded in the file.
+Note that this is only a heuristic: an opening curly brace stops the lookahead before it reaches the closing
+delimiter. For example, with ``red(?![^<>{}]*[>}])``, the word ``red`` is still matched in the CSS selector
+``.red { font-weight: bold; }`` and in the attribute of ``<p title="red {sample}">``. So check the matches
+before using :guilabel:`Replace all` on a whole file. To replace words only in prose, you can mark the text
+to search in, and search only within the :guilabel:`Marked text`.
 
 Whenever possible, it is always better to "anchor" the lookarounds, to reduce
 the number of steps necessary to obtain the result.
