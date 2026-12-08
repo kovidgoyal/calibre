@@ -269,10 +269,6 @@ class EPUBOutput(OutputFormatPlugin):
         self.workaround_webkit_quirks()
         self.upshift_markup()
 
-        from calibre.ebooks.oeb.transforms.rescale import RescaleImages
-
-        RescaleImages(check_colorspaces=True)(oeb, opts, max_size=self.opts.epub_max_image_size)
-
         from calibre.ebooks.oeb.transforms.split import Split
 
         split = Split(not self.opts.dont_split_on_page_breaks, max_flow_size=self.opts.flow_size * 1024)
@@ -286,6 +282,12 @@ class EPUBOutput(OutputFormatPlugin):
             preserve_aspect_ratio=self.opts.preserve_cover_aspect_ratio,
         )
         cm(self.oeb, self.opts, self.log)
+
+        # Rescale after the cover manager has run so that any generated
+        # default cover is also rescaled
+        from calibre.ebooks.oeb.transforms.rescale import RescaleImages
+
+        RescaleImages(check_colorspaces=True)(oeb, opts, max_size=self.opts.epub_max_image_size)
         self.set_html_languages()
 
         self.workaround_sony_quirks()
