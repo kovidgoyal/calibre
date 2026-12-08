@@ -654,7 +654,8 @@ class SearchInput(QWidget):  # {{{
                 ' For example: <i>calibre cool</i> will find places in the text where the words <i>calibre</i> and <i>cool</i>'
                 ' occur within 60 characters of each other. To change the number of characters add the number to the end of'
                 ' the list of words, for example: <i>calibre cool awesome 120</i> will search for <i>calibre</i>, <i>cool</i>'
-                ' and <i>awesome</i> within 120 characters of each other.'
+                ' and <i>awesome</i> with at most 120 characters between each word and the next one in the text.'
+                ' The words can occur in the text in any order.'
                 '<li><b>Regex</b> will interpret the text as a regular expression.'
             )
         )

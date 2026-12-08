@@ -207,8 +207,12 @@ Available modes are:
    and ``cool`` occur within sixty characters of each other. To change the
    number of characters add the new number to the end of the list of words. For
    instance, ``calibre cool awesome 120`` will match places where the three
-   words occur within 120 characters of each other. Note that punctuation and
-   accents are *not* ignored for these searches.
+   words occur with at most 120 characters between each word and the next one
+   in the text. Note that the limit applies to the gap between consecutive
+   matched words, so the first and last words can be further apart than the
+   limit. The words can occur in the text in any order, not necessarily the
+   order in which they are entered. Note that punctuation and accents are *not*
+   ignored for these searches.
 
 #. :guilabel:`Regex` - Interprets the search text as a *regular expression*.
    To learn more about using regular expressions, see :doc:`the tutorial
