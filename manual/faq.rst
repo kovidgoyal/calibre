@@ -1128,6 +1128,6 @@ I leave figuring out the exact command line as an exercise for the reader.
 
 Finally, you can add downloaded news to the calibre library with::
 
-   /opt/calibre/calibredb add --with-library /path/to/library outfile.epub
+   /opt/calibre/calibredb add --with-library /path/to/library outputfile.epub
 
 Remember to read the :ref:`cli` section of the calibre User Manual to learn more about these, and other commands.
