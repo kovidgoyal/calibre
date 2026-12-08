@@ -18,7 +18,7 @@ from calibre.utils.localization import _
 from polyglot.queue import Empty, Queue
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Collection, Iterable, Sequence
 
     from calibre.ebooks.metadata.sources.base import CoverQueue, Identifiers, Source
     from calibre.utils.logging import Log
@@ -114,9 +114,12 @@ def run_download(
     identifiers: Identifiers | None = None,
     timeout: float = 30,
     get_best_cover: bool = False,
+    allowed_plugins: Collection[str] | None = None,
 ) -> None:
     """
     Run the cover download, putting results into the queue :param:`results`.
+    If allowed_plugins is not None, only the cover sources with those names
+    are used.
 
     Each result is a tuple of the form:
 
@@ -130,7 +133,7 @@ def run_download(
     if authors == [_('Unknown')]:
         authors = None
 
-    plugins = [p for p in metadata_plugins(['cover']) if p.is_configured()]
+    plugins = [p for p in metadata_plugins(['cover']) if p.is_configured() and (allowed_plugins is None or p.name in allowed_plugins)]
 
     rq: CoverQueue = Queue()
     workers = [Worker(p, abort, title, authors, identifiers, timeout, rq, get_best_cover=get_best_cover) for p in plugins]
@@ -194,11 +197,17 @@ def run_download(
 
 
 def download_cover(
-    log: Log, title: str | None = None, authors: Sequence[str] | None = None, identifiers: Identifiers | None = None, timeout: float = 30
+    log: Log,
+    title: str | None = None,
+    authors: Sequence[str] | None = None,
+    identifiers: Identifiers | None = None,
+    timeout: float = 30,
+    allowed_plugins: Collection[str] | None = None,
 ) -> CoverResult | None:
     '''
     Synchronous cover download. Returns the "best" cover as per user
-    prefs/cover resolution.
+    prefs/cover resolution. If allowed_plugins is not None, only the cover
+    sources with those names are used.
 
     Returned cover is a tuple: (plugin, width, height, fmt, data)
 
@@ -209,7 +218,7 @@ def download_cover(
     rq: Queue[CoverResult] = Queue()
     abort = Event()
 
-    run_download(log, rq, abort, title=title, authors=authors, identifiers=identifiers, timeout=timeout, get_best_cover=True)
+    run_download(log, rq, abort, title=title, authors=authors, identifiers=identifiers, timeout=timeout, get_best_cover=True, allowed_plugins=allowed_plugins)
 
     results: list[CoverResult] = []
 

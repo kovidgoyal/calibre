@@ -111,7 +111,9 @@ def main(args: list[str] = sys.argv) -> int:
 
     cf = None
     if opts.cover and results:
-        cover = download_cover(log, title=opts.title, authors=authors, identifiers=result.identifiers, timeout=int(opts.timeout))
+        cover = download_cover(
+            log, title=opts.title, authors=authors, identifiers=result.identifiers, timeout=int(opts.timeout), allowed_plugins=allowed_plugins or None
+        )
         if cover is None:
             if not opts.opf:
                 prints('No cover found', file=sys.stderr)

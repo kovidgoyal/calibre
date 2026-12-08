@@ -1094,6 +1094,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.metadata.test_author_sort import find_tests
 
         a(find_tests())
+        from calibre.ebooks.metadata.sources.cli_test import find_tests
+
+        a(find_tests())
         from calibre.ebooks.metadata.tag_mapper import find_tests
 
         a(find_tests())

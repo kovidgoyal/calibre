@@ -1,0 +1,87 @@
+#!/usr/bin/env python
+# License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+
+import os
+import unittest
+from typing import TYPE_CHECKING
+from unittest.mock import patch
+
+from calibre.ebooks.metadata.book.base import Metadata
+from calibre.ebooks.metadata.sources.base import Source
+from calibre.ptempfile import TemporaryDirectory
+from calibre.utils.img import create_canvas, image_to_data
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from threading import Event
+
+    from calibre.ebooks.metadata.sources.base import CoverQueue, Identifiers, IdentifyQueue
+    from calibre.utils.logging import Log
+
+
+class FakeSource(Source):
+    capabilities = frozenset({'identify', 'cover'})
+    touched_fields = frozenset({'title', 'authors', 'identifier:asin'})
+    calls: list[tuple[str, str]]
+
+    def identify(
+        self,
+        log: Log,
+        result_queue: IdentifyQueue,
+        abort: Event,
+        title: str | None = None,
+        authors: Sequence[str] | None = None,
+        identifiers: Identifiers | None = None,
+        timeout: float = 30,
+    ) -> str | None:
+        self.calls.append((self.name, 'identify'))
+        mi = Metadata('Test book', ['Test author'])
+        mi.set_identifier('asin', (identifiers or {}).get('asin', 'x'))
+        mi.source_relevance = 0
+        result_queue.put(mi)
+        return None
+
+    def download_cover(
+        self,
+        log: Log,
+        result_queue: CoverQueue,
+        abort: Event,
+        title: str | None = None,
+        authors: Sequence[str] | None = None,
+        identifiers: Identifiers | None = None,
+        timeout: float = 30,
+        get_best_cover: bool = False,
+    ) -> None:
+        self.calls.append((self.name, 'cover'))
+        result_queue.put((self, image_to_data(create_canvas(60, 80, '#ff0000'))))
+
+
+class TestFetchEbookMetadata(unittest.TestCase):
+    def test_allowed_plugin_applies_to_covers(self) -> None:
+        from calibre.ebooks.metadata.sources.cli import main
+
+        calls: list[tuple[str, str]] = []
+        plugins = []
+        for name in ('Provider A', 'Provider B'):
+            cls = type(name.replace(' ', ''), (FakeSource,), {'name': name, 'calls': calls})
+            plugins.append(cls(None))
+
+        def fake_metadata_plugins(capabilities: Sequence[str]) -> list[Source]:
+            return [p for p in plugins if set(capabilities) & p.capabilities]
+
+        with TemporaryDirectory('fetch-metadata-test') as tdir:
+            cover = os.path.join(tdir, 'cover.jpg')
+            with (
+                patch('calibre.ebooks.metadata.sources.identify.metadata_plugins', fake_metadata_plugins),
+                patch('calibre.ebooks.metadata.sources.covers.metadata_plugins', fake_metadata_plugins),
+                patch('calibre.ebooks.metadata.sources.cli.patch_plugins'),
+                patch('calibre.ebooks.metadata.sources.cli.prints'),
+            ):
+                ret = main(['fetch-ebook-metadata', '--identifier', 'asin:B0082BAJA0', '--allowed-plugin', 'Provider A', '--cover', cover])
+            self.assertEqual(ret, 0)
+            self.assertTrue(os.path.getsize(cover) > 0)
+        self.assertEqual(sorted(calls), [('Provider A', 'cover'), ('Provider A', 'identify')])
+
+
+def find_tests() -> unittest.TestSuite:
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestFetchEbookMetadata)
