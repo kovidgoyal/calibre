@@ -1581,6 +1581,13 @@ class ReadingTest(BaseTest):
         self.assertEqual(int(float(v) * 1000), 26)
         v = formatter.safe_format('{#pages:width_from_pages(1500,2,11)}', {}, 'TEMPLATE ERROR', mi)
         self.assertEqual(int(float(v) * 1000), 26)
+        # test extra file functions with a missing file
+        for template in (
+            "program: extra_file_modtime('missing.txt', '')",
+            "program: extra_file_modtime('missing.txt', 'yyyy-MM-dd')",
+            "program: extra_file_size('missing.txt')",
+        ):
+            self.assertEqual(formatter.safe_format(template, {}, 'TEMPLATE ERROR', mi), '-1', template)
 
         # test counting books matching the search
         v = formatter.safe_format('program: book_count("series:true", 0)', {}, 'TEMPLATE ERROR', mi)
