@@ -35,7 +35,7 @@ from calibre.utils.date import parse_date
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     import apsw
     import bs4
@@ -142,6 +142,32 @@ def imageid_keep_ext_dot(ImageID: str) -> str:
     # Replace all dots except the one before the file extension
     stem, sep, ext = ImageID.rpartition('.')
     return stem.replace('.', '_') + sep + ext if sep else ImageID
+
+
+def device_db_rows[T](cursor: Iterable[T]) -> Iterator[T]:
+    """
+    Iterate over the rows of cursor, reporting text that is not valid UTF-8,
+    which only a corrupted device database has, to the user
+    """
+    rows = iter(cursor)
+    while True:
+        try:
+            row = next(rows)
+        except StopIteration:
+            return
+        except UnicodeDecodeError as e:
+            from calibre.devices.errors import UserFeedback
+
+            raise UserFeedback(
+                _('The Kobo database is corrupted - See details'),
+                _(
+                    'The database on your Kobo has text that is not valid, which means it is corrupted.'
+                    ' Log out of the Kobo and log in again to make it rebuild its database.'
+                )
+                + f'\n\n{e}',
+                UserFeedback.ERROR,
+            ) from e
+        yield row
 
 
 def any_in(haystack: str, *needles: str) -> bool:
@@ -543,7 +569,7 @@ class KOBO(USBMS):
                 cursor.execute(query)
 
             changed = False
-            for row in cursor:
+            for row in device_db_rows(cursor):
                 # self.report_progress((i+1) / float(numrows), _('Getting list of books on device...'))
                 if not hasattr(row['ContentID'], 'startswith') or row['ContentID'].startswith('file:///usr/local/Kobo/help/'):
                     # These are internal to the Kobo device and do not exist
@@ -2517,7 +2543,7 @@ class KOBOTOUCH(KOBO):
 
             changed = False
             i = 0
-            for row in cursor:
+            for row in device_db_rows(cursor):
                 i += 1
                 # self.report_progress((i) / float(books_on_device), _('Getting list of books on device...'))
                 show_debug = self.is_debugging_title(row['Title'])

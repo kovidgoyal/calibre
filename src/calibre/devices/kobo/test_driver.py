@@ -139,9 +139,25 @@ class TestKoboCSS(unittest.TestCase):
         self.assertIs(driver.extra_sheet.rules[-1].parent_style_sheet, driver.extra_sheet)
 
 
+class TestKoboCorruptDatabase(unittest.TestCase):
+    def test_invalid_utf8(self) -> None:
+        from calibre.devices.errors import UserFeedback
+        from calibre.devices.kobo.driver import device_db_rows
+
+        conn = apsw.Connection(':memory:')
+        conn.execute("CREATE TABLE content (Title TEXT); INSERT INTO content VALUES ('a'), ('b');")
+        conn.row_trace = row_factory
+        self.assertEqual([r['Title'] for r in device_db_rows(conn.execute('SELECT Title FROM content'))], ['a', 'b'])
+        conn.execute("INSERT INTO content VALUES (CAST(X'41e3' AS TEXT))")
+        with self.assertRaises(UserFeedback) as cm:
+            list(device_db_rows(conn.execute('SELECT Title FROM content')))
+        self.assertEqual(cm.exception.level, UserFeedback.ERROR)
+        self.assertIsInstance(cm.exception.__cause__, UnicodeDecodeError)
+
+
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
-    return unittest.TestSuite(loader.loadTestsFromTestCase(x) for x in (TestKoboBooleans, TestKoboCSS))
+    return unittest.TestSuite(loader.loadTestsFromTestCase(x) for x in (TestKoboBooleans, TestKoboCSS, TestKoboCorruptDatabase))
 
 
 if __name__ == '__main__':
