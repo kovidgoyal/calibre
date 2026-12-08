@@ -636,7 +636,10 @@ class Plumber:
                 name='insert_blank_line_size',
                 recommended_value=0.5,
                 level=OptionRecommendation.LOW,
-                help=_('Set the height of the inserted blank lines (in em). The height of the lines between paragraphs will be twice the value set here.'),
+                help=_(
+                    'Set the height of the inserted blank lines (in em). This is used as the top and bottom margins of every paragraph. '
+                    'As the margins of adjacent paragraphs normally overlap, the space between paragraphs will usually be the value set here.'
+                ),
             ),
             OptionRecommendation(
                 name='remove_first_image',
