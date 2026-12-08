@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2017, Kovid Goyal <kovid at kovidgoyal.net>
 
+import sys
 from typing import TYPE_CHECKING
 
 from calibre import prints
@@ -38,6 +39,9 @@ command to force re-generation of the OPF files, with the --all option.
 
 Note that there is normally no need to do this, as the OPF files are backed up
 automatically, every time metadata is changed.
+
+If the OPF files of any books could not be written, the remaining books are
+still processed and the command exits with a non-zero exit status.
 '''
         )
     )
@@ -54,6 +58,7 @@ class BackupProgress:
     def __init__(self) -> None:
         self.total = 0
         self.count = 0
+        self.failed = 0
 
     def __call__(self, book_id: int, mi: Metadata | bool | None, ok: bool) -> None:
         if mi is True:
@@ -63,6 +68,7 @@ class BackupProgress:
             if ok:
                 prints('{:.1f}% {} - {}'.format((self.count * 100) / float(self.total), book_id, getattr(mi, 'title', 'Unknown')))
             else:
+                self.failed += 1
                 prints(f'{(self.count * 100) / float(self.total):.1f}% {book_id} failed')
 
 
@@ -72,5 +78,9 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
     if opts.all:
         book_ids = db.new_api.all_book_ids()
         db.new_api.mark_as_dirty(book_ids)
-    db.dump_metadata(book_ids=book_ids, callback=BackupProgress())
+    progress = BackupProgress()
+    db.dump_metadata(book_ids=book_ids, callback=progress)
+    if progress.failed:
+        prints(_('Failed to back up the metadata of {} books').format(progress.failed), file=sys.stderr)
+        return 1
     return 0

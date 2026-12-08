@@ -468,6 +468,44 @@ class RestoreDatabaseTest(BaseTest):
         self.assertEqual(self.restored_titles(), self.all_titles)
 
 
+class BackupMetadataTest(BaseTest):
+    def test_backup_metadata_failure_exit_status(self) -> None:
+        from calibre.db.cli.cmd_backup_metadata import main, option_parser
+        from calibre.db.cli.main import get_parser
+
+        db = self.init_legacy()
+        cache = db.new_api
+        book_ids = cache.all_book_ids()
+        bad_id = min(book_ids)
+
+        class DBCtx(StubDBCtx):
+            @property
+            def db(self) -> LibraryDatabase:
+                return db
+
+        def run() -> tuple[int, str]:
+            opts, args = option_parser(get_parser, []).parse_args(['--all'])
+            with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+                ret = main(opts, args, DBCtx())
+            return ret, out.getvalue() + err.getvalue()
+
+        ret, out = run()
+        self.assertEqual(ret, 0, out)
+        orig = cache.backend.write_backup
+
+        def write_backup(path: str, raw: bytes) -> None:
+            if path == cache.field_for('path', bad_id):
+                raise OSError('test failure')
+            orig(path, raw)
+
+        cache.backend.write_backup = write_backup
+        ret, out = run()
+        self.assertEqual(ret, 1, out)
+        # The other books are still processed
+        self.assertEqual(out.count(' failed'), 1, out)
+        self.assertEqual(len(book_ids) - 1, sum(f'% {i} - ' in out for i in book_ids), out)
+
+
 class ItemsTest(BaseTest):
     def run_items(self, db: Cache, *args: str) -> str:
         from calibre.db.cli.cmd_items import implementation, main, option_parser
@@ -1581,6 +1619,7 @@ def find_tests() -> unittest.TestSuite:
         loader.loadTestsFromTestCase(FTSSearchTest),
         loader.loadTestsFromTestCase(NotesTest),
         loader.loadTestsFromTestCase(RestoreDatabaseTest),
+        loader.loadTestsFromTestCase(BackupMetadataTest),
         loader.loadTestsFromTestCase(ItemsTest),
         loader.loadTestsFromTestCase(AnnotationsTest),
         loader.loadTestsFromTestCase(SavedSearchesTest),
