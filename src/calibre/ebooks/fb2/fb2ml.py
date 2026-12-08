@@ -33,6 +33,17 @@ if TYPE_CHECKING:
     from calibre.utils.logging import Log
 
 
+def xhtml_tag(elem: _Element) -> str:
+    """
+    The name of the tag of elem without the namespace, empty if it is not an
+    XHTML element
+    """
+    from calibre.ebooks.oeb.base import XHTML_NS, barename, namespace
+
+    tag = elem.tag
+    return barename(tag) if isinstance(tag, str) and namespace(tag) == XHTML_NS else ''
+
+
 class FB2MLizer:
     """
     Todo: * Include more FB2 specific tags in the conversion.
@@ -58,6 +69,9 @@ class FB2MLizer:
         # Set when a <section> was started for a <body> the TOC points to, the
         # first element with text in it is used as the <title>
         self.pending_title = False
+        # Greater than zero while converting the contents of a table cell, which
+        # can only have inline content
+        self.in_table_cell = 0
 
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to FB2 markup...')
@@ -108,6 +122,10 @@ class FB2MLizer:
         text = re.sub(r'(?mu)<title></title>\s*', '', text)
         # Put the paragraph following a title on a separate line.
         text = re.sub(r'(?mu)</title>\s*<p>', '</title>\n<p>', text)
+
+        # Put tables on separate lines.
+        text = re.sub(r'(?mu)\s*<table>', '\n<table>', text)
+        text = re.sub(r'(?mu)</table>\s*', '</table>\n', text)
 
         # Put line breaks between paragraphs on a separate line.
         text = re.sub(r'(?mu)</(p|title)>\s*<empty-line/>', r'</\1>\n<empty-line/>', text)
@@ -383,7 +401,7 @@ class FB2MLizer:
                 self.create_flat_toc(item.nodes, level + 1)
 
     def ensure_p(self) -> tuple[list[str], list[str]]:
-        if self.in_p:
+        if self.in_p or self.in_table_cell:
             return [], []
         else:
             self.in_p = True
@@ -393,7 +411,10 @@ class FB2MLizer:
         text = ['']
         added_p = False
 
-        if self.in_p:
+        if self.in_table_cell:
+            # Table cells cannot have paragraphs, separate blocks with a space
+            text.append(' ')
+        elif self.in_p:
             # Close all up to p. Close p. Reopen all closed tags including p.
             closed_tags = []
             tags.reverse()
@@ -423,7 +444,124 @@ class FB2MLizer:
             s_tags.append(tag)
         return s_out, s_tags
 
-    def dump_text(self, elem_tree: _Element, stylizer: Stylizer, page: Manifest.Item, tag_stack: list[str] | None = None) -> list[str]:
+    def table_rows(self, table: _Element, stylizer: Stylizer, page: Manifest.Item) -> list[list[_Element]]:
+        """
+        Return the cells of each row of the table that has cells, or nothing
+        if the table cannot be converted to an FB2 table without losing
+        content or structure: when it has content outside its cells or, as
+        tables used for layout do, headings or Table of Contents targets.
+        """
+        hidden = ('none', 'oeb-page-head', 'oeb-page-foot')
+
+        def is_hidden(elem: _Element) -> bool:
+            style = stylizer.style(elem)
+            return style['display'] in hidden or style['visibility'] == 'hidden'
+
+        def display(elem: _Element) -> str:
+            return {'tr': 'table-row', 'td': 'table-cell', 'th': 'table-cell'}.get(xhtml_tag(elem)) or str(stylizer.style(elem)['display'])
+
+        def blank(text: str | None) -> bool:
+            return not text or not text.strip()
+
+        rows: list[list[_Element]] = []
+
+        def add_row(row: _Element) -> bool:
+            if not blank(row.text):
+                return False
+            cells = []
+            for child in row:
+                if not blank(child.tail):
+                    return False
+                if not xhtml_tag(child) or is_hidden(child):
+                    continue
+                if display(child) != 'table-cell':
+                    return False
+                cells.append(child)
+            if cells:
+                rows.append(cells)
+            return True
+
+        def add_rows(parent: _Element) -> bool:
+            if not blank(parent.text):
+                return False
+            for child in parent:
+                if not blank(child.tail):
+                    return False
+                tag = xhtml_tag(child)
+                if not tag or is_hidden(child):
+                    continue
+                d = display(child)
+                if d == 'table-row':
+                    if not add_row(child):
+                        return False
+                elif d in ('table-header-group', 'table-row-group', 'table-footer-group') or tag in ('thead', 'tbody', 'tfoot'):
+                    if parent is not table or not add_rows(child):
+                        return False
+                elif parent is not table or not (tag in ('caption', 'colgroup', 'col') or d in ('table-caption', 'table-column-group', 'table-column')):
+                    return False
+            return True
+
+        if not add_rows(table):
+            return []
+        toc_entry = self.toc.get(page.href) if self.opts.sectionize == 'toc' else None
+        for elem in table.iterdescendants():
+            if xhtml_tag(elem) in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') or (toc_entry and elem.get('id') in toc_entry):
+                return []
+        return rows
+
+    def dump_table(self, table: _Element, rows: list[list[_Element]], stylizer: Stylizer, page: Manifest.Item, tag_stack: list[str]) -> list[str]:
+        """
+        Convert the table to an FB2 table. Tables cannot be in paragraphs, so
+        the open paragraph is closed before it and reopened after it.
+        """
+        fb2_out: list[str] = []
+        closed_tags: list[str] = []
+        if self.in_p:
+            for t in reversed(tag_stack):
+                fb2_out.append(f'</{t}>')
+                closed_tags.append(t)
+                if t == 'p':
+                    break
+            self.in_p = False
+        closed_tags.reverse()
+        # The caption is a paragraph before the table
+        for child in table:
+            if xhtml_tag(child) and (xhtml_tag(child) == 'caption' or stylizer.style(child)['display'] == 'table-caption'):
+                fb2_out.append('<p>')
+                self.in_p = True
+                fb2_out += self.dump_text(child, stylizer, page, ['p'], with_tail=False)
+                fb2_out += self.close_tags(['p'])
+        fb2_out.append('<table>')
+        for cells in rows:
+            fb2_out.append('<tr>')
+            for cell in cells:
+                name = 'th' if xhtml_tag(cell) == 'th' else 'td'
+                attrs = ''
+                for attr in ('colspan', 'rowspan'):
+                    try:
+                        span = int(cell.get(attr, 1))
+                    except ValueError:
+                        continue
+                    if span > 1:
+                        attrs += f' {attr}="{span}"'
+                fb2_out.append(f'<{name}{attrs}>')
+                self.in_table_cell += 1
+                try:
+                    cell_out = self.dump_text(cell, stylizer, page, [name], with_tail=False)
+                finally:
+                    self.in_table_cell -= 1
+                while cell_out and not cell_out[0].strip():
+                    del cell_out[0]
+                fb2_out += cell_out
+                fb2_out.append(f'</{name}>')
+            fb2_out.append('</tr>')
+        fb2_out.append('</table>')
+        if closed_tags:
+            fb2_out += [f'<{t}>' for t in closed_tags]
+            self.in_p = True
+        return fb2_out
+
+    def dump_text(self, elem_tree: _Element, stylizer: Stylizer, page: Manifest.Item, tag_stack: list[str] | None = None, with_tail: bool = True) -> list[str]:
         """
         This function is intended to be used in a recursive manner. dump_text will
         run though all elements in the elem_tree and call itself on each element.
@@ -434,6 +572,7 @@ class FB2MLizer:
         @param stylizer: Used to track the style of elements within the tree.
         @param page: OEB page used to determine absolute urls.
         @param tag_stack: List of open FB2 tags to take into account.
+        @param with_tail: Whether to convert the text after the element.
 
         @return: List of string representing the XHTML converted to FB2 markup.
         """
@@ -452,7 +591,7 @@ class FB2MLizer:
 
         style = stylizer.style(elem_tree)
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
-            if hasattr(elem, 'tail') and elem.tail:
+            if with_tail and hasattr(elem, 'tail') and elem.tail:
                 return [elem.tail]
             return []
 
@@ -514,6 +653,27 @@ class FB2MLizer:
                 fb2_out.append('<section>')
                 self.section_level += 1
 
+        if (
+            (tag == 'table' or style['display'] == 'table')
+            and not self.in_table_cell
+            and 'title' not in tag_stack + tags
+            # The first element with text is to be used as the section title
+            and not self.pending_title
+            and not (self.opts.sectionize == 'toc' and None in (self.toc.get(page.href) or ()))
+        ):
+            rows = self.table_rows(elem_tree, stylizer, page)
+            if rows:
+                fb2_out += self.dump_table(elem_tree, rows, stylizer, page, tag_stack + tags)
+                tags.reverse()
+                fb2_out += self.close_tags(tags)
+                if with_tail and hasattr(elem_tree, 'tail') and elem_tree.tail:
+                    if not self.in_p:
+                        fb2_out.append('<p>')
+                    fb2_out.append(prepare_string_for_xml(elem_tree.tail))
+                    if not self.in_p:
+                        fb2_out.append('</p>')
+                return fb2_out
+
         # Process the XHTML tag and styles. Converted to an FB2 tag.
         # Use individual if statement not if else. There can be
         # only one XHTML tag but it can have multiple styles.
@@ -529,7 +689,10 @@ class FB2MLizer:
                 fb2_out.append(f'<image l:href="#{self.image_hrefs[ihref]}"/>')
             else:
                 self.log.warn(f'Ignoring image not in manifest: {ihref}')
-        if tag in ('br', 'hr') or ems >= 1:
+        if self.in_table_cell:
+            if tag in ('br', 'hr'):
+                fb2_out.append(' ')
+        elif tag in ('br', 'hr') or ems >= 1:
             if ems < 1:
                 multiplier = 1
             else:
@@ -554,6 +717,13 @@ class FB2MLizer:
             fb2_out += p_text
             if added_p:
                 tags.append('p')
+        elif (
+            self.in_table_cell
+            and tag not in ('br', 'hr')
+            and (tag in ('table', 'tr', 'td', 'th') or style['display'] in ('block', 'list-item', 'table', 'table-row', 'table-cell'))
+        ):
+            # Separate the blocks in table cells, which cannot have paragraphs
+            fb2_out.append(' ')
         if tag == 'a' and elem_tree.attrib.get('href', None):
             # Handle only external links for now
             if urlparse(elem_tree.attrib['href']).netloc:
@@ -585,10 +755,11 @@ class FB2MLizer:
 
         # Process element text.
         if hasattr(elem_tree, 'text') and elem_tree.text:
-            if not self.in_p:
+            wrap = not self.in_p and not self.in_table_cell
+            if wrap:
                 fb2_out.append('<p>')
             fb2_out.append(prepare_string_for_xml(elem_tree.text))
-            if not self.in_p:
+            if wrap:
                 fb2_out.append('</p>')
 
         # Process sub-elements.
@@ -600,11 +771,12 @@ class FB2MLizer:
         fb2_out += self.close_tags(tags)
 
         # Process element text that comes after the close of the XHTML tag but before the next XHTML tag.
-        if hasattr(elem_tree, 'tail') and elem_tree.tail:
-            if not self.in_p:
+        if with_tail and hasattr(elem_tree, 'tail') and elem_tree.tail:
+            wrap = not self.in_p and not self.in_table_cell
+            if wrap:
                 fb2_out.append('<p>')
             fb2_out.append(prepare_string_for_xml(elem_tree.tail))
-            if not self.in_p:
+            if wrap:
                 fb2_out.append('</p>')
 
         return fb2_out
@@ -675,5 +847,77 @@ def find_tests() -> unittest.TestSuite:
             files = {'a.html': '<body><h1 id="ch1">One</h1><p>a</p><h1 id="ch2">Two</h1><p>c</p></body>'}
             root = convert(files, {'a.html#ch1': 'One', 'a.html#ch2': 'Two'}, ('sectionize', 'toc', 3))
             self.assertEqual(sections(root), [('One', 'a'), ('Two', 'c')])
+
+        def test_tables(self) -> None:
+            body = (
+                '<body><p>before <b>bold<br/>x</b></p>'
+                '<table><caption>The <i>caption</i></caption><thead><tr><th>h1</th><th>h2</th></tr></thead>'
+                '<tbody><tr><td><p>a</p><p>b <i>c</i></p></td><td colspan="2" rowspan="x">d<br/>e</td></tr>'
+                '<tr style="display:none"><td>hidden</td></tr><tr></tr>'
+                '<tr><td><table><tr><td>n1</td><td>n2</td></tr></table></td><td>f</td></tr></tbody></table>'
+                '<p><b>in p <span style="display:table"><span style="display:table-row">'
+                '<span style="display:table-cell">css</span></span></span> after</b></p>'
+                '<div style="display:table">no rows</div></body>'
+            )
+            root = convert({'a.html': body}, {})
+
+            def xpath(expr: str) -> list[_Element]:
+                return root.xpath(expr.replace('fb:', '*[local-name()="').replace('#', '"]'))
+
+            def text(e: _Element) -> str:
+                return ' '.join(''.join(e.itertext()).split())
+
+            tables = xpath('//fb:table#')
+            self.assertEqual(len(tables), 2)
+            # tables are not in paragraphs and cells have no paragraphs
+            self.assertFalse(xpath('//fb:p#//fb:table#'))
+            self.assertFalse(xpath('//fb:table#//fb:p#'))
+            rows = [[(str(c.tag).rpartition('}')[2], text(c), dict(c.attrib)) for c in tr] for tr in tables[0]]
+            self.assertEqual(
+                rows,
+                [
+                    [('th', 'h1', {}), ('th', 'h2', {})],
+                    [('td', 'a b c', {}), ('td', 'd e', {'colspan': '2'})],
+                    [('td', 'n1 n2', {}), ('td', 'f', {})],
+                ],
+            )
+            self.assertEqual(xpath('//fb:td#/fb:emphasis#')[0].text, 'c')
+            self.assertEqual([text(c) for c in tables[1].iter('{*}td')], ['css'])
+            # the open paragraph and its formatting are closed before the table and reopened after it
+            self.assertEqual([text(p) for p in xpath('//fb:section#/fb:p#')], ['before bold', 'x', 'The caption', 'in p', 'after', 'no rows'])
+            self.assertEqual([text(p) for p in xpath('//fb:section#/fb:p#/fb:strong#')], ['bold', 'x', 'in p', 'after'])
+
+        def test_tables_not_converted(self) -> None:
+            def check(body: str, expected_sections: list[tuple[str, str]], toc: dict[str, str] | None = None) -> None:
+                root = convert({'a.html': body}, toc or {}, ('sectionize', 'toc', 3))
+                self.assertFalse(root.xpath('//*[local-name()="table"]'), body)
+                self.assertEqual(sections(root), expected_sections)
+
+            # content outside the cells is not lost
+            check(
+                '<body><table>T0<tr><td>a</td>t1</tr><td>stray</td><tr><td>b</td></tr>after</table></body>',
+                [('', 'T0 a t1 stray b after')],
+            )
+            # the section title comes first
+            check(
+                '<body id="ch1"><table><tr><td>c1</td></tr></table><h1>Chapter</h1><p>text</p></body>',
+                [('c1', 'Chapter text')],
+                {'a.html#ch1': 'One'},
+            )
+            # tables used for layout keep their sections
+            check(
+                '<body><table><tr><td><h1 id="c1">One</h1><p>a</p><h1 id="c2">Two</h1><p>b</p></td></tr></table></body>',
+                [('One', 'a'), ('Two', 'b')],
+                {'a.html#c1': 'One', 'a.html#c2': 'Two'},
+            )
+            root = convert(
+                {
+                    'a.html': '<body><div style="display:table"><div style="display:table-caption">cap</div><div style="display:table-row">'
+                    '<div style="display:table-cell">x</div></div></div></body>'
+                },
+                {},
+            )
+            self.assertEqual([''.join(p.itertext()) for p in root.xpath('//*[local-name()="section"]/*[local-name()="p"]')], ['cap'])
+            self.assertEqual(len(root.xpath('//*[local-name()="td"]')), 1)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(FB2OutputTest)
