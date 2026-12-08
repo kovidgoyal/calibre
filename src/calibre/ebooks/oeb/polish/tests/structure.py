@@ -546,6 +546,37 @@ class Structure(BaseTest):
         self.assertEqual('a.html', find_cover_page(c))
         self.assertEqual('a.html', next(c.spine_names)[0])
 
+    def test_download_external_stylesheet_resources(self) -> None:
+        from pathlib import Path
+
+        from calibre.ebooks.oeb.polish.main import download_resources
+        from calibre.utils.img import create_canvas, image_to_data
+
+        ext = Path(self.tdir) / 'external'
+        ext.mkdir()
+        (ext / 'tile.png').write_bytes(image_to_data(create_canvas(4, 4, '#ff0000'), fmt='PNG'))
+        (ext / 'sub').mkdir()
+        (ext / 'sub' / 'tile2.png').write_bytes(image_to_data(create_canvas(4, 4, '#00ff00'), fmt='PNG'))
+        (ext / 'sub' / 'more.css').write_text('div { background-image: url(tile2.png) }')
+        (ext / 'theme.css').write_text('@import url("sub/more.css");\np { background-image: url("tile.png") }')
+        css_url = (ext / 'theme.css').as_uri()
+        html = (
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title>'
+            f'<link rel="stylesheet" type="text/css" href="{css_url}"/></head><body><p>x</p></body></html>'
+        )
+        c = self.create_epub([cmi('a.html', html)])
+        reports: list[str] = []
+        self.assertTrue(download_resources(c, reports.append))
+        self.assertIn('Successfully downloaded all resources', reports)
+        self.assertEqual(sum(1 for mt in c.mime_map.values() if mt == 'text/css'), 2)
+        self.assertEqual(sum(1 for mt in c.mime_map.values() if mt == 'image/png'), 2)
+        # Every link in the book now points to a file inside the book
+        for name in c.mime_map:
+            for link in c.iterlinks(name, get_line_numbers=False):
+                if link and name != c.opf_name:
+                    target = c.href_to_name(link, name)
+                    self.assertTrue(target and c.exists(target), f'{link} in {name}')
+
     def test_ebook_meta_get_cover_is_read_only(self) -> None:
         from unittest.mock import patch
 

@@ -11,7 +11,13 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 from calibre.ebooks.oeb.polish.container import get_container
 from calibre.ebooks.oeb.polish.cover import set_cover
 from calibre.ebooks.oeb.polish.css import remove_unused_css
-from calibre.ebooks.oeb.polish.download import download_external_resources, get_external_resources, replace_resources
+from calibre.ebooks.oeb.polish.download import (
+    download_external_resources,
+    download_stylesheet_resources,
+    downloaded_stylesheets,
+    get_external_resources,
+    replace_resources,
+)
 from calibre.ebooks.oeb.polish.embed import embed_all_fonts
 from calibre.ebooks.oeb.polish.hyphenation import add_soft_hyphens, remove_soft_hyphens
 from calibre.ebooks.oeb.polish.images import compress_images, remove_unused_images
@@ -220,6 +226,14 @@ def download_resources(ebook: Container, report: Report) -> bool:
         n = len(url_to_referrer_map)
         report(ngettext('Downloading one external resource', 'Downloading {} external resources', n).format(n))
         replacements, failures = download_external_resources(ebook, url_to_referrer_map)
+        if replacements:
+            if replace_resources(ebook, url_to_referrer_map, replacements):
+                changed = True
+            # Downloaded stylesheets can refer to further external resources
+            css_replacements, css_failures = download_stylesheet_resources(ebook, downloaded_stylesheets(ebook, replacements))
+            replacements.update(css_replacements)
+            failures.update(css_failures)
+            changed |= bool(css_replacements)
         if not failures:
             report(_('Successfully downloaded all resources'))
         else:
@@ -229,9 +243,6 @@ def download_resources(ebook: Container, report: Report) -> bool:
             else:
                 report(_('Failed to download all resources, see details below:'))
             report(''.join(tb))
-        if replacements:
-            if replace_resources(ebook, url_to_referrer_map, replacements):
-                changed = True
     else:
         report(_('No external resources found in book'))
     return changed

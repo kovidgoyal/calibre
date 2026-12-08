@@ -20,7 +20,13 @@ from qt.core import (
     pyqtSignal,
 )
 
-from calibre.ebooks.oeb.polish.download import download_external_resources, get_external_resources, replace_resources
+from calibre.ebooks.oeb.polish.download import (
+    download_external_resources,
+    download_stylesheet_resources,
+    downloaded_stylesheets,
+    get_external_resources,
+    replace_resources,
+)
 from calibre.gui2 import error_dialog, info_dialog, warning_dialog
 from calibre.gui2.progress_indicator import WaitStack
 from calibre.gui2.tweak_book import current_container
@@ -189,7 +195,13 @@ class DownloadResources(Dialog):
     def download_resources(self, resources: dict[str, list[str]]) -> None:
         tb = None
         try:
-            ret = download_external_resources(current_container(), resources, progress_report=self.progress.emit)
+            container = current_container()
+            replacements, failures = download_external_resources(container, resources, progress_report=self.progress.emit)
+            # Downloaded stylesheets can refer to further external resources
+            css_replacements, css_failures = download_stylesheet_resources(
+                container, downloaded_stylesheets(container, replacements), progress_report=self.progress.emit
+            )
+            ret = {**replacements, **css_replacements}, {**failures, **css_failures}
         except Exception as err:
             import traceback
 

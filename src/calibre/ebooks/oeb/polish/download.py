@@ -13,7 +13,7 @@ from io import BytesIO
 from multiprocessing.dummy import Pool
 from tempfile import NamedTemporaryFile
 from typing import IO, TYPE_CHECKING, Literal, TypeGuard
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from lxml import etree
 
@@ -198,11 +198,73 @@ def download_external_resources(
                     url, suggested_filename, downloaded_file, mt = result
                     with open(downloaded_file, 'rb') as src:
                         name = container.add_file(suggested_filename, src, mt, modify_name_if_needed=True)
+                    if mt in OEB_STYLES and urlparse(url).scheme in ('http', 'https', 'ftp', 'file'):
+                        # Relative URLs in the stylesheet were relative to its
+                        # original location, make them absolute so that they
+                        # are detected as external resources and downloaded
+                        container.replace_links(name, absolutizer(url))
                     replacements[url] = name
                 else:
                     url, err = result
                     failures[url] = err
     return replacements, failures
+
+
+def downloaded_stylesheets(container: Container, replacements: Mapping[str, str]) -> set[str]:
+    "The names of the stylesheets in replacements, as returned by :func:`download_external_resources`"
+    return {name for name in replacements.values() if container.mime_map.get(name) in OEB_STYLES}
+
+
+def download_stylesheet_resources(
+    container: Container,
+    stylesheet_names: Iterable[str],
+    timeout: float = 60,
+    progress_report: ProgressReport = lambda url, done, total: None,
+    max_rounds: int = 5,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """
+    Download the external resources, such as images and fonts, referred to by
+    the specified stylesheets, which must have been previously downloaded by
+    :func:`download_external_resources`, and replace the links to them in the
+    stylesheets. Any stylesheets downloaded in turn, via @import, are
+    processed the same way, up to max_rounds times. Returns the replacements
+    and failures, in the same format as :func:`download_external_resources`.
+    """
+    replacements: dict[str, str] = {}
+    failures: dict[str, str] = {}
+    names = set(stylesheet_names)
+    for i in range(max_rounds):
+        if not names:
+            break
+        urls: dict[str, list[str]] = {}
+        for url, referrers in get_external_resources(container).items():
+            if url not in replacements and url not in failures:
+                referrers = [x for x in referrers if x in names]
+                if referrers:
+                    urls[url] = referrers
+        if not urls:
+            break
+        round_replacements, round_failures = download_external_resources(container, urls, timeout=timeout, progress_report=progress_report)
+        replacements.update(round_replacements)
+        failures.update(round_failures)
+        replace_resources(container, urls, round_replacements)
+        names = downloaded_stylesheets(container, round_replacements)
+    return replacements, failures
+
+
+class absolutizer:
+    file_type: str  # set by Container.replace_links()
+
+    def __init__(self, base_url: str) -> None:
+        self.base_url = base_url
+        self.replaced = False
+
+    def __call__(self, url: str) -> str:
+        if not url or url.startswith('#') or urlparse(url).scheme:
+            return url
+        ans = urljoin(self.base_url, url)
+        self.replaced |= ans != url
+        return ans
 
 
 class replacer:
