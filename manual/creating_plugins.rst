@@ -287,9 +287,15 @@ typical User Interface plugin you would call it at the top of ``ui.py`` but not
 
 You can test the translations of your plugins by changing the user interface
 language in calibre under :guilabel:`Preferences->Interface->Look & feel` or by running calibre
-with the ``CALIBRE_OVERRIDE_LANG`` environment variable set. For example::
+with the ``CALIBRE_OVERRIDE_LANG`` environment variable set. For example, on
+Linux and macOS, with calibre closed, run::
 
-    CALIBRE_OVERRIDE_LANG=de
+    CALIBRE_OVERRIDE_LANG=de calibre
+
+On Windows, run the following in a command prompt::
+
+    set CALIBRE_OVERRIDE_LANG=de
+    calibre
 
 Replace ``de`` with the language code of the language you want to test.
 
