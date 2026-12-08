@@ -2,6 +2,7 @@ import os
 import sys
 
 from calibre.ebooks.rtf2xml import check_encoding, copy
+from calibre.ebooks.rtf2xml.fonts import CODE_PAGE_MARKER, strip_code_page_marker
 from calibre.ptempfile import better_mktemp
 
 from . import open_for_read, open_for_write
@@ -291,6 +292,8 @@ class ConvertToTags:
                     self.__token_info = line[:16]
                     action = self.__state_dict.get(self.__token_info)
                     if action is not None:
+                        if CODE_PAGE_MARKER in line and not line.startswith('tx<'):
+                            line = strip_code_page_marker(line)
                         action(line)
         # convert all encodings to UTF8 or ASCII to avoid unsupported encodings in lxml
         if self.__convert_utf or self.__bad_encoding:

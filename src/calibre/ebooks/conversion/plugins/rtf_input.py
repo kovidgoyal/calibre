@@ -364,14 +364,17 @@ def find_tests() -> unittest.TestSuite:
                 ans.append(f'\\uc{len(fallback)}\\u{ord(c)}' + ''.join(f"\\'{b:02x}" for b in fallback))
         return ''.join(ans)
 
-    def convert(rtf: str, input_encoding: str | None = None) -> str:
+    def convert_xml(rtf: str, input_encoding: str | None = None) -> bytes:
         with TemporaryDirectory() as tdir, CurrentDir(tdir):
             with open('input.rtf', 'w', encoding='ascii') as f:
                 f.write(rtf)
             plugin = RTFInput(None)
             plugin.opts = Values({'input_encoding': input_encoding, 'debug_pipeline': None})
-            root = safe_xml_fromstring(plugin.generate_xml('input.rtf'))
-            return ''.join(root.xpath('//*[local-name()="para"]//text()')).strip()
+            return plugin.generate_xml('input.rtf')
+
+    def convert(rtf: str, input_encoding: str | None = None) -> str:
+        root = safe_xml_fromstring(convert_xml(rtf, input_encoding))
+        return ''.join(root.xpath('//*[local-name()="para"]//text()')).strip()
 
     class RTFInputTest(unittest.TestCase):
         def test_code_pages_without_table(self) -> None:
@@ -437,6 +440,11 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(convert(rtf('1252', "{\\f2 \\'e9}", fonts)), 'é')
             # UTF-8 documents with Latin fonts
             self.assertEqual(convert(rtf('65001', "caf\\'c3\\'a9 \\'e2\\'82\\'ac", '{\\f0\\fswiss\\fcharset0 Helvetica;}')), 'café €')
+            # fonts with the same name and different code pages
+            same_name = '{\\f0\\froman\\fcharset0 Times;}{\\f1\\froman\\fcharset128 Times;}'
+            self.assertEqual(convert(rtf('1252', "{\\f0 caf\\'e9} {\\f1 I\\'81\\'66ll}", same_name)), 'café I’ll')
+            root = safe_xml_fromstring(convert_xml(rtf('1252', "{\\f1 I\\'81\\'66ll}", same_name)))
+            self.assertEqual({x.get('font-style') for x in root.xpath('//*[@font-style]')}, {'Times'})
 
         def test_code_page_extras(self) -> None:
             self.assertEqual(convert(rtf('936', "a\\'80b")), 'a€b')
