@@ -383,7 +383,11 @@ also need to set ``call_after_last_match``), like this:
 .. code-block:: python
 
     def replace(match, number, file_name, metadata, dictionaries, data, functions, *args, **kwargs):
-        ...
+        if match is not None:
+            # Leave each match unchanged
+            return match.group()
+        # This is the final call after the last match, the value returned
+        # here is appended to the marked text
         return 'some text to append'
 
     replace.call_after_last_match = True
