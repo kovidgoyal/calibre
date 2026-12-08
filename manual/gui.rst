@@ -664,18 +664,25 @@ the configuration dialog, you can specify a regular expression that calibre
 will use to try and guess metadata from the names of e-book files that you add
 to the library. The default regular expression is::
 
-    title - author
+    (?P<title>.+) - (?P<author>[^_]+)
 
-that is, it assumes that all characters up to the first ``-`` are the title of
-the book and subsequent characters are the author of the book. For example, the
-filename::
+that is, the last `` - `` (space, hyphen, space) separates the title of the
+book from the author of the book. A hyphen inside a word remains part of the
+title. For example, the filename::
 
     Foundation and Earth - Isaac Asimov.txt
 
-will be interpreted to have the title: Foundation and Earth and author: Isaac Asimov
+will be interpreted to have the title: Foundation and Earth and author: Isaac Asimov.
+And the filename::
+
+    Preface - Part One - Ada Writer.txt
+
+will be interpreted to have the title: Preface - Part One and author: Ada Writer
 
 .. tip::
-    If the filename does not contain the hyphen, the above regular expression will fail.
+    If the filename does not contain a hyphen surrounded by spaces, the above
+    regular expression will fail. For example, ``Title-Author.txt`` does not
+    match it.
 
 .. _book_details:
 
