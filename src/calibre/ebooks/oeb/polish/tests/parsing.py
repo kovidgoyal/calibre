@@ -188,6 +188,21 @@ class ParsingTests(BaseTest):
         p = root.xpath('//p')[0]
         self.assertEqual(etree.tostring(p, encoding=str), '<p>a</p>')
 
+    def test_latin1_decoded_as_windows_1252(self) -> None:
+        "Test that content labelled ISO-8859-1 or US-ASCII is decoded as windows-1252, like browsers do, when requested"
+        from calibre.ebooks.chardet import xml_to_unicode
+
+        def x2u(raw: bytes, **kw: bool) -> str:
+            return xml_to_unicode(raw, strip_encoding_pats=True, **kw)[0]
+
+        for label in ('iso-8859-1', 'latin1', 'us-ascii'):
+            raw = f'<meta http-equiv="Content-Type" content="text/html; charset={label}"><p>a\x97b\x96c\x93d\x94 \xe9\x81'.encode('latin-1')
+            self.assertEqual(x2u(raw, latin1_as_windows_1252=True), '<p>a—b–c“d” \xe9\x81', label)
+        raw = '<meta charset="iso-8859-1"><p>a\x97b'.encode('latin-1')
+        self.assertEqual(x2u(raw), '<p>a\x97b', 'default behavior must be unchanged')
+        raw = '<?xml version="1.0" encoding="cp1251"?><p>\xc0'.encode('latin-1')
+        self.assertEqual(x2u(raw, latin1_as_windows_1252=True), '<p>А', 'other encodings must be unaffected')
+
     def test_conversion_parser(self) -> None:
         "Test parsing with the HTML5 parser used for conversion"
         for test in basic_checks:

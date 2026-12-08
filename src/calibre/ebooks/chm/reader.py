@@ -205,7 +205,9 @@ class CHMReader:
         if self.input_encoding:
             data = raw.decode(self.input_encoding)
         try:
-            data = xml_to_unicode(data, strip_encoding_pats=True)[0]
+            # CHM files are produced on Windows and are very often labelled
+            # ISO-8859-1 while actually being in cp1252
+            data = xml_to_unicode(data, strip_encoding_pats=True, latin1_as_windows_1252=True)[0]
             soup = BeautifulSoup(data)
         except ValueError:
             # hit some strange encoding problems...

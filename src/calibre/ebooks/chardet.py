@@ -120,6 +120,36 @@ def find_declared_encoding(raw: str | bytes, limit: int = 50 * 1024) -> str | No
             return ans
 
 
+def _c1_to_cp1252_table() -> dict[int, str]:
+    ans: dict[int, str] = {}
+    for i in range(0x80, 0xA0):
+        try:
+            ans[i] = bytes((i,)).decode('cp1252')
+        except UnicodeDecodeError:
+            pass  # 0x81, 0x8d, 0x8f, 0x90 and 0x9d are undefined in cp1252, leave them as is
+    return ans
+
+
+_C1_TO_CP1252 = _c1_to_cp1252_table()
+
+
+def decode_as_windows_1252(raw: bytes) -> str:
+    # Like the WHATWG windows-1252 decoder that browsers use for content
+    # labelled ISO-8859-1 or US-ASCII: bytes 0x80-0x9f are the cp1252
+    # characters (smart quotes, dashes, etc.) rather than C1 control
+    # characters. Undefined bytes are mapped to the C1 control characters
+    # with the same value, so decoding never fails.
+    return raw.decode('latin-1').translate(_C1_TO_CP1252)
+
+
+def is_windows_1252_label(encoding: str) -> bool:
+    try:
+        name = codecs.lookup(encoding).name
+    except LookupError:
+        return False
+    return name in ('iso8859-1', 'ascii')
+
+
 _CHARSET_ALIASES = {'macintosh': 'mac-roman', 'x-sjis': 'shift-jis', 'mac-centraleurope': 'cp1250'}
 
 
@@ -210,12 +240,19 @@ def detect_xml_encoding(raw: str | bytes, verbose: int = False, assume_utf8: boo
 
 
 def xml_to_unicode(
-    raw: str | bytes, verbose: int = False, strip_encoding_pats: bool = False, resolve_entities: bool = False, assume_utf8: bool = False
+    raw: str | bytes,
+    verbose: int = False,
+    strip_encoding_pats: bool = False,
+    resolve_entities: bool = False,
+    assume_utf8: bool = False,
+    latin1_as_windows_1252: bool = False,
 ) -> tuple[str, str | None]:
     """
     Force conversion of byte string to unicode. Tries to look for XML/HTML
     encoding declaration first, if not found uses the chardet library and
     prints a warning if detection confidence is < 100%
+    If latin1_as_windows_1252 is True, content whose encoding is ISO-8859-1 or
+    US-ASCII is decoded as windows-1252, the way browsers do.
     @return: (unicode, encoding used)
     """
     if not raw:
@@ -223,7 +260,12 @@ def xml_to_unicode(
     raw, encoding = detect_xml_encoding(raw, verbose=verbose, assume_utf8=assume_utf8)
     if not isinstance(raw, str):
         assert encoding is not None  # always detected for non-empty bytes
-        raw = raw.decode(encoding, 'replace')
+        if latin1_as_windows_1252 and is_windows_1252_label(encoding):
+            # Files declared as ISO-8859-1 are very often actually cp1252,
+            # which is why browsers treat the two labels as the same thing.
+            raw = decode_as_windows_1252(raw)
+        else:
+            raw = raw.decode(encoding, 'replace')
 
     if strip_encoding_pats:
         raw = strip_encoding_declarations(raw)
