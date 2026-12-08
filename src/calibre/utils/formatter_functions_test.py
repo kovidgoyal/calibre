@@ -48,6 +48,21 @@ class TestFormatterFunctionDocs(unittest.TestCase):
             for template in ('{title:print()}', 'program: print($title)'):
                 self.ae(SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi), 'Test book', template)
 
+    def test_globals_default_only_evaluated_when_needed(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str, global_vars: dict[str, str] | None = None) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi, global_vars=global_vars)
+
+        self.ae(t("program: m = 'u'; globals(x=(m='e')); x & '/' & m", {'x': 'p'}), 'p/u')
+        self.ae(t("program: m = 'u'; globals(x=(m='e')); x & '/' & m", {}), 'e/e')
+        self.ae(t('program: globals(x=missing_variable); x', {'x': 'p'}), 'p')
+        self.ae(t("program: x = 'p'; m = 'u'; set_globals(x=(m='e')); x & '/' & m", {}), 'p/u')
+        self.ae(t("program: m = 'u'; set_globals(x=(m='e')); globals(x); x & '/' & m", {}), 'e/e')
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)

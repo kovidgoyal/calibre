@@ -1340,7 +1340,9 @@ class _Interpreter:
 
     def do_node_arguments(self, prog: ArgumentsNode) -> str:
         for dex, arg in enumerate(prog.expression_list):
-            self.locals[arg.left] = self.locals.get('*arg_' + str(dex), self.expr(arg.right))
+            # Only evaluate the default expression if the argument was not passed in
+            key = '*arg_' + str(dex)
+            self.locals[arg.left] = self.locals[key] if key in self.locals else self.expr(arg.right)
         if self.break_reporter:
             self.break_reporter(prog.node_name, '', prog.line_number)
         return ''
@@ -1348,7 +1350,8 @@ class _Interpreter:
     def do_node_globals(self, prog: GlobalsNode) -> str:
         res = ''
         for arg in prog.expression_list:
-            res = self.locals[arg.left] = self.global_vars.get(arg.left, self.expr(arg.right))
+            # Only evaluate the default expression if the global does not exist
+            res = self.locals[arg.left] = self.global_vars[arg.left] if arg.left in self.global_vars else self.expr(arg.right)
         if self.break_reporter:
             self.break_reporter(prog.node_name, res, prog.line_number)
         return res
@@ -1356,7 +1359,8 @@ class _Interpreter:
     def do_node_set_globals(self, prog: SetGlobalsNode) -> str:
         res = ''
         for arg in prog.expression_list:
-            res = self.global_vars[arg.left] = self.locals.get(arg.left, self.expr(arg.right))
+            # Only evaluate the default expression if the local variable does not exist
+            res = self.global_vars[arg.left] = self.locals[arg.left] if arg.left in self.locals else self.expr(arg.right)
         if self.break_reporter:
             self.break_reporter(prog.node_name, res, prog.line_number)
         return res
