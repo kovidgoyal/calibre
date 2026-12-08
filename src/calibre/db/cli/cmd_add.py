@@ -417,7 +417,9 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 %prog add [options] file1 file2 file3 ...
 
 Add the specified files as books to the database. You can also specify folders, see
-the folder related options below.
+the folder related options below. Note that the options to set metadata, such as
+--title, --authors, --tags, --languages, etc. are ignored for books added from folders.
+To set metadata, specify the individual files instead.
 '''
         )
     )
