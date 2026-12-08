@@ -70,7 +70,7 @@ However, if a book has no series the template will produce `- - the title`, whic
 
   ``{field:|prefix_text|suffix_text}``
 
-This ``template expression`` says that if ``field`` has the value `XXXX` then the result will be `prefix_textXXXXXsuffix_text`. If ``field`` is empty (has no value) then the result will be the empty string (nothing) because the prefix and suffix are ignored. The prefix and suffix can contain blanks.
+This ``template expression`` says that if ``field`` has the value `XXXX` then the result will be `prefix_textXXXXsuffix_text`. If ``field`` is empty (has no value) then the result will be the empty string (nothing) because the prefix and suffix are ignored. The prefix and suffix can contain blanks.
 
 **Do not use subtemplates (`{ ... }`) or functions (see below) in the prefix or the suffix.**
 
