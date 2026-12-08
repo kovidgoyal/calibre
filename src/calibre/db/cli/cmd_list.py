@@ -167,6 +167,20 @@ def stringify(data: dict[str, dict[int, object]], metadata: dict[str, dict[str, 
                             data[field] = {k: '[' + v + ']' for k, v in data[field].items()}  # ty: ignore[unsupported-operator]
 
 
+def apply_prefix(data: dict[str, dict[int, object]], library_path: str, prefix: str) -> None:
+    # Replace the library folder at the start of format and cover paths with prefix
+    def replace(path: str) -> str:
+        for root in {library_path, library_path.replace(os.sep, '/')}:
+            if path == root or path.startswith((root + os.sep, root + '/')):
+                return prefix + path[len(root) :]
+        return path
+
+    if 'formats' in data:
+        data['formats'] = {k: [replace(x) for x in cast('list[str]', v)] for k, v in data['formats'].items()}
+    if 'cover' in data:
+        data['cover'] = {k: replace(v) if isinstance(v, str) else v for k, v in data['cover'].items()}
+
+
 def as_machine_data(book_ids: Iterable[int], data: dict[str, dict[int, object]], metadata: dict[str, dict[str, object]]) -> Iterator[dict[str, object]]:
     for book_id in book_ids:
         ans = {'id': book_id}
@@ -232,6 +246,8 @@ def do_list(
     except ValueError:
         pass
     fields = ['id'] + fields
+    if prefix is not None and not dbctx.is_remote:
+        apply_prefix(data, os.path.abspath(dbctx.library_path), prefix)
     stringify(data, metadata, for_machine)
     if for_machine:
         raw = json.dumps(list(as_machine_data(book_ids, data, metadata)), indent=2, sort_keys=True)
@@ -361,7 +377,10 @@ List the books available in the calibre database.
     parser.add_option(
         '--prefix',
         default=None,
-        help=_('The prefix for all file paths. Default is the absolute path to the library folder.'),
+        help=_(
+            'The prefix for all file paths, replacing the path to the library folder. Default is the absolute path to the library folder.'
+            ' Ignored when connecting to a calibre server.'
+        ),
     )
     parser.add_option('--limit', default=-1, type=int, help=_('The maximum number of results to display. Default: all'))
     parser.add_option(
