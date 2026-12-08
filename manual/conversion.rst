@@ -819,6 +819,10 @@ The .cbc file will then contain::
     three.cbz
 
 calibre will automatically convert this .cbc file into an e-book with a Table of Contents pointing to each entry in comics.txt.
+For collections containing two or more comics, each title in comics.txt becomes a Table of Contents entry.
+A collection containing only one comic uses entries for the individual pages instead, and its title is not added.
+The option to not add links to individual pages to the Table of Contents applies only to collections containing
+two or more comics.
 
 
 EPUB advanced formatting demo
