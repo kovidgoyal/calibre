@@ -467,6 +467,29 @@ def localize_generated_doc_refs(app, doctree: nodes.document) -> None:
                 node['reftarget'] = re.sub(r'^generated/[^/]+/', prefix, target)
 
 
+def use_string_annotations() -> None:
+    # On Python 3.14+ Sphinx gets signatures using the FORWARDREF annotation
+    # format, which replaces the names in annotations that cannot be resolved
+    # at runtime, such as those imported only when TYPE_CHECKING, with
+    # placeholders like __annotationlib_name_1__. Use the source text of the
+    # annotations instead. Sphinx still resolves annotations that can be
+    # resolved using get_type_hints().
+    try:
+        import annotationlib
+    except ImportError:
+        return
+    from sphinx.util import inspect as sphinx_inspect
+
+    if 'annotation_format' in sphinx_inspect.signature_kwds:
+        sphinx_inspect.signature_kwds['annotation_format'] = annotationlib.Format.STRING
+
+
+def check_signature_placeholders(app, what: str, name: str, obj: object, options: object, signature: str | None, return_annotation: str | None) -> None:
+    for x in (signature, return_annotation):
+        if x and '__annotationlib_name_' in x:
+            warn(f'The signature of {name} contains unresolved annotation placeholders: {x}')
+
+
 def setup_man_pages(app):
     documented_cmds = get_cli_docs()[0]
     man_pages = []
@@ -479,6 +502,7 @@ def setup_man_pages(app):
 def setup(app):
     from docutils.parsers.rst import roles
 
+    use_string_annotations()
     setup_man_pages(app)
     generate_docs(app.config.language)
     app.add_css_file('custom.css')
@@ -487,4 +511,5 @@ def setup(app):
     app.connect('html-page-context', add_html_context)
     app.connect('doctree-read', fix_builtin_type_refs)
     app.connect('doctree-read', localize_generated_doc_refs)
+    app.connect('autodoc-process-signature', check_signature_placeholders)
     roles.register_local_role('guilabel', guilabel_role)
