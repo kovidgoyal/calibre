@@ -136,6 +136,11 @@ class MatchBooks(QDialog, Ui_MatchBooks):
         else:
             QDialog.keyPressEvent(self, a0)
 
+    def search_library(self, query: str) -> list[int]:
+        # Search the whole library, as the book might not be in the current
+        # Virtual library
+        return self.library_db.data.search_getting_ids(query, '', use_virtual_library=False)
+
     def do_search(self) -> None:
         query = str(self.search_text.text())
         if not query:
@@ -146,7 +151,7 @@ class MatchBooks(QDialog, Ui_MatchBooks):
             self.search_button.setEnabled(False)
             QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
             try:
-                books = self.library_db.data.search(query, return_matches=True)
+                books = self.search_library(query)
             except ParseException as e:
                 error_dialog(
                     self.gui,
@@ -162,7 +167,7 @@ class MatchBooks(QDialog, Ui_MatchBooks):
                 modified = re.sub(r'\s*\([^)]*\)$', '', self.device_book_title).replace('(', r'\(').replace(')', r'\)')
                 if modified:
                     with suppress(ParseException):
-                        books = self.library_db.data.search(modified, return_matches=True)
+                        books = self.search_library(modified)
                 if not books:
                     again = False
                     if ':' in modified:
@@ -174,7 +179,7 @@ class MatchBooks(QDialog, Ui_MatchBooks):
                         again = True
                     if again:
                         with suppress(ParseException):
-                            books = self.library_db.data.search(modified, return_matches=True)
+                            books = self.search_library(modified)
             self.books_table.setRowCount(len(books))
 
             self.books_table.setSortingEnabled(False)
