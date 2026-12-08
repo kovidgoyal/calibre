@@ -302,6 +302,26 @@ def update_cli_doc(name, raw, language):
             f.write(raw.encode('utf-8'))
 
 
+quoted_option_pat = re.compile(r'''--[a-zA-Z0-9_-]+=(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')''')
+
+
+def format_option_help(help: str, default: object) -> str:
+    # Render quoted option assignments such as --display="{...}" as a single
+    # literal, so that they can be copied as is
+    literals: list[str] = []
+
+    def protect(m: re.Match[str]) -> str:
+        literals.append(m.group())
+        return f'\x00{len(literals) - 1}\x00'
+
+    help = quoted_option_pat.sub(protect, help)
+    help = help.replace('*', '\\*').replace('%default', str(default))
+    help = help.replace('"', r'\ ``"``\ ')
+    help = help.replace("'", r"\ ``'``\ ")
+    help = mark_options(help)
+    return re.sub(r'\x00(\d+)\x00', lambda m: '``' + literals[int(m.group(1))] + '``', help)
+
+
 def render_options(cmd, groups, options_header=True, add_program=True, header_level='~'):
     lines = ['']
     if options_header:
@@ -318,11 +338,7 @@ def render_options(cmd, groups, options_header=True, add_program=True, header_le
             desc = re.sub(r'(?<![\w`-])--[a-zA-Z0-9_-]+\*?', lambda m: '``' + m.group() + '``', desc)
             lines.extend([desc, ''])
         for opt in sorted(options, key=lambda x: x.get_opt_string()):
-            help = opt.help or ''
-            help = help.replace('\n', ' ').replace('*', '\\*').replace('%default', str(opt.default))
-            help = help.replace('"', r'\ ``"``\ ')
-            help = help.replace("'", r"\ ``'``\ ")
-            help = mark_options(help)
+            help = format_option_help((opt.help or '').replace('\n', ' '), opt.default)
             opt_strings = (x.strip() for x in tuple(opt._long_opts or ()) + tuple(opt._short_opts or ()))
             opt = '.. option:: ' + ', '.join(opt_strings)
             lines.extend([opt, '', '    ' + help, ''])
