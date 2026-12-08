@@ -1698,9 +1698,10 @@ class BuiltinFormatNumber(BuiltinFormatterFunction):
             r'''
 ``format_number(value, template)`` -- interprets the ``value`` as a number and formats that
 number using a Python formatting template such as ``{0:5.2f}`` or ``{0:,d}`` or
-``${0:5,.2f}``.[/] The formatting template must begin with ``{0:`` and end with
-``}`` as in the above examples. Exception: you can leave off the leading "{0:"
-and trailing "}" if the format template contains only a format. See the
+``${0:5,.2f}``.[/] The formatting template must contain a replacement field such
+as ``{0:,.2f}``, and can contain literal text before or after the field, as in
+``USD {0:,.2f} per book``. Alternatively, you can pass only the format
+specification, leaving off the ``{0:`` and ``}``, as in ``,.2f``. See the
 [URL href="https://manual.calibre-ebook.com/template_lang.html"]
 Template Language[/URL] and the
 [URL href="https://docs.python.org/3/library/string.html#formatstrings"]
