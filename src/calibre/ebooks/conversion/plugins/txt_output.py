@@ -95,8 +95,8 @@ class TXTOutput(OutputFormatPlugin):
             level=OptionRecommendation.LOW,
             help=_(
                 'Do not remove links within the document. This is only '
-                'useful when paired with a TXT output formatting option that '
-                'is not none because links are always removed with plain text output.'
+                'useful with Markdown or Textile output '
+                'because links are always removed with plain text output.'
                 ' With Markdown formatting, only links to external URLs and email addresses'
                 ' are kept, as links to locations inside the document cannot be preserved.'
             ),
@@ -106,11 +106,9 @@ class TXTOutput(OutputFormatPlugin):
             recommended_value=False,
             level=OptionRecommendation.LOW,
             help=_(
-                'Do not remove image references within the document. This is only '
-                'useful when paired with a TXT output formatting option that '
-                'is not none because links are always removed with plain text output.'
-                ' With Markdown formatting, only links to external URLs and email addresses'
-                ' are kept, as links to locations inside the document cannot be preserved.'
+                'Keep image references in Markdown or Textile output. For example, Markdown'
+                ' output can include a reference to an embedded image. Use TXTZ output to'
+                ' package the image files with the text. Plain text does not support image references.'
             ),
         ),
         OptionRecommendation(
