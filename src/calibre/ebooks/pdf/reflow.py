@@ -14,6 +14,7 @@ from lxml import etree
 
 from calibre.ebooks.conversion.preprocess import repeated_hyphen_joins
 from calibre.ebooks.pdf.bidi import fix_markup_line, has_rtl, is_predominantly_rtl, markup_to_text
+from calibre.ptempfile import base_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -2462,6 +2463,30 @@ def align_page_margins(root: _Element) -> list[tuple[int, float]]:
     return moved
 
 
+DEFAULT_TITLE = 'Converted Ebook'
+
+
+def html_title(pdf_path: str) -> str:
+    """
+    The title of the generated HTML: the name of the PDF file without its folders, as they can name the user or other
+    private places. The command line is not used, as the conversion does not always run from it.
+    """
+    if not pdf_path:
+        return DEFAULT_TITLE
+    # The GUI converts a copy of the book in the calibre temporary folder, whose random name means nothing
+    path, temp = os.path.abspath(pdf_path), os.path.abspath(base_dir())
+    try:
+        in_temp = os.path.commonpath((path, temp)) == temp
+    except ValueError:  # Paths on different drives on Windows
+        in_temp = False
+    if in_temp:
+        return DEFAULT_TITLE
+    name = os.path.basename(path)
+    # A file named only .pdf has no stem, and a leading dot only hides the file
+    stem = name[:-4] if name.lower().endswith('.pdf') else os.path.splitext(name)[0]
+    return stem.lstrip('.').strip() or DEFAULT_TITLE
+
+
 class PDFDocument:
     def __init__(self, xml: bytes, opts: Values, log: Log, pdf_path: str = '') -> None:
         from calibre.utils.xml_parse import safe_xml_fromstring
@@ -3428,10 +3453,7 @@ class PDFDocument:
                 last_region = region
 
     def render(self) -> None:
-        # The name of the PDF file, without its folders, as they can name the
-        # user or other private places. The first command line argument is
-        # not used, as the conversion does not always run from the command line.
-        title = escape(os.path.splitext(os.path.basename(self.pdf_path))[0]) if self.pdf_path else 'Converted Ebook'
+        title = escape(html_title(self.pdf_path))
         # Need to insert font info and styles
         html = [
             '<?xml version="1.0" encoding="UTF-8"?>',

@@ -20,8 +20,8 @@ import unittest
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from calibre.ebooks.pdf.reflow import Image, Page, PDFDocument, align_page_margins, line_and_para_space
-from calibre.ptempfile import TemporaryDirectory
+from calibre.ebooks.pdf.reflow import DEFAULT_TITLE, Image, Page, PDFDocument, align_page_margins, html_title, line_and_para_space
+from calibre.ptempfile import TemporaryDirectory, base_dir
 from calibre.utils.icu import logical_to_visual
 
 if TYPE_CHECKING:
@@ -507,6 +507,16 @@ class TestPageBoundaries(unittest.TestCase):
             html = self.convert(pages)
         self.assertIn('<title>Converted Ebook</title>', html)
         self.assertNotIn('someone', html)
+
+    def test_title_falls_back_for_temporary_and_nameless_files(self) -> None:
+        books = os.path.join(os.sep, 'home', 'someone', 'Books')
+        # The GUI converts a copy in the calibre temporary folder, whose random name means nothing
+        self.assertEqual(html_title(os.path.join(base_dir(), 'tmpk3x9_a.pdf')), DEFAULT_TITLE)
+        for name in ('.pdf', '.PDF', ' .pdf'):
+            self.assertEqual(html_title(os.path.join(books, name)), DEFAULT_TITLE, name)
+        self.assertEqual(html_title(books + os.sep), 'Books')
+        self.assertEqual(html_title(os.path.join(books, '.hidden.pdf')), 'hidden')
+        self.assertEqual(html_title(os.path.join(books, 'My.Book.v2.PDF')), 'My.Book.v2')
 
     def test_bare_page_numbers_are_removed(self) -> None:
         html = self.convert([self.text_page(i + 2) for i in range(6)])
