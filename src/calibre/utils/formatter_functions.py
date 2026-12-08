@@ -1612,7 +1612,7 @@ are shortened consistently. Another is to be sure the paths on the device match
 the paths in the calibre library.
 
 A book path consists of 3 segments: the author, the title including the calibre
-database id in parentheses, and the format (author - title). Calibre can
+database id in parentheses, and the format (title - author). Calibre can
 shorten any of the three because of file name length limitations. You choose
 which segments to include by passing ``1`` for that segment. If you don't want
 a segment then pass ``0`` or the empty string for that segment. For example,
@@ -1629,7 +1629,7 @@ the path without the extension then add the desired extension to it.
 Examples: Assume there is a book in the calibre library with an epub format by
 Joe Blogs with title 'Help'. It would have the path
 [CODE]
-Joe Blogs/Help - (calibre_id)/Help - Joe Blogs.epub
+Joe Blogs/Help (calibre_id)/Help - Joe Blogs.epub
 [/CODE]
 The following shows what is returned for various parameters:
 [LIST]
@@ -1637,7 +1637,7 @@ The following shows what is returned for various parameters:
 [*]``formats_path_segments(0, 0, 1, 1, '/')`` returns `Help - Joe Blogs.epub`
 [*]``formats_path_segments(1, 0, 1, 1, '/')`` returns `Joe Blogs/Help - Joe Blogs.epub`
 [*]``formats_path_segments(1, 0, 1, 0, '/')`` returns `Joe Blogs/Help - Joe Blogs`
-[*]``formats_path_segments(0, 1, 0, 0, '/')`` returns `Help - (calibre_id)`
+[*]``formats_path_segments(0, 1, 0, 0, '/')`` returns `Help (calibre_id)`
 [/LIST]
 '''
         )
