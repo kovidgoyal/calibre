@@ -36,6 +36,18 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         f.aliases = ['g']
         self.ae(f.doc, 'some doc\n\nAliases: ``g()``, ``f()``')
 
+    def test_print_returns_first_argument(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+        with redirect_stdout(StringIO()):
+            for template in ('{title:print()}', 'program: print($title)'):
+                self.ae(SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi), 'Test book', template)
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)

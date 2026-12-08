@@ -836,7 +836,7 @@ black hole. The ``print`` function always returns its first argument.
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         print(args)
-        return ''
+        return args[0] if args else ''
 
 
 class BuiltinField(BuiltinFormatterFunction):
