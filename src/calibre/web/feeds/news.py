@@ -1963,7 +1963,7 @@ class BasicNewsRecipe(Recipe):
                 if isinstance(item, (NavigableString, CData)):
                     strings.append(item.string)
                 elif isinstance(item, Tag):
-                    res = self.tag_to_string(item)
+                    res = self.tag_to_string(item, use_alt=use_alt, normalize_whitespace=normalize_whitespace)
                     if res:
                         strings.append(res)
                     elif use_alt:

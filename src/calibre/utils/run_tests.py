@@ -1115,6 +1115,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.utils.formatter_functions_test import find_tests
 
         a(find_tests())
+        from calibre.web.feeds.test_news import find_tests
+
+        a(find_tests())
         from calibre.utils.html2text import find_tests
 
         a(find_tests())
