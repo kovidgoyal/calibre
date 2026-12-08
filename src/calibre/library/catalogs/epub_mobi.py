@@ -21,6 +21,10 @@ if TYPE_CHECKING:
     from calibre.db.legacy import LibraryDatabase
     from calibre.ebooks.conversion.plumber import ProgressReporter
 
+SECTIONS_NOTE = _(
+    'If none of the section switches are specified, all sections are included. To include only some sections, specify the switches for the sections you want.'
+)
+
 
 class EPUB_MOBI(CatalogPlugin):
     "EPUB catalog generator"
@@ -100,42 +104,42 @@ class EPUB_MOBI(CatalogPlugin):
             default=False,
             dest='generate_authors',
             action='store_true',
-            help=_("Include 'Authors' section in catalog.\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_("Include 'Authors' section in catalog.\n{0}\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats").format(SECTIONS_NOTE),
         ),
         Option(
             '--generate-descriptions',
             default=False,
             dest='generate_descriptions',
             action='store_true',
-            help=_("Include 'Descriptions' section in catalog.\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_("Include 'Descriptions' section in catalog.\n{0}\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats").format(SECTIONS_NOTE),
         ),
         Option(
             '--generate-genres',
             default=False,
             dest='generate_genres',
             action='store_true',
-            help=_("Include 'Genres' section in catalog.\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_("Include 'Genres' section in catalog.\n{0}\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats").format(SECTIONS_NOTE),
         ),
         Option(
             '--generate-titles',
             default=False,
             dest='generate_titles',
             action='store_true',
-            help=_("Include 'Titles' section in catalog.\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_("Include 'Titles' section in catalog.\n{0}\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats").format(SECTIONS_NOTE),
         ),
         Option(
             '--generate-series',
             default=False,
             dest='generate_series',
             action='store_true',
-            help=_("Include 'Series' section in catalog.\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_("Include 'Series' section in catalog.\n{0}\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats").format(SECTIONS_NOTE),
         ),
         Option(
             '--generate-recently-added',
             default=False,
             dest='generate_recently_added',
             action='store_true',
-            help=_("Include 'Recently Added' section in catalog.\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats"),
+            help=_("Include 'Recently Added' section in catalog.\n{0}\nDefault: '%default'\nApplies to: AZW3, EPUB, MOBI output formats").format(SECTIONS_NOTE),
         ),
         Option(
             '--genre-source-field',
