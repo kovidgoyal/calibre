@@ -3609,12 +3609,14 @@ class Cache:
 
         Example: Assume author A has link X, author B has link Y, tag S has link
         F, and tag T has link G. If book 1 has author A and tag T,
-        this method returns {'authors':{'A':'X'}, 'tags':{'T', 'G'}}.
+        this method returns {'authors':{'A':'X'}, 'tags':{'T':'G'}}.
         If book 2's author is neither A nor B and has no tags, this method returns {}.
 
         :param book_id: the book id in question.
 
-        :return: {field: {field_value, link_value}, ...  for all fields with a field_value having a non-empty link value for that book
+        :return: A dictionary mapping each field name to a dictionary of item names and their non-empty links,
+                 of the form {field: {field_value: link_value, ...}, ...}, for all fields having a field_value with
+                 a non-empty link value for that book
 
         """
         if not self._has_id(book_id):
