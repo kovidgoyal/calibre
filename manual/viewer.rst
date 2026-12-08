@@ -107,8 +107,11 @@ made up of the section and paragraph numbers.
 
 You can use this number to unambiguously refer to parts of the books when
 discussing it with friends or referring to it in other works. You can enter
-these numbers in the :guilabel:`Go to function` to navigate to a particular
-reference location.
+these numbers in :guilabel:`Go to->Location` to navigate to a particular
+reference location, by prefixing them with ``ref:``. For example, if
+:guilabel:`Reference mode` shows ``2.3`` beside a paragraph, enter ``ref:2.3``
+in :guilabel:`Go to->Location` to return to that paragraph. Without the prefix,
+the number is interpreted as a book position instead.
 
 
 Highlighting text
