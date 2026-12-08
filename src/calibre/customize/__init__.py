@@ -128,6 +128,10 @@ class Plugin:  # {{{
     #: When more than one plugin exists for a filetype,
     #: the plugins are run in order of decreasing priority.
     #: Plugins with higher priority will be run first.
+    #: For :class:`FileTypePlugin`, plugins registered for the specific
+    #: file type are run first, followed by plugins registered for all
+    #: file types (``'*'``). Within each group, plugins are run in order
+    #: of decreasing priority.
     #: The highest possible priority is ``sys.maxsize``.
     #: Default priority is 1.
     priority = 1
@@ -406,7 +410,9 @@ class FileTypePlugin(Plugin):  # {{{
     """
 
     #: Set of file types for which this plugin should be run.
-    #: Use '*' for all file types.
+    #: Use '*' for all file types. Plugins registered for '*' are
+    #: run after plugins registered for the specific file type,
+    #: regardless of :attr:`Plugin.priority`.
     #: For example: ``{'lit', 'mobi', 'prc'}``
     file_types = set()
 
