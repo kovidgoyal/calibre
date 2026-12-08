@@ -590,10 +590,12 @@ class BasicNewsRecipe(Recipe):
                     ('My-Header2', 'two'),
                 ]
                 # Set some cookies
-                br.set_cookie('name', 'value')
+                br.set_cookie('name', 'value', domain='.mydomain.com')
                 br.set_cookie('name2', 'value2', domain='.mydomain.com')
                 # Make a POST request with some data
-                br.open('https://someurl.com', {'username': 'def', 'password': 'pwd'}).read()
+                from urllib.parse import urlencode
+                data = urlencode({'username': 'def', 'password': 'pwd'}).encode('ascii')
+                br.open('https://someurl.com', data).read()
                 # Do a login via a simple web form (only supported with mechanize browsers)
                 if self.username is not None and self.password is not None:
                     br.open('https://www.nytimes.com/auth/login')
