@@ -1136,6 +1136,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.compression.palmdoc import find_tests
 
         a(find_tests())
+        from calibre.ebooks.compression.tcr import find_tests
+
+        a(find_tests())
         from calibre.gui2.viewer.convert_book import find_tests
 
         a(find_tests())
