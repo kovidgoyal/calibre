@@ -283,29 +283,29 @@ class CatalogBuilder:
             key = '{} ~{} {}'.format(self._kf_author_to_author_sort(book['author']), self.generate_sort_title(book['series']), series_index)
         return key
 
-    def _kf_books_by_author_sorter_author_sort(self, book: dict[str, Any], longest_author_sort: int = 60) -> str:
+    def _kf_books_by_author_sorter_author_sort(self, book: dict[str, Any]) -> tuple[bytes, bytes, bytes]:
         """Generate book sort key with supplied author_sort.
 
-        Generate a sort key of author_sort, title.
+        Generate a sort key of author_sort, author, title. The author keeps
+        the books of different authors with the same author_sort, such as
+        'John Smith' and 'John Smith (ed.)', together.
         Bang, tilde included to force series to sort after non-series books.
 
         Args:
          book (dict): book metadata
 
         Return:
-         (str): sort key
+         (tuple): sort key
         """
         if not book['series']:
-            fs = '{:<%d}!{!s}' % longest_author_sort  # ruff: ignore[printf-string-formatting]
-            key = fs.format(capitalize(book['author_sort']), capitalize(book['title_sort']))
+            key = '!{!s}'.format(capitalize(book['title_sort']))
         else:
             index = book['series_index']
             integer = int(index)
             fraction = index - integer
             series_index = f"{integer:04}{str(f'{fraction:0.4f}').lstrip('0')}"
-            fs = '{:<%d}~{!s} {!s}' % longest_author_sort  # ruff: ignore[printf-string-formatting]
-            key = fs.format(capitalize(book['author_sort']), self.generate_sort_title(book['series']), series_index)
-        return key
+            key = '~{!s} {!s}'.format(self.generate_sort_title(book['series']), series_index)
+        return sort_key(capitalize(book['author_sort'])), sort_key(book['author']), sort_key(key)
 
     def _kf_books_by_series_sorter(self, book: dict[str, Any]) -> str:
         index = book['series_index']
@@ -801,18 +801,15 @@ class CatalogBuilder:
 
         # books_by_author = sorted(list(books_by_author), key=self._kf_books_by_author_sorter_author)
 
-        # Determine the longest author_sort length before sorting
-        asl = [i['author_sort'] for i in books_by_author]
-        las = max(asl, key=len)
-
         if self.opts.generate_descriptions:
-            self.books_by_description = sorted(books_by_description, key=lambda x: sort_key(self._kf_books_by_author_sorter_author_sort(x, len(las))))
+            self.books_by_description = sorted(books_by_description, key=self._kf_books_by_author_sorter_author_sort)
 
-        books_by_author = sorted(books_by_author, key=lambda x: sort_key(self._kf_books_by_author_sorter_author_sort(x, len(las))))
+        books_by_author = sorted(books_by_author, key=self._kf_books_by_author_sorter_author_sort)
 
         if self.DEBUG and self.opts.verbose:
             tl = [i['title'] for i in books_by_author]
             lt = max(tl, key=len)
+            las = max((i['author_sort'] for i in books_by_author), key=len)
             fs = '{:<6}{:<%d} {:<%d} {}' % (len(lt), len(las))  # ruff: ignore[printf-string-formatting]
             print(fs.format('', 'Title', 'Author', 'Series'))
             for i in books_by_author:
@@ -1666,10 +1663,7 @@ class CatalogBuilder:
 
         def _add_books_to_html_by_month(this_months_list: list[dict[str, Any]], dtc: int) -> int:
             if len(this_months_list):
-                # Determine the longest author_sort_length before sorting
-                asl = [i['author_sort'] for i in this_months_list]
-                las = max(asl, key=len)
-                this_months_list = sorted(this_months_list, key=lambda x: sort_key(self._kf_books_by_author_sorter_author_sort(x, len(las))))
+                this_months_list = sorted(this_months_list, key=self._kf_books_by_author_sorter_author_sort)
 
                 # Create a new month anchor
                 date_string = strftime('%B %Y', current_date.timetuple())
