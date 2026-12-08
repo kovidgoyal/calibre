@@ -261,7 +261,9 @@ text is the body of the email message.
 If text is not specified, a complete email message is read from STDIN.
 from is the email address of the sender and to is the email address
 of the recipient. When a complete email is read from STDIN, from and to
-are only used in the SMTP negotiation, the message headers are not modified.
+are optional and are only used in the SMTP negotiation, the message headers
+are not modified. If they are not specified, the sender is read from the
+From header and the recipients from the To, Cc and Bcc headers of the message.
 ''')
     )
     c = parser.add_option_group('COMPOSE MAIL', _('Options to compose an email. Ignored if text is not specified')).add_option
@@ -359,10 +361,10 @@ def main(args: list[str] = sys.argv) -> int:
     parser = option_parser()
     opts, args = parser.parse_args(args)
 
-    if len(args) > 1:
-        if len(args) < 4:
-            print('You must specify the from address, to address and body text on the command line')
-            return 1
+    if len(args) not in (1, 3, 4):
+        print('You must specify either the from address, to address and body text or just the from and to addresses on the command line')
+        return 1
+    if len(args) == 4:
         msg = compose_mail(args[1], args[2], args[3], subject=opts.subject, attachment=opts.attachment)
         from_, to = args[1:3]
         eto = [extract_email_address(x.strip()) for x in to.split(',')]
@@ -372,15 +374,20 @@ def main(args: list[str] = sys.argv) -> int:
         from email.utils import getaddresses
 
         msg = message_from_bytes(sys.stdin.buffer.read())
-        tos = msg.get_all('to', [])
-        ccs = msg.get_all('cc', []) + msg.get_all('bcc', [])
-        eto = [x[1] for x in getaddresses(tos + ccs) if x[1]]
-        if not eto:
-            raise ValueError('Email from STDIN does not specify any recipients')
-        efrom = getaddresses(msg.get_all('from', []))
-        if not efrom:
-            raise ValueError('Email from STDIN does not specify a sender')
-        efrom = efrom[0][1]
+        if len(args) == 3:
+            # Use the specified addresses for the SMTP envelope only
+            eto = [extract_email_address(x.strip()) for x in args[2].split(',')]
+            efrom = extract_email_address(args[1])
+        else:
+            tos = msg.get_all('to', [])
+            ccs = msg.get_all('cc', []) + msg.get_all('bcc', [])
+            eto = [x[1] for x in getaddresses(tos + ccs) if x[1]]
+            if not eto:
+                raise ValueError('Email from STDIN does not specify any recipients')
+            addrs = getaddresses(msg.get_all('from', []))
+            if not addrs:
+                raise ValueError('Email from STDIN does not specify a sender')
+            efrom = addrs[0][1]
 
     outbox = None
     if opts.outbox is not None:
