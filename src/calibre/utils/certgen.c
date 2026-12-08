@@ -177,9 +177,9 @@ create_rsa_cert_req(PyObject *self, PyObject *args) {
         set_error("X509_REQ_set_version");
         goto error;
     }
-    Name = X509_REQ_get_subject_name(Cert);
+    Name = X509_NAME_new();
     if (!Name) {
-        set_error("X509_REQ_get_subject_name");
+        set_error("X509_NAME_new");
         goto error;
     }
     if (!add_entry(Name, "C", country)) goto error;
@@ -189,6 +189,10 @@ create_rsa_cert_req(PyObject *self, PyObject *args) {
     if (!add_entry(Name, "OU", org_unit)) goto error;
     if (!add_entry(Name, "emailAddress", email)) goto error;
     if (!add_entry(Name, "CN", common_name)) goto error;
+    if (!X509_REQ_set_subject_name(Cert, Name)) {
+        set_error("X509_REQ_set_subject_name");
+        goto error;
+    }
 
     if (PyTuple_GET_SIZE(alt_names) > 0 || basic_constraints || digital_key_usage) {
         exts = sk_X509_EXTENSION_new_null();
@@ -232,6 +236,7 @@ create_rsa_cert_req(PyObject *self, PyObject *args) {
     if (!ans) { goto error; }
     ok = 1;
 error:
+    if (Name) X509_NAME_free(Name);
     if (!ok) {
         if (Cert) X509_REQ_free(Cert);
     }
@@ -295,7 +300,7 @@ create_rsa_cert(PyObject *self, PyObject *args) {
     PyObject *reqC = NULL, *CA_certC = NULL, *CA_keyC = NULL, *ans = NULL;
     X509_REQ *req = NULL;
     X509 *CA_cert = NULL, *Cert = NULL;
-    X509_NAME *Name = NULL;
+    const X509_NAME *Name = NULL;
     EVP_PKEY *PubKey = NULL;
     int not_before = 0, expire = 1, req_is_for_CA_cert = 0, signature_length = 0, ok = 0, i = 0;
     X509V3_CTX ctx;
@@ -357,7 +362,7 @@ create_rsa_cert(PyObject *self, PyObject *args) {
         goto error;
     }
 
-    if (req_is_for_CA_cert) Name = X509_REQ_get_subject_name((X509_REQ *)req);
+    if (req_is_for_CA_cert) Name = X509_REQ_get_subject_name(req);
     else Name = X509_get_subject_name(CA_cert);
     if (!Name) {
         set_error("X509_REQ_get_subject_name(CA_cert)");
