@@ -76,7 +76,14 @@ You can get id numbers from the search command.
     )
     parser.add_option('--all', default=False, action='store_true', help=_('Export all books in database, ignoring the list of ids.'))
     parser.add_option('--to-dir', default='.', help=(_('Export books to the specified folder. Default is') + ' %default'))
-    parser.add_option('--single-dir', default=False, action='store_true', help=_('Export all books into a single folder'))
+    parser.add_option(
+        '--single-dir',
+        default=False,
+        action='store_true',
+        help=_(
+            'Export all books into a single folder. Any data files associated with a book are saved into a sub-folder with the same name as the book files.'
+        ),
+    )
     parser.add_option('--progress', default=False, action='store_true', help=_('Report progress'))
     c = config()
     for pref in ['asciiize', 'update_metadata', 'write_opf', 'save_cover', 'save_extra_files']:

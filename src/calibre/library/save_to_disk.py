@@ -175,7 +175,14 @@ def config(defaults: str | None = None) -> Config | StringConfig:
     )
     x('to_lowercase', default=False, help=_('Convert paths to lowercase.'))
     x('replace_whitespace', default=False, help=_('Replace whitespace with underscores.'))
-    x('single_dir', default=False, help=_('Save into a single folder, ignoring the template folder structure'))
+    x(
+        'single_dir',
+        default=False,
+        help=_(
+            'Save into a single folder, ignoring the template folder structure. Any data files'
+            ' associated with a book are saved into a sub-folder with the same name as the book files.'
+        ),
+    )
     x('save_extra_files', default=True, help=_('Save any data files associated with the book when saving the book'))
     return c
 
@@ -442,8 +449,12 @@ def do_save_book_to_disk(
         mi.cover, mi.pubdate, mi.timestamp = originals
 
     if extra_files and opts.save_extra_files:
+        # When saving into a single folder, put the data files of each book
+        # into their own folder so that same named data files from different
+        # books do not overwrite each other
+        data_root = os.path.join(dirpath, base_name) if opts.single_dir else dirpath
         for relpath in extra_files:
-            data_dest_path = os.path.abspath(os.path.join(dirpath, relpath))
+            data_dest_path = os.path.abspath(os.path.join(data_root, relpath))
             try:
                 db.copy_extra_file_to(book_id, relpath, data_dest_path)
             except FileNotFoundError:

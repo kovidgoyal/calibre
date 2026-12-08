@@ -327,10 +327,12 @@ class Saver(QObject):
         if self.opts.update_metadata:
             d['fmts'] = fmts_list
         if extra_files:
+            # See do_save_book_to_disk() for why data files go into a per book folder
+            data_root = os.path.join(base_dir, os.path.basename(base_path)) if self.opts.single_dir else base_dir
             for relpath, src_path in extra_files.items():
                 src_path = make_long_path_useable(src_path)
                 if os.access(src_path, os.R_OK):
-                    dest = make_long_path_useable(os.path.abspath(os.path.join(base_dir, relpath)))
+                    dest = make_long_path_useable(os.path.abspath(os.path.join(data_root, relpath)))
                     try:
                         shutil.copy2(src_path, dest)
                     except FileNotFoundError:
