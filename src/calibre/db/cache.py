@@ -3175,7 +3175,9 @@ class Cache:
 
         Returns a pair of lists: :code:`ids, duplicates`. ``ids`` contains the book ids for all newly created books in the
         database. ``duplicates`` contains the :code:`(mi, format_map)` for all books that already exist in the database
-        as per the simple duplicate detection heuristic used by :meth:`has_book`.
+        as per the simple duplicate detection heuristic used by :meth:`has_book`. Note that ``duplicates`` is only
+        populated when ``add_duplicates`` is False, in which case such books are skipped. With the default
+        ``add_duplicates=True``, matching books are added as new records and are included in ``ids``.
         """
         duplicates, ids = [], []
         for mi, format_map in books:
