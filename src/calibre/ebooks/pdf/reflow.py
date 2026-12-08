@@ -288,19 +288,45 @@ PAGE_INDENT_MAX_FRACTION = 0.1
 SWAPPED_SIDES_MIN_DIFFERENCE = 4 * SAME_INDENT
 
 
-def is_title_words(text: str) -> bool:
-    # Only scripts with capital letters, as a centered line of a script without them is often a line of a poem
-    letters = [c for c in text if c.isalpha()]
-    return (
-        bool(letters)
-        and all(c.isupper() or c.islower() for c in letters)
-        and all(c.isalpha() or c in ' -' or unicodedata.category(c).startswith('M') for c in text.strip())
-    )
+# Characters between the words of a title, including the non-breaking space and the Unicode hyphen
+TITLE_SEPARATORS = frozenset(' \xa0-\u2010')
+# Apostrophes within a word, as in L’ÉTRANGER or М’ЯТА. U+02BC is a letter to str.isalpha().
+TITLE_APOSTROPHES = frozenset("'\u2019\u02bc")
+
+
+def is_cased_title(text: str) -> bool:
+    """
+    Is the text only words of letters that have capital and small forms,
+    separated by spaces and hyphens? Scripts without capital letters, such as
+    Chinese or Hebrew, are excluded, as a centered line in them is often a line
+    of a poem. Combining marks are allowed, for decomposed letters.
+    """
+    text = text.strip()
+    has_letter = False
+    for i, c in enumerate(text):
+        if c in TITLE_APOSTROPHES:
+            # Only within a word, not as a quotation mark around it
+            if not (0 < i < len(text) - 1 and is_letter_or_mark(text[i - 1]) and text[i + 1].isalpha()):
+                return False
+        elif c.isalpha():
+            if not (c.isupper() or c.islower()):
+                return False
+            has_letter = True
+        elif c not in TITLE_SEPARATORS and not unicodedata.category(c).startswith('M'):
+            return False
+    return has_letter
+
+
+def is_letter_or_mark(c: str) -> bool:
+    return c.isalpha() or unicodedata.category(c).startswith('M')
 
 
 def is_capitals(text: str) -> bool:
-    # The German sharp s has no common capital form, so it stays small in a title in capitals
-    return is_title_words(text) and any(c.isupper() for c in text) and not any(c.islower() and c != 'ß' for c in text)
+    """
+    Is the text a cased title in capital letters? The German sharp s has no
+    common capital form, so it can stay small.
+    """
+    return is_cased_title(text) and any(c.isupper() for c in text) and not any(c.islower() and c != 'ß' for c in text)
 
 
 def float_attrs(elem: _Element, *names: str) -> map[float]:
@@ -1788,7 +1814,7 @@ class Page:
                 # Some PDFs have chapter starts within the page so this check often fails
                 elif (
                     self.is_chapter_heading(t, self.texts[i + 1] if i + 1 < m else None, first, column_widths[t.column], stats)
-                    or (first and t.align == 'C' and is_title_words(t.text_as_string))
+                    or (first and t.align == 'C' and is_cased_title(t.text_as_string))
                     # Not smaller text, such as labels in a figure
                     or (first and (t.start_font_size_em == 0 or t.start_font_size_em >= 0.95) and is_capitals(t.text_as_string))
                 ):

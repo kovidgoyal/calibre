@@ -1183,6 +1183,11 @@ class TestPageBoundaries(unittest.TestCase):
             ('ГЛАВА ПЕРВАЯ', 337),
             ('Ο Κύκλωπας', 750),
             ('DIE GROßE REISE', 337),
+            ('L\u2019ÉTRANGER', 337),
+            ('AUJOURD\u2019HUI', 750),
+            ('М\u02bcЯТА', 337),
+            ('PREMIÈRE\xa0PARTIE', 337),
+            ('Jean\u2010Paul', 750),
         ):
             with self.subTest(title=title):
                 page = [(left, 223, 300, title, 0)] + self.body_lines(300, 8)
@@ -1190,10 +1195,24 @@ class TestPageBoundaries(unittest.TestCase):
 
     def test_lines_that_are_not_titles(self) -> None:
         # Poems in scripts without capital letters are often centered, and a line without letters is a scene break, so they stay paragraphs
-        for title, left in (('žalioji šviesa', 337), ('глава первая', 337), ('- - -', 750), ('½', 750), ('第一章', 750), ('第一章NASA', 337)):
+        for title, left in (
+            ('žalioji šviesa', 337),
+            ('глава первая', 337),
+            ('- - -', 750),
+            ('½', 750),
+            ('第一章', 750),
+            ('第一章NASA', 337),
+            ('第一章NASA', 750),
+            # Apostrophes used as quotation marks, not within a word
+            ('\u2019NO\u2019', 337),
+            ('\u2019Tis', 750),
+        ):
             with self.subTest(title=title):
                 page = [(left, 223, 300, title, 0)] + self.body_lines(300, 8)
                 self.assert_not_heading(self.convert([page]), title)
+        # A centered Hebrew line, which pdftohtml gives in visual order
+        page = [(750, 223, 300, 'םירישה ריש', 0)] + self.body_lines(300, 8)
+        self.assert_not_heading(self.convert([page]), 'שיר השירים')
 
     def test_title_split_into_fragments_is_a_heading(self) -> None:
         # Such as a bold "Chapter 1:" followed by the title in a regular font
