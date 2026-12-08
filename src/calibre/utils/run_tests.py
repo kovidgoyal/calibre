@@ -1019,6 +1019,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.gui2.add import find_tests
 
         a(find_tests())
+        from calibre.gui2.ui import find_tests
+
+        a(find_tests())
         from calibre.ebooks.html_entities import find_tests
 
         a(find_tests())

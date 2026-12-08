@@ -68,6 +68,7 @@ from calibre.utils.resources import get_image_path as I
 from calibre.utils.resources import get_path as P
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Callable, Iterable
     from optparse import Values
     from types import TracebackType
@@ -98,6 +99,19 @@ def get_gui(fail_if_absent: bool = False) -> Main | None:
     if ans is None and fail_if_absent:
         raise RuntimeError('GUI object has not yet been created')
     return ans
+
+
+def parse_calibre_url(url: str) -> tuple[str, str, dict[str, list[str]]] | None:
+    """Return the action, path and query of a calibre:// URL or None if it is
+    not a calibre:// URL"""
+    from urllib.parse import parse_qs, unquote, urlparse
+
+    purl = urlparse(url)
+    if purl.scheme != 'calibre':
+        return None
+    # The values in the query must be decoded only once, otherwise encoded &
+    # and + characters in them are lost
+    return purl.netloc, unquote(purl.path), parse_qs(purl.query)
 
 
 def add_quick_start_guide(library_view: BooksView, refresh_cover_browser: Callable[[], object] | None = None) -> None:
@@ -748,7 +762,7 @@ class Main(
         self.tags_view.recount()
 
     def handle_cli_args(self, args: str | Iterable[str]) -> None:
-        from urllib.parse import parse_qs, unquote, urlparse
+        from urllib.parse import unquote, urlparse
 
         from calibre.gui2.main import ADD_AND_DELETE_PREFIX
         from calibre.ptempfile import is_in_system_tempdir
@@ -771,12 +785,8 @@ class Main(
                     prints(f'Not adding {a!r} as it is not a readable file in the temporary folder of the system', file=sys.stderr)
             elif p.startswith('calibre://'):
                 try:
-                    purl = urlparse(p)
-                    if purl.scheme == 'calibre':
-                        action = purl.netloc
-                        path = unquote(purl.path)
-                        query = parse_qs(unquote(purl.query))
-                        urls.append((action, path, query))
+                    if (parsed := parse_calibre_url(p)) is not None:
+                        urls.append(parsed)
                 except Exception:
                     prints('Ignoring malformed URL:', p, file=sys.stderr)
                     continue
@@ -1647,3 +1657,16 @@ class Main(
             a0.ignore()
 
     # }}}
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class TestURLScheme(unittest.TestCase):
+        def test_parse_calibre_url(self) -> None:
+            for q, expected in (('title%3A%22%3DR%26D%22', 'title:"=R&D"'), ('title%3A%22%3DC%2B%2B%22', 'title:"=C++"'), ('a+b%20c', 'a b c')):
+                self.assertEqual(parse_calibre_url(f'calibre://search/_?q={q}&vl=x%20y'), ('search', '/_', {'q': [expected], 'vl': ['x y']}))
+            self.assertEqual(parse_calibre_url('calibre://show-book/a%20b/1'), ('show-book', '/a b/1', {}))
+            self.assertIsNone(parse_calibre_url('file:///x'))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestURLScheme)
