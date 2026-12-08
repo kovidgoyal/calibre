@@ -77,7 +77,10 @@ class ComicInput(InputFormatPlugin):
         OptionRecommendation(
             name='no_sort',
             recommended_value=False,
-            help=_("Don't sort the files found in the comic alphabetically by name. Instead use the order they were added to the comic."),
+            help=_(
+                "Don't sort the files found in the comic alphabetically by name. Instead sort them by"
+                ' their modification time as stored in the comic archive, oldest first.'
+            ),
         ),
         OptionRecommendation(
             name='output_format',
