@@ -973,6 +973,10 @@ class BasicNewsRecipe(Recipe):
         every article URL. It should return the path to a file on the filesystem
         that contains the article HTML. That file is processed by the recursive
         HTML fetching engine, so it can contain links to pages/images on the web.
+        Note that calibre reads and then deletes the file at the returned path.
+        So only return a temporary file that calibre may remove. To keep an
+        existing file, return its contents using the ``data`` key instead, as
+        described below.
         Alternately, you can return a dictionary of the form:
         {'data': <HTML data>, 'url': <the resolved URL of the article>}. This avoids
         needing to create temporary files. The `url` key in the dictionary is useful if
