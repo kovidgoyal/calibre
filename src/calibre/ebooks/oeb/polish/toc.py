@@ -1075,7 +1075,10 @@ def toc_to_html(toc: TOC, container: Container, toc_name: str | None, title: str
 
 def create_inline_toc(container: Container, title: str | None = None) -> str | None:
     """
-    Create an inline (HTML) Table of Contents from an existing NCX Table of Contents.
+    Create an inline (HTML) Table of Contents from the existing Table of
+    Contents of the book. For EPUB 2 books, this is the NCX. For EPUB 3
+    books, the navigation document is used, falling back to the NCX if the
+    navigation document has no entries.
 
     :param title: The title for this table of contents.
     """
