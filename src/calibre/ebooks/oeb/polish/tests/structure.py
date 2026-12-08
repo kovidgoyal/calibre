@@ -15,7 +15,7 @@ from calibre.ebooks.oeb.polish.container import get_container
 from calibre.ebooks.oeb.polish.cover import clean_opf, find_cover_image, find_cover_page, mark_as_cover, mark_as_titlepage
 from calibre.ebooks.oeb.polish.create import create_book
 from calibre.ebooks.oeb.polish.tests.base import BaseTest
-from calibre.ebooks.oeb.polish.toc import TOC, commit_nav_toc, get_landmarks, get_toc
+from calibre.ebooks.oeb.polish.toc import TOC, commit_nav_toc, find_existing_nav_toc, get_landmarks, get_toc
 from calibre.ebooks.oeb.polish.toc import from_xpaths as toc_from_xpaths
 from calibre.ebooks.oeb.polish.upgrade import upgrade_book
 from calibre.ebooks.oeb.polish.utils import guess_type
@@ -436,6 +436,29 @@ class Structure(BaseTest):
         self.assertEqual(['iii', '5', '2'], [x['pagenum'] for x in get_toc(c).page_list])
         upgrade_book(c, lambda *a: None)
         self.assertEqual(['iii', '5', '2'], [x['pagenum'] for x in get_toc(c).page_list])
+
+    def test_ncx_nav_lists_are_kept_on_upgrade(self) -> None:
+        def target(label: str, src: str) -> str:
+            return f'<navTarget><navLabel><text>{label}</text></navLabel><content src="{src}"/></navTarget>'
+
+        ncx = (
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head/><docTitle><text>x</text></docTitle>'
+            '<navMap><navPoint id="1" playOrder="1"><navLabel><text>A</text></navLabel><content src="a.html"/></navPoint></navMap>'
+            f'<navList class="loi"><navLabel><text>List of illustrations</text></navLabel>{target("Figure 1", "a.html#f1")}'
+            f'{target("Figure 2", "a.html#f2")}{target("Missing", "missing.html")}</navList>'
+            f'<navList><navLabel><text>Empty</text></navLabel>{target("Missing", "missing.html")}</navList></ncx>'
+        )
+        body = '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="f1">1</p><p id="f2">2</p></body></html>'
+        c = self.create_epub([cmi('a.html', body), cmi('toc.ncx', ncx)], ver=2)
+        upgrade_book(c, lambda *a: None)
+        root = c.parsed(find_existing_nav_toc(c))
+        navs = root.xpath('//*[local-name()="nav" and not(@epub:type="toc") and not(@epub:type="landmarks")]', namespaces={'epub': EPUB_NS})
+        # The list with no valid destinations is dropped
+        self.assertEqual(1, len(navs))
+        nav = navs[0]
+        self.assertEqual('loi', nav.get(f'{{{EPUB_NS}}}type'))
+        self.assertEqual(['List of illustrations'], nav.xpath('./*[local-name()="h1"]/text()'))
+        self.assertEqual([('Figure 1', 'a.html#f1'), ('Figure 2', 'a.html#f2')], [(a.text, a.get('href')) for a in nav.xpath('.//*[local-name()="a"]')])
 
     def test_landmarks_detection(self) -> None:
         c = self.create_epub([cmi('xxx.html'), cmi('a.html')], guide=[('xxx.html#moo', 'x', 'XXX'), ('a.html', '', 'YYY')], ver=2)

@@ -214,6 +214,80 @@ def parse_ncx(container: Container, ncx_name: str) -> TOC:
     return toc_root
 
 
+#: Values of the class attribute of an NCX navList that correspond to EPUB 3 nav types
+NAV_LIST_TYPES = frozenset(('loi', 'lot', 'loa', 'lov'))
+
+
+class NavList(NamedTuple):
+    title: str
+    #: The class of the navList, if it is a known EPUB 3 nav type
+    ntype: str | None
+    #: Entries with the keys dest, frag and title
+    entries: list[NavEntry]
+
+
+def ncx_label(node: _Element) -> str:
+    nl = child_xpath(node, 'navlabel')
+    texts = child_xpath(nl[0], 'text') if nl else []
+    label = etree.tostring(texts[0], method='text', encoding='unicode', with_tail=False) if texts else ''
+    return ' '.join(label.split())
+
+
+def parse_ncx_nav_lists(container: Container, ncx_name: str) -> list[NavList]:
+    """Return the supplementary navigation lists (navList), such as lists of
+    illustrations, in the specified NCX"""
+    root = container.parsed(ncx_name)
+    assert isinstance(root, etree._Element)
+    ans = []
+    for nl in root.xpath('//*[calibre:lower-case(local-name()) = "navlist"]'):
+        entries: list[NavEntry] = []
+        for nt in child_xpath(nl, 'navtarget'):
+            href = nt.xpath('descendant::*[calibre:lower-case(local-name()) = "content"]/@src')
+            if href:
+                entries.append({
+                    'dest': container.href_to_name(href[0], base=ncx_name),
+                    'frag': urlparse(href[0]).fragment or None,
+                    'title': ncx_label(nt),
+                })
+        if entries:
+            ntype = (nl.get('class') or '').strip().lower()
+            ans.append(NavList(ncx_label(nl), ntype if ntype in NAV_LIST_TYPES else None, entries))
+    return ans
+
+
+def add_nav_lists(container: Container, nav_lists: Iterable[NavList]) -> None:
+    """Add the specified navigation lists to the nav document as extra <nav> elements"""
+    tocname = find_existing_nav_toc(container)
+    if tocname is None:
+        return
+    root = container.parsed(tocname)
+    assert isinstance(root, etree._Element)
+    body = first_child(root, XHTML('body'))
+    if body is None:
+        return
+    for nav_list in nav_lists:
+        entries = [e for e in nav_list.entries if e['dest'] is not None and container.has_name(e['dest']) and container.mime_map[e['dest']] in OEB_DOCS]
+        if not entries:
+            continue
+        nav = body.makeelement(XHTML('nav'))
+        body.append(nav)
+        if nav_list.ntype:
+            nav.set(f'{{{EPUB_NS}}}type', nav_list.ntype)
+        if nav_list.title:
+            h = nav.makeelement(XHTML('h1'))
+            h.text = nav_list.title
+            nav.append(h)
+        ol = nav.makeelement(XHTML('ol'))
+        nav.append(ol)
+        for entry in entries:
+            a = create_nav_li(container, ol, entry, tocname)
+            a.text = entry['title'] or None
+        pretty_xml_tree(nav)
+        collapse_li(nav)
+        nav.tail = '\n'
+    container.dirty(tocname)
+
+
 def add_from_li(container: Container, li: _Element, parent: TOC, nav_name: str) -> TOC:
     dest = frag = text = None
     for x in li.iterchildren(XHTML('a'), XHTML('span')):
