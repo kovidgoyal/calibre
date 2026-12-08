@@ -19,7 +19,7 @@ Click the book you want to edit and then click the :guilabel:`Edit metadata` but
     * You can click the button in between title and authors to swap them automatically.
     * You can click the button next to author sort to have calibre automatically fill it in using the sort values stored with each author. Use the :guilabel:`Manage authors` dialog to see and change the authors' sort values. This dialog can be opened by clicking and holding the button next to author sort.
     * You can click the button next to tags to use the :guilabel:`Tag editor` to manage the tags associated with the book.
-    * The "Ids" box can be used to enter an ISBN (and many other types of id), it will have a red background if you enter an invalid ISBN. It will be green for valid ISBNs.
+    * The :guilabel:`Ids` box can be used to enter an ISBN (and many other types of id), with the ``isbn:`` prefix, for example: ``isbn:9780306406157``. A status icon and tooltip indicate whether the ISBN is valid or invalid, and the border of the box changes color accordingly.
     * The author sort box will be red if the author sort value differs from what calibre thinks it should be.
 
 Downloading metadata
@@ -27,7 +27,7 @@ Downloading metadata
 
 The nicest feature of the edit metadata dialog is its ability to automatically fill in many metadata fields by getting metadata from various websites. Currently, calibre uses Google Books and Amazon. The metadata download can fill in Title, author, series, tags, rating, description and ISBN for you.
 
-To use the download, fill in the title and author fields and click the :guilabel:`Fetch metadata` button. calibre will present you with a list of books that most closely match the title and author. If you fill in the ISBN field first, it will be used in preference to the title and author. If no matches are found, try making your search a little less specific by including only some key words in the title and only the author last name.
+To use the download, fill in the title and author fields and click the :guilabel:`Download metadata` button. calibre will present you with a list of books that most closely match the title and author. If you know the ISBN, enter it in the :guilabel:`Ids` box with the ``isbn:`` prefix, for example ``isbn:9780306406157``, it will be used in preference to the title and author. If no matches are found, try making your search a little less specific by including only some key words in the title and only the author last name.
 
 Managing book formats
 ^^^^^^^^^^^^^^^^^^^^^^^^
