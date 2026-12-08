@@ -673,7 +673,8 @@ class BuiltinMod(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``mod(value, y)`` -- returns the ``floor`` of the remainder of ``value / y``.[/] Throws an
+``mod(value, y)`` -- returns the remainder of ``value / y`` (``value % y``),
+with any fractional part discarded by rounding toward zero.[/] Throws an
 exception if either ``value`` or ``y`` is not a number.
 '''
         )
