@@ -1074,7 +1074,7 @@ def main(args: list[str] = sys.argv) -> int:
             print('No custom plugin named', opts.remove_plugin)
     if opts.customize_plugin is not None:
         try:
-            name, custom = opts.customize_plugin.split(',')
+            name, custom = opts.customize_plugin.split(',', 1)
         except ValueError:
             name, custom = opts.customize_plugin, ''
         plugin = find_plugin(name.strip())
