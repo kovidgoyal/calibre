@@ -4462,7 +4462,9 @@ class Cache:
     @read_api
     def all_annotation_styles(self) -> dict[str, JSONDict]:
         """
-        Return a tuple of all built-in annotation styles.
+        Return a dictionary mapping style names to style definitions. It
+        includes all built-in annotation styles as well as custom styles
+        used by highlights that have not been removed.
         """
         return self.backend.all_annotation_styles()
 
