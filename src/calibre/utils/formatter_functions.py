@@ -4214,7 +4214,7 @@ and 20 seconds, which totals to 176,420 seconds.
 [*]``format_duration(176420, '[d][h][m][s]')`` will return the value ``2d 1h 0m 20s``.
 [*]``format_duration(176420, '[h][m][s]')`` will return the value ``49h 0m 20s``.
 [*]``format_duration(176420, 'Your reading time is [d][h][m][s]')`` returns the value
-``Your reading time is 49h 0m 20s``.
+``Your reading time is 2d 1h 0m 20s``.
 [*]``format_duration(176420, '[w][d][h][m][s]')`` will return the value ``2d 1h 0m 20s``.
 Note that the zero weeks value is not returned.
 [/LIST]
@@ -4240,12 +4240,13 @@ more than 1.
 [/LIST]
 The second form is equivalent to the third form in many languages.
 
-For example, the selector:
+For example, the selector (using the uppercase ``W`` so that zero weeks is shown):
 [LIST]
-[*]``[w: weeks | week | weeks ]`` produces ``'0 weeks '``, ``'1 week '``, or ``'2 weeks '``.
-[*]``[w: weeks | week ]`` produces ``'0 weeks '``, ``'1 week '``, or ``'2 weeks '``.
-[*]``[w: weeks ]`` produces ``0 weeks '``, ``1 weeks '``, or ``2 weeks '``.
+[*]``[W: weeks | week | weeks ]`` produces ``'0 weeks '``, ``'1 week '``, or ``'2 weeks '``.
+[*]``[W: weeks | week ]`` produces ``'0 weeks '``, ``'1 week '``, or ``'2 weeks '``.
+[*]``[W: weeks ]`` produces ``'0 weeks '``, ``'1 weeks '``, or ``'2 weeks '``.
 [/LIST]
+With the lowercase ``w`` selector the zero weeks value is not shown.
 
 The optional ``largest_unit`` parameter specifies the largest of weeks, days, hours, minutes,
 and seconds that will be produced by the template. It must be one of the value selectors.
