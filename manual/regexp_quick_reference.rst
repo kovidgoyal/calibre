@@ -56,8 +56,9 @@ Shorthand character classes
 +---------------------+-------------------------------------------------------------------------------+
 | ``\D``              | Any character that is not a Unicode decimal digit                             |
 +---------------------+-------------------------------------------------------------------------------+
-| ``\w``              | A Unicode word character: a letter, digit or underscore in any script. Use    |
-|                     | ``[a-zA-Z0-9_]`` to match only ASCII word characters                          |
+| ``\w``              | A Unicode word character, including letters, decimal digits, combining marks  |
+|                     | and connector punctuation such as the underscore. Use ``[a-zA-Z0-9_]`` to     |
+|                     | match only ASCII word characters                                              |
 +---------------------+-------------------------------------------------------------------------------+
 | ``\W``              | Any “non-word” character                                                      |
 +---------------------+-------------------------------------------------------------------------------+
@@ -145,7 +146,7 @@ character. The most useful anchors for text processing are:
 
   ``\b``
      Designates a word boundary, i.e. a transition between a word character
-     (letter, digit or underscore) and a non-word character such as a space or
+     (see ``\w`` above) and a non-word character such as a space or
      punctuation, without consuming any character. For example, you can use
      ``\bsurd`` to match ``the surd`` or ``(surd)`` but not ``absurd``. To
      require a preceding whitespace character, use ``(?<=\s)surd``.

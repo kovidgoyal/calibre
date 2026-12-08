@@ -71,9 +71,10 @@ shorthand:
     if you want to match only the ASCII digits.
 
 ``\w``
-    matches any Unicode word character, that is, a letter, digit or underscore
-    in any script, such as ``a``, ``å`` or ``_``. Use ``[a-zA-Z0-9_]`` if you
-    want to match only ASCII word characters.
+    matches any Unicode word character, including letters, decimal digits,
+    combining marks and connector punctuation such as the underscore, in any
+    script, for example ``a``, ``å`` or ``_``. Use ``[a-zA-Z0-9_]`` if you want
+    to match only ASCII word characters.
 
 
 ``\s``
