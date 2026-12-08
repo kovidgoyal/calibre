@@ -88,9 +88,13 @@ can enter these locations under :guilabel:`Go to->Location` in the viewer
 controls. To jump halfway through the book, enter ``50%``. Decimal percentages
 such as ``37.5%`` also work.
 
-There is a URL you can copy to the clipboard and paste into other programs
-or documents. Clicking on this URL will open the book in the calibre E-book viewer at
-the current location.
+If the book is part of a calibre library, there is also a :guilabel:`URL for
+this position` you can copy to the clipboard and paste into other programs or
+documents. Clicking on this URL will open the book in the calibre E-book viewer
+at the current location. For a book opened from outside a calibre library, no
+such URL is available. Instead, you can copy the :guilabel:`Current location`
+value, and later, after opening the same book, enter it in :guilabel:`Go
+to->Location` to return to that location.
 
 If you click on links inside the e-book to take you to different parts of the
 book, such as an endnote, you can use the :guilabel:`Back` and
