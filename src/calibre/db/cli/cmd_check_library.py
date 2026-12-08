@@ -106,7 +106,7 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
                     found = True
                     break
             if not found:
-                prints(_('Unknown report check'), r)
+                prints(_('Unknown report check'), r, file=sys.stderr)
                 return 1
 
     if opts.names is None:
@@ -123,7 +123,7 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
         raise SystemExit(1)
 
     db = LibraryDatabase(dbctx.library_path)
-    prints(_('Vacuuming database...'))
+    prints(_('Vacuuming database...'), file=sys.stderr)
     db.new_api.vacuum(opts.vacuum_fts_db)
     checker = CheckLibrary(dbctx.library_path, db)
     checker.scan_library(names, exts)
