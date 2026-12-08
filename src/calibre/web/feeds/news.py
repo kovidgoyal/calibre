@@ -902,8 +902,13 @@ class BasicNewsRecipe(Recipe):
 
         `index`: A list of titles.
 
-        `weights`: A dictionary that maps weights to titles. If any titles
-        in index are not in weights, they are assumed to have a weight of 0.
+        `weights`: A dictionary that maps each title to its numeric weight.
+        Titles in index that are not in weights are assumed to have a weight
+        of 0. Titles with lower weights come first. For example::
+
+            self.sort_index_by(['Sport', 'News', 'Other'], {'Sport': 2, 'News': -1})
+
+        returns ``['News', 'Other', 'Sport']``.
         """
         weights = defaultdict(int, weights)
         index.sort(key=lambda x: weights[x])
