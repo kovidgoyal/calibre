@@ -107,15 +107,19 @@ The Tag browser search mechanism knows if an item has children. If it does, clic
 Restrictions
 ---------------
 
-If you search for a genre then create a saved search for it, you can use the 'restrict to' box to create a Virtual library of books with that genre. This is useful if you want to do other searches within the genre or to manage/update metadata for books in the genre. Continuing our example, you can create a Saved search named 'History.Japanese' by first clicking on the genre Japanese in the Tag browser to get a search into the search field, entering History.Japanese into the saved search field, then pushing the "Save search" button (the green box with the white plus, on the right-hand side).
+If you search for a genre then create a saved search for it, you can use it as
+an additional restriction on the current Virtual library. This is useful if you
+want to do other searches within the genre or to manage/update metadata for
+books in the genre. Continuing our example, you can create a Saved search named
+'History.Japanese' as follows:
 
-.. image:: images/sg_restrict.jpg
-    :align: center
+    #. Click on the genre Japanese in the Tag browser to get a search into the search field.
+    #. Click the :guilabel:`Saved searches` button next to the Search bar and choose :guilabel:`Add Saved search`.
+    #. Enter History.Japanese as the name, check the search expression and click :guilabel:`OK`.
 
-After creating the saved search, you can use it as a restriction.
-
-.. image:: images/sg_restrict2.jpg
-    :align: center
+After creating the saved search, you can use it as a restriction by clicking the
+:guilabel:`Virtual library` button, choosing :guilabel:`Additional restriction`
+and then the saved search. See :ref:`virtual_libraries` for details.
 
 Useful template functions
 -------------------------
