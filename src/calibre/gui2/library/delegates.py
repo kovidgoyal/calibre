@@ -22,10 +22,12 @@ from qt.core import (
     QFontInfo,
     QFontMetrics,
     QIcon,
+    QKeyEvent,
     QKeySequence,
     QLineEdit,
     QLocale,
     QMenu,
+    QObject,
     QPalette,
     QPixmap,
     QSize,
@@ -59,7 +61,7 @@ from calibre.utils.icu import sort_key
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from qt.core import QAbstractItemModel, QContextMenuEvent, QKeyEvent, QModelIndex, QPainter
+    from qt.core import QAbstractItemModel, QContextMenuEvent, QModelIndex, QPainter
 
     from calibre.gui2.library.models import BooksModel
 
@@ -67,6 +69,23 @@ if TYPE_CHECKING:
 def books_model(index: QModelIndex) -> BooksModel:
     # The delegates in this module are only used with views of BooksModel
     return cast('BooksModel', index.model())
+
+
+def date_editor_tab_target(editor: QDateTimeEdit, ev: QKeyEvent) -> int:
+    # Return the index of the section a Tab/Shift+Tab key press should move to
+    # in the date editor, or -1 if it should move out of the editor instead
+    if ev.modifiers() & ~(Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier):
+        return -1
+    if ev.key() == Qt.Key.Key_Backtab or (ev.key() == Qt.Key.Key_Tab and ev.modifiers() & Qt.KeyboardModifier.ShiftModifier):
+        delta = -1
+    elif ev.key() == Qt.Key.Key_Tab:
+        delta = 1
+    else:
+        return -1
+    if editor.dateTime() == editor.minimumDateTime() and editor.specialValueText():
+        return -1  # Showing the Undefined text, there are no sections
+    section = editor.currentSectionIndex() + delta
+    return section if 0 <= section < editor.sectionCount() else -1
 
 
 class StyledItemDelegate(QStyledItemDelegate):
@@ -136,6 +155,17 @@ class StyledItemDelegate(QStyledItemDelegate):
 
     def set_editor_data(self, editor: QWidget | None, index: QModelIndex) -> None:
         raise NotImplementedError()
+
+    def eventFilter(self, obj: QObject | None, ev: QEvent | None) -> bool:
+        # Make Tab/Shift+Tab move between the sections of a date editor, the
+        # same as they do in the edit metadata dialogs, only moving to the
+        # next/previous cell when there are no more sections in that direction.
+        if isinstance(obj, QDateTimeEdit) and isinstance(ev, QKeyEvent) and ev.type() == QEvent.Type.KeyPress:
+            if (section := date_editor_tab_target(obj, ev)) > -1:
+                obj.setCurrentSectionIndex(section)
+                obj.setSelectedSection(obj.currentSection())
+                return True
+        return super().eventFilter(obj, ev)
 
     def setEditorData(self, editor: QWidget | None, index: QModelIndex) -> None:
         # This method exists because of the ignore_kb_mods_on_edit flag. The
