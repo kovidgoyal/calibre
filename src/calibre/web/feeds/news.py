@@ -933,6 +933,12 @@ class BasicNewsRecipe(Recipe):
             'title'       : article title,
             'url'         : URL of print version,
             'date'        : The publication date of the article as a string,
+                            this is only used for display,
+            'timestamp'   : (Optional) The publication time of the article in
+                            seconds since the Unix epoch. This is used by
+                            :attr:`oldest_article` to skip old articles. If
+                            not specified, the current time is used, so
+                            the article is never skipped as too old,
             'description' : A summary of the article
             'content'     : The full article (can be an empty string). Obsolete
                             do not use, instead save the content to a temporary
