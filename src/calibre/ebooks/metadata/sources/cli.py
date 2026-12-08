@@ -26,7 +26,7 @@ def option_parser() -> OptionParser:
 %prog [options]
 
 Fetch book metadata from online sources. You must specify at least one
-of title, authors or ISBN.
+of title, authors, ISBN or another identifier supported by the metadata source.
 ''')
     )
     parser.add_option('-t', '--title', help=_('Book title'))
