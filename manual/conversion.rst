@@ -763,8 +763,14 @@ PDF documents are one of the worst formats to convert from. They are a fixed pag
 Meaning, it is very difficult to determine where one paragraph ends and another begins. calibre will try to unwrap
 paragraphs using a configurable, :guilabel:`Line un-wrapping factor`. This is a scale used to determine the length
 at which a line should be unwrapped. Valid values are a decimal
-between 0 and 1. The default is 0.45, just under the median line length. Lower this value to include more
+between 0 and 1. The default is 0.45. With the default calibre PDF engine,
+this is a fraction of the page width: a line must be longer than 45% of the page
+width to be joined to the next line, other checks permitting. On pages split
+into columns, the width of a column is used instead of the page width. With the
+pdftohtml engine, it is instead a position in the distribution of line lengths
+in the document, with 0.5 being the median. Lower this value to include more
 text in the unwrapping. Increase to include less. You can adjust this value in the conversion settings under :guilabel:`PDF Input`.
+Note that this is separate from the :guilabel:`Line-unwrap factor` under :ref:`heuristic-processing`.
 
 Also, they often have headers and footers as part of the document that will become included with the text.
 Use the :guilabel:`Search and replace` panel to remove headers and footers to mitigate this issue. If the headers and footers are not

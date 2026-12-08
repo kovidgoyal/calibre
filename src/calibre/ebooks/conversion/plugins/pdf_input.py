@@ -115,8 +115,12 @@ class PDFInput(InputFormatPlugin):
             recommended_value=0.45,
             help=_(
                 'Scale used to determine the length at which a line should '
-                'be unwrapped. Valid values are a decimal between 0 and 1. The '
-                'default is 0.45, just below the median line length.'
+                'be unwrapped. Valid values are a decimal between 0 and 1. '
+                'With the calibre engine, it is a fraction of the page width, or of '
+                'the column width on pages split into columns, a line must be longer than '
+                'this to be joined to the next line. With the pdftohtml engine, it is '
+                'a position in the distribution of line lengths, with 0.5 being the median. '
+                'The default is 0.45. Lower it to unwrap shorter lines.'
             ),
         ),
         OptionRecommendation(
