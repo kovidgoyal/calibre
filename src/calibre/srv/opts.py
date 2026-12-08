@@ -152,7 +152,7 @@ raw_options = (
     _('Maximum number of ungrouped items in OPDS feeds'),
     'max_opds_ungrouped_items',
     100,
-    _('Group items in categories such as author/tags by first letter when there are more than this number of items. Set to zero to disable.'),
+    _('Group items in categories such as author/tags by first letter when there are more than this number of items. Set to zero to disable grouping.'),
     _('The interface on which to listen for connections'),
     'listen_on',
     None,

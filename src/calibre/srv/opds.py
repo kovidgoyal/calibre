@@ -855,7 +855,7 @@ def get_navcatalog(request_context: RequestContext, which: str, page_url: str, u
 
     MAX_ITEMS = request_context.opts.max_opds_ungrouped_items
 
-    if MAX_ITEMS > 0 and len(items) <= MAX_ITEMS:
+    if MAX_ITEMS <= 0 or len(items) <= MAX_ITEMS:
         max_items = request_context.opts.max_opds_items
         offsets = Offsets(offset, max_items, len(items))
         items = list(items)[offsets.offset : offsets.offset + max_items]
