@@ -37,7 +37,7 @@ In calibre, a single book entry can have many different *formats* associated wit
 All about covers
 ^^^^^^^^^^^^^^^^^^^^^
 
-You can ask calibre to download book covers for you, provided the book has a known ISBN. Alternatively you can specify a file on your computer to use as the cover. calibre can even generate a default cover with basic metadata on it for you. You can drag and drop images onto the cover to change it and also right click to copy/paste cover images.
+You can ask calibre to download book covers for you, by clicking the :guilabel:`Download cover` button to search the enabled cover sources. You can search by title and author even if the book has no ISBN. An ISBN can help sources that support it find the right edition. Alternatively you can specify a file on your computer to use as the cover. calibre can even generate a default cover with basic metadata on it for you. You can drag and drop images onto the cover to change it and also right click to copy/paste cover images.
 
 In addition, there is a button to automatically trim borders from the cover, in case your cover image has an ugly border.
 
