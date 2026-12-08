@@ -155,7 +155,6 @@ def sendmail_direct(
     from polyglot import smtplib
 
     hosts = get_mx(to.split('@')[-1].strip(), verbose)  # ruff: ignore[missing-maxsplit-arg]
-    timeout = None  # Non blocking sockets sometimes don't work
     kwargs: dict[str, object] = dict(timeout=timeout, local_hostname=sanitize_hostname(localhost or safe_localhost()))
     if debug_output is not None:
         kwargs['debug_to'] = debug_output
@@ -212,7 +211,6 @@ def sendmail(
     if relay is None:
         for x in to:
             return sendmail_direct(from_, x, msg, timeout, localhost, verbose)
-    timeout = None  # Non-blocking sockets sometimes don't work
     port = int(port)
     if port < 0:
         port = 25 if encryption != 'SSL' else 465
@@ -315,7 +313,7 @@ are only used in the SMTP negotiation, the message headers are not modified.
         action='store_true',
         help=_('Fork and deliver message in background. If you use this option, you should also use --outbox to handle delivery failures.'),
     )
-    parser.add_option('-t', '--timeout', help=_('Timeout for connection'))
+    parser.add_option('-t', '--timeout', type='float', default=None, help=_('Timeout for connection, in seconds. Default is to wait indefinitely.'))
     parser.add_option('-v', '--verbose', default=0, action='count', help=_('Be more verbose'))
     return parser
 
