@@ -203,10 +203,13 @@ epoch). Use --for-machine for JSON output:
 %prog data_files list BOOK_ID
 
 Add a file, using its basename, or --name to specify a name or subdirectory.
-Existing files are not replaced unless --replace is specified. This is also
-available through add_format --as-extra-data-file:
+Existing files are not replaced unless --replace is specified:
 
 %prog data_files add BOOK_ID FILE
+
+To add a file by its basename and preserve an existing file using add_format,
+use: calibredb add_format --as-extra-data-file --dont-replace BOOK_ID FILE
+Omitting --dont-replace allows add_format to overwrite an existing file.
 
 Save one data file to --output on the local machine. Existing output files
 are not replaced unless --replace is specified:
