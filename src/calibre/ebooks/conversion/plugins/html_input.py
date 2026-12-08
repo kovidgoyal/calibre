@@ -70,6 +70,7 @@ class HTMLInput(InputFormatPlugin):
                 'files into a standard folder hierarchy. Only use this option '
                 'if you know what you are doing as it can result in various '
                 'nasty side effects in the rest of the conversion pipeline.'
+                ' This option is only supported when the input is an OPF file, not an HTML file.'
             ),
         ),
         OptionRecommendation(
