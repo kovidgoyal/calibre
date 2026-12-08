@@ -524,8 +524,9 @@ class BasicNewsRecipe(Recipe):
     def get_feeds(self) -> Sequence[str | bytes | tuple[str | bytes | None, str | bytes]]:
         """
         Return a list of :term:`RSS` feeds to fetch for this profile. Each element of the list
-        must be a 2-element tuple of the form (title, url). If title is None or an
-        empty string, the title from the feed is used. This method is useful if your recipe
+        can be either a feed URL or a 2-element tuple of the form (title, url). A bare URL
+        uses the title from the feed. A tuple lets the recipe override the title. If
+        title is None or an empty string, the title from the feed is used. This method is useful if your recipe
         needs to do some processing to figure out the list of feeds to download. If
         so, override in your subclass.
         """
