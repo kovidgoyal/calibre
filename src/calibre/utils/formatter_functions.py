@@ -2060,7 +2060,10 @@ class BuiltinBooksize(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``booksize()`` -- returns the value of the calibre ``size`` field. Returns '' if the book has no formats.[/]
+``booksize()`` -- returns the value of the calibre ``size`` field. Returns ``0`` if the book has no formats.[/]
+Note that ``0`` is a non-empty string and so is treated as true in conditions. To check
+whether a book has any formats, use ``$formats`` instead, as in
+``program: if $formats then 'has files' else 'no files' fi``
 
 This function works only in the GUI. If you want to use this value in save-to-disk
 or send-to-device templates then you must make a custom "Column built from
