@@ -2679,9 +2679,12 @@ class BuiltinDaysBetween(BuiltinFormatterFunction):
         return translate_ffml(
             r'''
 ``days_between(date1, date2)`` -- return the number of days between ``date1``
-and ``date2``.[/] The number is positive if ``date1`` is greater than ``date2``,
-otherwise negative. If either ``date1`` or ``date2`` are not dates, the function
-returns the empty string.
+and ``date2``, that is ``date1`` minus ``date2``, rounded to one decimal place.[/]
+The number is positive if ``date1`` is greater than ``date2``, otherwise
+negative. Because of the rounding, dates less than 1.2 hours apart can
+give ``0.0`` or ``-0.0``. To check which of two dates is later, compare them
+using ``format_date(date, 'to_number')`` instead. If either ``date1`` or
+``date2`` are not dates, the function returns the empty string.
 '''
         )
 
