@@ -121,34 +121,34 @@ publishers. FIELD is the lookup name of the field, for example: authors,
 series, tags, publisher or #mycolumn. ITEM is the name of the item, for
 example the name of an author. Items are matched case insensitively.
 
-List the items that have notes, optionally only those in the specified field.
-This is the default action:
-
 %prog notes list [FIELD]
 
-Search the text of notes using the same SQLite full text search syntax as
-the Browse notes tool in calibre. Print the field, item name and an excerpt
-for each match. Use --field to search only the notes in a particular field:
+List the items that have notes, optionally only those in the specified field.
+This is the default action.
 
 %prog notes search "search expression"
 %prog notes search --field authors "search expression"
 
-Print the note for an item as Markdown formatted text, or with --as-html as
-an HTML document with any images embedded, suitable for use with set:
+Search the text of notes using the same SQLite full text search syntax as
+the Browse notes tool in calibre. Print the field, item name and an excerpt
+for each match. Use --field to search only the notes in a particular field.
 
 %prog notes show FIELD ITEM
+
+Print the note for an item as Markdown formatted text, or with --as-html as
+an HTML document with any images embedded, suitable for use with set.
+
+%prog notes set FIELD ITEM FILE
 
 Replace the note for an item with the contents of an HTML file. Use - to
 read the HTML from standard input. Images embedded as base64-encoded data:
 URLs are added to the note for both local and remote libraries. When using a
 local library and reading from a file, images referenced by paths relative to
-the file are added as well:
-
-%prog notes set FIELD ITEM FILE
-
-Remove the note for an item:
+the file are added as well.
 
 %prog notes remove FIELD ITEM
+
+Remove the note for an item.
 '''
         )
     )

@@ -108,24 +108,24 @@ ids is a comma separated list of book ids, as for the remove command, for
 example: 23,34,57-85 (when specifying a range, the last number in the range is
 not included).
 
+%prog trash list
+
 List the removed books and formats, most recently removed first, with the
 times they were removed in local time. Removed formats of books that no longer
 exist are marked as not restorable, they can only be deleted. With
---for-machine, the times are in UTC:
-
-%prog trash list
-
-Restore removed books, or with --formats, the removed formats of books:
+--for-machine, the times are in UTC.
 
 %prog trash restore ids
 
-Permanently delete entries from the trash bin:
+Restore removed books, or with --formats, the removed formats of books.
 
 %prog trash delete ids
 
-Permanently delete everything in the trash bin:
+Permanently delete entries from the trash bin.
 
 %prog trash empty
+
+Permanently delete everything in the trash bin.
 '''
         )
     )
