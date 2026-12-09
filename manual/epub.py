@@ -7,6 +7,7 @@ __copyright__ = '2009, Kovid Goyal <kovid@kovidgoyal.net>'
 __docformat__ = 'restructuredtext en'
 
 import os
+from urllib.parse import urlparse
 
 from sphinx.builders.epub3 import Epub3Builder as EpubBuilder
 
@@ -36,6 +37,7 @@ class EPUBHelpBuilder(EpubBuilder):
         for name, mt in container.mime_map.items():
             if mt in OEB_DOCS:
                 self.workaround_ade_quirks(container, name)
+                self.remove_query_from_relative_urls(container, name)
                 pretty_html_tree(container, container.parsed(name))
                 container.dirty(name)
         self.fix_opf(container)
@@ -50,6 +52,18 @@ class EPUBHelpBuilder(EpubBuilder):
                 if width == -1:
                     raise ValueError(f'Failed to read size of: {imgname}')
                 img.set('style', f'width: {width}px; height: {height}px')
+
+    def remove_query_from_relative_urls(self, container, name):
+        # Sphinx adds cache busting query strings such as ?v=1234 to links to
+        # static resources, which are not allowed in relative URLs in EPUB
+        root = container.parsed(name)
+        for elem in root.xpath('//*[@href or @src]'):
+            for attr in ('href', 'src'):
+                url = elem.get(attr)
+                if url and '?' in url:
+                    purl = urlparse(url)
+                    if not purl.scheme and not purl.netloc and purl.query:
+                        elem.set(attr, purl._replace(query='').geturl())
 
     def fix_opf(self, container):
         spine_names = {n for n, l in container.spine_names}
