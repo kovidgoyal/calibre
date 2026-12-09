@@ -838,6 +838,40 @@ class MTP_DEVICE(BASE):
             except Exception:
                 prints('Failed to delete parent: {}, ignoring'.format('/'.join(parent.full_path)))
 
+    def kindle_sidecar_folder_for(self, book: FileOrFolder) -> FileOrFolder | None:
+        """
+        Return the .sdr sidecar folder in which Kindles store annotations,
+        reading position, page numbers, etc. for book, if any. Returns None
+        if some other book in the same folder has the same name sans extension,
+        and therefore shares the sidecar folder.
+        """
+        parent = book.parent
+        stem = book.name.rpartition('.')[0]
+        if parent is None or not stem:
+            return None
+        lstem = icu_lower(stem)
+        for f in parent.files:
+            if f is not book and f.is_ebook and icu_lower(f.name.rpartition('.')[0]) == lstem:
+                return None
+        return parent.folder_named(f'{stem}.sdr')
+
+    def delete_folder_contents(self, folder: FileOrFolder) -> None:
+        """
+        Recursively delete the contents of folder. Works with folders whose
+        contents are not present in the FilesystemCache, such as ignored
+        folders.
+        """
+        parent = folder.parent
+        if folder.empty and parent is not None:
+            for entry in self.list_mtp_folder_by_name(parent, folder.name):
+                # On Windows list entries do not have a storage_id
+                folder.add_child({**entry, 'storage_id': folder.storage_id})
+        for child in tuple(folder.folders):
+            self.delete_folder_contents(child)
+            self.delete_file_or_folder(child)
+        for child in tuple(folder.files):
+            self.delete_file_or_folder(child)
+
     def delete_books(self, paths: Sequence[str], end_session: bool = True) -> None:
         self.report_progress(0, _('Deleting books from device...'))
 
@@ -845,7 +879,16 @@ class MTP_DEVICE(BASE):
             f = self.filesystem_cache.resolve_mtp_id_path(path)
             fpath = f.mtp_relpath
             storage = f.storage
+            sidecar = self.kindle_sidecar_folder_for(f) if self.is_kindle else None
             self.recursive_delete(f)
+            if sidecar is not None:
+                try:
+                    self.delete_folder_contents(sidecar)
+                    # Also deletes the folder the book was in, if it is now empty
+                    self.recursive_delete(sidecar)
+                except Exception:
+                    prints('Failed to delete Kindle sidecar folder: {}, ignoring'.format('/'.join(sidecar.full_path)))
+                    traceback.print_exc()
             if self.is_kindle:
                 assert storage is not None
                 self.delete_kindle_cover_thumbnail_for(storage, fpath)
