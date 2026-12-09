@@ -1632,18 +1632,37 @@ class TestCamoufoxBrowser(unittest.TestCase):
 
         async def check(browser: camoufox.Browser) -> None:
             handle_event = camoufox.Page.handle_event
+            wait_until_ready = camoufox.Page.wait_until_ready
+            before = set(browser.open_pages)
             dropped: list[camoufox.Page] = []
 
+            def is_dropped(page: camoufox.Page) -> bool:
+                # The first new tab, which is either sent Page.ready or waited
+                # on first, depending on whether Page.ready arrives before
+                # Browser.newPage is answered
+                if not dropped and page not in before:
+                    dropped.append(page)
+                return bool(dropped) and dropped[0] is page
+
             def drop_first_ready(page: camoufox.Page, method: str, params: dict[str, Any]) -> None:
-                if method == 'Page.ready' and (not dropped or dropped[0] is page):
-                    if not dropped:
-                        dropped.append(page)
+                if method == 'Page.ready' and is_dropped(page):
                     return
                 handle_event(page, method, params)
 
-            before = set(browser.open_pages)
-            with patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.5), patch.object(camoufox.Page, 'handle_event', drop_first_ready):
-                page = await browser.new_page(timeout=30)
+            def wait_briefly_for_first(page: camoufox.Page, timeout: float = camoufox.DEFAULT_TIMEOUT) -> Awaitable[None]:
+                # Only the wait for the tab that never becomes ready is short,
+                # asking for tabs and waiting for the others to attach and
+                # become ready is given long enough even on slow CI machines,
+                # where these can take longer than a short timeout, making
+                # every attempt time out.
+                return wait_until_ready(page, min(timeout, 0.5) if is_dropped(page) else timeout)
+
+            with (
+                patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 30),
+                patch.object(camoufox.Page, 'handle_event', drop_first_ready),
+                patch.object(camoufox.Page, 'wait_until_ready', wait_briefly_for_first),
+            ):
+                page = await browser.new_page(timeout=60)
             self.assertEqual(len(dropped), 1)
             self.assertIsNot(dropped[0], page)
             await asyncio.wait_for(asyncio.gather(*browser.closing_abandoned), 30)
