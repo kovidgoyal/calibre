@@ -166,6 +166,9 @@ class MainInterfaceTab(LazyConfigWidgetBase, Ui_Form):
 
     def change_font(self, *args: object) -> None:
         fd = QFontDialog(self.build_font_obj(), self)
+        if ismacos:
+            # See https://qt-project.atlassian.net/browse/QTBUG-151608
+            fd.setOption(QFontDialog.FontDialogOption.DontUseNativeDialog, True)
         if fd.exec() == QDialog.DialogCode.Accepted:
             font = fd.selectedFont()
             fi = QFontInfo(font)
