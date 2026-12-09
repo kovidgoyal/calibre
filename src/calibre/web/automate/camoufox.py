@@ -83,10 +83,11 @@ INPUT_TIMEOUT = 20.0  # seconds, for a single input event
 INPUT_DIAGNOSTIC_TIMEOUT = INPUT_TIMEOUT  # seconds, for each question asked of a browser that stopped accepting input
 LAUNCH_TIMEOUT = 180.0  # seconds, the first launch has to create a fresh profile
 CLOSE_TIMEOUT = 20.0  # seconds to wait for the browser to exit before killing it
-# Browser.newPage has been seen, on Windows, to never be answered at all, while
-# asking again gets a new tab as usual, see Browser.new_page(). It is normally
-# answered well within a second, so this is a long wait for it, but a short one
-# compared to the time the caller is willing to wait in all.
+# Browser.newPage has been seen, on Windows, to never be answered at all, and
+# the tab it creates to never become ready, while asking again gets a new tab
+# as usual, see Browser.new_page(). Each normally takes well under a second, so
+# this is a long wait for either, but a short one compared to the time the
+# caller is willing to wait in all.
 NEW_PAGE_ATTEMPT_TIMEOUT = 15.0  # seconds
 PROFILE_REMOVE_TIMEOUT = 30.0  # seconds to keep trying to delete the profile directory, see remove_profile_dir()
 MAX_TRACKED_REQUESTS = 2048  # per page, bounds the memory used to map URLs to network requests
@@ -3912,15 +3913,26 @@ class Browser:
         automated browser away, so tabs are addressed by their handle rather
         than by being focused.
         """
-        target_id = (await self.request_new_page(timeout))['targetId']
-        page = self.pages.get(target_id)
-        if page is None:
-            future: asyncio.Future[Page] = asyncio.get_running_loop().create_future()
-            self.pending_pages[target_id] = future
-            page = await wait_for(future, timeout, 'the new tab to attach')
-        if page in self.new_pages:
-            self.new_pages.remove(page)
-        await page.wait_until_ready(timeout)
+        deadline = time.monotonic() + timeout
+        attempt = 0
+        while True:
+            attempt += 1
+            target_id = (await self.request_new_page(max(0.0, deadline - time.monotonic())))['targetId']
+            remaining = max(0.0, deadline - time.monotonic())
+            attempt_timeout = min(remaining, NEW_PAGE_ATTEMPT_TIMEOUT)
+            try:
+                page = await self.attached_page(target_id, attempt_timeout)
+                await page.wait_until_ready(attempt_timeout)
+            except TimeoutExceeded as err:
+                # A new tab has been seen, on Windows, to never become ready,
+                # while asking for another works, just as for a Browser.newPage
+                # that is never answered, see request_new_page()
+                self.abandon_target(target_id)
+                if attempt_timeout >= remaining:
+                    raise TimeoutExceeded(f'The new tab was not ready within {timeout} seconds, after {attempt} attempts: {err}')
+                debug(f'The new tab {target_id} was not ready within {attempt_timeout} seconds, asking for another')
+                continue
+            break
         if url:
             await page.open(url, wait=wait, timeout=timeout)
         return page
@@ -3958,13 +3970,30 @@ class Browser:
                 raise
             return self.connection.result_of(method, message)
 
+    async def attached_page(self, target_id: str, timeout: float) -> Page:
+        """The page for the tab target_id, once the browser has attached to it."""
+        page = self.pages.get(target_id)
+        if page is None:
+            future: asyncio.Future[Page] = asyncio.get_running_loop().create_future()
+            self.pending_pages[target_id] = future
+            try:
+                page = await wait_for(future, timeout, 'the new tab to attach')
+            finally:
+                if self.pending_pages.get(target_id) is future:
+                    del self.pending_pages[target_id]
+        if page in self.new_pages:
+            self.new_pages.remove(page)
+        return page
+
     def abandon_new_page(self, reply: asyncio.Future[dict[str, Any]]) -> None:
         """Close the tab created by a Browser.newPage nobody waits for any more."""
         if reply.cancelled() or reply.exception() is not None:
             return
-        target_id = (reply.result().get('result') or {}).get('targetId')
-        if not target_id:
-            return
+        if target_id := (reply.result().get('result') or {}).get('targetId'):
+            self.abandon_target(target_id)
+
+    def abandon_target(self, target_id: str) -> None:
+        """Close the tab target_id, now or once it attaches, since nobody wants it any more."""
         if (page := self.pages.get(target_id)) is None:
             # It is closed once it attaches, see handle_event()
             self.abandoned_targets.add(target_id)
@@ -3974,7 +4003,7 @@ class Browser:
     def close_abandoned(self, page: Page) -> None:
         if page in self.new_pages:
             self.new_pages.remove(page)
-        debug(f'Closing the tab {page.target_id} from a Browser.newPage that was given up on')
+        debug(f'Closing the new tab {page.target_id}, which was given up on')
         task = asyncio.ensure_future(page.close())
         self.closing_abandoned.add(task)
         task.add_done_callback(self.closing_abandoned.discard)

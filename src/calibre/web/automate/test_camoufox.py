@@ -1627,6 +1627,34 @@ class TestCamoufoxBrowser(unittest.TestCase):
 
         self.run_shared(check)
 
+    def test_new_page_never_ready(self) -> None:
+        "A new tab that never becomes ready is closed and another one asked for"
+
+        async def check(browser: camoufox.Browser) -> None:
+            handle_event = camoufox.Page.handle_event
+            dropped: list[camoufox.Page] = []
+
+            def drop_first_ready(page: camoufox.Page, method: str, params: dict[str, Any]) -> None:
+                if method == 'Page.ready' and (not dropped or dropped[0] is page):
+                    if not dropped:
+                        dropped.append(page)
+                    return
+                handle_event(page, method, params)
+
+            before = set(browser.open_pages)
+            with patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.5), patch.object(camoufox.Page, 'handle_event', drop_first_ready):
+                page = await browser.new_page(timeout=30)
+            self.assertEqual(len(dropped), 1)
+            self.assertIsNot(dropped[0], page)
+            await asyncio.wait_for(asyncio.gather(*browser.closing_abandoned), 30)
+            self.assertTrue(dropped[0].closed)
+            self.assertEqual(set(browser.open_pages) - before, {page})
+            self.assertEqual(await browser.popup_pages(), ())
+            self.assertEqual(await page.evaluate('1 + 1'), 2)
+            await page.close()
+
+        self.run_shared(check)
+
     def test_javascript_errors(self) -> None:
         async def check(browser: camoufox.Browser) -> None:
             page = browser.page
