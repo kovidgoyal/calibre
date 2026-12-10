@@ -104,16 +104,16 @@ books, the same as the Manage authors, tags, etc. actions in the calibre
 interface. FIELD is the lookup name of the field, for example: authors, tags,
 series, publisher or #mycolumn. Items are matched case insensitively.
 
+%prog items rename FIELD ITEM NEW_NAME
+
 Rename an item. If an item named NEW_NAME already exists, the two items are
 merged. For fields that contain multiple values, NEW_NAME can contain more
 than one value, separated by the separator for the field, for example a comma
-for tags. The item is then replaced by all the values:
-
-%prog items rename FIELD ITEM NEW_NAME
-
-Remove one or more items from all books. Authors cannot be removed:
+for tags. The item is then replaced by all the values.
 
 %prog items remove FIELD ITEM [ITEM ...]
+
+Remove one or more items from all books. Authors cannot be removed.
 '''
         )
     )

@@ -72,17 +72,17 @@ Manage the saved searches stored in this database.
 If you try to add a query with a name that already exists, it will be
 replaced.
 
-Syntax for listing, the default action:
-
 %prog saved_searches list
 
-Syntax for adding:
+List the saved searches, the default action.
 
 %prog saved_searches add search_name search_expression
 
-Syntax for removing:
+Add a saved search with the specified expression.
 
 %prog saved_searches remove search_name
+
+Remove the saved search.
     '''
         )
     )
