@@ -627,9 +627,7 @@ def set_session_data(ctx: Context, rd: RequestData) -> None:
                 raise TypeError('session data must be a dict')
         except Exception as err:
             raise HTTPBadRequest(f'Invalid data: {as_unicode(err)}')
-        ud = ctx.user_manager.get_session_data(rd.username)
-        ud.update(new_data)
-        ctx.user_manager.set_session_data(rd.username, ud)
+        ctx.user_manager.update_session_data(rd.username, new_data)
 
 
 @endpoint('/interface-data/get-books', postprocess=json)
@@ -715,7 +713,7 @@ def tag_browser(ctx: Context, rd: RequestData) -> ETaggedDynamicOutput:
     db, library_id = get_library_data(ctx, rd)[:2]
     opts = categories_settings(rd.query, db, gst_container=tuple)
     vl = rd.query.get('vl') or ''
-    etag = json_dumps([db.last_modified().isoformat(), rd.username, library_id, vl, list(opts)])
+    etag = json_dumps([db.last_modified().isoformat(), rd.username, library_id, vl, ctx.user_virtual_library(rd, db, vl), list(opts)])
     etag = hashlib.sha256(etag).hexdigest()
 
     def generate() -> str | bytes:

@@ -405,6 +405,8 @@ class UserSessionData(SessionData):
         self.changes = {}
         self.has_changes = False
         self.push_timer_id = None
+        self.pushes_in_flight = 0
+        self.push_callbacks = []
         if saved_data:
             for key in saved_data:
                 if not is_setting_local(key):
@@ -444,11 +446,42 @@ class UserSessionData(SessionData):
             key = key + '-||-' + library_id
         return self.set(key, value)
 
-    def push_to_server(self):
-        if self.has_changes:
-            ajax_send('interface-data/set-session-data', self.changes, def (end_type, xhr, ev):
-                if end_type is not 'load':
-                    console.error('Failed to send session data to server: ' + xhr.error_html)
-            )
+    def push_to_server(self, callback):
+        # Send pending changes to the server immediately. If specified,
+        # callback is called once all changes have been sent, successfully or
+        # not. Only one push is in flight at a time so that the server receives
+        # changes in order.
+        if self.push_timer_id is not None:
+            clearTimeout(self.push_timer_id)
+            self.push_timer_id = None
+        if callback:
+            self.push_callbacks.push(callback)
+        if self.has_changes and self.pushes_in_flight is 0:
+            changes = self.changes
             self.changes = {}
             self.has_changes = False
+            self.pushes_in_flight += 1
+            ajax_send('interface-data/set-session-data', changes, def (end_type, xhr, ev):
+                self.pushes_in_flight -= 1
+                if end_type is 'load':
+                    if self.has_changes:
+                        # Changes made while this push was in flight
+                        self.push_to_server()
+                        return
+                else:
+                    console.error('Failed to send session data to server: ' + xhr.error_html)
+                    # Keep the changes so they are sent with the next push,
+                    # without overwriting newer values
+                    for key in Object.keys(changes):
+                        if not Object.prototype.hasOwnProperty.call(self.changes, key):
+                            self.changes[key] = changes[key]
+                            self.has_changes = True
+                self.run_push_callbacks()
+            )
+        self.run_push_callbacks()
+
+    def run_push_callbacks(self):
+        if self.pushes_in_flight > 0:
+            return
+        for callback in self.push_callbacks.splice(0):
+            callback()

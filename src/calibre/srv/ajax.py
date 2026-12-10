@@ -599,7 +599,7 @@ def search_result(ctx: Context, rd: RequestData, db: Cache, query: str | None, n
     ids = db.multisort(fields=multisort, ids_to_sort=ids)
     total_num = len(ids)
     ids = ids[offset : offset + num]
-    num_books = db.number_of_books_in_virtual_library(vl) if query else total_num
+    num_books = len(ctx.get_effective_book_ids(db, rd, vl)) if query else total_num
     ans: SearchResult = {
         'total_num': total_num,
         'sort_order': sort_order,

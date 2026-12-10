@@ -5,12 +5,16 @@ from elementmaker import E
 from gettext import gettext as _
 
 from book_list.globals import get_session_data
-from book_list.library_data import browse_fields, current_library_id, current_virtual_library
+from book_list.library_data import (
+    all_virtual_libraries, browse_fields, current_library_id, current_virtual_library,
+    force_refresh_on_next_load, library_data
+)
 from book_list.router import home
 from book_list.saved_virtual_libraries import (
-    DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON, get_saved_virtual_libraries, normalize_saved_virtual_library_icon,
-    remove_saved_virtual_library, replace_saved_virtual_library, saved_virtual_library_nav_initial,
-    saved_virtual_library_query, save_saved_virtual_library
+    DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON, definition_for_new_virtual_library, get_saved_virtual_libraries,
+    normalize_saved_virtual_library_icon, remove_saved_virtual_library, replace_saved_virtual_library,
+    saved_virtual_library_nav_initial, saved_virtual_library_query, save_saved_virtual_library,
+    sync_saved_virtual_libraries, user_virtual_libraries_allowed
 )
 from book_list.saved_virtual_library_dialog import show_saved_virtual_library_dialog
 from book_list.ui import show_panel
@@ -336,12 +340,15 @@ def create_sidebar():
     left.appendChild(E.div(class_='cs-nav-divider'))
 
     # Group: virtual libraries
-    left.appendChild(E.div(svgicon('star'), E.span(_('Virtual libraries')), class_='cs-nav-group-title'))
+    saved_virtual_libraries_title = E.div(svgicon('star'), E.span(_('Virtual libraries')), class_='cs-nav-group-title')
+    left.appendChild(saved_virtual_libraries_title)
     saved_virtual_libraries_group = E.div(class_='cs-nav-group')
     saved_virtual_libraries_library_id = None
+    saved_virtual_library_links = v'Object.create(null)'
     left.appendChild(saved_virtual_libraries_group)
 
-    left.appendChild(E.div(class_='cs-nav-divider'))
+    saved_virtual_libraries_divider = E.div(class_='cs-nav-divider')
+    left.appendChild(saved_virtual_libraries_divider)
 
     # Bottom: settings
     settings_link = nav_link(_('Settings'), def (): show_panel('book_list^prefs');, _('Configure web interface'), icon='cog')
@@ -352,19 +359,38 @@ def create_sidebar():
         if elem and elem.dataset and elem.dataset.active:
             elem.dataset.active = ''
 
+    def show_virtual_library(name, force_refresh=False):
+        # The server needs the current definitions of the user defined virtual
+        # libraries to resolve the name
+        def show():
+            if force_refresh:
+                force_refresh_on_next_load()
+            show_panel('book_list', {'library_id': current_library_id(), 'vl': name or None}, replace=True)
+        sync_saved_virtual_libraries(show)
+
     def edit_saved_virtual_library(item):
         item = item or v'{}'
 
+        def is_active():
+            return current_virtual_library() is ((item.name or '') + '')
+
         def save_changes(updated_item):
+            was_active = is_active()
             if not replace_saved_virtual_library(item, updated_item):
                 return False
             render_saved_virtual_libraries()
+            if was_active or current_virtual_library() is updated_item.name:
+                show_virtual_library(updated_item.name, True)
             return True
 
         def delete_item():
+            was_active = is_active()
             if not remove_saved_virtual_library(item):
                 return False
             render_saved_virtual_libraries()
+            if was_active:
+                # The name could now refer to a virtual library defined in the library
+                show_virtual_library('', True)
             return True
 
         show_saved_virtual_library_dialog(
@@ -383,32 +409,65 @@ def create_sidebar():
             if not save_saved_virtual_library(item):
                 return False
             render_saved_virtual_libraries()
+            if current_virtual_library() is item.name:
+                # The new virtual library replaces the active one with the same name
+                show_virtual_library(item.name, True)
             return True
 
+        library_id = current_library_id()
+        definition = definition_for_new_virtual_library(library_id, current_virtual_library(), '')
         show_saved_virtual_library_dialog(
             _('New virtual library'), _('Create'), create_item,
-            current_library_id(), current_virtual_library(), save_icon='plus'
+            library_id, definition.vl, initial_search=definition.search, save_icon='plus'
         )
+
+    def render_library_virtual_libraries(library_id):
+        # Anonymous users can only use the virtual libraries defined in the library
+        if library_data.for_library is not library_id:
+            return
+        vls = all_virtual_libraries()
+        names = Object.keys(vls).sort(def (a, b): return a.toLowerCase().localeCompare(b.toLowerCase());)
+        for name in names:
+            link = nav_link(name, show_virtual_library.bind(None, name, False), (vls[name] or '') + '',
+                            icon_emoji=DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON, chevron=True)
+            saved_virtual_library_links[name] = link
+            saved_virtual_libraries_group.appendChild(link)
+
+    def set_saved_virtual_libraries_visible(visible):
+        for elem in (saved_virtual_libraries_title, saved_virtual_libraries_group, saved_virtual_libraries_divider):
+            elem.style.display = '' if visible else 'none'
 
     def render_saved_virtual_libraries():
         nonlocal saved_virtual_libraries_library_id
         library_id = (current_library_id() or '') + ''
         saved_virtual_libraries_library_id = library_id
         clear(saved_virtual_libraries_group)
+        for k in Object.keys(saved_virtual_library_links):
+            v'delete saved_virtual_library_links[k]'
+        if not user_virtual_libraries_allowed():
+            render_library_virtual_libraries(library_id)
+            set_saved_virtual_libraries_visible(bool(saved_virtual_libraries_group.firstChild))
+            return
+        set_saved_virtual_libraries_visible(True)
         for item in get_saved_virtual_libraries(library_id):
             name = (item.name or '') + ''
             search_expr = (item.search or '') + ''
+            base_vl = (item.vl or '') + ''
             icon_name = (item.icon or DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON) + ''
-            if not name or not search_expr:
+            if not name or (not search_expr and not base_vl):
                 continue
+            tooltip = search_expr
+            if base_vl:
+                tooltip = _('Virtual library: {}').format(base_vl) + ('\n' + search_expr if search_expr else '')
             action = def (saved_item = item):
-                show_panel('book_list', saved_virtual_library_query(saved_item), replace=True)
+                show_virtual_library(saved_virtual_library_query(saved_item).vl, False)
             row = E.div(class_='cs-vl-row')
             show_icon = item.use_icon is not False
             if show_icon:
-                link = nav_link(name, action, search_expr, icon_emoji=normalize_saved_virtual_library_icon(icon_name), chevron=True)
+                link = nav_link(name, action, tooltip, icon_emoji=normalize_saved_virtual_library_icon(icon_name), chevron=True)
             else:
-                link = nav_link(name, action, search_expr, collapsed_initial=saved_virtual_library_nav_initial(name), chevron=True)
+                link = nav_link(name, action, tooltip, collapsed_initial=saved_virtual_library_nav_initial(name), chevron=True)
+            saved_virtual_library_links[name] = link
             link.style.margin = '0'
             link.style.flex = '1 1 auto'
             link.style.minWidth = '0'
@@ -424,7 +483,7 @@ def create_sidebar():
         add_link = nav_link(_('New virtual library'), create_saved_virtual_library, _('Create a new virtual library'), icon='plus')
         saved_virtual_libraries_group.appendChild(add_link)
 
-    def sync_saved_virtual_libraries():
+    def rerender_saved_virtual_libraries_on_library_change():
         if saved_virtual_libraries_library_id is not ((current_library_id() or '') + ''):
             render_saved_virtual_libraries()
 
@@ -437,7 +496,7 @@ def create_sidebar():
     def update_sidebar_active():
         current = parse_url_params()
         update_sidebar_visibility(current)
-        sync_saved_virtual_libraries()
+        rerender_saved_virtual_libraries_on_library_change()
         active_panel = current.panel or ''
         active_field = current.field or ''
         clear_active(home_link)
@@ -446,6 +505,11 @@ def create_sidebar():
         clear_active(settings_link)
         for k in Object.keys(section_elems):
             clear_active(section_elems[k])
+        for k in Object.keys(saved_virtual_library_links):
+            clear_active(saved_virtual_library_links[k])
+        active_vl = (current.vl or '') + ''
+        if active_panel is 'book_list' and active_vl and saved_virtual_library_links[active_vl]:
+            saved_virtual_library_links[active_vl].dataset.active = '1'
         if active_panel is 'book_list^search':
             search_link.dataset.active = '1'
         elif active_panel is 'local_books':

@@ -276,7 +276,9 @@ def clear_to_help():
 def apply_search_panel_state():
     nonlocal current_fts_query
     q = get_current_query()
-    ftsq = {'query': q.fts_query or '', 'use_stemming': q.fts_use_stemming or 'y', 'restriction': q.restriction if q.restricted is 'y' else ''}
+    ftsq = {
+        'query': q.fts_query or '', 'use_stemming': q.fts_use_stemming or 'y',
+        'restriction': q.restriction if q.restricted is 'y' else '', 'vl': q.vl or ''}
     component('query').querySelector('input').value = ftsq.query
     component('related_words').checked = ftsq.use_stemming is 'y'
     r = component('restrict')
@@ -289,7 +291,7 @@ def apply_search_panel_state():
         return
     if (not current_fts_query.results or (current_fts_query.library_id or '') is not (current_library_id() or '')
             or current_fts_query.query is not ftsq.query or current_fts_query.use_stemming is not ftsq.use_stemming
-            or current_fts_query.restriction is not ftsq.restriction):
+            or current_fts_query.restriction is not ftsq.restriction or current_fts_query.vl is not ftsq.vl):
         make_new_fts_query(ftsq)
         clear_to_waiting_for_results(_('Searching for {}, please wait…').format(ftsq.query))
         return

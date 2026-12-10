@@ -27,11 +27,14 @@ from book_list.globals import get_session_data
 from book_list.item_list import create_item, create_item_list
 from book_list.library_data import (
     add_more_books, all_virtual_libraries, book_metadata, current_book_ids,
-    current_library_id, current_sorted_field, ensure_current_library_data, library_data, load_status,
+    current_library_id, current_sorted_field, ensure_current_library_data, force_refresh_on_next_load, library_data, load_status,
     loaded_books_query, refresh_sidebar_navigation, thumbnail_cache, url_books_query
 )
 from book_list.router import back, home, push_state, report_a_load_failure, update_window_title
-from book_list.saved_virtual_libraries import save_saved_virtual_library
+from book_list.saved_virtual_libraries import (
+    definition_for_new_virtual_library, get_saved_virtual_libraries, save_saved_virtual_library,
+    sync_saved_virtual_libraries, user_virtual_libraries_allowed
+)
 from book_list.saved_virtual_library_dialog import show_saved_virtual_library_dialog
 from book_list.search import (
     init as init_search_panel, set_apply_search, tb_config_panel_handler
@@ -357,21 +360,24 @@ def fts():
 
 def save_to_saved_virtual_library():
     current_query = loaded_books_query()
-    current_search = (current_query.search or '') + ''
     library_id = current_query.library_id or current_library_id()
-    virtual_library = (current_query.vl or '') + ''
+    definition = definition_for_new_virtual_library(library_id, current_query.vl, current_query.search)
 
     def do_save(item):
         if not save_saved_virtual_library(item):
             return False
         refresh_sidebar_navigation()
+        if (current_query.vl or '') is item.name:
+            # The new virtual library replaces the active one with the same name
+            force_refresh_on_next_load()
+            show_vl(item.name, True)
         return True
 
     show_saved_virtual_library_dialog(
         _('Save as virtual library'), _('Save'), do_save,
         library_id,
-        virtual_library,
-        initial_search=current_search,
+        definition.vl,
+        initial_search=definition.search,
     )
 
 
@@ -414,7 +420,8 @@ def show_top_message(container):
             ))
             buttons = E.div(style='margin-left: auto; display: inline-flex')
             buttons.appendChild(E.span(' ', icon_action('close', _('Clear search'), def (): search();)))
-            buttons.appendChild(E.span(' ', icon_action('plus', _('Save as virtual library'), save_to_saved_virtual_library)))
+            if user_virtual_libraries_allowed():
+                buttons.appendChild(E.span(' ', icon_action('plus', _('Save as virtual library'), save_to_saved_virtual_library)))
             c.appendChild(buttons)
             if library_data.fts_enabled:
                 buttons.appendChild(E.span(' ', icon_action('search', _('Search the text of these books'), fts)))
@@ -703,7 +710,13 @@ def create_vl_panel(container_id):
     container = document.getElementById(container_id)
     create_top_bar(container, title=_('Choose Virtual library…'), icon='back')
     items = []
-    vls = all_virtual_libraries()
+    vls = Object.assign({}, all_virtual_libraries())
+    if user_virtual_libraries_allowed():
+        # User defined virtual libraries take precedence over the ones defined
+        # in the library with the same name
+        for item in get_saved_virtual_libraries(current_library_id()):
+            if item.name:
+                vls[item.name] = item.search or item.vl or ''
     vl_names = Object.keys(vls).sort(def (a, b): return a.toLowerCase().localeCompare(b.toLowerCase());)
     for name in vl_names:
         items.push(create_item(name, subtitle=vls[name], action=show_vl.bind(None, name, True)))
@@ -715,7 +728,10 @@ def create_vl_panel(container_id):
 def show_vl(vl_name, replace):
     q = loaded_books_query()
     q.vl = vl_name or None
-    show_panel('book_list', query=q, replace=replace or False)
+    # The server needs the current definitions of user defined virtual libraries
+    sync_saved_virtual_libraries(def ():
+        show_panel('book_list', query=q, replace=replace or False)
+    )
 
 # }}}
 

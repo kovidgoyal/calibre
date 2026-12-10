@@ -621,6 +621,89 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_user_virtual_libraries(self) -> None:  # {{{
+        "Test that virtual libraries defined by users in their session data are used by all end points"
+        with self.create_server(auth=True, auth_mode='basic') as server:
+            db = server.handler.router.ctx.library_broker.get(None)
+            lid = db.server_library_id
+            db.set_pref('virtual_libraries', {'12': 'id:1 or id:2', 'clash': 'id:3'})
+            db.set_field('tags', {1: ['one'], 2: ['two'], 3: ['three']})
+            um = server.handler.ctx.user_manager
+            um.add_user('u', 'test')
+            um.add_user('other', 'test')
+            um.add_user('restricted', 'test', restriction={'library_restrictions': {os.path.basename(db.backend.library_path): 'not id:2'}})
+            conn = server.connect()
+            ae = self.assertEqual
+
+            def r(path: str, username: str = 'u', method: str = 'GET', data: bytes | None = None) -> ResponseData:
+                resp, ans = make_request(conn, path, username=username, password='test', prefix='', method=method, data=data)
+                ae(resp.status, OK, ans)
+                return ans
+
+            def set_vls(*items: tuple[str, str, str], username: str = 'u') -> None:
+                vls = [{'library_id': lid, 'name': name, 'search': search, 'vl': base} for name, search, base in items]
+                vls.append({'library_id': 'other library', 'name': 'other', 'search': 'id:1', 'vl': ''})
+                r('/interface-data/set-session-data', username=username, method='POST', data=json.dumps({'saved_virtual_libraries': vls}).encode())
+
+            def books(vl: str, username: str = 'u', search: str = '') -> set[int]:
+                q = urlencode({'library_id': lid, 'vl': vl, 'search': search})
+                return set(r('/interface-data/get-books?' + q, username=username)['search_result']['book_ids'])
+
+            def tags(vl: str, username: str = 'u') -> set[str]:
+                q = urlencode({'library_id': lid, 'vl': vl})
+                return {x['name'] for x in r('/interface-data/browse-field/tags?' + q, username=username)['items']}
+
+            set_vls(('mine', 'id:2 or id:3', '12'), ('clash', 'id:1', ''), ('ref', '', '12'), ('tmpl', 'template:"program: 1"#@#:n:=1', ''))
+            ae(books('mine'), {2})
+            ae(books('ref'), {1, 2})
+            ae(books('other'), {1, 2, 3})  # virtual library of another library
+            # User defined virtual libraries take precedence
+            ae(books('clash'), {1})
+            ae(books('clash', username='other'), {3})
+            ae(books('mine', username='other'), {1, 2, 3})
+            # Templates are not allowed in search expressions from users
+            ae(books('tmpl'), set())
+            ae(tags('mine'), {'two'})
+            ae(r('/ajax/search?' + urlencode({'library_id': lid, 'vl': 'mine'}))['book_ids'], [2])
+            sr = r('/interface-data/get-books?' + urlencode({'library_id': lid, 'vl': 'ref', 'search': 'id:1'}))['search_result']
+            ae((sr['book_ids'], sr['num_books_without_search']), ([1], 2))
+            categories = r('/interface-data/tag-browser?' + urlencode({'library_id': lid, 'vl': 'mine'}))
+            ae({x['name'] for x in categories['item_map'].values() if x.get('category') == 'tags' and not x.get('is_category')}, {'two'})
+
+            # A user virtual library whose base no longer exists matches no books
+            set_vls(('gone', '', 'deleted from library'))
+            ae(books('gone'), set())
+
+            # Full text search is restricted to the virtual library
+            def fake_fts_search(query: str, restrict_to_book_ids: Iterable[int] | None = None, **kwargs: object) -> Iterator[object]:
+                for book_id in sorted({1, 2, 3} if restrict_to_book_ids is None else set(restrict_to_book_ids)):
+                    yield {'book_id': book_id}
+
+            db.is_fts_enabled = lambda: True
+            db.fts_indexing_progress = lambda: (0, 0, None)
+            db.fts_search = fake_fts_search
+            set_vls(('mine', 'id:2 or id:3', '12'))
+            data = r('/fts/search?' + urlencode({'library_id': lid, 'query': 'x', 'vl': 'mine'}))
+            ae([x['book_id'] for x in data['results']], [2])
+
+            # Changing the definition is reflected immediately, including in the cached tag browser
+            tb_url = '/interface-data/tag-browser?' + urlencode({'library_id': lid, 'vl': 'mine'})
+            resp, _ = make_request(conn, tb_url, username='u', password='test', prefix='')
+            etag = resp.getheader('ETag')
+            set_vls(('mine', 'id:1', ''))
+            ae(books('mine'), {1})
+            ae(tags('mine'), {'one'})
+            resp, categories = make_request(conn, tb_url, headers={'If-None-Match': etag}, username='u', password='test', prefix='')
+            ae(resp.status, OK)
+            ae({x['name'] for x in categories['item_map'].values() if x.get('category') == 'tags' and not x.get('is_category')}, {'one'})
+
+            # User restrictions still apply
+            set_vls(('mine', 'id:1 or id:2', ''), username='restricted')
+            ae(books('mine', username='restricted'), {1})
+            ae(tags('mine', username='restricted'), {'one'})
+
+    # }}}
+
     def test_srv_restrictions_notes_and_field_maps(self) -> None:  # {{{
         "Test that notes, field maps and recently read books respect per library restrictions"
         with self.create_server(auth=True, auth_mode='basic') as server:

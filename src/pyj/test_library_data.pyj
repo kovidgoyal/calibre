@@ -8,7 +8,7 @@ from book_list.library_data import (
 )
 from book_list.saved_virtual_libraries import save_saved_virtual_library, saved_virtual_library_item
 from book_list.sidebar import create_sidebar
-from test_book_list_helpers import with_empty_session
+from test_book_list_helpers import with_empty_session, with_username
 from testing import assert_equal, assert_false, assert_true, test
 from utils import parse_url_params
 
@@ -81,6 +81,9 @@ def update_library_data_refreshes_sidebar_navigation():
 @test
 def sidebar_refreshes_saved_virtual_libraries_on_url_library_change():
     def run(sd):
+        with_username('user', run_as_user)
+
+    def run_as_user():
         save_saved_virtual_library(saved_virtual_library_item('lib-a', 'Library A', 'tags:a'))
         save_saved_virtual_library(saved_virtual_library_item('lib-b', 'Library B', 'tags:b'))
         previous_url = window.location.href
@@ -99,6 +102,38 @@ def sidebar_refreshes_saved_virtual_libraries_on_url_library_change():
             window.cs_update_sidebar_active()
             assert_true(left.textContent.indexOf('Library B') > -1)
             assert_false(left.textContent.indexOf('Library A') > -1)
+        finally:
+            window.history.replaceState(None, '', previous_url)
+            parse_url_params.cache = {}
+            window.cs_update_sidebar_active = previous_update_active
+            window.cs_refresh_sidebar_navigation = previous_refresh
+
+    with_empty_session(run)
+
+
+@test
+def sidebar_shows_library_virtual_libraries_to_anonymous_users():
+    def run(sd):
+        with_username(None, run_anonymously)
+
+    def run_anonymously():
+        save_saved_virtual_library(saved_virtual_library_item('lib-a', 'Saved locally', 'tags:a'))
+        previous_url = window.location.href
+        previous_update_active = window.cs_update_sidebar_active
+        previous_refresh = window.cs_refresh_sidebar_navigation
+        try:
+            window.history.replaceState(None, '', '#library_id=lib-a&panel=book_list&vl=Fiction')
+            parse_url_params.cache = {}
+            data = empty_library_data('lib-a')
+            data.virtual_libraries = {'Fiction': 'tags:fiction'}
+            update_library_data(data)
+            root, left = create_sidebar()
+            root
+            assert_true(left.textContent.indexOf('Fiction') > -1)
+            assert_false(left.textContent.indexOf('Saved locally') > -1)
+            assert_false(left.textContent.indexOf('New virtual library') > -1)
+            active = left.querySelector('a[data-active="1"]')
+            assert_true(active and active.textContent.indexOf('Fiction') > -1)
         finally:
             window.history.replaceState(None, '', previous_url)
             parse_url_params.cache = {}

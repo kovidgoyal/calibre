@@ -195,9 +195,34 @@ class Context:
                 ans.append(library_id)
         return ans
 
+    def user_virtual_library(self, request_data: RequestData, db: Cache, vl: str | None) -> tuple[str, str] | None:
+        """
+        Return the (base virtual library, search expression) pair for a
+        virtual library defined by the current user, or None if vl is not
+        such a virtual library. User defined virtual libraries take precedence
+        over virtual libraries defined in the library.
+        """
+        if not vl or not request_data.username:
+            return None
+        return self.user_manager.user_virtual_library(request_data.username, db.server_library_id, vl)
+
     def get_effective_book_ids(self, db: Cache, request_data: RequestData, vl: str | None, report_parse_errors: bool = False) -> frozenset[int]:
         try:
-            return db.books_in_virtual_library(vl, self.restriction_for(request_data, db))
+            restriction = self.restriction_for(request_data, db)
+            uvl = self.user_virtual_library(request_data, db, vl)
+            if uvl is None:
+                return db.books_in_virtual_library(vl, restriction)
+            base_vl, search = uvl
+            # The base virtual library always refers to a virtual library
+            # defined in the library. If it no longer exists, match no books
+            # rather than all books.
+            if base_vl and base_vl not in db.pref('virtual_libraries', {}):
+                return frozenset()
+            ans = db.books_in_virtual_library(base_vl, restriction)
+            if search:
+                # Search expressions from users are untrusted so templates are not allowed
+                ans = ans & db.search(search, allow_templates=False)
+            return ans
         except ParseException:
             if report_parse_errors:
                 raise

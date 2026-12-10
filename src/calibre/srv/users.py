@@ -241,6 +241,41 @@ class UserManager:
                 data = data.decode('utf-8')
             c.execute('UPDATE users SET session_data=? WHERE name=?', (data, username))
 
+    def update_session_data(self, username: str | None, new_data: dict) -> None:
+        "Atomically update the stored session data of the user with the specified data"
+        with self.lock:
+            ud = self.get_session_data(username)
+            ud.update(new_data)
+            self.set_session_data(username, ud)
+
+    def user_virtual_library(self, username: str | None, library_id: str, name: str) -> tuple[str, str] | None:
+        """
+        Return the (base virtual library, search expression) pair for the
+        virtual library named name defined by the specified user for the
+        specified library in the user's session data, or None if the user has
+        no such virtual library.
+        """
+        if not username or not name:
+            return None
+        with self.lock:
+            raw = None
+            for (raw,) in self.conn.cursor().execute(
+                "SELECT CASE WHEN json_valid(session_data) THEN json_extract(session_data, '$.saved_virtual_libraries') END FROM users WHERE name=?",
+                (username,),
+            ):
+                break
+        if not raw:
+            return None
+        items = load_json(raw)
+        if not isinstance(items, list):
+            return None
+        for item in items:
+            if isinstance(item, dict) and item.get('library_id') == library_id and item.get('name') == name:
+                base_vl, search = item.get('vl') or '', item.get('search') or ''
+                if isinstance(base_vl, str) and isinstance(search, str):
+                    return base_vl.strip(), search.strip()
+        return None
+
     def get(self, username: str | None) -> str | None:
         "Get password for user, or None if user does not exist"
         with self.lock:

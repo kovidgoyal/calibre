@@ -226,13 +226,12 @@ def show_import_virtual_libraries_dialog(library_id, on_save):
         rows = []
         list_div = E.div(class_='vl-import-list')
         for vl_name in vl_names:
-            search = vls[vl_name]
             cb = E.input(type='checkbox', id=unique_id('vl-import'))
             cb.checked = True
             icon_btn = E.button(type='button', class_='vl-import-icon-btn',
                 title=_('Click to change icon'), aria_label=_('Change icon for {}').format(vl_name))
             icon_btn.textContent = DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON
-            row_state = {'name': vl_name, 'search': search, 'checkbox': cb,
+            row_state = {'name': vl_name, 'checkbox': cb,
                          'icon': DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON, 'icon_btn': icon_btn}
             def make_icon_handler(r):
                 def handler(ev):
@@ -252,7 +251,9 @@ def show_import_virtual_libraries_dialog(library_id, on_save):
         def do_import(ev=None):
             for row in rows:
                 if row.checkbox.checked:
-                    item = saved_virtual_library_item(library_id, row.name, row.search, '',
+                    # Refer to the virtual library by name so that changes to
+                    # it in calibre are used
+                    item = saved_virtual_library_item(library_id, row.name, '', row.name,
                                                       row.icon or DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON, True)
                     if item:
                         on_save(item)
@@ -283,6 +284,10 @@ def show_saved_virtual_library_dialog(
                 icon_picker.root
             ),
         )
+        base_help = E.div(class_='help', style='display: none')
+        if virtual_library:
+            base_help.textContent = _('Only books in the calibre virtual library: {} are included').format(virtual_library)
+            base_help.style.display = 'block'
         use_icon_help = E.div(_('When disabled, only the first character of the name is shown while the navigation is collapsed.'), class_='help')
         def sync_icon_section_visibility(ev=None):
             on = use_icon_cb.checked
@@ -311,6 +316,7 @@ def show_saved_virtual_library_dialog(
                 E.label(_('Search expression'), for_=search_input.id, class_='vl-label'),
                 search_input
             ),
+            base_help,
             E.div(class_='vl-checkbox-row',
                 use_icon_cb,
                 E.label(_('Show icon in sidebar'), for_=use_icon_cb.id, style='margin-left:0.45rem'),

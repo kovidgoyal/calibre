@@ -35,7 +35,7 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
     """
     Perform the specified full text query.
 
-    Optional: ?query=<search query>&library_id=<default library>&use_stemming=<y or n>&query_id=arbitrary&restriction=arbitrary
+    Optional: ?query=<search query>&library_id=<default library>&use_stemming=<y or n>&query_id=arbitrary&restriction=arbitrary&vl=<virtual library>
     """
 
     db = get_library_data(ctx, rd, strict_library_id=True)[0]
@@ -53,6 +53,11 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
     if qid:
         ans['query_id'] = qid
     book_ids = book_ids_from_user_restriction(ctx, rd, db)
+    vl = rd.query.get('vl') or ''
+    if vl:
+        # Includes the user restriction
+        vl_ids = ctx.get_effective_book_ids(db, rd, vl)
+        book_ids = vl_ids if book_ids is None else book_ids & vl_ids
     if rd.query.get('restriction'):
         restricted_ids = db.search('', restriction=rd.query.get('restriction'), allow_templates=False)
         book_ids = restricted_ids if book_ids is None else book_ids & restricted_ids

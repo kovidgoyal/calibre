@@ -3,6 +3,7 @@
 from __python__ import hash_literals
 
 from book_list.globals import get_session_data, set_session_data
+from session import get_interface_data, update_interface_data
 
 
 class FakeSessionData:
@@ -31,3 +32,15 @@ def with_empty_session(proceed):
         return proceed(sd)
     finally:
         set_session_data(previous)
+
+
+def with_username(username, proceed):
+    # Run proceed() as if the specified user is logged in, None for anonymous
+    previous = get_interface_data()
+    data = Object.assign({}, previous)
+    data.username = username
+    update_interface_data(data)
+    try:
+        return proceed()
+    finally:
+        update_interface_data(previous)

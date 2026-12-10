@@ -3,10 +3,18 @@
 from __python__ import hash_literals
 
 from book_list.globals import get_session_data
+from session import get_interface_data
 
 
 SAVED_VIRTUAL_LIBRARIES_SETTING = 'saved_virtual_libraries'
 DEFAULT_SAVED_VIRTUAL_LIBRARY_ICON = '📁'
+
+
+def user_virtual_libraries_allowed():
+    # User defined virtual libraries are stored on the server per user, so
+    # they are only available to logged in users. Anonymous users can only use
+    # the virtual libraries defined in the library.
+    return bool(get_interface_data().username)
 
 
 def all_saved_virtual_libraries():
@@ -41,7 +49,9 @@ def saved_virtual_library_item(library_id, name, search_expr, virtual_library=''
     name = ((name or '') + '').strip()
     search_expr = ((search_expr or '') + '').strip()
     virtual_library = ((virtual_library or '') + '').strip()
-    if not library_id or not name or not search_expr:
+    # A virtual library without a search expression is a reference to the
+    # virtual library defined in the library
+    if not library_id or not name or (not search_expr and not virtual_library):
         return None
     return {
         'library_id': library_id,
@@ -54,10 +64,65 @@ def saved_virtual_library_item(library_id, name, search_expr, virtual_library=''
 
 
 def saved_virtual_library_query(item):
-    q = {'library_id': (item.library_id or '') + '', 'search': (item.search or '') + ''}
-    vl = (item.vl or '') + ''
-    q.vl = vl if vl else None
-    return q
+    # The server resolves the name of a user defined virtual library to its
+    # definition, giving it precedence over virtual libraries defined in the
+    # library with the same name.
+    return {'library_id': (item.library_id or '') + '', 'vl': (item.name or '') + ''}
+
+
+def find_saved_virtual_library(library_id, name):
+    name = (name or '') + ''
+    if not name:
+        return None
+    for item in get_saved_virtual_libraries(library_id):
+        if ((item.name or '') + '') is name:
+            return item
+    return None
+
+
+def user_virtual_library_for(library_id, vl_name):
+    # The user defined virtual library that the server will use for vl_name,
+    # if any
+    if not vl_name or not user_virtual_libraries_allowed():
+        return None
+    return find_saved_virtual_library(library_id, vl_name)
+
+
+def combine_searches(a, b):
+    a = ((a or '') + '').strip()
+    b = ((b or '') + '').strip()
+    if a and b:
+        return f'({a}) and ({b})'
+    return a or b
+
+
+def definition_for_new_virtual_library(library_id, vl_name, search_expr):
+    # The base virtual library of a user defined virtual library must be one
+    # defined in the library, so when creating a new virtual library while a
+    # user defined virtual library is active, use its base and search.
+    item = user_virtual_library_for(library_id, vl_name)
+    if item:
+        return {'vl': (item.vl or '') + '', 'search': combine_searches(item.search, search_expr)}
+    return {'vl': (vl_name or '') + '', 'search': ((search_expr or '') + '').strip()}
+
+
+def virtual_library_cache_key(library_id, vl_name):
+    # Changes when the definition of a user defined virtual library changes, for
+    # use in keys of caches of data restricted to a virtual library
+    item = user_virtual_library_for(library_id, vl_name)
+    if item:
+        return 'user:' + ((item.vl or '') + '') + '\0' + ((item.search or '') + '')
+    return ''
+
+
+def sync_saved_virtual_libraries(callback):
+    # Call callback once changes to the virtual libraries have been sent to the
+    # server, which needs them to resolve virtual library names
+    sd = get_session_data()
+    if jstype(sd.push_to_server) is 'function':
+        sd.push_to_server(callback)
+    else:
+        callback()
 
 
 def saved_virtual_library_nav_initial(name):
