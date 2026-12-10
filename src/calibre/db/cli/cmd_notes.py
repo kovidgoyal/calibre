@@ -127,6 +127,7 @@ List the items that have notes, optionally only those in the specified field.
 This is the default action.
 
 %prog notes search "search expression"
+
 %prog notes search --field authors "search expression"
 
 Search the text of notes using the same SQLite full text search syntax as

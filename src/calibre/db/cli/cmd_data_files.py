@@ -196,6 +196,9 @@ otherwise be managed.
 E-book formats, covers and metadata.opf cannot be accessed with this command.
 Remote libraries require an account with write access, as for other management
 commands, and do not support accounts with per-library search restrictions.
+With remote libraries, each file is transferred in a single request, so very
+large files need enough memory on both the client and the server, and uploads
+are limited by the maximum request size of the server.
 
 %prog data_files list BOOK_ID
 
@@ -219,16 +222,13 @@ are not replaced unless --replace is specified.
 %prog data_files rename BOOK_ID NAME NEW_NAME
 
 Rename a file. Existing destinations are not replaced unless --replace is set.
+Directories left empty by the rename are deleted.
 
 %prog data_files remove BOOK_ID NAME
 
 Remove a file to the operating system's recycle bin. With --permanent, delete
 it permanently instead. For remote libraries this happens on the server.
-
-Directories left empty by rename and remove are deleted. With remote
-libraries, each file is transferred in a single request, so very large files
-need enough memory on both the client and the server, and uploads are limited
-by the maximum request size of the server.
+Directories left empty by the removal are deleted.
 ''')
     )
     parser.add_option('--for-machine', action='store_true', default=False, help=_('Output the list of files as JSON'))

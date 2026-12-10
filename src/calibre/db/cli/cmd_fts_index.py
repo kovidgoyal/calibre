@@ -84,18 +84,24 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 
 Control the Full text search indexing process.
 
-{enable}
-    Turns on FTS indexing for this library
-{disable}
-    Turns off FTS indexing for this library
-{status}
-    Shows the current indexing status
-{reindex}
-    Can be used to re-index either particular books or
-    the entire library. To re-index particular books
-    specify the book ids as additional arguments after the
-    {reindex} command. If no book ids are specified the
-    entire library is re-indexed.
+%prog fts_index {enable}
+
+Turn on FTS indexing for this library.
+
+%prog fts_index {disable}
+
+Turn off FTS indexing for this library.
+
+%prog fts_index {status}
+
+Show the current indexing status.
+
+%prog fts_index {reindex} [book_id ...]
+
+Re-index either particular books or the entire library. To re-index
+particular books specify the book ids as additional arguments after the
+{reindex} command. If no book ids are specified the entire library is
+re-indexed.
 '''
         ).format(enable='enable', disable='disable', status='status', reindex='reindex')
     )

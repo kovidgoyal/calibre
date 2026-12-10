@@ -69,8 +69,6 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 %prog saved_searches [options] [list|add|remove]
 
 Manage the saved searches stored in this database.
-If you try to add a query with a name that already exists, it will be
-replaced.
 
 %prog saved_searches list
 
@@ -78,7 +76,8 @@ List the saved searches, the default action.
 
 %prog saved_searches add search_name search_expression
 
-Add a saved search with the specified expression.
+Add a saved search with the specified expression. If a saved search
+with that name already exists, it is replaced.
 
 %prog saved_searches remove search_name
 
