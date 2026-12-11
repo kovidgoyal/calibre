@@ -10,7 +10,7 @@ from time import time
 from typing import TYPE_CHECKING
 
 from calibre.db.tests.base import BaseTest
-from calibre.utils.date import utc_tz
+from calibre.utils.date import local_tz, utc_tz
 from calibre.utils.localization import calibre_langcode_to_name
 from calibre.utils.search_query_parser import ParseException
 
@@ -25,7 +25,10 @@ if TYPE_CHECKING:
 
 
 def p(x: str) -> datetime.datetime:
-    return datetime.datetime.strptime(x, '%Y-%m-%d').replace(tzinfo=utc_tz)
+    # Use local midnight so that the date is the same in the local timezone,
+    # which is what date searches and sorting operate in, regardless of the
+    # timezone the tests are run in.
+    return datetime.datetime.strptime(x, '%Y-%m-%d').replace(tzinfo=local_tz)
 
 
 class ReadingTest(BaseTest):
