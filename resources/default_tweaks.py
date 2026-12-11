@@ -122,6 +122,20 @@ authors_split_regex = r'(?i),?\s+(and|with)\s+'
 categories_use_field_for_author_name = 'author'
 categories_use_field_for_series_name = 'series'
 
+#: Sort and group authors by name in the Tag browser
+# By default, authors (and custom columns containing names) in the Tag browser
+# and Content server are sorted, and grouped when partitioning by first
+# letter, using the author sort value, typically the last name. Set this to
+# True to use the author name instead, so that, for example, "John Smith" is
+# sorted and grouped under "J" rather than "S". This also affects the values
+# available as first.sort and last.sort in categories_collapsed_name_template.
+# This tweak is ignored if categories_use_field_for_author_name is set to
+# 'author_sort'.
+# Examples:
+#   categories_sort_authors_by_name = False
+#   categories_sort_authors_by_name = True
+categories_sort_authors_by_name = False
+
 #: Control partitioning of Tag browser
 # When partitioning the Tag browser, the format of the subcategory label is
 # controlled by a template: categories_collapsed_name_template if sorting by

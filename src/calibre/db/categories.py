@@ -166,15 +166,29 @@ def find_categories(field_metadata: FieldMetadata) -> Iterator[tuple[str, str | 
             yield (category, cat['is_multiple'].get('cache_to_list', None), True)
 
 
+def is_author_like_category(category: str, fm: FieldMetadata) -> bool:
+    if category == 'authors':
+        return True
+    cat = fm[category]
+    return bool(cat['display'].get('is_names', False) and cat['is_custom'] and cat['is_multiple'] and cat['datatype'] == 'text')
+
+
+def sort_authors_by_name_in_category(category: str, fm: FieldMetadata) -> bool:
+    # Ignored when the author sort is displayed as the name, as sorting a list
+    # of displayed author sort values by author name makes no sense
+    return bool(
+        tweaks['categories_sort_authors_by_name'] and tweaks['categories_use_field_for_author_name'] != 'author_sort' and is_author_like_category(category, fm)
+    )
+
+
 def create_tag_class(category: str, fm: FieldMetadata) -> partial[Tag]:
     cat = fm[category]
     dt = cat['datatype']
     is_editable = category not in {'news', 'rating', 'languages', 'formats', 'identifiers'} and dt != 'composite'
 
-    if (
-        (category == 'authors' or (cat['display'].get('is_names', False) and cat['is_custom'] and cat['is_multiple'] and dt == 'text'))
-        and tweaks['categories_use_field_for_author_name'] == 'author_sort'
-    ) or (dt == 'series' and tweaks['categories_use_field_for_series_name'] == 'series_sort'):
+    if (is_author_like_category(category, fm) and tweaks['categories_use_field_for_author_name'] == 'author_sort') or (
+        dt == 'series' and tweaks['categories_use_field_for_series_name'] == 'series_sort'
+    ):
         use_sort_as_name = True
     else:
         use_sort_as_name = False
@@ -527,6 +541,15 @@ class CategoriesInvalidatingLock(RWLockWrapper):
 # }}}
 
 
+def fix_author_sort_values(tags: Iterable[Tag], sort_by_name: bool, is_names: bool) -> None:
+    if sort_by_name:
+        for item in tags:
+            item.sort = item.name
+    elif is_names:
+        for item in tags:
+            item.sort = author_to_author_sort(item.sort)
+
+
 # Various parts of calibre depend on the order of fields in the returned
 # dict being in the default display order: standard fields, custom in alpha order,
 # user categories, then saved searches. This works because the backend adds
@@ -592,7 +615,8 @@ def get_categories(
                     categories[category] = cats
                     continue
             field = dbcache.fields[category]
-            is_names = category != 'authors' and dt == 'text' and cat['is_multiple'] and cat['display'].get('is_names', False)
+            is_names = bool(category != 'authors' and dt == 'text' and cat['is_multiple'] and cat['display'].get('is_names', False))
+            sort_by_name = sort_authors_by_name_in_category(category, fm)
             # When only a few items of the category have changed, recompute
             # just those and put them back into the sorted list of the entry
             # that is now out of date, instead of recomputing every item.
@@ -607,9 +631,7 @@ def get_categories(
                 # The items of categories such as formats have no id, their name identifies them
                 cats = [t for t in stale_tags if (t.name if t.id is None else t.id) not in changed_item_ids]
                 changed = field.get_categories(tag_class, brm, lang_map, book_ids, item_ids=changed_item_ids)
-                if is_names:
-                    for item in changed:
-                        item.sort = author_to_author_sort(item.sort)
+                fix_author_sort_values(changed, sort_by_name, is_names)
                 if insert_changed_items(cats, changed, sort_key_func):
                     # cats holds the Tag objects of the entry being replaced,
                     # which cannot be reached from outside the cache, and the
@@ -620,9 +642,7 @@ def get_categories(
                     continue
                 # Items with equal sort keys, recompute the whole category
             cats = field.get_categories(tag_class, brm, lang_map, book_ids)
-            if is_names:
-                for item in cats:
-                    item.sort = author_to_author_sort(item.sort)
+            fix_author_sort_values(cats, sort_by_name, is_names)
         cats.sort(key=sort_key_func, reverse=reverse)
         if use_cache:
             cache.set(cache_key, cache_version, cats)

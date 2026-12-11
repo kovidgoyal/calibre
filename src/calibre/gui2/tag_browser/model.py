@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast, overload
 from qt.core import QAbstractItemModel, QFont, QIcon, QMimeData, QModelIndex, QObject, Qt, pyqtSignal
 
 from calibre.constants import config_dir
-from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR, Tag, category_display_order, hierarchy_components
+from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR, Tag, category_display_order, hierarchy_components, sort_authors_by_name_in_category
 from calibre.db.constants import TEMPLATE_ICON_INDICATOR
 from calibre.ebooks.metadata import rating_to_stars
 from calibre.gui2 import config, error_dialog, file_icon_provider, gprefs, question_dialog
@@ -2335,7 +2335,9 @@ class TagsModel(QAbstractItemModel):  # {{{
             for tag_item in node.all_children():
                 if tag_item.type == TagTreeItem.CATEGORY:
                     if self.collapse_model == 'first letter' and tag_item.temporary and not key.startswith('@') and tag_item.tag.state:
-                        k = 'author_sort' if key == 'authors' else key
+                        k = key
+                        if key == 'authors' and (self.db is None or not sort_authors_by_name_in_category(key, self.db.field_metadata)):
+                            k = 'author_sort'
                         letters_seen = {}
                         for subnode in tag_item.children:
                             if subnode.tag.sort:

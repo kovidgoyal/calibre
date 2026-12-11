@@ -791,6 +791,37 @@ class ReadingTest(BaseTest):
 
     # }}}
 
+    def test_sort_authors_by_name_in_categories(self) -> None:  # {{{
+        "Test the tweak to sort and group authors by name in the Tag browser"
+        from unittest.mock import patch
+
+        from calibre.db import categories
+
+        cache = self.init_cache(self.library_path)
+        cache.set_field('authors', {1: ['Zed Adams'], 2: ['Amy Zola'], 3: ['Bob Young']})
+
+        def authors(**kw: object) -> list[tuple[str, str | None]]:
+            return [(t.name, t.sort) for t in cache.get_categories(**kw)['authors']]
+
+        by_sort = [('Zed Adams', 'Adams, Zed'), ('Bob Young', 'Young, Bob'), ('Amy Zola', 'Zola, Amy')]
+        by_name = [('Amy Zola', 'Amy Zola'), ('Bob Young', 'Bob Young'), ('Zed Adams', 'Zed Adams')]
+        self.assertEqual(by_sort, authors(first_letter_sort=True))
+        tw = dict(categories.tweaks)
+        tw['categories_sort_authors_by_name'] = True
+        with patch.object(categories, 'tweaks', tw):
+            cache.categories_cache.invalidate_all()
+            for fl in (False, True):
+                self.assertEqual(by_name, authors(first_letter_sort=fl))
+            # Items refreshed incrementally also use the name
+            cache.set_field('authors', {1: ['Cat Black']})
+            self.assertEqual([('Amy Zola', 'Amy Zola'), ('Bob Young', 'Bob Young'), ('Cat Black', 'Cat Black')], authors())
+            # Ignored when the author sort is displayed as the name
+            tw['categories_use_field_for_author_name'] = 'author_sort'
+            cache.categories_cache.invalidate_all()
+            self.assertEqual([('Cat Black', 'Black, Cat'), ('Bob Young', 'Young, Bob'), ('Amy Zola', 'Zola, Amy')], authors())
+
+    # }}}
+
     def test_get_formats(self) -> None:  # {{{
         "Test reading ebook formats using the format() method"
         from calibre.db.cache import NoSuchFormat
