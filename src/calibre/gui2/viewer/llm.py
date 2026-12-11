@@ -33,7 +33,7 @@ def selected_text_for_prompt(selected_text: str) -> str:
 
 def uses_field(template: str, field_name: str) -> bool:
     try:
-        for _, fname, _, _ in string.Formatter().parse(template):
+        for _literal, fname, _spec, _conv in string.Formatter().parse(template):
             if fname == field_name:
                 return True
     except ValueError:

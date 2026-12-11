@@ -804,8 +804,6 @@ def clone_file_metadata(src_fd: int, dest_fd: int, dest_name: str = '') -> None:
         import errno
         import stat
 
-        from calibre.utils.filenames import format_permissions
-
         st = os.stat(src_fd)
         try:
             os.fchmod(dest_fd, st.st_mode | stat.S_IWUSR)

@@ -747,7 +747,7 @@ class DiffSplit(QSplitter):  # {{{
                 c.beginEditBlock()
                 c.movePosition(QTextCursor.MoveOperation.StartOfBlock)
                 if delta > 0:
-                    for _ in range(delta):
+                    for _i in range(delta):
                         c.insertBlock()
                 else:
                     c.movePosition(QTextCursor.MoveOperation.NextBlock, QTextCursor.MoveMode.KeepAnchor, -delta)

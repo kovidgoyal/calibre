@@ -2173,8 +2173,6 @@ def entity_to_unicode_in_python(
             return check(bytes(bytearray((num,))).decode(encoding))
         except UnicodeDecodeError:
             return check(my_unichr(num))
-    from calibre.ebooks.html_entities import html5_entities
-
     try:
         return check(html5_entities[ent])
     except KeyError:

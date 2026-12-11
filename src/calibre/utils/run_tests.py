@@ -316,8 +316,6 @@ def _worker_entry(write_fd_or_handle: int) -> None:
         faulthandler.register(signal.SIGUSR1, all_threads=True)
     os.set_inheritable(write_fd, False)
     debug(False)
-    from calibre.utils.run_tests import PipeTestResult, find_tests, init_env, itertests
-
     init_env()
     tests: dict[str, unittest.TestCase] | None = None
     result = PipeTestResult(write_fd)
