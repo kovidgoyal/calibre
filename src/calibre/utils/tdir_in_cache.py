@@ -45,7 +45,7 @@ else:
 
     def lock_tdir(path: str) -> IO[str]:
         lf = os.path.join(path, TDIR_LOCK)
-        f = open(lf, 'w')  # ruff: ignore[open-file-with-context-handler]
+        f = open(lf, 'w')  # ruff: ignore[open-file-without-context-manager]
         eintr_retry_call(fcntl.lockf, f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         return f
 
@@ -61,7 +61,7 @@ else:
 
     def is_tdir_locked(path: str) -> bool:
         lf = os.path.join(path, TDIR_LOCK)
-        f = open(lf, 'w')  # ruff: ignore[open-file-with-context-handler]
+        f = open(lf, 'w')  # ruff: ignore[open-file-without-context-manager]
         try:
             eintr_retry_call(fcntl.lockf, f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             eintr_retry_call(fcntl.lockf, f.fileno(), fcntl.LOCK_UN)

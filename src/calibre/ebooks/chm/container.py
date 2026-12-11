@@ -208,7 +208,7 @@ class CHMFile:
 
     def __init__(self, path_or_stream: str | IO[bytes]) -> None:
         if isinstance(path_or_stream, str):
-            self.stream: IO[bytes] = open(path_or_stream, 'rb')  # ruff: ignore[open-file-with-context-handler] closed in close()
+            self.stream: IO[bytes] = open(path_or_stream, 'rb')  # ruff: ignore[open-file-without-context-manager] closed in close()
             self.owns_stream = True
             self.name = path_or_stream
         else:

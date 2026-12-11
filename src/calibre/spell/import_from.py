@@ -174,7 +174,7 @@ def import_from_online(directory: str, name: str, dest_dir: str | None = None, p
 
     def read_file(key: str) -> bytes:
         try:
-            rp = br.open('/'.join((ONLINE_DICTIONARY_BASE_URL, directory, key)))  # ruff: ignore[static-join-to-f-string]
+            rp = br.open('/'.join((ONLINE_DICTIONARY_BASE_URL, directory, key)))  # ruff: ignore[unnecessary-str-join]
             return rp.read()
         except Exception as err:
             if getattr(err, 'code', -1) != 404:
@@ -183,7 +183,7 @@ def import_from_online(directory: str, name: str, dest_dir: str | None = None, p
             # sub-directory dictionaries and incorrectly make paths relative
             # to that directory instead of the root, for example:
             # https://github.com/LibreOffice/dictionaries/tree/master/ca
-            rp = br.open('/'.join((ONLINE_DICTIONARY_BASE_URL, directory, 'dictionaries', key)))  # ruff: ignore[static-join-to-f-string]
+            rp = br.open('/'.join((ONLINE_DICTIONARY_BASE_URL, directory, 'dictionaries', key)))  # ruff: ignore[unnecessary-str-join]
             return rp.read()
 
     return _import_from_virtual_directory(read_file, name, dest_dir=dest_dir, prefix=prefix)

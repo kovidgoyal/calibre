@@ -138,7 +138,7 @@ def download_one(tdir: str, timeout: float, progress_report: ProgressReport, dat
                 path = unquote(purl.path)
                 if iswindows and path.startswith('/'):
                     path = path[1:]
-                src = open(path, 'rb')  # ruff: ignore[open-file-with-context-handler]
+                src = open(path, 'rb')  # ruff: ignore[open-file-without-context-manager]
                 filename = os.path.basename(path)
                 sz = (src.seek(0, os.SEEK_END), src.tell(), src.seek(0))[1]
             elif purl.scheme == 'data':

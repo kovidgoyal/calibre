@@ -663,7 +663,7 @@ def run_optimizer(file_path: str, cmd: list[str | bool], as_filter: bool = False
             assert p.stdout is not None
             assert p.stdin is not None
             stderr = p.stderr
-            src = input_data or open(file_path, 'rb')  # ruff: ignore[open-file-with-context-handler]
+            src = input_data or open(file_path, 'rb')  # ruff: ignore[open-file-without-context-manager]
 
             def copy(src: IO[bytes] | ReadOnlyFileBuffer, dest: IO[bytes]) -> None:
                 try:

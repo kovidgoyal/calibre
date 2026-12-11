@@ -329,7 +329,7 @@ if __name__ == '__main__':
         elif len(sys.argv) < 2:
             file = sys.stdin.buffer
         else:
-            file = open(sys.argv[1], 'rb')  # ruff: ignore[open-file-with-context-handler]
+            file = open(sys.argv[1], 'rb')  # ruff: ignore[open-file-without-context-manager]
         context = new()
         data = file.read(16384)
         while data:

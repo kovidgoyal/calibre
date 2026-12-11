@@ -270,7 +270,7 @@ class KOBO(USBMS):
     ]
 
     EXTRA_CUSTOMIZATION_DEFAULT = [
-        ', '.join(['tags']),  # ruff: ignore[static-join-to-f-string]
+        ', '.join(['tags']),  # ruff: ignore[unnecessary-str-join]
         True,
         True,
         True,

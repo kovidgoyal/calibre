@@ -343,7 +343,7 @@ def _extractall(f: IO[bytes], path: str | None = None, file_info: dict[str | Non
                 os.makedirs(bdir)
             dest = os.path.join(path, *parts)
             try:
-                df = open(dest, 'wb')  # ruff: ignore[open-file-with-context-handler]
+                df = open(dest, 'wb')  # ruff: ignore[open-file-without-context-manager]
             except OSError:
                 if is_reserved_filename(os.path.basename(dest)):
                     raise ValueError(f'This ZIP file contains a file with a reserved filename that cannot be processed on Windows: {os.path.basename(dest)}')

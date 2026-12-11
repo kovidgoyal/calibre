@@ -1279,7 +1279,7 @@ class FormatsManager(QWidget):
             if fmt.path is None:
                 stream = db.format(id_, ext, as_file=True, index_is_id=True)
             else:
-                stream = open(fmt.path, 'rb')  # ruff: ignore[open-file-with-context-handler]
+                stream = open(fmt.path, 'rb')  # ruff: ignore[open-file-without-context-manager]
             try:
                 # inside the try so that a missing format file results in the error dialog below
                 assert stream is not None

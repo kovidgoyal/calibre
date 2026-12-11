@@ -116,7 +116,7 @@ def ls(dev: CLI, path: str, recurse: bool = False, human_readable_size: bool = F
             c = 0
             for item in row:
                 rowwidths[c] = max(rowwidths[c], len(item))
-                c += 1  # ruff: ignore[enumerate-for-loop]
+                c += 1  # ruff: ignore[manual-loop-counter]
         return rowwidths
 
     output = PolyglotStringIO()
@@ -349,7 +349,7 @@ def main() -> int:
                 if os.path.isdir(outfile):
                     outfile = os.path.join(outfile, path[path.rfind('/') + 1 :])
                 try:
-                    outfile = open(outfile, 'wb')  # ruff: ignore[open-file-with-context-handler]
+                    outfile = open(outfile, 'wb')  # ruff: ignore[open-file-without-context-manager]
                 except OSError as e:
                     print(e, file=sys.stderr)
                     parser.print_help()
@@ -359,7 +359,7 @@ def main() -> int:
                 outfile.close()
             elif args[1].startswith('dev:'):
                 try:
-                    infile = open(args[0], 'rb')  # ruff: ignore[open-file-with-context-handler]
+                    infile = open(args[0], 'rb')  # ruff: ignore[open-file-without-context-manager]
                 except OSError as e:
                     print(e, file=sys.stderr)
                     parser.print_help()

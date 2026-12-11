@@ -359,7 +359,7 @@ def AumSortedConcatenate() -> tuple[dict[int, str], Callable[..., None], Callabl
 
     def step(ctxt: dict[int, str], ndx: int, author: str | None, sort: str, link: str) -> None:
         if author is not None:
-            ctxt[ndx] = ':::'.join((author, sort, link))  # ruff: ignore[static-join-to-f-string]
+            ctxt[ndx] = ':::'.join((author, sort, link))  # ruff: ignore[unnecessary-str-join]
 
     def finalize(ctxt: dict[int, str]) -> str | None:
         try:
@@ -684,11 +684,11 @@ def write_stream_to_format_file(stream: IO[bytes], dest: str) -> int:
 
 def open_with_retry(path: str, retry_pause: float) -> BinaryIO:
     try:
-        f = open(path, 'rb')  # ruff: ignore[open-file-with-context-handler]
+        f = open(path, 'rb')  # ruff: ignore[open-file-without-context-manager]
     except OSError:
         if iswindows:
             time.sleep(retry_pause)
-        f = open(path, 'rb')  # ruff: ignore[open-file-with-context-handler]
+        f = open(path, 'rb')  # ruff: ignore[open-file-without-context-manager]
     return f
 
 

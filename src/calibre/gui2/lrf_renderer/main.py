@@ -153,7 +153,7 @@ class Main(MainWindow, Ui_MainWindow):
         if files:
             file = files[0]
             # RenderWorker closes the stream after parsing
-            self.set_ebook(open(file, 'rb'))  # ruff: ignore[open-file-with-context-handler]
+            self.set_ebook(open(file, 'rb'))  # ruff: ignore[open-file-without-context-manager]
             self.render()
 
     def page_changed(self, num: int) -> None:
@@ -352,7 +352,7 @@ def main(args: list[str] = sys.argv, logger: Logger | None = None) -> int:
         app = Application(args, override_program_name=override)
         app.setWindowIcon(QIcon.ic('viewer.png'))
         opts = normalize_settings(parser, opts)
-        stream = open(args[1], 'rb') if len(args) > 1 else None  # ruff: ignore[open-file-with-context-handler]
+        stream = open(args[1], 'rb') if len(args) > 1 else None  # ruff: ignore[open-file-without-context-manager]
         main = file_renderer(stream, opts, logger=logger)
         main.set_exception_handler()
         main.show()

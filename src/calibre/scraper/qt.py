@@ -77,7 +77,7 @@ class FakeResponse:
             setattr(ex, 'worth_retry', bool(res.get('worth_retry')))
             raise ex
         with suppress(FileNotFoundError):
-            self._data = open(res['output'], 'rb')  # ruff: ignore[open-file-with-context-handler]
+            self._data = open(res['output'], 'rb')  # ruff: ignore[open-file-without-context-manager]
 
     def read(self, *a: int, **kw: int) -> bytes:
         self._wait()

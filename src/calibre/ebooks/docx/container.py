@@ -115,7 +115,7 @@ class DOCX:
         else:
             # The zip file reads from the stream lazily, so it must remain open
             # hasattr() check above means this is a stream, not a path
-            stream = cast('IO[bytes]', path_or_stream) if hasattr(path_or_stream, 'read') else open(path_or_stream, 'rb')  # ruff: ignore[open-file-with-context-handler]
+            stream = cast('IO[bytes]', path_or_stream) if hasattr(path_or_stream, 'read') else open(path_or_stream, 'rb')  # ruff: ignore[open-file-without-context-manager]
             self.name = getattr(stream, 'name', None) or '<stream>'
             self.init_zipfile(stream)
         self.read_content_types()

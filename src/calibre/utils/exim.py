@@ -136,7 +136,7 @@ class Exporter:
 
     def new_part(self) -> None:
         self.commit_part()
-        self.current_part = open(os.path.join(self.base, f'part-{len(self.commited_parts) + 1:04d}{self.EXT}'), 'wb')  # ruff: ignore[open-file-with-context-handler]
+        self.current_part = open(os.path.join(self.base, f'part-{len(self.commited_parts) + 1:04d}{self.EXT}'), 'wb')  # ruff: ignore[open-file-without-context-manager]
 
     def commit_part(self, is_last: bool = False) -> None:
         if self.current_part is not None:

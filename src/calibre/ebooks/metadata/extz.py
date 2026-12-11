@@ -92,7 +92,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> N
         if not cpath:
             cpath = 'cover.jpg'
         new_cover = _write_new_cover(new_cdata, cpath)
-        replacements[cpath] = open(new_cover.name, 'rb')  # ruff: ignore[open-file-with-context-handler]
+        replacements[cpath] = open(new_cover.name, 'rb')  # ruff: ignore[open-file-without-context-manager]
         mi.cover = cpath
 
     # Update the metadata.

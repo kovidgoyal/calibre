@@ -60,7 +60,7 @@ class PALADIN(USBMS):
         _('Comma separated list of metadata fields to turn into collections on the device. Possibilities include: ') + 'series, tags, authors',
     ]
     EXTRA_CUSTOMIZATION_DEFAULT = [
-        ', '.join(['series', 'tags']),  # ruff: ignore[static-join-to-f-string]
+        ', '.join(['series', 'tags']),  # ruff: ignore[unnecessary-str-join]
     ]
     OPT_COLLECTIONS = 0
 

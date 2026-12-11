@@ -472,7 +472,7 @@ class LitFile:
         if hasattr(filename_or_stream, 'read'):
             self.stream = filename_or_stream  # ty: ignore[invalid-assignment] str has no read()
         else:
-            self.stream = open(filename_or_stream, 'rb')  # ruff: ignore[open-file-with-context-handler]
+            self.stream = open(filename_or_stream, 'rb')  # ruff: ignore[open-file-without-context-manager]
         try:
             self.opf_path = os.path.splitext(os.path.basename(self.stream.name))[0] + '.opf'
         except AttributeError:
@@ -781,7 +781,7 @@ class LitFile:
                 content = self.decrypt(content)
                 control = control[csize:]
             elif guid == LZXCOMPRESS_GUID:
-                reset_table = self.get_file('/'.join(('::DataSpace/Storage', name, 'Transform', LZXCOMPRESS_GUID, 'InstanceData/ResetTable')))  # ruff: ignore[static-join-to-f-string]
+                reset_table = self.get_file('/'.join(('::DataSpace/Storage', name, 'Transform', LZXCOMPRESS_GUID, 'InstanceData/ResetTable')))  # ruff: ignore[unnecessary-str-join]
                 content = self.decompress(content, control, reset_table)
                 control = control[csize:]
             else:
@@ -855,7 +855,7 @@ class LitFile:
         return b''.join(result)
 
     def get_atoms(self, entry: ManifestItem) -> tuple[dict[int, str], dict[int, str]]:
-        name = '/'.join(('/data', entry.internal, 'atom'))  # ruff: ignore[static-join-to-f-string]
+        name = '/'.join(('/data', entry.internal, 'atom'))  # ruff: ignore[unnecessary-str-join]
         if name not in self.entries:
             return {}, {}
         data = self.get_file(name)
@@ -904,7 +904,7 @@ class LitContainer:
         if entry is None:
             content = OPF_DECL + self._read_meta()
         elif 'spine' in entry.state:
-            internal = '/'.join(('/data', entry.internal, 'content'))  # ruff: ignore[static-join-to-f-string]
+            internal = '/'.join(('/data', entry.internal, 'content'))  # ruff: ignore[unnecessary-str-join]
             raw = self._litfile.get_file(internal)
             manifest = self._litfile.manifest
             atoms = self._litfile.get_atoms(entry)
@@ -916,7 +916,7 @@ class LitContainer:
             content = re.sub(pat, '', content)
             content = re.sub(r'<(/{0,1})form>', r'<\1div>', content)
         else:
-            internal = '/'.join(('/data', entry.internal))  # ruff: ignore[static-join-to-f-string]
+            internal = '/'.join(('/data', entry.internal))  # ruff: ignore[unnecessary-str-join]
             content = self._litfile.get_file(internal)
         return content
 

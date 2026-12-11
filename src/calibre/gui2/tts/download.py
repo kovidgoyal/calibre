@@ -68,7 +68,7 @@ class ProgressBar(QWidget):
         self.desc = text
         self.path = path
         self.nam = nam
-        self.file_obj = tempfile.NamedTemporaryFile('wb', dir=os.path.dirname(self.path), delete=False)  # ruff: ignore[open-file-with-context-handler]
+        self.file_obj = tempfile.NamedTemporaryFile('wb', dir=os.path.dirname(self.path), delete=False)  # ruff: ignore[open-file-without-context-manager]
         self.reply: QNetworkReply | None = None
         self.over_reported = False
         self.total_size: int | None = None

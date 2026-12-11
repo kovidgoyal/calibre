@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 if iswindows:
     try:
-        windows_null_file = open(os.devnull, 'wb')  # ruff: ignore[open-file-with-context-handler]
+        windows_null_file = open(os.devnull, 'wb')  # ruff: ignore[open-file-without-context-manager]
     except Exception:
         raise RuntimeError(
             'NUL file missing in windows. This indicates a'

@@ -152,7 +152,7 @@ class TabStop(str):
     # __new__() sets this to the TabStop class rather than the parent instance
     parent: TabStop | type[TabStop] | None
 
-    def __new__(self, raw: str, start_offset: int, tab_stops: list[TabStop], is_toplevel: bool = True) -> Self:  # ruff: ignore[bad-staticmethod-argument]
+    def __new__(self, raw: str, start_offset: int, tab_stops: list[TabStop], is_toplevel: bool = True) -> Self:  # ruff: ignore[bad-staticmethod-parameter]
         if raw.endswith('}'):
             unescape = escape_funcs()[1]
             num, default = raw[2:-1].partition(':')[0::2]
@@ -344,7 +344,7 @@ class Template(list):
     has_tab_stops: bool
     active_tab_stop: EditorTabStop | None
 
-    def __new__(self, tab_stops: Iterable[EditorTabStop]) -> Self:  # ruff: ignore[bad-staticmethod-argument]
+    def __new__(self, tab_stops: Iterable[EditorTabStop]) -> Self:  # ruff: ignore[bad-staticmethod-parameter]
         self = list.__new__(self)
         self.left_most_ts = self.right_most_ts = None
         self.extend(tab_stops)

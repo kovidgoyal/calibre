@@ -209,7 +209,7 @@ class ThumbnailCache:
                 return ()  # not a directory or no permission or whatever
 
         entries = (
-            '/'.join((parent, subdir, entry))  # ruff: ignore[static-join-to-f-string]
+            '/'.join((parent, subdir, entry))  # ruff: ignore[unnecessary-str-join]
             for parent in listdir(self.location)
             for subdir in listdir(self.location, parent)
             for entry in listdir(self.location, parent, subdir)

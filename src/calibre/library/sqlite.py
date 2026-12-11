@@ -192,7 +192,7 @@ class AumSortedConcatenate:
 
     def step(self, ndx: int, author: str | None, sort: str, link: str) -> None:
         if author is not None:
-            self.ans[ndx] = ':::'.join((author, sort, link))  # ruff: ignore[static-join-to-f-string]
+            self.ans[ndx] = ':::'.join((author, sort, link))  # ruff: ignore[unnecessary-str-join]
 
     def finalize(self) -> str | None:
         try:

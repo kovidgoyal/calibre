@@ -97,7 +97,7 @@ class StreamOrPath:
                 dirname = os.path.dirname(stream_or_path)
                 if dirname and not os.path.exists(dirname):
                     os.makedirs(dirname)
-            self.stream = open(stream_or_path, mode, **kwargs)  # ruff: ignore[open-file-with-context-handler]
+            self.stream = open(stream_or_path, mode, **kwargs)  # ruff: ignore[open-file-without-context-manager]
             self.needs_close = True
 
     def __enter__(self) -> IO:

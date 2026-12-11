@@ -56,7 +56,7 @@ class Worker:
 
     def __init__(self, pid: int, pipe_fd: int) -> None:
         self.pid = pid
-        self.pipe = open(pipe_fd, 'rb')  # ruff: ignore[open-file-with-context-handler]
+        self.pipe = open(pipe_fd, 'rb')  # ruff: ignore[open-file-without-context-manager]
         self.unpickler = pickle.Unpickler(self.pipe)
 
     def __enter__(self) -> Self:

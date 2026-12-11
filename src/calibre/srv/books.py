@@ -276,7 +276,7 @@ def book_file(ctx: Context, rd: RequestData, book_id: int, fmt: str, size: int, 
     except ValueError:
         raise HTTPNotFound(f'No book file with hash: {bhash} and name: {name}')
     try:
-        ans = rd.filesystem_file_with_custom_etag(open(mpath, 'rb'), bhash, name)  # ruff: ignore[open-file-with-context-handler]
+        ans = rd.filesystem_file_with_custom_etag(open(mpath, 'rb'), bhash, name)  # ruff: ignore[open-file-without-context-manager]
     except OSError as e:
         # Opening a directory fails with EACCES on Windows
         if e.errno in (errno.ENOENT, errno.EISDIR, errno.ENOTDIR) or os.path.isdir(mpath):

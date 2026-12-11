@@ -349,7 +349,7 @@ def get_comic_images(path: str, tdir: str, first: int = 1, last: int = 0) -> int
                 if fname in all_pages:
                     ext = os.path.splitext(fname)[1]
                     num = all_pages[fname]
-                    current = open(os.path.join(tdir, make_filename(num, ext)), 'wb')  # ruff: ignore[open-file-with-context-handler]
+                    current = open(os.path.join(tdir, make_filename(num, ext)), 'wb')  # ruff: ignore[open-file-without-context-manager]
                     return True
                 return False
             if isinstance(x, bytes):

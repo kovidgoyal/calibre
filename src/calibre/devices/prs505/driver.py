@@ -117,7 +117,7 @@ class PRS505(USBMS):
         ),
     ]
     EXTRA_CUSTOMIZATION_DEFAULT = [
-        ', '.join(['series', 'tags']),  # ruff: ignore[static-join-to-f-string]
+        ', '.join(['series', 'tags']),  # ruff: ignore[unnecessary-str-join]
         False,
         False,
         True,
