@@ -49,6 +49,7 @@ from calibre.gui2 import info_dialog
 from calibre.gui2.tweak_book import tprefs
 from calibre.gui2.tweak_book.diff import get_sequence_matcher
 from calibre.gui2.tweak_book.diff.highlight import get_highlighter
+from calibre.gui2.tweak_book.diff.whitespace import group_opcodes, is_whitespace, is_whitespace_only_change, mark_whitespace_changes, normalize_whitespace
 from calibre.gui2.tweak_book.editor.text import LineNumbers, PlainTextEdit, default_font_family
 from calibre.gui2.tweak_book.editor.themes import get_theme, theme_color
 from calibre.gui2.widgets import BusyCursor
@@ -196,12 +197,15 @@ class TextBrowser(PlainTextEdit):  # {{{
             'delete': theme_color(theme, 'DiffDelete', 'bg'),
             'replacereplace': theme_color(theme, 'DiffReplaceReplace', 'bg'),
             'boundary': QBrush(theme_color(theme, 'Normal', 'fg'), Qt.BrushStyle.Dense7Pattern),
+            # Changes only in whitespace are not highlighted
+            'whitespace': QColor(0, 0, 0, 0),
         }
         self.diff_foregrounds = {
             'replace': theme_color(theme, 'DiffReplace', 'fg'),
             'insert': theme_color(theme, 'DiffInsert', 'fg'),
             'delete': theme_color(theme, 'DiffDelete', 'fg'),
             'boundary': QColor(0, 0, 0, 0),
+            'whitespace': QColor(0, 0, 0, 0),
         }
         for x in ('replacereplace', 'insert', 'delete'):
             f = QTextCharFormat()
@@ -361,7 +365,7 @@ class TextBrowser(PlainTextEdit):  # {{{
         top = int(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
         bottom = top + int(self.blockBoundingRect(block).height())
         painter.setPen(self.line_number_palette.color(QPalette.ColorRole.Text))
-        change_starts = {x[0] for x in self.changes}
+        change_starts = {x[0] for x in self.changes if x[2] != 'whitespace'}
 
         while block.isValid() and top <= e.rect().bottom():
             r = e.rect()
@@ -582,6 +586,9 @@ class DiffSplit(QSplitter):  # {{{
     # Only present while add_text_diff() is running
     left_lines: list[str]
     right_lines: list[str]
+    # The lines used for matching, whitespace normalized if ignoring whitespace
+    left_keys: list[str]
+    right_keys: list[str]
     left_cursor: QTextCursor
     right_cursor: QTextCursor
     left_insert: Callable[[int, int], tuple[int, int]]
@@ -598,6 +605,7 @@ class DiffSplit(QSplitter):  # {{{
         )
         self.addWidget(self.left), self.addWidget(self.right)
         self.split_words = re.compile(r'\w+|\W', re.UNICODE)
+        self.ignore_whitespace = False
         self.clear()
 
     def createHandle(self) -> DiffSplitHandle:
@@ -622,6 +630,7 @@ class DiffSplit(QSplitter):  # {{{
         context: int | None = None,
         syntax: str | None = None,
         beautify: bool = False,
+        ignore_whitespace: bool = False,
     ) -> None:
         left_text, right_text = left_text or '', right_text or ''
         is_identical = len(left_text) == len(right_text) and left_text == right_text and left_name == right_name
@@ -650,7 +659,7 @@ class DiffSplit(QSplitter):  # {{{
                 for v in (self.left, self.right):
                     v.appendPlainText('\n')
             elif isinstance(left_text, str) and isinstance(right_text, str):
-                self.add_text_diff(left_text, right_text, context, syntax, beautify=beautify)
+                self.add_text_diff(left_text, right_text, context, syntax, beautify=beautify, ignore_whitespace=ignore_whitespace)
             elif syntax == 'raster_image':
                 self.add_image_diff(left_text, right_text)
             else:
@@ -783,7 +792,9 @@ class DiffSplit(QSplitter):  # {{{
     # }}}
 
     # text diffs {{{
-    def add_text_diff(self, left_text: str, right_text: str, context: int | None, syntax: str | None, beautify: bool = False) -> None:
+    def add_text_diff(
+        self, left_text: str, right_text: str, context: int | None, syntax: str | None, beautify: bool = False, ignore_whitespace: bool = False
+    ) -> None:
         left_text = unicodedata.normalize('NFC', left_text)
         right_text = unicodedata.normalize('NFC', right_text)
         if beautify and syntax in {'xml', 'html', 'css'}:
@@ -794,11 +805,24 @@ class DiffSplit(QSplitter):  # {{{
                     c.movePosition(QTextCursor.MoveOperation.End)
                     c.insertText('[{}]\n\n'.format(_('The files are identical after beautifying')))
                 return
+        self.ignore_whitespace = ignore_whitespace
+        if ignore_whitespace and normalize_whitespace(left_text) == normalize_whitespace(right_text):
+            for v in (self.left, self.right):
+                c = v.textCursor()
+                c.movePosition(QTextCursor.MoveOperation.End)
+                c.insertText('[{}]\n\n'.format(_('The files are identical except for whitespace')))
+            return
 
         left_lines = self.left_lines = left_text.splitlines()
         right_lines = self.right_lines = right_text.splitlines()
+        if ignore_whitespace:
+            self.left_keys = [normalize_whitespace(x) for x in left_lines]
+            self.right_keys = [normalize_whitespace(x) for x in right_lines]
+        else:
+            self.left_keys, self.right_keys = left_lines, right_lines
 
-        cruncher = get_sequence_matcher()(None, left_lines, right_lines)
+        cruncher = get_sequence_matcher()(None, self.left_keys, self.right_keys)
+        opcodes = mark_whitespace_changes(cruncher.get_opcodes(), self.left_keys, self.right_keys) if ignore_whitespace else None
 
         left_highlight, right_highlight = (
             get_highlighter(self.left, left_text, syntax),
@@ -813,7 +837,7 @@ class DiffSplit(QSplitter):  # {{{
         self.changes = []
 
         if context is None:
-            for tag, alo, ahi, blo, bhi in cruncher.get_opcodes():
+            for tag, alo, ahi, blo, bhi in cruncher.get_opcodes() if opcodes is None else opcodes:
                 getattr(self, tag)(alo, ahi, blo, bhi)
                 QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents | QEventLoop.ProcessEventsFlag.ExcludeSocketNotifiers)
         else:
@@ -832,7 +856,8 @@ class DiffSplit(QSplitter):  # {{{
                 self.right.line_number_map[self.changes[-1].rtop] = '-'
 
             ahi = bhi = 0
-            for i, group in enumerate(cruncher.get_grouped_opcodes(context)):
+            groups = cruncher.get_grouped_opcodes(context) if opcodes is None else group_opcodes(opcodes, context)
+            for i, group in enumerate(groups):
                 for j, (tag, alo, ahi, blo, bhi) in enumerate(group):
                     if j == 0 and (i > 0 or min(alo, blo) > 0):
                         insert_boundary()
@@ -845,6 +870,8 @@ class DiffSplit(QSplitter):  # {{{
         cl.endEditBlock(), cr.endEditBlock()
         del self.left_lines
         del self.right_lines
+        del self.left_keys
+        del self.right_keys
         del self.left_insert
         del self.right_insert
 
@@ -886,6 +913,11 @@ class DiffSplit(QSplitter):  # {{{
         rsb, rcb = self.right_insert(blo, bhi)
         self.changes.append(Change(rtop=rsb, rbot=rcb, ltop=lsb, lbot=lcb, kind='equal'))
 
+    def whitespace(self, alo: int, ahi: int, blo: int, bhi: int) -> None:
+        lsb, lcb = self.left_insert(alo, ahi)
+        rsb, rcb = self.right_insert(blo, bhi)
+        self.changes.append(Change(rtop=rsb, rbot=rcb, ltop=lsb, lbot=lcb, kind='whitespace'))
+
     def delete(self, alo: int, ahi: int, blo: int, bhi: int) -> None:
         start_block, current_block = self.left_insert(alo, ahi)
         r = self.right_cursor.block().blockNumber()
@@ -901,7 +933,7 @@ class DiffSplit(QSplitter):  # {{{
         lines with identical leading lines. Remove these. This can cause extra
         lines of context, but that is better than having extra lines of diff
         with no actual changes."""
-        a, b = self.left_lines, self.right_lines
+        a, b = self.left_keys, self.right_keys
         leading = 0
         while alo < ahi and blo < bhi and a[alo] == b[blo]:
             leading += 1
@@ -919,6 +951,8 @@ class DiffSplit(QSplitter):  # {{{
         alo, ahi, blo, bhi = self.trim_identical_leading_lines(alo, ahi, blo, bhi)
         if alo == ahi and blo == bhi:
             return
+        if self.ignore_whitespace and is_whitespace_only_change(self.left_keys[alo:ahi], self.right_keys[blo:bhi]):
+            return self.whitespace(alo, ahi, blo, bhi)
         if ahi + bhi - alo - blo > 100:
             # Too many lines, this will be too slow
             # http://bugs.python.org/issue6931
@@ -930,7 +964,7 @@ class DiffSplit(QSplitter):  # {{{
         best_j: int | None = None
         cruncher = SequenceMatcher()
         eqi, eqj = None, None  # 1st indices of equal lines (if any)
-        a, b = self.left_lines, self.right_lines
+        a, b = self.left_keys, self.right_keys
 
         # search for the pair that matches best without being identical
         # (identical lines must be junk lines, & we don't want to synch up
@@ -983,7 +1017,9 @@ class DiffSplit(QSplitter):  # {{{
         self.replace_helper(best_i + 1, ahi, best_j + 1, bhi)
 
     def replace_helper(self, alo: int, ahi: int, blo: int, bhi: int) -> None:
-        if alo < ahi:
+        if (alo < ahi or blo < bhi) and self.ignore_whitespace and is_whitespace_only_change(self.left_keys[alo:ahi], self.right_keys[blo:bhi]):
+            self.whitespace(alo, ahi, blo, bhi)
+        elif alo < ahi:
             if blo < bhi:
                 self.replace(alo, ahi, blo, bhi)
             else:
@@ -1017,7 +1053,7 @@ class DiffSplit(QSplitter):  # {{{
                     pos, block, fmts = 0, block.next(), []
                     continue
 
-                if tag in {'replace', 'insert', 'delete'}:
+                if tag in {'replace', 'insert', 'delete'} and not (self.ignore_whitespace and is_whitespace(word)):
                     fmt = getattr(self.left, '{}_format'.format('replacereplace' if tag == 'replace' else tag))
                     f = QTextLayout.FormatRange()
                     f.start, f.length, f.format = pos, len(word), fmt
@@ -1108,6 +1144,11 @@ class DiffView(QWidget):  # {{{
                 nc = None
         else:
             nc = {1: n, -1: p}[delta]
+        # Changes only in whitespace are not shown as changes
+        while nc is not None and self.changes[0][nc][2] == 'whitespace':
+            nc += delta
+            if nc < 0 or nc >= len(self.changes[0]):
+                nc = None
         if nc is None:
             self.scrollbar.setValue(0 if delta == -1 else self.scrollbar.maximum())
         else:

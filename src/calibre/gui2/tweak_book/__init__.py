@@ -59,6 +59,8 @@ d['charmap_favorites'] = list(
 )
 d['folders_for_types'] = {'style': 'styles', 'image': 'images', 'font': 'fonts', 'audio': 'audio', 'video': 'video'}
 d['pretty_print_on_open'] = False
+d['diff_beautify'] = False
+d['diff_ignore_whitespace'] = False
 d['disable_completion_popup_for_search'] = False
 d['saved_searches'] = []
 d['insert_tag_mru'] = ['p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'em', 'strong', 'td', 'tr']

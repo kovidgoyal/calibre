@@ -36,6 +36,7 @@ from calibre.ebooks.oeb.polish.container import Container
 from calibre.ebooks.oeb.polish.utils import guess_type
 from calibre.gui2 import info_dialog
 from calibre.gui2.progress_indicator import ProgressIndicator
+from calibre.gui2.tweak_book import tprefs
 from calibre.gui2.tweak_book.diff.view import DiffView
 from calibre.gui2.tweak_book.editor import syntax_from_mime
 from calibre.gui2.tweak_book.widgets import Dialog
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
     class DiffKwargs(TypedDict):
         context: int | None
         beautify: bool
+        ignore_whitespace: bool
         syntax: str | None
 
     DiffNames = tuple[str | None, str | None]
@@ -262,7 +264,8 @@ class Diff(Dialog):
         self, revert_button_msg: str | None = None, parent: QWidget | None = None, show_open_in_editor: bool = False, show_as_window: bool = False
     ) -> None:
         self.context: int | None = 3
-        self.beautify = False
+        self.beautify: bool = tprefs['diff_beautify']
+        self.ignore_whitespace: bool = tprefs['diff_ignore_whitespace']
         self.apply_diff_calls: list[tuple[DiffArgs, DiffKwargs]] = []
         self.show_open_in_editor = show_open_in_editor
         self.revert_button_msg = revert_button_msg
@@ -347,6 +350,17 @@ class Diff(Dialog):
         cm.addAction(_('Show all text'), partial(self.change_context, None))
         self.beautify_action = m.addAction('', self.toggle_beautify)
         self.set_beautify_action_text()
+        self.ignore_whitespace_action = a = m.addAction(_('Ignore whitespace differences'), self.toggle_ignore_whitespace)
+        assert a is not None
+        a.setCheckable(True)
+        a.setChecked(self.ignore_whitespace)
+        a.setToolTip(
+            _(
+                'Ignore changes that consist only of spaces, tabs and line breaks, such as different indentation or text wrapped differently. '
+                'Note that whitespace is significant in some places, such as in <pre> tags.'
+            )
+        )
+        m.setToolTipsVisible(True)
         m.addMenu(cm)
         l.addWidget(b, r, 7)
 
@@ -403,12 +417,17 @@ class Diff(Dialog):
             for args, kwargs in self.apply_diff_calls:
                 kwargs['context'] = self.context
                 kwargs['beautify'] = self.beautify
+                kwargs['ignore_whitespace'] = self.ignore_whitespace
                 view.add_diff(*args, **kwargs)
             view.finalize()
 
     def toggle_beautify(self) -> None:
-        self.beautify = not self.beautify
+        self.beautify = tprefs['diff_beautify'] = not self.beautify
         self.set_beautify_action_text()
+        self.refresh()
+
+    def toggle_ignore_whitespace(self) -> None:
+        self.ignore_whitespace = tprefs['diff_ignore_whitespace'] = not self.ignore_whitespace
         self.refresh()
 
     def set_beautify_action_text(self) -> None:
@@ -502,7 +521,7 @@ class Diff(Dialog):
             return True
 
         def kwargs(name: str) -> DiffKwargs:
-            return {'context': self.context, 'beautify': self.beautify, 'syntax': syntax_map.get(name, None)}
+            return {'context': self.context, 'beautify': self.beautify, 'ignore_whitespace': self.ignore_whitespace, 'syntax': syntax_map.get(name, None)}
 
         if isinstance(changed_names, dict):
             for name, other_name in sorted(changed_names.items(), key=lambda x: numeric_sort_key(x[0])):
