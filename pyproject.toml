@@ -93,7 +93,7 @@ requires = [
 ]
 [dependency-groups]
 dev = [
-    "ruff >= 0.17.6",
+    "ruff >= 0.17.7",
     "types-lxml >= 2026.2.16",
     "ty >= 0.0.108",
     "rapydscript-ng >= 0.8.7",
@@ -164,12 +164,11 @@ select = [
     'pytest-duplicate-parametrize-test-cases',
     'pytest-deprecated-yield-fixture',
     'pytest-erroneous-use-fixtures-on-fixture',
-    'pytest-use-fixtures-without-parameters',
+    'pytest-use-fixtures-without-arguments',
     'pytest-warns-with-multiple-statements',
     ## flake8-simplify
     'double-negation',
     'duplicate-isinstance-call',
-    'enumerate-for-loop',
     'expr-and-false',
     'expr-and-not-expr',
     'expr-or-not-expr',
@@ -177,9 +176,10 @@ select = [
     'if-else-block-instead-of-dict-get',
     'if-expr-with-false-true',
     'if-expr-with-true-false',
+    'manual-loop-counter',
     'negate-equal-op',
     'negate-not-equal-op',
-    'open-file-with-context-handler',
+    'open-file-without-context-manager',
     'reimplemented-builtin',
     'return-in-try-except-finally',
     'zip-dict-keys-and-values',
@@ -194,8 +194,8 @@ select = [
     'needless-else',
     ## blank-line standard
     'blank-line-after-decorator',
-    'blank-lines-after-function-or-class',
-    'blank-lines-top-level',
+    'missing-blank-lines-after-top-level-definition',
+    'missing-blank-lines-before-top-level-definition',
     'too-many-blank-lines',
     'too-many-newlines-at-end-of-file',
     ## code indentation
@@ -212,10 +212,10 @@ select = [
     'unexpected-indentation-comment',
     ## various whitespace
     'missing-whitespace-after-keyword',
-    'unexpected-spaces-around-keyword-parameter-equals',
+    'unexpected-spaces-around-argument-or-parameter-equals',
     'whitespace-after-open-bracket',
     'whitespace-before-close-bracket',
-    'whitespace-before-parameters',
+    'whitespace-before-open-bracket',
     ## rules name
     'noqa-comments',
     'rule-codes-in-selectors',
@@ -231,40 +231,38 @@ ignore = [
     'collection-literal-concatenation',
     'docstring-in-stub',
     'eq-without-hash',
-    'error-instead-of-exception',
     'explicit-string-concatenation',
     'for-loop-writes',
-    'format-literals',
-    'get-attr-with-constant',
+    'getattr-with-constant',
     'global-statement',
     'global-variable-not-assigned',
     'import-outside-top-level',
     'incorrectly-parenthesized-tuple-in-subscript',
     'int-on-sliced-str',
-    'logging-too-many-args',
+    'logging-error-instead-of-exception',
+    'logging-too-many-arguments',
     'magic-value-comparison',
     'map-without-explicit-strict',
     'module-import-not-at-top-of-file',
     'mutable-class-default',
-    'no-self-use',
     'pass-statement-stub-body',
-    'raise-vanilla-args',
-    'raise-vanilla-class',
+    'raise-exception-or-base-exception',
+    'raise-exception-with-message',
     'raise-within-try',
     'raise-without-from-inside-except',
-    'redefined-argument-from-local',
-    'redefined-loop-name',
+    'redefined-for-or-with-target',
+    'redefined-parameter-from-local',
     'redundant-numeric-union',
-    'set-attr-with-constant',
+    'setattr-with-constant',
     'str-or-repr-defined-in-stub',
     'stub-body-multiple-statements',
     'subprocess-run-without-check',
-    'too-many-arguments',
     'too-many-boolean-expressions',
     'too-many-branches',
     'too-many-locals',
     'too-many-nested-blocks',
-    'too-many-positional-arguments',
+    'too-many-parameters',
+    'too-many-positional-parameters',
     'too-many-return-statements',
     'too-many-statements',
     'try-consider-else',
@@ -272,7 +270,9 @@ ignore = [
     'unnecessary-encode-utf8',
     'unnecessary-iterable-allocation-for-first-element',
     'unnecessary-placeholder',
+    'unnecessary-positional-str-format-indices',
     'unused-loop-control-variable',
+    'unused-self',
     'unused-unpacked-variable',
     'zip-without-explicit-strict',
 ]
@@ -287,7 +287,7 @@ ignore = [
 "src/calibre/ebooks/{BeautifulSoup,rtf2xml/ParseRtf}.py" = ['invalid-module-name']
 "src/calibre/{rpdb,utils/ipython}.py" = ['T1']
 "src/calibre/type_hints.py" = ['typing-only-standard-library-import']
-"src/qt/*.py" = ['I', 'blank-lines-top-level']
+"src/qt/*.py" = ['I', 'missing-blank-lines-before-top-level-definition']
 "src/qt/*.pyi" = ['I']
 "{manual,setup}/*" = ['ANN']
 "src/{odf,qt}/*" = ['ANN']
