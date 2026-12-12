@@ -3643,7 +3643,7 @@ class Cache:
             table = f.table
             lm = getattr(table, 'link_map', None)
             if lm is not None:
-                return lm.get(item_id)
+                return lm.get(item_id) or None
 
     _link_for = link_for
 

@@ -1342,6 +1342,11 @@ class WritingTest(BaseTest):
         cache.set_link_map('tags', links)
         links2 = cache.get_link_map('tags')
         self.assertDictEqual(links2, links, 'tags link dict mismatch')
+        foo_id = cache.get_item_id('tags', 'foo')
+        self.assertEqual(cache.link_for('tags', foo_id), 'url')
+        cache.set_link_map('tags', {'foo': ''})
+        self.assertIsNone(cache.link_for('tags', foo_id))
+        cache.set_link_map('tags', links)
 
         # Check getting links for a book and that links are correct
         cache.set_field('publisher', {1: 'random'})
