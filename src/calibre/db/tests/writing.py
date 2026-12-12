@@ -1241,6 +1241,12 @@ class WritingTest(BaseTest):
         cache.restore_annotations(1, list(opf.read_annotations()))
         amap = cache.annotations_map_for_book(1, 'moo')
         self.assertEqual([x[0] for x in annot_list], map_as_list(amap))
+        # annotations with removed set to false are counted as active
+        self.assertEqual(2, cache.annotation_count_for_book(1))
+        cache.set_annotations_for_book(2, 'moo', [a(type='bookmark', title='b', removed=False)])
+        self.assertEqual(1, cache.annotation_count_for_book(2))
+        cache.set_annotations_for_book(2, 'moo', [a(type='bookmark', title='b', removed=True)])
+        self.assertEqual(0, cache.annotation_count_for_book(2))
 
         # Test merged highlights are sorted by position in the book
         from calibre.db.annotations import merge_annot_lists

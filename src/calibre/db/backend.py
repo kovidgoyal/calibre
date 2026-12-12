@@ -3198,7 +3198,7 @@ class DB:
         for (count,) in self.execute(
             '''
                  SELECT count(id) FROM annotations
-                 WHERE book=? AND json_extract(annot_data, '$.removed') IS NULL
+                 WHERE book=? AND COALESCE(json_extract(annot_data, '$.removed'), 0) = 0
                  ''',
             (book_id,),
         ):
