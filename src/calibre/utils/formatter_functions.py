@@ -3368,8 +3368,10 @@ class BuiltinSetGlobals(BuiltinFormatterFunction):
             r'''
 ``set_globals(id[=expression] [, id[=expression]]*)`` -- Sets `global
 variables` that can be passed into the formatter.[/] The globals are given the name
-of the ``id`` passed in. The value of the ``id`` is used unless an expression is
-provided.
+of the ``id`` passed in. If a local variable named ``id`` exists then its value is
+stored in the global, even if the value is empty. Otherwise the ``expression``
+is evaluated and its result is stored. If there is no expression then the
+global is set to the empty string.
 '''
         )
 
