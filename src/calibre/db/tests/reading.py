@@ -411,6 +411,12 @@ class ReadingTest(BaseTest):
         self.assertEqual(cache.search('identifiers:~^is:true'), {1})
         self.assertEqual(cache.search('identifiers:~^is:false'), {2, 3})
         self.assertEqual(cache.search('identifiers:isbn:false'), {2, 3})
+        # An explicit prefix matches true/false as values
+        cache.set_field('identifiers', {1: {'test': 'false'}, 2: {'test': 'true'}, 3: {}})
+        self.assertEqual(cache.search('identifiers:=test:=false'), {1})
+        self.assertEqual(cache.search('identifiers:=test:=true'), {2})
+        self.assertEqual(cache.search('identifiers:test:~^true$'), {2})
+        self.assertEqual(cache.search('identifiers:test:true'), {1, 2})
         cache.set_field('identifiers', orig_ids)
 
         # Numeric/rating searches with relops in the old db were incorrect, so

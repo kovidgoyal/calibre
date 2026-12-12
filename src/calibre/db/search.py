@@ -515,7 +515,9 @@ class KeyPairSearch:  # {{{
             keyq = keyq_mkind = ''
             valq_mkind, valq = _matchkind(query)
 
-        if valq in {'true', 'false'}:
+        # Only a bare true or false is a presence test, an explicit = or ~
+        # prefix means the user wants to match the value itself
+        if valq_mkind == CONTAINS_MATCH and valq in {'true', 'false'}:
             found: set[int] = set()
             if keyq and keyq_mkind == REGEXP_MATCH:
                 for val, book_ids in field_iter():
