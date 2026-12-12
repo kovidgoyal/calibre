@@ -1698,6 +1698,10 @@ class Structure(BaseTest):
         self.assertEqual(ids_without_alt(), [])
         self.assertEqual([u.alt for u in image_uses(c)], ['', '', 'New', 'Cover', 'Shape', 'Dot', 'Referenced'])
 
+        # A title other elements refer to is not changed, a new title is added instead
+        set_alt_text(c, {('a.html', 6): 'Changed'})
+        self.assertEqual([(t.get('id'), t.text) for t in svg_elem('s6')], [(None, 'Changed'), ('t6', 'Referenced'), (None, 'Other')])
+        self.assertEqual(image_uses(c)[-1].alt, 'Changed')
         # Removing a description keeps titles other elements may refer to
         set_alt_text(c, {('a.html', 6): None, ('a.html', 2): None})
         s6 = svg_elem('s6')

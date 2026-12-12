@@ -291,6 +291,18 @@ def remove_decorative_markup(elem: etree._Element) -> bool:
     return changed
 
 
+def is_referenced(elem: etree._Element) -> bool:
+    "Whether elem is referred to by aria-labelledby or aria-describedby of some element"
+    elem_id = elem.get('id')
+    if not elem_id:
+        return False
+    for x in elem.getroottree().getroot().iter('*'):
+        for attr in ('aria-labelledby', 'aria-describedby'):
+            if elem_id in (x.get(attr) or '').split():
+                return True
+    return False
+
+
 def set_svg_alt_text(svg: etree._Element, alt: str | None, ids: ElementsById) -> bool:
     """
     Set the description of an SVG image, as for set_alt_text(). The existing
@@ -334,7 +346,15 @@ def set_svg_alt_text(svg: etree._Element, alt: str | None, ids: ElementsById) ->
         # Change the title that is used as the description, so that it and
         # the tooltip that reading systems may show for it are not left stale
         title = next((t for t in titles if normalize_text(''.join(t.itertext()))), titles[0])
-        set_text(title, alt)
+        if is_referenced(title):
+            # The title is used as the description of other elements as well,
+            # so leave it alone and add a new title before it
+            ntitle = svg.makeelement(SVG_TITLE)
+            ntitle.text = alt
+            ntitle.tail = title.tail
+            title.addprevious(ntitle)
+        else:
+            set_text(title, alt)
     elif not has_label:
         # A <title> is used rather than aria-label as it is valid in EPUB 2 as well
         title = svg.makeelement(SVG_TITLE)
