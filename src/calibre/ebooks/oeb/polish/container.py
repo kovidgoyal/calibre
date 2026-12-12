@@ -811,7 +811,10 @@ class Container(ContainerBase):  # {{{
         """
         Return the raw data corresponding to the file specified by name
 
-        :param decode: If True and the file has a text based MIME type, decode it and return a unicode object instead of raw bytes.
+        :param decode: If True and the file is an HTML file, a stylesheet, plain text (:code:`text/plain`) or
+            XML (a MIME type ending in :code:`+xml` or :code:`/xml`), decode it and return a unicode object instead of raw bytes.
+            Other files, including other text based MIME types such as :code:`text/javascript` and :code:`text/csv`, are
+            always returned as bytes.
         :param normalize_to_nfc: If True the returned unicode object is normalized to the NFC normal form as is required for the EPUB and AZW3 file formats.
         """
         with self.open(name) as nf:
