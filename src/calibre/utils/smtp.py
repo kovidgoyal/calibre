@@ -209,8 +209,10 @@ def sendmail(
     from email.message import Message
 
     if relay is None:
+        ans = None
         for x in to:
-            return sendmail_direct(from_, x, msg, timeout, localhost, verbose)
+            ans = sendmail_direct(from_, x, msg, timeout, localhost, verbose)
+        return ans
     port = int(port)
     if port < 0:
         port = 25 if encryption != 'SSL' else 465
