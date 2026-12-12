@@ -19,7 +19,7 @@ class Options:
     test = False
     username = password = None
     lrf = False
-    recipe_specific_option = None
+    recipe_specific_option: list[str] | None = None
 
     def __init__(self) -> None:
         self.output_profile = next(p for p in output_profiles() if p.short_name == 'default')
@@ -108,6 +108,23 @@ class TestRecipeDownload(unittest.TestCase):
             root = oeb.manifest.hrefs['feed_0/article_0/index.html'].data
             hrefs = [a.get('href') for a in root.xpath('//*[local-name()="p"]/*[local-name()="a"]')]
             self.assertEqual(hrefs[:2], ['../article_1/index.html#note', '../article_1/index.html'])
+
+    def test_recipe_specific_options_in_get_browser(self) -> None:
+        seen = []
+
+        class Recipe(BasicNewsRecipe):
+            title = 'Options'
+            recipe_specific_options = {'edition': {'short': 'Edition', 'default': 'current'}}
+
+            def get_browser(self, *args: object, **kwargs: object) -> object:
+                seen.append(self.recipe_specific_options['edition'])
+                return super().get_browser(*args, **kwargs)
+
+        opts = Options()
+        Recipe(opts, Log(level=Log.ERROR), lambda *a: None)  # ty: ignore[invalid-argument-type]
+        opts.recipe_specific_option = ['edition:2030-11-30']
+        Recipe(opts, Log(level=Log.ERROR), lambda *a: None)  # ty: ignore[invalid-argument-type]
+        self.assertEqual(seen, ['current', '2030-11-30'])
 
 
 def find_tests() -> unittest.TestSuite:

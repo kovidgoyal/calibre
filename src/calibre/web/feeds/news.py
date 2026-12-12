@@ -1104,6 +1104,21 @@ class BasicNewsRecipe(Recipe):
             if self.needs_subscription != 'optional':
                 raise ValueError(_('The "%s" recipe needs a username and password.') % self.title)
 
+        # Resolve the recipe specific options before calling get_browser() so that it can use them
+        self.recipe_specific_options_metadata = rso = self.recipe_specific_options or {}
+        self.recipe_specific_options = {k: rso[k]['default'] for k in rso if 'default' in rso[k]}
+        for x in options.recipe_specific_option or ():
+            k, sep, v = x.partition(':')
+            if not sep:
+                raise ValueError(f'{x} is not a valid recipe specific option')
+            if k not in rso:
+                raise KeyError(f'{k} is not an option supported by: {self.title}')
+            self.recipe_specific_options[k] = v
+        if self.recipe_specific_options:
+            log('Recipe specific options:')
+            for k, v in self.recipe_specific_options.items():
+                log(' ', f'{k} = {v}')
+
         self.browser = self.get_browser()
         self.image_map, self.image_counter = {}, 1
         self.css_map = {}
@@ -1168,19 +1183,6 @@ class BasicNewsRecipe(Recipe):
         self.failed_downloads = []
         self.partial_failures = []
         self.aborted_articles = []
-        self.recipe_specific_options_metadata = rso = self.recipe_specific_options or {}
-        self.recipe_specific_options = {k: rso[k]['default'] for k in rso if 'default' in rso[k]}
-        for x in options.recipe_specific_option or ():
-            k, sep, v = x.partition(':')
-            if not sep:
-                raise ValueError(f'{x} is not a valid recipe specific option')
-            if k not in rso:
-                raise KeyError(f'{k} is not an option supported by: {self.title}')
-            self.recipe_specific_options[k] = v
-        if self.recipe_specific_options:
-            log('Recipe specific options:')
-            for k, v in self.recipe_specific_options.items():
-                log(' ', f'{k} = {v}')
 
     def _postprocess_html(self, soup: Soup, first_fetch: bool, job_info: tuple[str, int, int, int] | None) -> Soup:
         if self.no_stylesheets:
