@@ -156,9 +156,9 @@ class PDFInput(InputFormatPlugin):
             name='pdf_footer_skip',
             recommended_value=-1,
             help=_(
-                'Skip everything to the specified number of pixels at the bottom of a page.'
+                'Skip everything below the specified vertical position, in pixels, measured from the top of a page.'
                 ' Negative numbers mean auto-detect and remove footers, zero means do not remove footers and positive numbers'
-                ' mean remove footers that appear below that many pixels from the bottom of the page. Works only'
+                ' mean remove footers that start below that many pixels from the top of the page. Works only'
                 ' with the calibre PDF engine.'
             ),
         ),
