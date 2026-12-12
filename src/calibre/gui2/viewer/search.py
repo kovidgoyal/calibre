@@ -548,6 +548,19 @@ def chapter_scope_for_toc_node(toc_data: ToCData, node_id: int) -> ChapterScope 
     return ChapterScope(chapter_node['id'], chapter_node.get('title') or _('Unknown'), spine_indices_for_chapter(toc_data, chapter_node))
 
 
+def near_match_spans(raw: str, word_pats: tuple[RegexPattern, ...], full_pat: RegexPattern) -> Iterator[tuple[int, int]]:
+    pos = 0
+    while (match := full_pat.search(raw, pos)) is not None:
+        text = match.group()
+        start, end = match.span()
+        if all(word_pat.search(text) for word_pat in word_pats):
+            yield start, end
+            pos = end
+        else:
+            # A later word in the rejected candidate can start a valid match
+            pos = start + 1
+
+
 def search_in_name(name: str, search_query: Search, ctx_size: int = 75) -> Iterator[tuple[str, str, str, int]]:
     raw = searchable_text_for_name(name)[0]
 
@@ -555,13 +568,7 @@ def search_in_name(name: str, search_query: Search, ctx_size: int = 75) -> Itera
         word_pats, full_pat = search_query.near_search_data
 
         def miter() -> Iterable[tuple[int, int]]:
-            for match in full_pat.finditer(raw):
-                text = match.group()
-                for word_pat in word_pats:
-                    if not word_pat.search(text):
-                        break
-                else:
-                    yield match.span()
+            return near_match_spans(raw, word_pats, full_pat)
 
     elif search_query.mode == 'regex' or search_query.case_sensitive:
 
@@ -1266,5 +1273,16 @@ def find_tests() -> TestSuite:
             b.chapter = ChapterScope(2, 'two', (0,))
             self.assertNotEqual(a, b)
             self.assertNotEqual(Search('x', 'normal', False, False), Search('x', 'normal', False, False, 'chapter'))
+
+        def test_near_search(self) -> None:
+            def spans(text: str, query: str) -> list[str]:
+                word_pats, full_pat = Search(query, 'near', False, False).near_search_data
+                return [text[s:e] for s, e in near_match_spans(text, word_pats, full_pat)]
+
+            text = 'I like tea and tea is good.'
+            self.assertEqual(spans(text, 'tea good 4'), ['tea is good'])
+            self.assertEqual(spans(text, 'tea good 5'), ['tea is good'])
+            self.assertEqual(spans('tea is good, good is tea', 'tea good 4'), ['tea is good', 'good is tea'])
+            self.assertEqual(spans(text, 'like good 4'), [])
 
     return unittest.TestLoader().loadTestsFromTestCase(SearchScopeTest)
