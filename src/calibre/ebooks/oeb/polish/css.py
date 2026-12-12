@@ -6,8 +6,22 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from kgcss import DeclarationBlock, FontFaceRule, GroupingRule, RuleContainer, RuleType, Select, SelectorError, StyleRule, Stylesheet, is_color, parse_value
+from kgcss import (
+    DeclarationBlock,
+    FontFaceRule,
+    GroupingRule,
+    RuleContainer,
+    RuleType,
+    Select,
+    SelectorError,
+    StyleRule,
+    Stylesheet,
+    is_color,
+    parse_value,
+    serialize_string,
+)
 from kgcss.cssom.values import Separator
+from kgcss.selectors import AttributeSelector
 from lxml import etree
 
 from calibre.ebooks.oeb.base import OEB_DOCS, OEB_STYLES, XHTML
@@ -605,11 +619,34 @@ def add_stylesheet_links(container: Container, name: str, text: str | bytes) -> 
     return serialize(root, 'text/html')
 
 
+def rename_class_in_attribute_selectors(rule: StyleRule, old_name: str, new_name: str) -> bool:
+    "Rename a class in attribute selectors of the form [class~=old_name] in the selectors of rule"
+    texts = []
+    changed = False
+    for sel in rule.selectors:
+        text = sel.text
+        matches = [
+            n
+            for n in sel.walk()
+            if isinstance(n, AttributeSelector) and n.namespace is None and n.name.lower() == 'class' and n.operator == '~=' and n.value == old_name
+        ]
+        for n in sorted(matches, key=lambda n: n.span[0], reverse=True):
+            start, end = n.span
+            text = text[:start] + '[class~=' + serialize_string(new_name) + (f' {n.case}' if n.case else '') + ']' + text[end:]
+            changed = True
+        texts.append(text)
+    if changed:
+        rule.selector_text = ', '.join(texts)
+    return changed
+
+
 def rename_class_in_sheet(sheet: Stylesheet, old_name: str, new_name: str) -> bool:
     "Rename a class in the selectors of the style rules of sheet, at any depth"
     changed = False
     for rule in sheet.iter_rules(RuleType.STYLE):
         if rule.selectors.rename_classes({old_name: new_name}):
+            changed = True
+        if rename_class_in_attribute_selectors(rule, old_name, new_name):
             changed = True
     return changed
 

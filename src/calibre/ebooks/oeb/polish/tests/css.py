@@ -118,7 +118,7 @@ class PolishCSS(BaseTest):
         self.assertEqual([p.name for p in style], ['font', 'font-weight'])
 
     def test_filter_and_rename(self) -> None:
-        from calibre.ebooks.oeb.polish.css import filter_css, rename_class, rename_ids_in_css, sort_sheet
+        from calibre.ebooks.oeb.polish.css import filter_css, rename_class, rename_class_in_sheet, rename_ids_in_css, sort_sheet
 
         c = self.container({
             'a.html': html(
@@ -147,6 +147,9 @@ class PolishCSS(BaseTest):
         self.assertTrue(rename_class(c, 'old', '1new'))
         # Whole class names only, escaped as needed
         self.assertEqual(self.style_rules(sheet), ['p.\\31 new, .old-x, #old'])
+        sheet2 = c.parse_stylesheet('p[class~="old"] > a:not([CLASS~=old i]), [class~=old-x], [class*=old], [class=old] {}')
+        self.assertTrue(rename_class_in_sheet(sheet2, 'old', 'new'))
+        self.assertEqual(self.style_rules(sheet2), ['p[class~="new"] > a:not([class~="new" i]), [class~=old-x], [class*=old], [class=old]'])
         self.assertEqual(root.xpath('//*[local-name()="p"]/@class'), ['1new old-x'])
         self.assertTrue(rename_ids_in_css(c, {'old': 'new'}))
         self.assertEqual(self.style_rules(sheet), ['p.\\31 new, .old-x, #new'])
