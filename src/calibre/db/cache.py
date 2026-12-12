@@ -3387,8 +3387,9 @@ class Cache:
                                 traceback.print_exc()
                         else:
                             newvals[book_id] = new_names[0]
-                    # Allow case changes
-                    self._set_field(field, newvals)
+                    # Allow case changes. A case change alters the spelling of
+                    # the item for all books, so include those books as well.
+                    affected_books.update(self._set_field(field, newvals))
                     id_map[old_id] = self._get_item_id(field, new_names[0])
                     if merging and change_index and hasattr(f, 'index_field') and tweaks['series_index_auto_increment'] != 'no_change':
                         for book_id in newvals:

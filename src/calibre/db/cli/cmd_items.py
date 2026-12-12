@@ -121,7 +121,11 @@ Remove one or more items from all books. Authors cannot be removed.
         '-s',
         '--search',
         default=None,
-        help=_('Only change books that match the specified search expression, for example: {}').format('tags:"=Fiction"'),
+        help=_(
+            'Only change books that match the specified search expression, for example: {}. Note that an item has'
+            ' a single spelling across the library, so if the new name differs only in case from an existing item,'
+            ' the case is changed for all books that have that item and they are included in the count of changed books.'
+        ).format('tags:"=Fiction"'),
     )
     return parser
 

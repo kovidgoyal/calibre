@@ -840,7 +840,8 @@ class WritingTest(BaseTest):
         tmap = {v: k for k, v in cache.get_id_map('tags').items()}
         self.assertEqual(cache.rename_items('tags', {tmap['a']: 'r'}, restrict_to_book_ids=()), (set(), {}))
         self.assertEqual(cache.rename_items('tags', {tmap['a']: 'r', tmap['b']: 'q'}, restrict_to_book_ids=(1,))[0], {1})
-        self.assertEqual(cache.rename_items('tags', {tmap['x']: 'X'}, restrict_to_book_ids=(2,))[0], {2})
+        # A case change affects the spelling of the item in all books
+        self.assertEqual(cache.rename_items('tags', {tmap['x']: 'X'}, restrict_to_book_ids=(2,))[0], {2, 3})
         c2 = self.init_cache()
         for c in (cache, c2):
             self.assertEqual(c.field_for('tags', 1), ('r', 'q', 'c'))
