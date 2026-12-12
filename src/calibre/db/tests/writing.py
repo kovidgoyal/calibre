@@ -857,6 +857,13 @@ class WritingTest(BaseTest):
         cache.set_custom_column_metadata(num, is_editable=False)
         self.assertFalse(cache.backend.custom_field_metadata(num=num)['editable'])
         cache.close()
+        cache = self.init_cache()
+        self.assertRaises(ValueError, cache.create_custom_column, 'book_index', 'BI', 'text', False)
+        self.assertRaises(ValueError, cache.set_custom_column_metadata, num, label='ce_index')
+        cache.close()
+        cache = self.init_cache()
+        self.assertNotIn('book_index', cache.backend.custom_column_label_map)
+        cache.close()
 
     # }}}
 

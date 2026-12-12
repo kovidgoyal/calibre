@@ -1601,6 +1601,8 @@ class DB:
             self.execute('UPDATE custom_columns SET name=? WHERE id=?', (name, num))
             changed = True
         if label is not None:
+            if label.endswith('_index'):
+                raise ValueError(_('The label must not end with _index, as such names are reserved for the index of a series column'))
             old_label = cast('str | None', self.conn.get('SELECT label FROM custom_columns WHERE id=?', (num,), all=False))
             self.execute('UPDATE custom_columns SET label=? WHERE id=?', (label, num))
             changed = True
@@ -1627,6 +1629,8 @@ class DB:
             raise ValueError(_('No label was provided'))
         if re.match(r'^\w*$', label) is None or not label[0].isalpha() or label.lower() != label:
             raise ValueError(_('The label must contain only lower case letters, digits and underscores, and start with a letter'))
+        if label.endswith('_index'):
+            raise ValueError(_('The label must not end with _index, as such names are reserved for the index of a series column'))
         if datatype not in CUSTOM_DATA_TYPES:
             raise ValueError(f'{datatype!r} is not a supported data type')
         normalized = datatype not in ('datetime', 'comments', 'int', 'bool', 'float', 'composite')
