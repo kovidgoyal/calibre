@@ -83,5 +83,16 @@ class TestFetchEbookMetadata(unittest.TestCase):
         self.assertEqual(sorted(calls), [('Provider A', 'cover'), ('Provider A', 'identify')])
 
 
+class TestSourceUtilities(unittest.TestCase):
+    def test_title_tokens(self) -> None:
+        source = FakeSource(None)
+        title = 'The Moon, Stars: Night! (2020)'
+        self.assertEqual(list(source.get_title_tokens(title)), ['Moon', 'Stars', 'Night'])
+        self.assertEqual(list(source.get_title_tokens(title, strip_joiners=False)), ['The', 'Moon', 'Stars', 'Night'])
+        self.assertEqual(list(source.get_title_tokens('Blue-Green 1,000 「Moon」')), ['Blue-Green', '1000', 'Moon'])
+
+
 def find_tests() -> unittest.TestSuite:
-    return unittest.defaultTestLoader.loadTestsFromTestCase(TestFetchEbookMetadata)
+    ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestFetchEbookMetadata)
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestSourceUtilities))
+    return ans
