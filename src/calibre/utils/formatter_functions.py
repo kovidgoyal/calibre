@@ -871,9 +871,10 @@ class BuiltinRawField(BuiltinFormatterFunction):
         return translate_ffml(
             r'''
 ``raw_field(lookup_name [, optional_default])`` -- returns the metadata field
-named by ``lookup_name`` without applying any formatting.[/] It evaluates and
-returns the optional second argument ``optional_default`` if the field's value
-is undefined (``None``). The ``$$`` prefix can be used instead of the function,
+named by ``lookup_name`` without applying any formatting.[/] It returns the
+optional second argument ``optional_default`` if the field's value is undefined
+(``None``). Note that ``optional_default`` is always evaluated, even if the field
+has a value. The ``$$`` prefix can be used instead of the function,
 as in ``$$pubdate``.
 '''
         )
