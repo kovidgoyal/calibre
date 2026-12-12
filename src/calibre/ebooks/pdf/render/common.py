@@ -45,9 +45,9 @@ _BW, _BH = (25 * cm, 35.3 * cm)
 B6 = (_BW * 0.5, _BH * 0.5)
 B5 = (_BH * 0.5, _BW)
 B4 = (_BW, _BH)
-B3 = (_BH * 2, _BW)
+B3 = (_BH, _BW * 2)
 B2 = (_BW * 2, _BH * 2)
-B1 = (_BH * 4, _BW * 2)
+B1 = (_BH * 2, _BW * 4)
 B0 = (_BW * 4, _BH * 4)
 
 PAPER_SIZES = {k: globals()[k.upper()] for k in ('a0 a1 a2 a3 a4 a5 a6 b0 b1 b2 b3 b4 b5 b6 letter legal').split()}
