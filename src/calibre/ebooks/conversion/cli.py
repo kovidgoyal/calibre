@@ -268,7 +268,13 @@ def add_pipeline_options(parser: OptionParser, plumber: Plumber) -> None:
         (
             _('SEARCH AND REPLACE'),
             (
-                _('Modify the document text and structure using user defined patterns.'),
+                _(
+                    'Modify the document text and structure using user defined patterns.'
+                    ' The rules from %(file)s are run first, in the order they appear in the file.'
+                    ' Then the numbered rules are run in the order 3, 2, 1, regardless of their'
+                    ' position on the command line. Each rule acts on the result of the preceding rules.'
+                )
+                % dict(file='--search-replace'),
                 [
                     'sr1_search',
                     'sr1_replace',
