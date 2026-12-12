@@ -4147,15 +4147,18 @@ A query string is a series of items where each item looks like ``query_name=quer
 where ``query_value`` is URL-encoded as instructed. The query items are separated by
 ``'&'`` (ampersand) characters.[/]
 
-If ``how_to_encode`` is ``0`` then ``query_value`` is encoded and spaces are replaced
-with ``'+'`` (plus) signs. If ``how_to_encode`` is ``1`` then ``query_value`` is
-encoded with spaces replaced by ``%20``. If ``how_to_encode`` is ``2`` then ``query_value``
-is returned unchanged; no encoding is done and spaces are not replaced. If you want
+Leading and trailing whitespace is first removed from ``query_value``, then it is
+encoded as follows. If ``how_to_encode`` is ``0`` then ``query_value`` is encoded and spaces
+are replaced with ``'+'`` (plus) signs. If ``how_to_encode`` is ``1`` then ``query_value`` is
+encoded with spaces replaced by ``%20``. If ``how_to_encode`` is ``2`` then no further
+encoding is done and spaces are not replaced. If you need to preserve leading or
+trailing spaces, encode the value yourself with :ref:`encode_for_url` and use
+``how_to_encode`` of ``2``. If you want
 ``query_value`` not to be encoded but spaces to be replaced then use the :ref:`re`
 function, as in ``re($series, ' ', '%20')``
 
 You use this function if you need specific control over how the parts of the
-query string are constructed. You could then use the resultingquery string in
+query string are constructed. You could then use the resulting query string in
 :ref:`make_url_extended`, as in
 [CODE]
 make_url_extended(
