@@ -3,6 +3,7 @@
 
 import copy
 import os
+import re
 import traceback
 from collections import OrderedDict
 from typing import TYPE_CHECKING, NamedTuple, cast, overload
@@ -22,6 +23,7 @@ from calibre.utils.icu import collation_order_for_partitioning, contains, lower,
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import upper as icu_upper
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import escape_search_value
 from calibre.utils.serialize import json_dumps, json_loads
 
 if TYPE_CHECKING:
@@ -2399,6 +2401,13 @@ class TagsModel(QAbstractItemModel):  # {{{
                         if tag in nodes_seen:
                             continue
                         nodes_seen.add(tag)
+                        if name.startswith('.') and not add_colon and not node.is_gst and category != 'search':
+                            # A leading period in an equality search means a
+                            # hierarchical search, so use an anchored regular
+                            # expression to match the name literally
+                            pat = '^' + re.escape(name) + (f'(?:{re.escape(self.hierarchy_separator(tag.category))}|$)' if use_prefix else '$')
+                            ans.append(f'{prefix}{category}:"~{escape_search_value(pat)}"')
+                            continue
                         n = name.replace(r'"', r'\"')
                         if name.startswith('.'):
                             n = '.' + n
