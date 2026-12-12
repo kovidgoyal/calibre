@@ -516,6 +516,9 @@ Series indices are searchable. For the standard series, the search name is ``ser
 custom series columns, use the column search name followed by _index. For example, to search the indices for a
 custom series column named ``#my_series``, you would use the search name ``#my_series_index``.
 Series indices are numbers, so you can use the relational operators described above.
+Books that are not in a series still have a standard series index (usually 1), so for example ``series_index:1``
+also finds books with no series. To find books numbered 1 in a series use ``series:true and series_index:1``.
+To find books that are not in any series use ``series:false``.
 
 *Saved searches*
 
