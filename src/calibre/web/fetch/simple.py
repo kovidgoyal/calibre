@@ -710,7 +710,9 @@ def option_parser(usage: str | None = None) -> OptionParser:
             'Only links that match this regular expression will be followed. '
             'This option can be specified multiple times, in which case as long '
             'as a link matches any one regexp, it will be followed. By default all '
-            'links are followed.'
+            'links are followed. Relative links are resolved to full URLs before '
+            'matching, the regexp can match anywhere in the URL and matching is case '
+            'insensitive. The starting URL is always downloaded.'
         ),
     )
     parser.add_option(
@@ -724,6 +726,9 @@ def option_parser(usage: str | None = None) -> OptionParser:
             ' long as any regexp matches a link, it will be ignored. By'
             ' default, no links are ignored. If both filter regexp and match'
             ' regexp are specified, then filter regexp is applied first.'
+            ' Relative links are resolved to full URLs before matching, the'
+            ' regexp can match anywhere in the URL and matching is case'
+            ' insensitive. The starting URL is always downloaded.'
         ),
     )
     parser.add_option(
