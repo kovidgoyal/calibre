@@ -390,9 +390,16 @@ class MTP_DEVICE(BASE):
             count += 1
             relpath = mtp_file.mtp_relpath
             idx = relpath_cache.get(relpath, None)
+            # lpath preserves the case reported by the device, comparisons use
+            # the lower cased mtp_relpath
+            lpath = '/'.join(mtp_file.full_path[1:])
             if idx is not None:
                 cached_metadata = bl[idx]
                 del relpath_cache[relpath]
+                if cached_metadata.lpath != lpath:
+                    # Migrate caches written with lower cased lpaths
+                    cached_metadata.lpath = lpath
+                    need_sync = True
                 if cached_metadata.size == mtp_file.size:
                     cached_metadata.datetime = mtp_file.last_modified.timetuple()
                     cached_metadata.path = mtp_file.mtp_id_path
@@ -400,7 +407,7 @@ class MTP_DEVICE(BASE):
                     continue  # No need to update metadata
                 book = cached_metadata
             else:
-                book = Book(sid, '/'.join(relpath))
+                book = Book(sid, lpath)
                 bl.append(book)
 
             need_sync = True
@@ -816,7 +823,7 @@ class MTP_DEVICE(BASE):
             # locations is the list returned by upload_books()
             mtp_file, bl_idx = cast('tuple[FileOrFolder, int]', x)
             bl = booklists[bl_idx]
-            book = Book(mtp_file.storage_id, '/'.join(mtp_file.mtp_relpath), other=mi)
+            book = Book(mtp_file.storage_id, '/'.join(mtp_file.full_path[1:]), other=mi)
             book = bl.add_book(book, replace_metadata=True)
             if book is not None:
                 book.size = mtp_file.size

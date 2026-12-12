@@ -6,11 +6,14 @@ Tests for the MTP driver that do not need a connected device.
 """
 
 import unittest
-from typing import TYPE_CHECKING
+from io import BytesIO
+from typing import IO, TYPE_CHECKING
 from unittest.mock import patch
 
+from calibre.devices.mtp.books import Book, BookList, JSONCodec
 from calibre.devices.mtp.driver import MTP_DEVICE, UploadProgress
 from calibre.devices.mtp.filesystem_cache import FilesystemCache
+from calibre.ebooks.metadata.book.base import Metadata
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -131,9 +134,83 @@ class TestDeleteBooks(unittest.TestCase):
         self.assertEqual(dev.deleted_paths, ['documents/one.azw3'])
 
 
+class FakeMetadataDevice(FakeKindle):
+    """A non-Kindle MTP device with an in-memory metadata.calibre"""
+
+    def __init__(self, paths: Sequence[str], cached_lpaths: Sequence[str]) -> None:
+        FakeKindle.__init__(self, (*paths, 'metadata.calibre'))
+        self.current_vid = 0x1234
+        self._main_id = self.STORAGE_ID
+        self.driveinfo = {'main': {}}
+        self.metadata_reads: list[str] = []
+        bl = BookList(self.STORAGE_ID)
+        for lpath in cached_lpaths:
+            b = Book(self.STORAGE_ID, lpath, other=Metadata('Cached'))
+            b.size = 0
+            bl.append(b)
+        stream = BytesIO()
+        JSONCodec().encode_to_file(stream, bl)
+        self.metadata_cache: bytes | None = stream.getvalue()
+        self.cache_written = False
+
+    def get_mtp_file(self, f: FileOrFolder, stream: IO[bytes] | None = None, callback: object = None) -> BytesIO:
+        assert f.name == 'metadata.calibre' and self.metadata_cache is not None
+        return BytesIO(self.metadata_cache)
+
+    def put_calibre_file(self, storage: FileOrFolder, key: str, stream: IO[bytes], size: int) -> None:
+        self.metadata_cache = stream.read()
+        self.cache_written = True
+
+    def read_file_metadata(self, mtp_file: FileOrFolder) -> Metadata:
+        self.metadata_reads.append('/'.join(mtp_file.full_path[1:]))
+        return Metadata('Read')
+
+
+class TestMetadataCache(unittest.TestCase):
+    def test_lpath_case_is_preserved(self) -> None:
+        from calibre.utils import icu
+
+        orig_locale = icu._locale
+        # The Turkish locale lower cases I to dotless i, which must not break
+        # matching of cached entries
+        icu.change_locale('tr')
+        try:
+            self.do_test_lpath_case_is_preserved()
+        finally:
+            icu.change_locale(orig_locale)
+
+    def do_test_lpath_case_is_preserved(self) -> None:
+        path = 'Books/Index/My Book.epub'
+        # A cache with lower cased lpaths, as written by older calibre, still
+        # matches and is migrated to the case reported by the device
+        dev = FakeMetadataDevice((path,), (path.lower(),))
+        bl = dev.books()
+        self.assertEqual(dev.metadata_reads, [])
+        self.assertEqual([(b.lpath, b.title) for b in bl], [(path, 'Cached')])
+        self.assertTrue(dev.cache_written)
+        # The migrated cache is stable
+        dev.cache_written = False
+        bl = dev.books()
+        self.assertFalse(dev.cache_written)
+        self.assertEqual([(b.lpath, b.title) for b in bl], [(path, 'Cached')])
+
+        # Books not in the cache get the case reported by the device
+        dev = FakeMetadataDevice((path,), ())
+        self.assertEqual([b.lpath for b in dev.books()], [path])
+        self.assertEqual(dev.metadata_reads, [path])
+
+        # Uploaded books replace an existing entry that differs only in case
+        dev = FakeMetadataDevice((path,), ())
+        bl = BookList(dev.STORAGE_ID)
+        bl.append(Book(dev.STORAGE_ID, path.lower(), other=Metadata('Old')))
+        dev.add_books_to_metadata([(dev.book(path), 0)], [Metadata('New')], [bl])
+        self.assertEqual([(b.lpath, b.title) for b in bl], [(path, 'New')])
+
+
 def find_tests() -> unittest.TestSuite:
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestUploadProgress)
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestDeleteBooks))
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestMetadataCache))
     return ans
 
 
