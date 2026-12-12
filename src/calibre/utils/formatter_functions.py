@@ -3030,7 +3030,8 @@ program:
     for t in $tags:
         l = get_link('tags', t);
         if l then
-            ans = list_join(', ', ans, ',', t & ':' & get_link('tags', t), ',')
+            if ans then ans = ans & ', ' fi;
+            ans = ans & t & ':' & l
         fi
     rof;
 ans
