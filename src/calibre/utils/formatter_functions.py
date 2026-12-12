@@ -809,8 +809,8 @@ Example:
 [/CODE]
 is equivalent to:
 [CODE]
-    var_0 = 'one'
-    var_1 = 'two'
+    var_0 = 'one';
+    var_1 = 'two';
     var_2 = 'foo'
 [/CODE]
 '''
