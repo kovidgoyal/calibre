@@ -100,7 +100,7 @@ Searching
 .. image:: images/sg_search.jpg
     :align: center
 
-The easiest way to search for genres is using the Tag browser, clicking on the genre you wish to see. Clicking on a genre with children will show you books with that genre and all child genres. However, this might bring up a question. Just because a genre has children doesn't mean that it isn't a genre in its own right. For example, a book can have the genre "History" but not "History.Military". How do you search for books with only "History"?
+The easiest way to search for genres is using the Tag browser, clicking on the genre you wish to see. With the default search order, clicking a genre name once finds books assigned that exact genre. Clicking it again includes all its sub-genres. If books are assigned only to sub-genres, the first click can find no books. This is because a genre with children is still a genre in its own right. For example, a book can have the genre "History" but not "History.Military".
 
 The Tag browser search mechanism knows if an item has children. If it does, clicking on the item cycles through 5 searches instead of the normal three. The first is the normal green plus, which shows you books with that genre only (e.g., History). The second is a doubled plus (shown above), which shows you books with that genre and all sub-genres (e.g., History and History.Military). The third is the normal red minus, which shows you books without that exact genre. The fourth is a doubled minus, which shows you books without that genre or sub-genres. The fifth is back to the beginning, no mark, meaning no search.
 
