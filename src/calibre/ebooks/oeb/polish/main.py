@@ -162,7 +162,10 @@ upgrades EPUB 2 books to EPUB 3 books.</p>
 '''),
     'add_soft_hyphens': _('''\
 <p>Add soft hyphens to all words in the book. This allows the book to be rendered
-better when the text is justified, in readers that do not support hyphenation.</p>
+better when the text is justified, in readers that do not support hyphenation.
+Words are only hyphenated if a hyphenation dictionary is available for their
+language, which is the language of the book unless specified in the text with the
+lang attribute. Text in some tags, such as pre and code, is not hyphenated.</p>
 '''),
     'remove_soft_hyphens': _('''\
 <p>Remove soft hyphens from all text in the book.</p>
