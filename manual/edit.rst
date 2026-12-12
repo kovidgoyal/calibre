@@ -595,6 +595,15 @@ the :guilabel:`Compare` button. The :guilabel:`Revert to` button restores the
 book to the selected checkpoint, undoing all changes since that checkpoint was
 created.
 
+Note that checkpoints are temporary. They are not saved with the book, so when
+you close the book and open it again, you start with a new, empty list of
+checkpoints. The editor keeps at most 100 states in the list, including the
+current state, older checkpoints, whether created by you or automatically, are
+discarded once this limit is reached. Also, if you revert to a checkpoint and
+then create a new checkpoint, all checkpoints that came after the one you
+reverted to are discarded. To keep a version of the book for later use, save a
+copy of it with :guilabel:`File->Save a copy`.
+
 The Live preview panel
 ------------------------
 
