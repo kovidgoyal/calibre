@@ -162,7 +162,11 @@ class PDFOutput(OutputFormatPlugin):
             name='pdf_page_margin_left',
             recommended_value=72.0,
             level=OptionRecommendation.LOW,
-            help=_('The size of the left page margin, in pts. Default is 72pt. Overrides the common left page margin setting.'),
+            help=_(
+                'The size of the left page margin, in pts. Default is 72pt. Overrides the common left page margin setting, unless set to zero.'
+                ' Note that the common left margin is still applied to the body of the text, in addition to this page margin.'
+                ' To have only this page margin, set the common left margin to zero.'
+            ),
         ),
         OptionRecommendation(
             name='pdf_page_margin_top',
@@ -174,7 +178,11 @@ class PDFOutput(OutputFormatPlugin):
             name='pdf_page_margin_right',
             recommended_value=72.0,
             level=OptionRecommendation.LOW,
-            help=_('The size of the right page margin, in pts. Default is 72pt. Overrides the common right page margin setting, unless set to zero.'),
+            help=_(
+                'The size of the right page margin, in pts. Default is 72pt. Overrides the common right page margin setting, unless set to zero.'
+                ' Note that the common right margin is still applied to the body of the text, in addition to this page margin.'
+                ' To have only this page margin, set the common right margin to zero.'
+            ),
         ),
         OptionRecommendation(
             name='pdf_page_margin_bottom',

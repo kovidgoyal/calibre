@@ -571,7 +571,8 @@ class Plumber:
                     'Setting this to less than zero will cause no margin to be set '
                     '(the margin setting in the original document will be preserved). '
                     'Note: Page oriented formats such as PDF and DOCX have their own'
-                    ' margin settings that take precedence.'
+                    ' margin settings that take precedence. However, for PDF output, this margin'
+                    ' is still applied to the text, in addition to the PDF page margin.'
                 ),
             ),
             OptionRecommendation(
@@ -583,7 +584,8 @@ class Plumber:
                     'Setting this to less than zero will cause no margin to be set '
                     '(the margin setting in the original document will be preserved). '
                     'Note: Page oriented formats such as PDF and DOCX have their own'
-                    ' margin settings that take precedence.'
+                    ' margin settings that take precedence. However, for PDF output, this margin'
+                    ' is still applied to the text, in addition to the PDF page margin.'
                 ),
             ),
             OptionRecommendation(
