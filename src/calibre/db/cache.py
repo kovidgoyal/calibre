@@ -2004,7 +2004,7 @@ class Cache:
                         path to the temp file
         :param preserve_filename: If True and returning a path the filename is
                                   the same as that used in the library. Note that using
-                                  this means that repeated calls yield the same
+                                  this means that repeated calls for the same book yield the same
                                   temp file (which is re-created each time)
         """
         fmt = (fmt or '').upper()
@@ -2017,13 +2017,12 @@ class Cache:
                     except Exception:
                         return None
                     fname += ext
+                    library_id = self.library_id
 
-                bd = base_dir()
-                d = os.path.join(bd, 'format_abspath')
-                try:
-                    os.makedirs(d)
-                except Exception:
-                    pass
+                # Use a separate folder per book, so that formats of different
+                # books with the same file name do not overwrite each other
+                d = os.path.join(base_dir(), 'format_abspath', library_id, str(book_id))
+                os.makedirs(d, exist_ok=True)
                 ret = os.path.join(d, fname)
                 try:
                     if not self.copy_format_to(book_id, fmt, ret):

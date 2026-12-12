@@ -856,6 +856,15 @@ class ReadingTest(BaseTest):
                     self.assertEqual(old, f.read(), 'Failed to read format as path')
                 with open(cache.format(book_id, fmt, as_path=True), 'rb') as f:
                     self.assertEqual(old, f.read(), 'Failed to read format as path')
+        # Formats of different books with the same file name must not share a path
+        cache.set_field('title', {2: cache.field_for('title', 1)})
+        cache.set_field('authors', {2: cache.field_for('authors', 1)})
+        p1 = cache.format(1, 'FMT1', as_path=True, preserve_filename=True)
+        p2 = cache.format(2, 'FMT1', as_path=True, preserve_filename=True)
+        self.assertEqual(os.path.basename(p1), os.path.basename(p2))
+        self.assertNotEqual(p1, p2)
+        with open(p1, 'rb') as f:
+            self.assertEqual(cache.format(1, 'FMT1'), f.read())
 
         buf = BytesIO()
         self.assertRaises(
