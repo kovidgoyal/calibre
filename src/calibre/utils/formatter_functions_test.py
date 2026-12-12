@@ -123,6 +123,21 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.assertIn('In encode_for_url the second argument', r)
         self.ae(SafeFormat().safe_format("program: encode_for_url('a b', 1)", mi, 'TEMPLATE ERROR', mi), 'a%20b')
 
+    def test_format_number_large_integers(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        self.ae(t("program: format_number('9007199254740993', 'd')"), '9007199254740993')
+        self.ae(t("program: format_number('1234567890123456789', '{0:,d}')"), '1,234,567,890,123,456,789')
+        self.ae(t("program: format_number('3.0', 'd')"), '3')
+        self.ae(t("program: format_number('3.6', 'd')"), '')
+        self.ae(t("program: format_number('3.6', '.2f')"), '3.60')
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)

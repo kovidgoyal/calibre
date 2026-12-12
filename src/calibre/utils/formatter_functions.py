@@ -1742,7 +1742,11 @@ Python[/URL] documentation for more examples. Returns the empty string if format
             return template.format(v1)
         except Exception:
             pass
-        try:  # Try formatting the value as an int
+        try:  # Try formatting the value as an int, without the precision lost by float()
+            return template.format(int(val))
+        except Exception:
+            pass
+        try:  # Try formatting the value as an integral float, such as 3.0
             v2 = trunc(v1)
             if v2 == v1:
                 return template.format(v2)
