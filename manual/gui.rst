@@ -150,7 +150,7 @@ Send to device
     3. **Send to card (B)**: The selected books are transferred to the storage card (B) on the e-book reader.
     4. **Send specific format to**: The selected books are transferred to the selected storage location on the device, in the format that you specify.
     5. **Eject device**: Detaches the device from calibre.
-    6. **Set default send to device action**: Allows you to specify which of the options, 1 through 5 above or 7 below, will be the default action when you click the main button.
+    6. **Set default send to device action**: Allows you to specify which of the options, 1 through 4 above or 7 below, will be the default action when you click the main button.
     7. **Send and delete from library**: The selected books are transferred to the selected storage location on the device and then **deleted** from the Library.
     8. **Fetch Annotations (experimental)**: Transfers annotations you may have made on an e-book on your device to the comments metadata of the book in the calibre library.
 
