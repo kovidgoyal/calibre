@@ -151,6 +151,29 @@ class ListCategoriesTest(unittest.TestCase):
         self.assertGreater(longest_line(120), 90)
 
 
+class ListCategoriesRatingTest(BaseTest):
+    def test_list_categories_half_star_ratings(self) -> None:
+        from calibre.db.cli.cmd_list_categories import implementation, main, option_parser
+        from calibre.db.cli.main import get_parser
+
+        cache = self.init_cache()
+        cache.create_custom_column('score', 'Score', 'rating', False, display={'allow_half_stars': True})
+        cache.close()
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+        cache.set_field('#score', {1: 7, 2: 8})
+
+        class DBCtx(StubDBCtx):
+            def run(self, name: str, *args: object) -> object:
+                return implementation(cache, None)
+
+        opts, args = option_parser(get_parser, []).parse_args(['--categories', '#score'])
+        with redirect_stdout(StringIO()) as out:
+            main(opts, args, DBCtx())
+        rows = [line.split() for line in out.getvalue().splitlines()[1:]]
+        self.assertEqual(sorted((r[1], r[3]) for r in rows), [('3.5', '3.5'), ('4', '4')])
+
+
 class SetCustomTest(BaseTest):
     def test_set_custom_append_multiple_values(self) -> None:
         from calibre.db.cli.cmd_set_custom import implementation
@@ -1656,6 +1679,7 @@ def find_tests() -> unittest.TestSuite:
     return unittest.TestSuite((
         loader.loadTestsFromTestCase(PrintCheckLibraryResultsTest),
         loader.loadTestsFromTestCase(ListCategoriesTest),
+        loader.loadTestsFromTestCase(ListCategoriesRatingTest),
         loader.loadTestsFromTestCase(SetCustomTest),
         loader.loadTestsFromTestCase(FTSSearchTest),
         loader.loadTestsFromTestCase(NotesTest),

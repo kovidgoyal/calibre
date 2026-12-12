@@ -162,7 +162,8 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
             is_rating = category_metadata(category)['datatype'] == 'rating'  # ty: ignore[not-subscriptable]
             for tag in category_data[category]:
                 if is_rating:
-                    tag.name = str(len(tag.name))
+                    # The name is a string of stars, where the last one can be a half star
+                    tag.name = fmtr(len(tag.name) - 0.5 * tag.name.count('⯨'))
                 data.append({
                     'category': category,
                     'tag_name': tag.name,
