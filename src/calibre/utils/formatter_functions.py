@@ -2507,6 +2507,9 @@ class BuiltinListDifference(BuiltinFormatterFunction):
 from ``list1`` any item found in ``list2``[/] using a case-insensitive comparison.
 The items in ``list1`` and ``list2`` are separated by ``separator``, as are the
 items in the returned list.
+The returned list keeps the order of the items in ``list1``. Repeated items in
+``list1`` are removed using a case-sensitive comparison, keeping the first one,
+so items that differ only in case are all kept.
 '''
         )
 
@@ -2536,6 +2539,9 @@ class BuiltinListIntersection(BuiltinFormatterFunction):
 from ``list1`` any item not found in ``list2``[/] using a case-insensitive
 comparison. The items in ``list1`` and ``list2`` are separated by ``separator``, as
 are the items in the returned list.
+The returned list keeps the order of the items in ``list1``. Repeated items in
+``list1`` are removed using a case-sensitive comparison, keeping the first one,
+so items that differ only in case are all kept.
 '''
         )
 
