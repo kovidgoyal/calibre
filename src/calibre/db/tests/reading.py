@@ -1021,6 +1021,11 @@ class ReadingTest(BaseTest):
             ae(cache.all_field_names('authors', book_ids), frozenset(n for b in book_ids for n in cache.field_for('authors', b)))
             ae(cache.all_field_names('formats', book_ids), frozenset(f for b in book_ids for f in (cache.formats(b) or ())))
         ae(cache.all_field_names('publisher', (3,)), frozenset())
+        for field in ('title', 'author_sort', 'tags', 'series'):
+            ae(cache.field_ids_for(field, 999), (), field)
+            ae(cache.books_for_field(field, 999), set(), field)
+        ae(cache.field_ids_for('title', 1), (1,))
+        ae(cache.books_for_field('title', 1), {1})
         with self.assertRaises(ValueError):
             cache.all_field_names('title', (1,))
         with self.assertRaises(ValueError):

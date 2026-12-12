@@ -1217,7 +1217,10 @@ class Cache:
         no such field, an empty tuple is returned.
         """
         try:
-            return self.fields[name].ids_for_book(book_id)
+            f = self.fields[name]
+            if not f.is_many and not self._has_id(book_id):
+                return ()
+            return f.ids_for_book(book_id)
         except KeyError, IndexError:
             return ()
 
@@ -1233,7 +1236,10 @@ class Cache:
         or the field does not exist.
         """
         try:
-            return self.fields[name].books_for(item_id)
+            f = self.fields[name]
+            if not f.is_many and not self._has_id(item_id):
+                return set()
+            return f.books_for(item_id)
         except KeyError, IndexError:
             return set()
 
