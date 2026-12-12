@@ -28,7 +28,7 @@ Automatically fixing the case of headings in the document
 Here, we will leverage one of the builtin functions in the editor to
 automatically change the case of all text inside heading tags to title case::
 
-    Find expression: <([Hh][1-6])[^>]*>.+?</\1>
+    Find expression: (?s)<([Hh][1-6])[^>]*>.*?</\1>
 
 For the function, simply choose the :guilabel:`Title-case text (ignore tags)` builtin
 function. This will change titles that look like: ``<h1>some titLE</h1>`` to
@@ -149,7 +149,10 @@ they look like :code:`<h2>1. Some text</h2>`.
 
 Use it with the find expression::
 
-    (?s)(<h2[^<>]*>)(.+?</h2>)
+    (?s)(<h2[^<>]*>)(?!\s*</h2>)(.+?</h2>)
+
+The ``(?!\s*</h2>)`` part ensures that empty headings are skipped, rather than
+the match running on past them to the next heading.
 
 Place the cursor at the top of the file and click :guilabel:`Replace all`.
 
