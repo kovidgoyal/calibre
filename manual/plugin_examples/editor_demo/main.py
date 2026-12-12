@@ -117,10 +117,13 @@ class DemoTool(Tool):
         prop = style.get_property('font-size')
         if prop is None:
             return
-        # Only scale values that are just a number followed by a unit or a
-        # percentage, such as 12px or 1.2em. Expressions such as var() and
-        # calc() are left unchanged.
-        m = re.fullmatch(r'([0-9]*\.?[0-9]+)([a-zA-Z]+|%)', prop.value_to_css().strip())
+        # Only scale values that are just a number followed by an absolute
+        # unit, such as 12px or 10pt. Relative sizes such as 150% or 1.2em
+        # are left unchanged, as they are relative to the size of the parent
+        # element, which may itself have been scaled, so scaling them too
+        # would compound the factor for nested elements. Expressions such as
+        # var() and calc() are also left unchanged.
+        m = re.fullmatch(r'([0-9]*\.?[0-9]+)(px|pt|pc|in|cm|mm|q)', prop.value_to_css().strip(), flags=re.IGNORECASE)
         if m is not None:
             num, unit = m.groups()
             # Preserve the priority (!important) of the declaration

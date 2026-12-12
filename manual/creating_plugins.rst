@@ -221,7 +221,8 @@ main.py
 ^^^^^^^^^
 
 Here we will see the definition of a single tool that will multiply all font
-sizes in the book by a number provided by the user. This tool demonstrates
+sizes specified in absolute units, such as ``px`` or ``pt``, in the book by a
+number provided by the user. This tool demonstrates
 various important concepts that you will need in developing your own plugins,
 so you should read the (heavily commented) source code carefully.
 
@@ -230,7 +231,13 @@ so you should read the (heavily commented) source code carefully.
 
 Let's break down ``main.py``. We see that it defines a single tool, named
 *Magnify fonts*. This tool will ask the user for a number and multiply all font
-sizes in the book by that number.
+sizes in the book by that number. Note that it only changes the declared values
+of font sizes specified in absolute units. Relative sizes, such as ``150%`` or
+``1.2em``, are left alone, since they are relative to the font size of the
+parent element, which may itself have been magnified, so multiplying them as
+well would compound the factor for nested elements. This means that a book that
+uses only relative font sizes is left unchanged, a real tool would need to
+handle that case as well.
 
 The first important thing is the tool name which you must set to some
 relatively unique string as it will be used as the key for this tool.
