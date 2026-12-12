@@ -63,6 +63,21 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.ae(t("program: x = 'p'; m = 'u'; set_globals(x=(m='e')); x & '/' & m", {}), 'p/u')
         self.ae(t("program: m = 'u'; set_globals(x=(m='e')); globals(x); x & '/' & m", {}), 'e/e')
 
+    def test_language_codes(self) -> None:
+        from unittest.mock import patch
+
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        self.ae(t('program: language_codes("English, xyzzy, fr")'), 'eng, fra')
+        with patch('calibre.utils.formatter_functions.reverse_lang_map_for_ui', return_value={'Svenska': 'swe'}):
+            self.ae(t('program: language_codes("English, Svenska")'), 'eng, swe')
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)

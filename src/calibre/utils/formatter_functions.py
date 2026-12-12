@@ -32,7 +32,7 @@ from calibre.utils.config import tweaks
 from calibre.utils.date import UNDEFINED_DATE, format_date, now, parse_date
 from calibre.utils.icu import capitalize, sort_key, strcmp
 from calibre.utils.icu import lower as icu_lower
-from calibre.utils.localization import _, calibre_langcode_to_name, canonicalize_lang
+from calibre.utils.localization import _, calibre_langcode_to_name, canonicalize_lang, reverse_lang_map_for_ui
 from calibre.utils.localization import _ as xlated
 from calibre.utils.titlecase import titlecase
 
@@ -2805,22 +2805,22 @@ class BuiltinLanguageCodes(BuiltinFormatterFunction):
             r'''
 ``language_codes(lang_strings)`` -- return the
 [URL href="https://www.loc.gov/standards/iso639-2/php/code_list.php"]language codes[/URL] for the language
-names passed in ``lang_strings``.[/] The strings must be in the language of the
-current locale. ``lang_strings`` is a comma-separated list.
+names passed in ``lang_strings``.[/] The names can be either in English or in
+the language of the current locale, such as the names returned by
+``language_strings()``. Names that are not recognized are ignored.
+``lang_strings`` is a comma-separated list.
 '''
         )
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         (lang_strings,) = args
         retval = []
+        rmap = reverse_lang_map_for_ui()
         for c in [c.strip() for c in lang_strings.split(',') if c.strip()]:
-            try:
-                cv = canonicalize_lang(c)
-                if cv:
-                    retval.append(canonicalize_lang(cv))
-            except Exception:
-                pass
-        return ', '.join(retval)  # ty: ignore[no-matching-overload]
+            cv = canonicalize_lang(c) or rmap.get(c)
+            if cv:
+                retval.append(cv)
+        return ', '.join(retval)
 
 
 class BuiltinCurrentLibraryName(BuiltinFormatterFunction):
