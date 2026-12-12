@@ -486,15 +486,17 @@ class DevicePlugin(Plugin):
         :param files: A list of paths
         :param names: A list of file names that the books should have
                       once uploaded to the device. len(names) == len(files)
-        :param metadata: If not None, it is a list of :class:`Metadata` objects.
-                         The idea is to use the metadata to determine where on the device to
+        :param metadata: A list of :class:`Metadata` objects, calibre always
+                         passes it. The idea is to use the metadata to determine where on the device to
                          put the book. len(metadata) == len(files). Apart from the regular
                          cover (path to cover), there may also be a thumbnail attribute, which should
                          be used in preference. The thumbnail attribute is of the form
                          (width, height, cover_data as jpeg).
 
-        :return: A list of 3-element tuples. The list is meant to be passed
-                 to :meth:`add_books_to_metadata`.
+        :return: A list of driver specific locations, one per uploaded file, in
+                 the same order as ``files``. The list is meant to be passed
+                 to :meth:`add_books_to_metadata`. For example, the USBMS
+                 driver returns ``(path, on_card)`` pairs.
         '''
         raise NotImplementedError()
 
