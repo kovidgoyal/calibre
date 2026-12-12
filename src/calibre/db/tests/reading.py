@@ -1638,6 +1638,10 @@ class ReadingTest(BaseTest):
         trp('25%', '_,percent')
         trp('0.35', ',pos_frac,furthest')
         trp('0.25', ',pos_frac,furthest,fmt1')
+        # test raw_list with the lazily evaluated list of formats
+        for m in (db.get_metadata(1), db.get_proxy_metadata(1)):
+            v = formatter.safe_format("program: raw_list('formats', '-')", {}, 'TEMPLATE ERROR', m)
+            self.assertEqual(v, 'FMT1-FMT2')
         # test width_from_pages
         v = formatter.safe_format('{#pages:width_from_pages(2,2,0.5)}', {}, 'TEMPLATE ERROR', mi)
         self.assertEqual(v, '1.0')

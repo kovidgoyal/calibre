@@ -908,9 +908,11 @@ separated by ``separator``.
         )
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
+        from calibre.db.lazy import FormatsList
+
         name, separator = args
         res = getattr(mi, name, None)
-        if not isinstance(res, list):
+        if not isinstance(res, (list, FormatsList)):
             return f'{name} is not a list'
         return separator.join(res)
 
