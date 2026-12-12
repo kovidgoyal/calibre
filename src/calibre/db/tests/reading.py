@@ -15,7 +15,7 @@ from calibre.utils.localization import calibre_langcode_to_name
 from calibre.utils.search_query_parser import ParseException
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from apsw import Cursor
 
@@ -417,6 +417,23 @@ class ReadingTest(BaseTest):
         self.assertEqual(cache.search('identifiers:=test:=true'), {2})
         self.assertEqual(cache.search('identifiers:test:~^true$'), {2})
         self.assertEqual(cache.search('identifiers:test:true'), {1, 2})
+        # Case sensitive searching applies to identifier values
+        from calibre.db.search import KeyPairSearch
+
+        kps = KeyPairSearch()
+
+        def fi() -> Iterator[tuple[dict[str, str], set[int]]]:
+            yield {'ref': 'AbC123'}, {1}
+            yield {'ref': 'abc123'}, {2}
+
+        for q, cs, ans in (
+            ('ref:AbC', False, {1, 2}),
+            ('ref:AbC', True, {1}),
+            ('Ref:=abc123', True, {2}),
+            ('ref:~^A', True, {1}),
+            ('ref:True', True, {1, 2}),
+        ):
+            self.assertEqual(kps(q, fi, {1, 2, 3}, True, cs), ans, f'{q} with case_sensitive={cs}')
         cache.set_field('identifiers', orig_ids)
 
         # Numeric/rating searches with relops in the old db were incorrect, so

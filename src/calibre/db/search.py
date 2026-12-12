@@ -506,20 +506,22 @@ class BooleanSearch:  # {{{
 
 
 class KeyPairSearch:  # {{{
-    def __call__(self, query: str, field_iter: FieldIter, candidates: set[int], use_primary_find: bool) -> set[int]:
+    def __call__(self, query: str, field_iter: FieldIter, candidates: set[int], use_primary_find: bool, case_sensitive: bool = False) -> set[int]:
+        # Identifier types are always stored in lower case, so case
+        # sensitivity applies only to the values
         matches: set[int] = set()
         if ':' in query:
             q = [q.strip() for q in query.partition(':')[0::2]]
             keyq, valq = q
             keyq_mkind, keyq = _matchkind(keyq)
-            valq_mkind, valq = _matchkind(valq)
+            valq_mkind, valq = _matchkind(valq, case_sensitive=case_sensitive)
         else:
             keyq = keyq_mkind = ''
-            valq_mkind, valq = _matchkind(query)
+            valq_mkind, valq = _matchkind(query, case_sensitive=case_sensitive)
 
         # Only a bare true or false is a presence test, an explicit = or ~
         # prefix means the user wants to match the value itself
-        if valq_mkind == CONTAINS_MATCH and valq in {'true', 'false'}:
+        if valq_mkind == CONTAINS_MATCH and icu_lower(valq) in {'true', 'false'}:
             found: set[int] = set()
             if keyq and keyq_mkind == REGEXP_MATCH:
                 for val, book_ids in field_iter():
@@ -536,13 +538,13 @@ class KeyPairSearch:  # {{{
                 for val, book_ids in field_iter():
                     if val:
                         found |= book_ids
-            return found if valq == 'true' else candidates - found
+            return found if icu_lower(valq) == 'true' else candidates - found
 
         for m, book_ids in field_iter():
             for key, val in m.items():  # ty: ignore[missing-attribute]
                 if keyq and not _match(keyq, (key,), keyq_mkind, use_primary_find_in_search=use_primary_find):  # ty: ignore[invalid-argument-type]
                     continue
-                if valq and not _match(valq, (val,), valq_mkind, use_primary_find_in_search=use_primary_find):
+                if valq and not _match(valq, (val,), valq_mkind, use_primary_find_in_search=use_primary_find, case_sensitive=case_sensitive):
                     continue
                 matches |= book_ids
                 break
@@ -805,9 +807,10 @@ class Parser(SearchQueryParser):  # {{{
             # is a special case within the case
             if fm.get('is_csp', False):
                 field_iter = partial(self.field_iter, location, candidates)
+                cs = prefs['case_sensitive']
                 if location == 'identifiers' and original_location == 'isbn':
-                    return self.keypair_search('=isbn:' + query, field_iter, candidates, upf)
-                return self.keypair_search(query, field_iter, candidates, upf)
+                    return self.keypair_search('=isbn:' + query, field_iter, candidates, upf, cs)
+                return self.keypair_search(query, field_iter, candidates, upf, cs)
 
         # check for user categories
         if len(location) >= 2 and location.startswith('@'):
