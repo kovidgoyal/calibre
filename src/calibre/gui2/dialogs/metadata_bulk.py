@@ -1271,7 +1271,9 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
     def s_r_func(self, match: RegexMatch) -> str:
         rfunc = self.s_r_functions[str(self.replace_func.currentText())]
         rtext = str(self.replace_with.text())
-        rtext = match.expand(rtext)
+        if self.search_mode.currentIndex() != 0:
+            # In character match mode the replacement text is literal
+            rtext = match.expand(rtext)
         return rfunc(rtext)
 
     def s_r_do_regexp(self, mi: Metadata) -> list[str]:
