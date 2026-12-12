@@ -986,6 +986,7 @@ class Container(ContainerBase):  # {{{
             if name == iname:
                 props = frozenset((item.get('properties') or '').split()) | uproperties
                 item.set('properties', ' '.join(props))
+                self.dirty(self.opf_name)
                 return True
         return False
 

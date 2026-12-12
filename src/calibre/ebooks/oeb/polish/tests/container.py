@@ -3,6 +3,7 @@
 
 import os
 import pickle
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
@@ -264,6 +265,15 @@ class ContainerTests(BaseTest):
         self.assertEqual(c.raw_data('demo.css', decode=False), b'p {}')
         c.remove_item('demo-1.css')
         os.remove(c.name_to_abspath('demo.css'))
+        # Added properties are saved on commit, use a copy of the book as
+        # commit() writes to it
+        book_copy = os.path.join(self.tdir, 'add_properties.epub')
+        shutil.copyfile(book, book_copy)
+        c = get_container(book_copy)
+        c.commit()
+        self.assertTrue(c.add_properties('index_split_000.html', 'svg'))
+        c.commit()
+        self.assertIn(b'properties="svg"', c.raw_data(c.opf_name, decode=False))
 
         self.check_links(c)
 
