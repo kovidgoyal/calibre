@@ -125,6 +125,9 @@ class ReadingTest(BaseTest):
                 if isinstance(val, tuple) and 'authors' not in field and 'languages' not in field:
                     val, expected_val = set(val), set(expected_val)
                 self.assertEqual(expected_val, val, f'Book id: {book_id} Field: {field} failed: {expected_val!r} != {val!r}')
+        # unknown fields return the default value
+        self.assertEqual('d', cache.field_for('#unknown', 1, 'd'))
+        self.assertEqual({1: 'd', 2: 'd'}, cache.all_field_for('#unknown', (1, 2), 'd'))
         # }}}
 
     def test_sorting(self) -> None:  # {{{

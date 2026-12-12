@@ -1113,7 +1113,7 @@ class Cache:
 
         ``default_value`` is not used for title, title_sort, authors, author_sort
         and series_index. This is because these always have values in the db.
-        ``default_value`` is used for all custom columns.
+        ``default_value`` is used for all custom columns, except is_multiple ones.
 
         The returned value for is_multiple fields are always tuples, even when
         no values are found (in other words, default_value is ignored). The
@@ -1172,7 +1172,10 @@ class Cache:
     @read_api
     def all_field_for(self, field: str, book_ids: Iterable[int], default_value: object = None) -> dict[int, object]:
         "Same as field_for, except that it operates on multiple books at once"
-        field_obj = self.fields[field]
+        try:
+            field_obj = self.fields[field]
+        except KeyError:
+            return dict.fromkeys(book_ids, default_value)
         return {book_id: self._fast_field_for(field_obj, book_id, default_value=default_value) for book_id in book_ids}
 
     _all_field_for = all_field_for
