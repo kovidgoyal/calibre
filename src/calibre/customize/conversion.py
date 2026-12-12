@@ -219,7 +219,8 @@ class InputFormatPlugin(Plugin):
                 'set this option will override any encoding declared by the '
                 'document itself. Particularly useful for documents that '
                 'do not declare an encoding or that have erroneous '
-                'encoding declarations.'
+                'encoding declarations. Ignored for TXTZ input, which is'
+                ' always read as UTF-8.'
             ),
         )
     }
