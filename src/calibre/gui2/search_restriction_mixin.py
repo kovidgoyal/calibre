@@ -662,10 +662,8 @@ class SearchRestrictionMixin:
 
         current_restriction_text = None
 
-        if self.search_restriction.count() > 1:
-            txt = str(self.search_restriction.itemText(2))
-            if txt.startswith('*'):
-                current_restriction_text = txt
+        if self._has_temporary_search_restriction():
+            current_restriction_text = str(self.search_restriction.itemText(2))
         self.search_restriction.clear()
 
         current_restriction = self.current_db.data.get_search_restriction_name()
@@ -673,13 +671,15 @@ class SearchRestrictionMixin:
 
         dex = 0
 
-        def add_action(current_menu: QMenu, name: str, last: str) -> QAction:
+        def add_action(current_menu: QMenu, name: str, last: str, is_temporary: bool = False) -> QAction:
             nonlocal dex
 
             def compare_fix_amps(name1: str, name2: str) -> bool:
                 return self._trim_restriction_name(name1).replace('&&', '&') == self._trim_restriction_name(name2).replace('&&', '&')
 
-            self.search_restriction.addItem(name)
+            # The item data marks the temporary restriction made from a search,
+            # as saved search names can also start with an asterisk
+            self.search_restriction.addItem(name, is_temporary)
             txt = self._trim_restriction_name(last)
             if compare_fix_amps(name, current_restriction):
                 a = current_menu.addAction(self.checked, txt or self.no_restriction)
@@ -693,8 +693,11 @@ class SearchRestrictionMixin:
         add_action(m, '', '')
         add_action(m, _('*current search'), _('*current search'))
         if current_restriction_text:
-            add_action(m, current_restriction_text, current_restriction_text)
+            add_action(m, current_restriction_text, current_restriction_text, is_temporary=True)
         self.add_saved_searches_to_menu(m, self.current_db, add_action)
+
+    def _has_temporary_search_restriction(self: Main) -> bool:
+        return self.search_restriction.count() > 2 and self.search_restriction.itemData(2) is True
 
     def search_restriction_triggered(self: Main, action: QAction | None = None, index: int | None = None) -> None:
         self.search_restriction.setCurrentIndex(index or 0)
@@ -706,8 +709,9 @@ class SearchRestrictionMixin:
         if not name:
             r = 0
         else:
-            r = self.search_restriction.findText(name)
-            r = max(r, 0)
+            # Do not match the temporary restriction made from a search
+            sr = self.search_restriction
+            r = next((i for i in range(sr.count()) if sr.itemText(i) == name and sr.itemData(i) is not True), 0)
         self.search_restriction.setCurrentIndex(r)
         self.apply_search_restriction(r)
 
@@ -720,14 +724,10 @@ class SearchRestrictionMixin:
             self._apply_search_restriction('', '')
         else:
             s = '*' + search
-            if self.search_restriction.count() > 1:
-                txt = str(self.search_restriction.itemText(2))
-                if txt.startswith('*'):
-                    self.search_restriction.setItemText(2, s)
-                else:
-                    self.search_restriction.insertItem(2, s)
+            if self._has_temporary_search_restriction():
+                self.search_restriction.setItemText(2, s)
             else:
-                self.search_restriction.insertItem(2, s)
+                self.search_restriction.insertItem(2, s, True)
             self.search_restriction.setCurrentIndex(2)
             self._apply_search_restriction(search, self._trim_restriction_name(s))
 
@@ -736,7 +736,7 @@ class SearchRestrictionMixin:
             self.build_search_restriction_list()
         if i == 1:
             self.apply_text_search_restriction(str(self.search.currentText()))
-        elif i == 2 and str(self.search_restriction.currentText()).startswith('*'):
+        elif i == 2 and self._has_temporary_search_restriction():
             self.apply_text_search_restriction(str(self.search_restriction.currentText())[1:])
         else:
             r = str(self.search_restriction.currentText()).replace('&&', '&')
