@@ -3934,7 +3934,9 @@ Any other value matches the corresponding username as used in the Content server
 
 The ``output_fmt`` parameter controls the format of the text returned by this function. It takes any of the following values:
 [LIST]
-[*] ``page_count`` - the default, outputs ``pages read / total pages``. If page counting is not enabled outputs percent read instead.
+[*] ``page_count`` - the default, outputs ``pages read / total pages`` if the book has a page count greater than zero,
+otherwise outputs percent read instead. A book has a single page count, which may have been calculated from a
+different format than the one the reading progress is for.
 [*] ``percent`` - outputs percent read
 [*] ``percent_number`` - outputs percent read as a number without the trailing percent sign, useful for sorting.
 [*] ``pos_frac`` - outputs a fraction between zero and one.
@@ -3950,7 +3952,8 @@ It accepts two values:
 [/LIST]
 
 The ``fmt`` parameter controls which book format is used. The default is to return records for all formats, the specific
-record is then selected by the ``which`` parameter.
+record is then selected by the ``which`` parameter. Note that ``fmt`` only selects the reading progress record, it does
+not affect the total pages used by ``page_count``. If no record matches, the reading progress is zero.
 
 Some examples:
 [CODE]
