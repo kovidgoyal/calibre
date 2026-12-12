@@ -251,9 +251,12 @@ class NavBarTemplate(Template):
 
 # Touchscreen templates
 class TouchscreenIndexTemplate(Template):
-    def _generate(self, title: str, masthead: str, datefmt: str, feeds: Iterable[Feed], extra_css: str | None = None, style: str | None = None) -> None:
+    def _generate(self, title: str, masthead: str, datefmt: str | None, feeds: Iterable[Feed], extra_css: str | None = None, style: str | None = None) -> None:
         self.IS_HTML = False
-        date = '{}, {} {}, {}'.format(strftime('%A'), strftime('%B'), strftime('%d').lstrip('0'), strftime('%Y'))
+        if datefmt:
+            date = strftime(datefmt)
+        else:
+            date = '{}, {} {}, {}'.format(strftime('%A'), strftime('%B'), strftime('%d').lstrip('0'), strftime('%Y'))
         masthead_p = etree.Element('p')
         masthead_p.set('style', 'text-align:center')
         masthead_img = etree.Element('img')

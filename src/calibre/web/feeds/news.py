@@ -1289,7 +1289,10 @@ class BasicNewsRecipe(Recipe):
         templ = templates.TouchscreenIndexTemplate if self.touchscreen else templates.IndexTemplate
         templ = templ(lang=self.lang_for_html)
         css = self.template_css + '\n\n' + (self.get_extra_css() or '')
-        timefmt = self.timefmt
+        timefmt: str | None = self.timefmt
+        if self.touchscreen and timefmt == BasicNewsRecipe.timefmt:
+            # Use the touchscreen template's own default date format
+            timefmt = None
         return templ.generate(self.title, 'mastheadImage.jpg', timefmt, feeds, extra_css=css).render(doctype='xhtml')
 
     @classmethod
