@@ -214,7 +214,7 @@ Contents based on these headings. Create the custom function below:
 
 And use it with the find expression::
 
-    <(h[12])\b[^<>]*?\s+id=['"]([^'"]+)['"][^<>]*>([^<>]+)
+    <(h[12])\b[^<>]*?\s+id\s*=\s*(?|"([^"]+)"|'([^']+)')[^<>]*>([^<>]+)
 
 Run the search on :guilabel:`All text files` and at the end of the search, a
 window will popup with "Debug output from your function" which will have the
