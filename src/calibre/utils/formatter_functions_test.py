@@ -63,6 +63,18 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.ae(t("program: x = 'p'; m = 'u'; set_globals(x=(m='e')); x & '/' & m", {}), 'p/u')
         self.ae(t("program: m = 'u'; set_globals(x=(m='e')); globals(x); x & '/' & m", {}), 'e/e')
 
+    def test_re_group_nested(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        self.ae(t('program: re_group("A12", "^(A([0-9]+))(B)?$", "", "{$}", "x")'), '12')
+        self.ae(t('program: list_re_group("A12,A34", ",", "A", "^(A([0-9]+))$", "", "{$}")'), '12, 34')
+
     def test_language_codes(self) -> None:
         from unittest.mock import patch
 

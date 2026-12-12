@@ -1287,8 +1287,8 @@ program: re_group(field('series'), "(\S* )(.*)", "{$:uppercase()}", "{$}")
 
         def repl(mo: Match[str] | None) -> str:
             res = ''
-            if mo and mo.lastindex:
-                for dex in range(mo.lastindex):
+            if mo:
+                for dex in range(mo.re.groups):
                     gv = mo.group(dex + 1)
                     if gv is None:
                         continue
@@ -2648,8 +2648,8 @@ uses ``re_group(item, search_re, template ...)`` when doing the replacements.
 
             def repl(mo: Match[str] | None) -> str:
                 newval = ''
-                if mo and mo.lastindex:
-                    for dex in range(mo.lastindex):
+                if mo:
+                    for dex in range(mo.re.groups):
                         gv = mo.group(dex + 1)
                         if gv is None:
                             continue
