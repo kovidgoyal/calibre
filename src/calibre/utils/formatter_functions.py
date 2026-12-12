@@ -2137,8 +2137,11 @@ class BuiltinAnnotationCount(BuiltinFormatterFunction):
         return translate_ffml(
             r'''
 ``annotation_count()`` -- return the total number of annotations of all types
-attached to the current book.[/] This function works only in the GUI and the
-content server.
+attached to the current book.[/] If the book has no annotations then the empty
+string is returned instead of ``0``, so the result can be used as a condition.
+Use ``ifempty(annotation_count(), 0)`` to display a zero or
+``annotation_count() ==# 0`` to test for no annotations. This function works
+only in the GUI and the content server.
 '''
         )
 
