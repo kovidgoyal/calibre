@@ -328,6 +328,12 @@ class BasicNewsRecipe(Recipe):
     #:     keep_only_tags = [dict(id=['content', 'heading'])]
     #:
     #: will keep only tags that have an `id` attribute of `"content"` or `"heading"`.
+    #: Note that every matching tag is moved into the new `<body>` individually, so
+    #: the example assumes the two tags are not nested. If the heading is inside
+    #: the content tag, it will be moved out of it and end up after the content.
+    #: In that case, select only the outer tag, for example::
+    #:
+    #:     keep_only_tags = [dict(id='content')]
     keep_only_tags = []
 
     #: List of :term:`regexp` substitution rules to run on the downloaded :term:`HTML`.
