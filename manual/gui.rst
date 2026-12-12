@@ -536,10 +536,18 @@ You can search for the absence or presence of a value for a field using "true" a
 
 *Yes/no custom columns*
 
-Searching Yes/no custom columns for ``false``, ``empty``, or ``blank`` will find all books
+When Yes/no columns have three values (the default, see :guilabel:`Preferences->Behavior`),
+searching Yes/no custom columns for ``false``, ``empty``, or ``blank`` will find all books
 with undefined values in the column. Searching for ``true`` will find all books that do not have undefined
 values in the column. Searching for ``yes`` or ``checked`` will find all books with ``Yes`` in the column.
-Searching for ``no`` or ``unchecked`` will find all books with ``No`` in the column. Note that the words ``yes``, ``no``, ``blank``, ``empty``, ``checked`` and ``unchecked`` are translated; you can use either the current language's equivalent word or the English word. The words ``true`` and ``false`` and the special values ``_yes``, ``_no``, and ``_empty`` are not translated.
+Searching for ``no`` or ``unchecked`` will find all books with ``No`` in the column.
+
+When Yes/no columns have only two values, an undefined value is treated as ``No``.
+Searching for ``true``, ``yes`` or ``checked`` will find all books with ``Yes`` in the column.
+Searching for ``false``, ``no`` or ``unchecked`` will find all books with ``No`` or an undefined value in the column.
+Searching for ``empty`` or ``blank`` will find no books.
+
+Note that the words ``yes``, ``no``, ``blank``, ``empty``, ``checked`` and ``unchecked`` are translated; you can use either the current language's equivalent word or the English word. The words ``true`` and ``false`` and the special values ``_yes``, ``_no``, and ``_empty`` are not translated.
 
 *Identifiers*
 
