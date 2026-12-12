@@ -63,6 +63,14 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.ae(t("program: x = 'p'; m = 'u'; set_globals(x=(m='e')); x & '/' & m", {}), 'p/u')
         self.ae(t("program: m = 'u'; set_globals(x=(m='e')); globals(x); x & '/' & m", {}), 'e/e')
 
+    def test_with_missing_htiw_error(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+        res = SafeFormat().safe_format('program: with 1: $title', mi, 'TEMPLATE ERROR', mi)
+        self.assertIn("'with' statement: missing the closing 'htiw'", res)
+
     def test_re_group_nested(self) -> None:
         from calibre.ebooks.metadata.book.base import Metadata
         from calibre.ebooks.metadata.book.formatter import SafeFormat

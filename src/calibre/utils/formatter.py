@@ -696,7 +696,7 @@ class _Parser:
         self.consume()
         block = self.expression_list()
         if not self.token_is('htiw'):
-            self.error(_("'{0}' statement: missing the closing '{1}'").format('def', 'fed'))
+            self.error(_("'{0}' statement: missing the closing '{1}'").format('with', 'htiw'))
         self.consume()
         return WithNode(line_number, book_id, block)
 

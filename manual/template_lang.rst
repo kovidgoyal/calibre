@@ -258,8 +258,8 @@ General Program Mode
     times_div_op    ::= '*' | '/'
     unary_op_expr   ::= [ add_sub_op unary_op_expr ]* | expression
     expression      ::= identifier | constant | function | assignment | field_reference |
-                        if_expr | for_expr | break_expr | continue_expr | return_stmt
-                        '(' expression_list ')' | function_def
+                        if_expr | for_expr | with_expr | break_expr | continue_expr |
+                        return_stmt | '(' expression_list ')' | function_def
     field_reference ::= '$' [ '$' ] [ '#' ] identifier
     identifier      ::= id_start [ id_rest ]*
     id_start        ::= letter | underscore
