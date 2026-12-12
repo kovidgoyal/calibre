@@ -112,6 +112,10 @@ def get_imported_sheets(
 
 def merge_declarations(first: DeclarationBlock, second: DeclarationBlock) -> None:
     for prop in second:
+        existing = first.get_property(prop.name)
+        if existing is not None and existing.priority and not prop.priority:
+            # An earlier !important declaration wins over a later normal one
+            continue
         # Remove first so that the property is placed after any shorthand
         # properties in first that it would otherwise be overridden by
         first.remove(prop.name)

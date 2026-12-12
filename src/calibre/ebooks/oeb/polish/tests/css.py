@@ -116,6 +116,16 @@ class PolishCSS(BaseTest):
         merge_identical_selectors(sheet)
         style = next(iter(sheet.rules)).style
         self.assertEqual([p.name for p in style], ['font', 'font-weight'])
+        # An earlier !important declaration is not overridden by a later normal one
+        for first, second, expected in (
+            ('x', 'y', 'y'),
+            ('x !important', 'y', 'x !important'),
+            ('x', 'y !important', 'y !important'),
+            ('x !important', 'y !important', 'y !important'),
+        ):
+            sheet = c.parse_stylesheet(f'.a {{ display: {first} }} .a {{ display: {second} }}')
+            merge_identical_selectors(sheet)
+            self.assertEqual(sheet.css_text, f'.a {{\n  display: {expected};\n}}')
 
     def test_filter_and_rename(self) -> None:
         from calibre.ebooks.oeb.polish.css import filter_css, rename_class, rename_class_in_sheet, rename_ids_in_css, sort_sheet
