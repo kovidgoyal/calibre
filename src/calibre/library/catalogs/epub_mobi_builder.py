@@ -4085,7 +4085,8 @@ class CatalogBuilder:
         excluded_tags = []
         for rule in self.opts.exclusion_rules:
             if rule[1] == _('Tags'):
-                excluded_tags.extend(rule[2].split(','))
+                # Ignore spaces around the commas, as tags cannot start or end with spaces
+                excluded_tags.extend(t for t in (x.strip() for x in rule[2].split(',')) if t)
 
         # Remove dups
         excluded_tags = list(set(excluded_tags))
