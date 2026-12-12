@@ -503,10 +503,11 @@ half star, while the other operators compare with the exact value. For example, 
 rated 3.5 and ``#stars:>3.4`` finds books rated 3.5 or higher.
 
 You can search for books by size like this. Note that the size of a book is
-the size of its largest format:
+the size of its largest format. The suffixes ``K``, ``M`` and ``G`` multiply
+the number by 1,024, 1,048,576 and 1,073,741,824 bytes respectively:
 
-    * ``size:>1.1M`` will find books whose largest format is larger than 1.1MB
-    * ``size:<=1K``  will find books whose largest format is smaller than or equal to 1KB, as well as books with no formats
+    * ``size:>1.1M`` will find books whose largest format is larger than 1.1 MiB
+    * ``size:<=1K``  will find books whose largest format is smaller than or equal to 1 KiB, as well as books with no formats
 
 You can search for the number of items in multiple-valued fields such as tags using the character ``#`` then using the same syntax as numeric fields. For example, to find all books with more than 4 tags use ``tags:#>4``. To find all books with exactly 10 tags use ``tags:#=10``.
 
@@ -599,7 +600,7 @@ The ``template`` is any valid calibre template language template. The ``search t
 Examples:
 
   * ``template:"program: connected_device_name('main')#@#:t:kindle"`` -- is true when the ``kindle`` device is connected.
-  * ``template:"program: select(formats_sizes(), 'EPUB')#@#:n:>1000000"`` -- finds books with EPUB files larger than 1 MB.
+  * ``template:"program: select(formats_sizes(), 'EPUB')#@#:n:>1000000"`` -- finds books with EPUB files larger than 1,000,000 bytes.
   * ``template:"program: select(formats_modtimes('iso'), 'EPUB')#@#:d:>10daysago"`` -- finds books with EPUB files newer than 10 days ago.
   * ``template:"""program: book_count('tags:^"' & $series & '"', 0) != 0#@#:n:1"""`` -- finds all books whose series name is contained in a tag of any book in the library. Note that :ref:`ff_book_count` searches the whole library, so a book can match even if only another book has a tag containing its series name. This example uses super-quoting because the template uses both single quotes (``'``) and double quotes (``"``) when constructing the search expression.
   * ``template:"program: str_in_list($tags, ',', $series, '1', '0')#@#:n:1"`` -- finds all books that have their own series name as one of their tags.
