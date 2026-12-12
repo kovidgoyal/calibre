@@ -121,7 +121,9 @@ Create a Virtual library from a search.
 
 %prog virtual_libraries rename name new_name
 
-Rename a Virtual library.
+Rename a Virtual library. The searches of other Virtual libraries that refer to
+it with vl: still use the old name, update them using the add action with the
+--replace option.
 
 %prog virtual_libraries remove name ...
 
