@@ -519,7 +519,7 @@ A PTM template begins with:
      # globals: the template global variable dictionary.
      # arguments: is a list of arguments if the template is called by a GPM template, otherwise None.
      # funcs: used to call Built-in/User functions and Stored GPM/Python templates.
-     # Example: context.funcs.list_re_group()
+     # Example: context.funcs.list_re_group('A1,B2,A3', ',', '^A', '^A([0-9])$')
 
      # your Python code goes here
      return 'a string'
@@ -532,8 +532,8 @@ The ``context.funcs`` attribute allows calling Built-in and User template functi
 
 .. code-block:: python
 
- context.funcs.list_re_group()
- context.funcs.assert_()
+ context.funcs.list_re_group('A1,B2,A3', ',', '^A', '^A([0-9])$')
+ context.funcs.and_('x', 'y')
 
 Here is an example of a PTM template that produces a list of all the authors for a series. The list is stored in a `Column built from other columns, behaves like tags`. It shows in :guilabel:`Book details` and has the :guilabel:`on separate lines` checked (in :guilabel:`Preferences->Look & feel->Book details`). That option requires the list to be comma-separated. To satisfy that requirement the template converts commas in author names to semicolons then builds a comma-separated list of authors. The authors are then sorted, which is why the template uses author_sort.
 

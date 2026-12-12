@@ -1045,7 +1045,7 @@ def evaluate(book, context):
 \t# globals: the template global variable dictionary.
 \t# arguments: is a list of arguments if the template is called by a GPM template, otherwise None.
 \t# funcs: used to call Built-in/User functions and Stored GPM/Python templates.
-\t# Example: context.funcs.list_re_group()
+\t# Example: context.funcs.list_re_group('A1,B2,A3', ',', '^A', '^A([0-9])$')
 
 \t# your Python code goes here
 \treturn 'a string'

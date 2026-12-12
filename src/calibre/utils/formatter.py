@@ -985,7 +985,7 @@ class FormatterFuncsCaller:
     TemplateFormatter. The functions are called using their name as an attribute
     of this class, with an underscore at the end if the name conflicts with a
     Python keyword. If the name contain a illegal character for a attribute
-    (like .:-), use getattr(). Example: context.funcs.list_re_group()
+    (like .:-), use getattr(). Example: context.funcs.and_('x', 'y')
     """
 
     def __init__(self, formatter: TemplateFormatter) -> None:
