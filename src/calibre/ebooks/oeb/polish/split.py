@@ -525,6 +525,7 @@ def merge_html(container: Container, names: Iterable[str], master: str, insert_p
                 nval = unique_anchor(seen_anchors, val)
                 elem.set('id', nval)
                 amap[val] = nval
+                seen_anchors.add(nval)
             else:
                 seen_anchors.add(val)
 

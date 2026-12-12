@@ -460,6 +460,15 @@ class ContainerTests(BaseTest):
 
         book = get_simple_book()
         c = get_container(book)
+        three = 'three.html'
+        c.add_file(one, b'<p id="x">1</p>')
+        c.add_file(two, b'<p id="x">2</p>')
+        c.add_file(three, b'<p id="x">3</p>')
+        merge(c, 'text', (one, two, three), one)
+        self.assertEqual(c.parsed(one).xpath('//*[@id]/@id'), ['x', 'x_1', 'x_2'])
+
+        book = get_simple_book()
+        c = get_container(book)
         merge(c, 'styles', ('stylesheet.css', 'page_styles.css'), 'stylesheet.css')
         self.check_links(c)
 
