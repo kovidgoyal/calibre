@@ -310,7 +310,8 @@ def main(args: list[str] = sys.argv) -> int:
                 if opts.lrf_bookid is not None:
                     lrf = LRFMetaFile(stream)
                     lrf.book_id = opts.lrf_bookid
-            mi = get_metadata(stream, stream_type, force_read_metadata=True)
+            with epub_metadata_settings(allow_rendered_cover=not opts.disallow_rendered_cover):
+                mi = get_metadata(stream, stream_type, force_read_metadata=True)
         prints('\n' + _('Changed metadata') + '::')
         metadata = str(mi)
         metadata = '\t' + '\n\t'.join(metadata.split('\n'))
