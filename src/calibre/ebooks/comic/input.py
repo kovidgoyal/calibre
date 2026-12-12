@@ -44,7 +44,12 @@ def extract_comic(path_to_comic_file: str) -> str:
         bn = os.path.basename(x)
         nbn = clean_ascii_chars(bn.replace('#', '_'))
         if nbn and nbn != bn:
-            os.rename(x, os.path.join(os.path.dirname(x), nbn))
+            base, ext = os.path.splitext(nbn)
+            dest, n = os.path.join(os.path.dirname(x), nbn), 0
+            while os.path.exists(dest):  # dont overwrite an existing file with the same name
+                n += 1
+                dest = os.path.join(os.path.dirname(x), f'{base}-{n}{ext}')
+            os.rename(x, dest)
     return tdir
 
 
