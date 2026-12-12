@@ -4236,7 +4236,7 @@ class BuiltinEncodeForURL(BuiltinFormatterFunction):
 specified by ``use_plus``. The value is first URL-encoded. Next, if ``use_plus`` is ``0`` then
 spaces are replaced by ``'+'`` (plus) signs. If it is ``1`` then spaces are replaced by ``%20``.[/]
 
-If you do not want the value to be encoding but to have spaces replaced then use the
+To replace spaces without encoding the other characters, use the
 :ref:`re` function, as in ``re($series, ' ', '%20')``
 
 See also the functions :ref:`make_url`, :ref:`make_url_extended` and :ref:`query_string`.
@@ -4246,7 +4246,7 @@ See also the functions :ref:`make_url`, :ref:`make_url_extended` and :ref:`query
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         value, use_plus = args
         if use_plus not in ('0', '1'):
-            raise ValueError(_('In {} the second argument must be 0, or 1, not {}').format('quote_for_url', use_plus))
+            raise ValueError(_('In {} the second argument must be 0, or 1, not {}').format(self.name, use_plus))
         return qquote(value, use_plus=use_plus == '0')
 
 

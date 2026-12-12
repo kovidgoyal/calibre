@@ -114,6 +114,15 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         with patch('calibre.utils.formatter_functions.reverse_lang_map_for_ui', return_value={'Svenska': 'swe'}):
             self.ae(t('program: language_codes("English, Svenska")'), 'eng, swe')
 
+    def test_encode_for_url_error_names_function(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+        r = SafeFormat().safe_format("program: encode_for_url('a b', 2)", mi, 'TEMPLATE ERROR', mi)
+        self.assertIn('In encode_for_url the second argument', r)
+        self.ae(SafeFormat().safe_format("program: encode_for_url('a b', 1)", mi, 'TEMPLATE ERROR', mi), 'a%20b')
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)
