@@ -59,7 +59,10 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 Set the value of a custom column for the book identified by id.
 You can get a list of ids using the search command.
 You can get a list of custom column names using the custom_columns
-command.
+command. Note that for rating columns, the value is a number from 0 to 10,
+in units of half stars, so to set a rating of three stars use 6. This is
+different from the set_metadata command, which uses a number of stars from
+0 to 5.
     '''
         )
     )

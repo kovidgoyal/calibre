@@ -96,7 +96,8 @@ is no need to specify an OPF file.
             'Note: For languages you must use the ISO639 language codes (e.g. '
             'en for English, fr for French and so on). For identifiers, the '
             'syntax is {0} {2}. For boolean (yes/no) fields use true and false '
-            'or yes and no.'
+            'or yes and no. For rating fields use a number of stars from 0 to 5, '
+            'note that this is different from the set_custom command.'
         ).format('--field', '--list-fields', 'identifiers:isbn:XXXX,doi:YYYYY'),
     )
     parser.add_option(
