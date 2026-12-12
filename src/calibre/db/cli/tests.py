@@ -1615,6 +1615,25 @@ class VirtualLibrariesTest(BaseTest):
         )
 
 
+class ExportTest(BaseTest):
+    def test_export_updates_cover_without_saving_it(self) -> None:
+        from unittest.mock import patch
+
+        from calibre.library import save_to_disk
+
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+        root, opts, length = save_to_disk.sanitize_args(self.mkdtemp(), None)
+        opts.save_cover = opts.write_opf = False
+        with patch.object(save_to_disk, 'update_metadata') as update_metadata:
+            save_to_disk.do_save_book_to_disk(cache, 1, cache.get_metadata(1), {}, ('FMT1',), root, opts, length)
+        # The library cover must be used to update the metadata even when it is not saved separately
+        self.assertEqual(update_metadata.call_args.args[-1], cache.cover(1))
+        saved = [f for dirpath, dirnames, files in os.walk(root) for f in files]
+        self.assertTrue(saved)
+        self.assertFalse([f for f in saved if f.endswith('.jpg')])
+
+
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
     return unittest.TestSuite((
@@ -1631,4 +1650,5 @@ def find_tests() -> unittest.TestSuite:
         loader.loadTestsFromTestCase(TrashTest),
         loader.loadTestsFromTestCase(DataFilesTest),
         loader.loadTestsFromTestCase(VirtualLibrariesTest),
+        loader.loadTestsFromTestCase(ExportTest),
     ))

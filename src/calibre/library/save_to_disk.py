@@ -432,9 +432,11 @@ def do_save_book_to_disk(
         dirpath = os.path.dirname(base_path)
         os.makedirs(dirpath, exist_ok=True)
         cdata = None
-        if opts.save_cover:
+        if opts.save_cover or opts.update_metadata:
+            # The cover is also needed to update the metadata in the saved
+            # files, as is done when saving from the GUI
             cdata = db.cover(book_id)
-            if cdata:
+            if cdata and opts.save_cover:
                 cpath = base_path + '.jpg'
                 with open(make_long_path_useable(cpath), 'wb') as f:
                     f.write(cdata)
