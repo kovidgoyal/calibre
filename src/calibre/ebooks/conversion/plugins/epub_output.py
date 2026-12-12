@@ -146,7 +146,10 @@ class EPUBOutput(OutputFormatPlugin):
         OptionRecommendation(
             name='epub_inline_toc',
             recommended_value=False,
-            help=_('Insert an inline Table of Contents that will appear as part of the main book content.'),
+            help=_(
+                'Insert an inline Table of Contents that will appear as part of the main book content.'
+                ' It is only inserted if the Table of Contents has at least two entries, counting entries at all levels.'
+            ),
         ),
         OptionRecommendation(
             name='epub_toc_at_end',
