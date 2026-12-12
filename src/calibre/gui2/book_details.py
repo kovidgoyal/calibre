@@ -68,6 +68,7 @@ from calibre.utils.config import tweaks
 from calibre.utils.img import blend_image, image_from_x
 from calibre.utils.localization import _, is_rtl, langnames_to_langcodes
 from calibre.utils.resources import get_path as P
+from calibre.utils.search_query_parser import exact_match_search
 from calibre.utils.serialize import json_loads
 from polyglot.binary import from_hex_bytes
 
@@ -799,7 +800,8 @@ def create_copy_links(menu: QMenu, data: ActionData | None = None) -> None:
                 field = 'authors'
             if (field and field in ('tags', 'series', 'publisher', 'authors')) or is_category(field):
                 name = data['name' if data['type'] == 'author' else 'value']
-                eq = f'{field}:"={name}"'.encode().hex()
+                assert field is not None  # is_category() is False for None
+                eq = exact_match_search(field, name).encode().hex()
                 link_action(
                     _('Link to show books matching {} in calibre').format(name),
                     f'calibre://search/{library_id}?eq={eq}',
