@@ -150,7 +150,11 @@ class BasicNewsRecipe(Recipe):
     #: Can be either ``[url1, url2, ...]`` or ``[('title1', url1), ('title2', url2),...]``
     feeds = None
 
-    #: Max number of characters in the short description
+    #: Approximate maximum number of characters in the short description.
+    #: To avoid truncating in the middle of an HTML entity or tag, the
+    #: description can extend up to 50 characters past this length to
+    #: end at a nearby semicolon or closing angle bracket. An ellipsis
+    #: is appended when text is omitted.
     summary_length = 500
 
     #: Convenient flag to disable loading of stylesheets for websites
