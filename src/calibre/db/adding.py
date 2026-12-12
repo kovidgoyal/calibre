@@ -337,7 +337,13 @@ def add_catalog(cache: Cache, path: str, title: str, dbapi: LibraryDatabase | No
     new_book_added = False
     with open(path, 'rb') as stream:
         with cache.write_lock:
-            matches = cache._search('{} and {}'.format(exact_match_search('title', title), exact_match_search('tags', _('Catalog'))), None)
+            # Only replace previously generated catalogs, which always have
+            # the author calibre, not ordinary books that happen to have the
+            # same title and the Catalog tag
+            matches = cache._search(
+                ' and '.join((exact_match_search('title', title), exact_match_search('tags', _('Catalog')), exact_match_search('authors', 'calibre'))),
+                None,
+            )
             db_id = None
             if matches:
                 db_id = list(matches)[0]

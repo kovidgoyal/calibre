@@ -544,6 +544,13 @@ class LegacyTest(BaseTest):
                 cid = legacy.add_catalog(name, title)
                 self.assertEqual(legacy.add_catalog(name, title), cid)
                 self.assertEqual(cache.field_for('title', cid), title)
+            # An ordinary book with the same title and the Catalog tag must not be replaced
+            ob = cache.create_book_entry(Metadata('Spring list', ['A. Writer']))
+            cache.set_field('tags', {ob: (_('Catalog'),)})
+            cid = legacy.add_catalog(name, 'Spring list')
+            self.assertNotEqual(cid, ob)
+            self.assertEqual(cache.field_for('authors', ob), ('A. Writer',))
+            self.assertEqual(legacy.add_catalog(name, 'Spring list'), cid)
 
             bid = legacy.add_news(name, {'title': 'Events', 'add_title_tag': True, 'custom_tags': ('one', 'two')})
             self.assertEqual(cache.formats(bid), ('TXT',))
