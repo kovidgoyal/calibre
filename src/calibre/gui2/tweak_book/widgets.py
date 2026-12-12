@@ -1060,7 +1060,9 @@ class InsertSemantics(Dialog):  # {{{
         def _(x: str) -> str:
             return x
 
-        self.epubtype_guide_map = {v: k for k, v in guide_epubtype_map.items()}
+        self.epubtype_guide_map = {v: k for k, v in guide_epubtype_map.items() if v}
+        # notes has no EPUB 3 equivalent, but is a valid guide type
+        self.epubtype_guide_map['notes'] = 'notes'
         self.known_type_map = {
             'titlepage': _('Title page'),
             'toc': _('Table of Contents'),
@@ -1252,7 +1254,7 @@ class InsertSemantics(Dialog):  # {{{
             guide_type = self.epubtype_guide_map.get(item_type)
             if not guide_type:
                 if container.opf_version_parsed.major < 3:
-                    raise KeyError(_('Cannot set {} type semantics in EPUB 2 or AZW3 books').format(name))
+                    raise KeyError(_('Cannot set {} type semantics in EPUB 2 or AZW3 books').format(item_type))
                 continue
             set_guide_item(container, guide_type, title_for_type(item_type), name, frag=frag)
 
