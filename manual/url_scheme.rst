@@ -99,8 +99,10 @@ and use ``eq`` instead. Leaving out the query will cause the current search to
 be cleared.
 
 By default, if a Virtual library is selected, calibre will clear it before
-doing the search to ensure all books are found. If you want to preserve the
-Virtual library, use::
+doing the search. However, if an :guilabel:`Additional restriction` is active
+in the current library, it still applies, so some matching books may not be
+shown. To search the entire library, clear the additional restriction before
+opening the link. If you want to preserve the Virtual library, use::
 
     calibre://search/Library_Name?q=query&virtual_library=_
 
