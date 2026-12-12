@@ -63,7 +63,10 @@ the E-book viewer controls or pressing :kbd:`Ctrl+B`. When viewing EPUB format b
 these bookmarks are actually saved in the EPUB file itself. You can add
 bookmarks, then send the file to a friend.  When they open the file, they will
 be able to see your bookmarks. You can turn off this behavior in the
-:guilabel:`Miscellaneous` section of the viewer preferences.
+:guilabel:`Miscellaneous` section of the viewer preferences. Note that
+highlights, including any notes attached to them, and the last read position
+are also saved in the file. Turning off this behavior only stops future updates,
+it does not remove the annotations already saved in the file.
 
 
 Table of Contents
