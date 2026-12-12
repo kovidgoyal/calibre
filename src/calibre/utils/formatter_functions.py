@@ -456,7 +456,7 @@ class BuiltinFirstMatchingCmp(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``first_matching_cmp(val, [ cmp, result, ]* else_result)`` -- compares ``val < cmp``
+``first_matching_cmp(val, [ cmp, result, ]* else_result)`` -- compares ``val <# cmp`` (numerically)
 in sequence, returning the associated ``result`` for the first comparison that
 succeeds.[/] Returns ``else_result`` if no comparison succeeds.
 
