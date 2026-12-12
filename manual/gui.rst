@@ -117,7 +117,8 @@ The :guilabel:`Convert books` action has three variations, accessed by doing a r
        in several formats such as XML, CSV, BiBTeX, EPUB and MOBI. The catalog will contain all the books currently showing in the library view.
        This allows you to use the search features to limit the books to be catalogued. In addition, if you select multiple books using the mouse,
        only those books will be added to the catalog. If you generate the catalog in an e-book format such as EPUB, MOBI or AZW3,
-       the next time you connect your e-book reader the catalog will be automatically sent to the device.
+       and enable both :guilabel:`Add catalog to library` and :guilabel:`Send catalog to device automatically`, the catalog
+       will be sent to your e-book reader when it is ready, if the reader is connected, or the next time you connect it.
        For more information on how catalogs work, read the :ref:`catalog_tut`.
 
 .. _view:

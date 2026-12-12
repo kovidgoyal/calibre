@@ -31,7 +31,7 @@ In :guilabel:`Catalog options`, select **AZW3, EPUB or MOBI** as the Catalog for
     :alt: Catalog: send to device automatically option
     :align: center
 
-Enabling :guilabel:`Send catalog to device automatically` will download the generated catalog to a connected device upon completion.
+Enabling :guilabel:`Send catalog to device automatically` will send the generated catalog to a connected device upon completion, or the next time you connect a device. This requires :guilabel:`Add catalog to library` to also be enabled. If :guilabel:`Add catalog to library` is disabled, calibre asks where to save the catalog and does not send it to the device.
 
 Included sections
 -------------------
