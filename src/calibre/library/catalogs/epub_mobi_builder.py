@@ -1059,7 +1059,9 @@ class CatalogBuilder:
         if self.opts.ids:
             self.opts.search_text = search_phrase
         elif self.opts.search_text:
-            self.opts.search_text += ' ' + search_phrase
+            if search_phrase:
+                # Group the user's search so that the exclusion applies to all of it
+                self.opts.search_text = f'({self.opts.search_text}) and {search_phrase}'
         else:
             self.opts.search_text = search_phrase
 
