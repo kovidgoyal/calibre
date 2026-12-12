@@ -46,6 +46,26 @@ def txtz_formatting_for_extension(file_ext: str) -> str | None:
     return TXTZ_FORMATTING_FOR_EXTENSION.get(file_ext.lower().lstrip('.'))
 
 
+def decode_txt(raw: bytes, encoding: str) -> str:
+    # Remove BOM from start of txt as its presence can confuse markdown
+    import codecs
+
+    if codecs.lookup(encoding).name.startswith(('utf-16', 'utf-32')):
+        # The UTF-16 and UTF-32 decoders need the BOM to detect the byte order
+        return raw.decode(encoding, 'replace').removeprefix('\ufeff')
+    for bom in (
+        codecs.BOM_UTF32_LE,
+        codecs.BOM_UTF32_BE,
+        codecs.BOM_UTF16_LE,
+        codecs.BOM_UTF16_BE,
+        codecs.BOM_UTF8,
+    ):
+        if raw.startswith(bom):
+            raw = raw[len(bom) :]
+            break
+    return raw.decode(encoding, 'replace')
+
+
 class TXTInput(InputFormatPlugin):
     name = 'TXT Input'
     author = 'John Schember'
@@ -262,20 +282,7 @@ class TXTInput(InputFormatPlugin):
         if not ienc or ienc == 'ascii':
             ienc = 'utf-8'
             log.debug(f'No input encoding specified and could not auto detect using {ienc}')
-        # Remove BOM from start of txt as its presence can confuse markdown
-        import codecs
-
-        for bom in (
-            codecs.BOM_UTF16_LE,
-            codecs.BOM_UTF16_BE,
-            codecs.BOM_UTF8,
-            codecs.BOM_UTF32_LE,
-            codecs.BOM_UTF32_BE,
-        ):
-            if txt.startswith(bom):
-                txt = txt[len(bom) :]
-                break
-        txt = txt.decode(ienc, 'replace')
+        txt = decode_txt(txt, ienc)
 
         # Replace entities
         txt = xml_replace_entities(txt)
@@ -425,6 +432,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(txtz_formatting_for_extension('markdown'), 'markdown')
             self.assertEqual(txtz_formatting_for_extension('.textile'), 'textile')
             self.assertIsNone(txtz_formatting_for_extension('.txt'))
+
+        def test_txt_decode_bom(self) -> None:
+            text = '\ufeffHello world.'
+            for enc in ('utf-16-be', 'utf-16-le', 'utf-32-be', 'utf-32-le'):
+                raw = text.encode(enc)
+                self.assertEqual(decode_txt(raw, enc), 'Hello world.')
+                self.assertEqual(decode_txt(raw, enc.rpartition('-')[0]), 'Hello world.')
+            self.assertEqual(decode_txt(text.encode('utf-8'), 'utf-8'), 'Hello world.')
+            self.assertEqual(decode_txt(text.encode('utf-8'), 'cp1252'), 'Hello world.')
 
         def test_markdown_toc_ids(self) -> None:
             import re
