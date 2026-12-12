@@ -799,7 +799,11 @@ class Plumber:
                 name='timestamp',
                 recommended_value=None,
                 level=OptionRecommendation.LOW,
-                help=_('Set the book timestamp (no longer used anywhere)'),
+                help=_(
+                    'Set the book timestamp. For MOBI and AZW3 output, this is used as the'
+                    ' publication date if no publication date is available. Use --pubdate'
+                    ' to specify the publication date explicitly.'
+                ),
             ),
             OptionRecommendation(
                 name='enable_heuristics',
