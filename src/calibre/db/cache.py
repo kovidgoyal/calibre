@@ -2209,7 +2209,8 @@ class Cache:
         :param book_ids: If not None, a set of book ids for which books will
             be searched instead of searching all books.
         """
-        return self._search_api(self, query, restriction, virtual_fields=virtual_fields, book_ids=book_ids, allow_templates=allow_templates)
+        # Return a copy as the result can be a set held in the search cache
+        return set(self._search_api(self, query, restriction, virtual_fields=virtual_fields, book_ids=book_ids, allow_templates=allow_templates))
 
     _search = search
 

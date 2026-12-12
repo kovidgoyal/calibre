@@ -1185,6 +1185,11 @@ class ReadingTest(BaseTest):
         cache.set_field('publisher', {3: 'ppppp', 2: 'other'})
         # Test cache update worked
         test(True, {2, 3}, 'title:=xxx or title:"=Title One"')
+        # Modifying a returned result must not change the cached result
+        cache.search('title:=xxx').add(1)
+        cache.search('', 'title:=xxx').add(1)
+        test(True, {3}, 'title:=xxx')
+        test(True, {3}, '', 'title:=xxx', num=1)
 
     # }}}
 
