@@ -118,7 +118,8 @@ re-indexed.
         help=_(
             'The speed of indexing. Use fast for fast indexing using all your computers resources'
             ' and slow for less resource intensive indexing. Note that the speed is reset to slow after every invocation.'
-        ),
+            ' This option only has an effect when used together with {}.'
+        ).format('--wait-for-completion'),
     )
     return parser
 
