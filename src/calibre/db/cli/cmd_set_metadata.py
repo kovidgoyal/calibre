@@ -113,7 +113,7 @@ def get_fields(dbctx: DBContext) -> Iterator[tuple[str, FieldMetadataDict]]:
     fm = cast('FieldMetadata', dbctx.run('set_metadata', 'field_metadata'))
     for key in sorted(fm.all_field_keys()):
         m = fm[key]
-        if key not in {'formats', 'series_sort', 'ondevice', 'path', 'last_modified'} and m['is_editable'] and m['name']:
+        if key not in {'formats', 'series_sort', 'ondevice', 'path', 'last_modified', 'id', 'size', 'pages', 'cover'} and m['is_editable'] and m['name']:
             yield key, m
             if m['datatype'] == 'series':
                 si = m.copy()
