@@ -2673,7 +2673,10 @@ class Cache:
         force_changes is true. You must ensure that mi contains the values you
         want the book to have. Covers are always changed if a new cover is
         provided, but are never deleted. Also note that force_changes has no
-        effect on setting title or authors.
+        effect on setting title or authors. Custom columns are also special,
+        since None is how an empty custom column value is represented, custom
+        columns present in mi are always replaced if force_changes is True,
+        even if the value is None.
         """
         dirtied = set()
 
