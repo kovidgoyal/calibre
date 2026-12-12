@@ -71,6 +71,22 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         res = SafeFormat().safe_format('program: with 1: $title', mi, 'TEMPLATE ERROR', mi)
         self.assertIn("'with' statement: missing the closing 'htiw'", res)
 
+    def test_list_field_ops_on_empty_formats(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        self.ae(t("program: list_count_field('formats')"), '0')
+        self.ae(t("program: '^TXT$' inlist_field 'formats'"), '')
+        self.assertIn('not a list', t("program: list_count_field('title')"))
+        mi.formats = ['TXT']
+        self.ae(t("program: list_count_field('formats')"), '1')
+        self.ae(t("program: '^TXT$' inlist_field 'formats'"), '1')
+
     def test_re_group_nested(self) -> None:
         from calibre.ebooks.metadata.book.base import Metadata
         from calibre.ebooks.metadata.book.formatter import SafeFormat

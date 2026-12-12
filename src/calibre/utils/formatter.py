@@ -1482,10 +1482,17 @@ class _Interpreter:
 
         return str(re.sub(r'\{.*?\}', repl, self.expr(prog.string)))
 
+    def list_field_value(self, name: str) -> object:
+        res = getattr(self.parent_book, name, None)
+        if res is None and name in field_metadata and field_metadata[name]['is_multiple']:
+            # Some multi-valued fields such as formats are None when empty
+            return ()
+        return res
+
     def do_node_list_count_field(self, prog: ListCountFieldNode) -> str:
         # grouped search terms (which map to lists) are not valid here
         name = cast('str', field_metadata.search_term_to_field_key(self.expr(prog.expression)))
-        res = getattr(self.parent_book, name, None)
+        res = self.list_field_value(name)
         if res is None or not isinstance(res, (list, tuple, set, dict)):
             self.error(_("Field '{0}' is either not a field or not a list").format(name), prog.line_number)
         ans = str(len(res))
@@ -1534,7 +1541,7 @@ class _Interpreter:
     }
 
     def do_inlist_field(self, left: str, right: str, prog: StringCompareNode) -> str:
-        res = getattr(self.parent_book, right, None)
+        res = self.list_field_value(right)
         if res is None or not isinstance(res, (list, tuple, set, dict)):
             self.error(_("Field '{0}' is either not a field or not a list").format(right), prog.line_number)
         pat = re.compile(left, flags=re.IGNORECASE)
