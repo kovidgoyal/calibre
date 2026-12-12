@@ -3626,8 +3626,10 @@ calibre search syntax[/URL]. This function can be used only in the GUI and the c
             else:
                 ids = db.search_getting_ids(query, None, use_virtual_library=True)  # ty: ignore[missing-attribute]
             s = set()
+            # The size field is named book_size in the metadata object
+            key = 'book_size' if column == 'size' else column
             for id_ in ids:
-                f = db.new_api.get_proxy_metadata(id_).get(column, None)
+                f = db.new_api.get_proxy_metadata(id_).get(key, None)
                 if isinstance(f, (tuple, list)):
                     s.update(f)
                 elif f is not None:

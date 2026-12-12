@@ -1712,6 +1712,11 @@ class ReadingTest(BaseTest):
         v = formatter.safe_format('program: book_values("rating", "title:true", ",", 0)', {}, 'TEMPLATE ERROR', mi)
         self.assertEqual(set(v.split(',')), {'4', '6'})
 
+        # test getting the size, which is named book_size in the metadata object
+        v = formatter.safe_format('program: book_values("size", "id:1", ",", 0)', {}, 'TEMPLATE ERROR', mi)
+        self.assertEqual(v, str(db.field_for('size', 1)))
+        self.assertNotEqual(v, '0')
+
     # }}}
 
     def test_template_language(self) -> None:  # {{{
