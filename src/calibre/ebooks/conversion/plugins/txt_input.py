@@ -140,6 +140,9 @@ class TXTInput(InputFormatPlugin):
             help=_(
                 'Enable extensions to Markdown syntax. Extensions are formatting that is not part '
                 'of the standard Markdown format. The extensions enabled by default: %default.\n'
+                'The meta extension is always enabled, to read book metadata such as the title and authors'
+                ' from the start of the document. If your document starts with a line such as'
+                ' "Note: Read this first", put a blank line before it to keep it in the text of the book.\n'
                 'To learn more about Markdown extensions, see {}\n'
                 'This should be a comma separated list of extensions to enable:\n'
             ).format('https://python-markdown.github.io/extensions/')

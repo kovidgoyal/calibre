@@ -745,6 +745,10 @@ TXT input supports a number of options to differentiate how paragraphs are detec
         lists, a Table of Contents, etc. Marking chapter headings with a leading # and setting the chapter XPath detection
         expression to "//h:h1" is the easiest way to have a proper table of contents generated from a TXT document.
         You can learn more about the Markdown syntax at `daringfireball <https://daringfireball.net/projects/markdown/syntax>`_.
+        calibre always enables the Markdown meta extension, which reads book metadata such as the title and
+        authors from lines of the form ``Key: value`` at the start of the document and removes them from the text.
+        If your document starts with a line such as ``Note: Read this first``, put a blank line before it
+        to keep it in the text of the book.
 
     :guilabel:`Formatting style: Textile`
         Process the document using the Textile markup language. You can learn more about the Textile syntax at
