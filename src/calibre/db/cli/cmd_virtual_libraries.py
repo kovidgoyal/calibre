@@ -141,7 +141,10 @@ Remove Virtual libraries, the books in them are not changed.
         '--for-machine',
         default=False,
         action='store_true',
-        help=_('Generate output in JSON format, which is more suitable for machine parsing'),
+        help=_(
+            'Generate output in JSON format, which is more suitable for machine parsing. Only affects the list action,'
+            ' the other actions do not produce JSON output.'
+        ),
     )
     return parser
 
