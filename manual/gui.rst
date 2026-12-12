@@ -493,7 +493,9 @@ To avoid potential problems with translated strings when using a non-English ver
 Dates and numeric fields support the relational operators ``=`` (equals), ``>`` (greater than), ``>=``
 (greater than or equal to), ``<`` (less than), ``<=`` (less than or equal to), and ``!=`` (not equal to).
 Rating fields are considered to be numeric. For example, the search ``rating:>=3`` will find all books rated 3
-or higher.
+or higher. For rating columns that allow half stars, ``=`` and ``!=`` round the search value to the nearest
+half star, while the other operators compare with the exact value. For example, ``#stars:3.4`` finds books
+rated 3.5 and ``#stars:>3.4`` finds books rated 3.5 or higher.
 
 You can search for books by size like this. Note that the size of a book is
 the size of its largest format:

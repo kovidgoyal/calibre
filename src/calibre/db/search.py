@@ -372,7 +372,7 @@ class NumericSearch:  # {{{
                     query = query[len(k) :]
                     break
             else:
-                relop = self.operators['=']
+                k, relop = '=', self.operators['=']
 
             cast: Callable[..., int | float]
             if dt == 'rating':
@@ -402,7 +402,9 @@ class NumericSearch:  # {{{
                 q = cast(query) * mult
             except Exception:
                 raise ParseException(_('Non-numeric value in query: {0}').format(query))
-            if dt == 'half-rating':
+            if dt == 'half-rating' and k in ('=', '!='):
+                # Equality matches the nearest half star, ordering comparisons
+                # use the exact value so that, for example, >3.4 matches 3.5
                 try:
                     q = round(q * 2)
                     cast = int
@@ -410,6 +412,8 @@ class NumericSearch:  # {{{
                     # nan or inf cannot be rounded, compare them as floats so
                     # that nan matches nothing and inf compares as expected
                     q *= 2
+            elif dt == 'half-rating':
+                q *= 2
 
         qfalse = query == 'false'
         for val, book_ids in field_iter():

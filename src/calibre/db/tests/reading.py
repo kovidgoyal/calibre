@@ -458,6 +458,13 @@ class ReadingTest(BaseTest):
         self.assertEqual(cache.search('#rating:inf'), set())
         self.assertEqual(cache.search('#rating:<inf'), {1, 2, 3})
         self.assertEqual(cache.search('#rating:>1e400'), set())
+        # Ordering comparisons use the exact value, not the nearest half star
+        self.assertEqual(cache.search('#rating:>1.4'), {1, 2, 3})
+        self.assertEqual(cache.search('#rating:<1.6'), {1})
+        self.assertEqual(cache.search('#rating:>=1.6'), {2, 3})
+        self.assertEqual(cache.search('#rating:<=1.4'), set())
+        self.assertEqual(cache.search('#rating:>=1.5'), {1, 2, 3})
+        self.assertEqual(cache.search('#rating:!=1.6'), {2, 3})
         # Unqualified numbers must match ratings the same way as qualified ones
         self.assertEqual(cache.search('1.5'), {1})
         self.assertEqual(cache.search('4.5'), {3})
