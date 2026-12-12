@@ -150,11 +150,7 @@ class LRFOutput(OutputFormatPlugin):
             help=_('Minimum paragraph indent (the indent of the first line of a paragraph) in pts. Default: %default'),
         ),
         OptionRecommendation(name='render_tables_as_images', recommended_value=False, help=_('This option has no effect')),
-        OptionRecommendation(
-            name='text_size_multiplier_for_rendered_tables',
-            recommended_value=1.0,
-            help=_('Multiply the size of text in rendered tables by this factor. Default is %default'),
-        ),
+        OptionRecommendation(name='text_size_multiplier_for_rendered_tables', recommended_value=1.0, help=_('This option has no effect')),
         OptionRecommendation(name='serif_family', recommended_value=None, help=_('The serif family of fonts to embed')),
         OptionRecommendation(name='sans_family', recommended_value=None, help=_('The sans-serif family of fonts to embed')),
         OptionRecommendation(name='mono_family', recommended_value=None, help=_('The monospace family of fonts to embed')),
