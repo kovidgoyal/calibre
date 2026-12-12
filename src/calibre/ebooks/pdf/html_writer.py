@@ -1155,7 +1155,8 @@ def add_header_footer(
         pagenums: list[int] = []
         for level, child in iterator:
             pdf_loc = getattr(child, 'pdf_loc', None)
-            if pdf_loc is not None and pdf_loc.pagenum > 0:
+            # Multiple sections starting on the same page count as one
+            if pdf_loc is not None and pdf_loc.pagenum > 0 and (not pagenums or pagenums[-1] != pdf_loc.pagenum):
                 pagenums.append(pdf_loc.pagenum)
         stack: list[tuple[int, int]] = []
         for i, pagenum in enumerate(pagenums):
