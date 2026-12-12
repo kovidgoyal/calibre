@@ -1103,9 +1103,9 @@ class Boss(QObject):
         self.commit_all_editors_to_container()
         k: DiffDialogKwargs = {} if allow_revert else {'revert_msg': None}
         d = self.create_diff_dialog(**k)
-        previous_container = self.global_undo.previous_container
-        connect_lambda(d.revert_requested, self, lambda self: self.revert_requested(previous_container))
+        # Revert to the same container that is shown in the comparison
         other = to_container or self.global_undo.previous_container
+        connect_lambda(d.revert_requested, self, lambda self: self.revert_requested(other))
         d.container_diff(
             other,
             self.global_undo.current_container,
