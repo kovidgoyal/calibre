@@ -757,6 +757,8 @@ TXT input supports a number of options to differentiate how paragraphs are detec
 
     :guilabel:`Formatting style: plain`
         Applies no special formatting to the text, the document is converted to HTML with no other changes.
+        Note that, as with all formatting styles, HTML character references such as ``&copy;`` or ``&#65;``
+        in the text are decoded. To display such a reference literally, write it as ``&amp;copy;``.
 
     Note that for input files with the extensions :file:`.md`, :file:`.markdown` and :file:`.textile`, the
     formatting style associated with the extension is always used, regardless of the selected formatting style.
