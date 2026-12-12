@@ -842,7 +842,11 @@ press the :kbd:`Alt+X` key which will convert the previously typed code
 into the corresponding character. For example, to type ÿ you would type ff and
 then :kbd:`Alt+X`. To type a non-breaking space you would use a0 and then
 :kbd:`Alt+X`, to type the horizontal ellipsis you would use 2026 and
-:kbd:`Alt+X` and so on.
+:kbd:`Alt+X` and so on. Note that if the character before the code is itself a
+hexadecimal digit (0-9 or a letter from A to F), it may be treated as part of
+the code. In that case, select just the code before pressing :kbd:`Alt+X`.
+For example, to insert a non-breaking space after the number 1, type 1a0,
+select just the a0 and then press :kbd:`Alt+X`.
 
 Finally, you can type in special characters by using HTML named entities. For
 example, typing &nbsp; will be replaced by a non breaking space when you type the
