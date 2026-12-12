@@ -190,9 +190,9 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 %prog data_files [options] (list|add|get|rename|remove) BOOK_ID ...
 
 Manage the extra data files associated with a book, in local or remote libraries.
-Names are relative to the book's data directory. Use / for subdirectories,
-\\ is also accepted. Files whose names contain a \\ are listed, but cannot
-otherwise be managed.
+Names are relative to the book's data directory. Use a forward slash (/) or a
+backslash as the separator for subdirectories. Files whose names contain a
+literal backslash are listed, but cannot otherwise be managed.
 E-book formats, covers and metadata.opf cannot be accessed with this command.
 Remote libraries require an account with write access, as for other management
 commands, and do not support accounts with per-library search restrictions.
