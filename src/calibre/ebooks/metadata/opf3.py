@@ -1202,7 +1202,8 @@ def apply_metadata(
         def ok(x: str) -> bool:
             return not mi.is_null(x)
 
-    if ok('identifiers'):
+    if ok('identifiers') or force_identifiers:
+        # When forced, an empty map means remove all identifiers
         set_identifiers(root, prefixes, refines, mi.identifiers, force_identifiers=force_identifiers)
     if ok('title'):
         set_title(root, prefixes, refines, mi.title, mi.title_sort)
