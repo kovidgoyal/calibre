@@ -305,6 +305,14 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
             if s:
                 d = self.dest_widgets[i].currentIndex()
                 if d != 0:
+                    if s.startswith('python:'):
+                        error_dialog(
+                            self,
+                            _('Invalid template'),
+                            '<p>' + _('The template %s is invalid:') % s + '<br>' + _('Python templates cannot be used in plugboards'),
+                            show=True,
+                        )
+                        return
                     try:
                         validation_formatter.validate(s)
                     except Exception as err:
