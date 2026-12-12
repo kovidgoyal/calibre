@@ -1338,6 +1338,17 @@ class WritingTest(BaseTest):
         ae(cache.field_for('series_index', 1), 2.0)
         ae(cache.field_for('series_index', 2), 3.5)
 
+        # items_removed supplies the field name like items_renamed
+        removed = []
+
+        def removed_func(t: EventType, library_id: str, data: tuple[object, ...]) -> None:
+            if t is cache.EventType.items_removed:
+                removed.append(data[0])
+
+        cache.add_listener(removed_func)
+        cache.remove_items('tags', (cache.get_item_id('tags', 'bar'),))
+        ae(removed, ['tags'])
+
     def test_link_maps(self) -> None:
         cache = self.init_cache()
 

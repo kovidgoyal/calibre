@@ -3445,7 +3445,7 @@ class Cache:
             if not_dirtied:
                 self._mark_as_dirty(not_dirtied)
             self._clear_link_map_cache(affected_books)
-        self.event_dispatcher(EventType.items_removed, field, affected_books, item_ids)
+        self.event_dispatcher(EventType.items_removed, field.name, affected_books, item_ids)
         return affected_books
 
     _remove_items = remove_items
