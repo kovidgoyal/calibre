@@ -240,6 +240,8 @@ Save to disk
 
     5. **Save single format to disk...**: Saves the selected books to disk in the folder structure as shown in (1.) but only in the format you select from the popup list.
 
+    For 3., 4. and 5., only the e-book formats saved are limited. The settings for saving the cover, the OPF metadata file and extra data files in :guilabel:`Preferences->Import/export->Saving books to disk` still apply. Since :guilabel:`Save data files as well` is enabled by default, any extra data files of the books are also saved, unless you disable it.
+
 .. _connect_share:
 
 Connect/share
