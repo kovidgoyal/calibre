@@ -3516,16 +3516,18 @@ is:
 program:
     vals = globals(vals='');
     if !vals then
-        all_series = book_values('series', 'series:true', ',', 0);
-        for series in all_series:
+        all_series = book_values('series', 'series:true', '|', 0);
+        for series in all_series separator '|':
             if book_count('series:"=' & search_escape(series) & '"', 0) == 1 then
-                vals = list_join(',', vals, ',', series, ',')
+                vals = list_join('|', vals, '|', series, '|')
             fi
         rof;
         set_globals(vals)
     fi;
-    str_in_list(vals, ',', $series, 1, '')
+    str_in_list(vals, '|', $series, 1, '')
 [/CODE]
+The ``|`` character is used to separate the series names, as they can contain
+commas. It must not occur in any series name.
 The ``search_escape()`` call escapes backslashes and double quotes in the series
 name so that it can be safely used inside the double quoted search value.
 The first time the template runs (the first book checked) it stores the results
