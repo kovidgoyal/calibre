@@ -181,7 +181,9 @@ class Plumber:
                     'Save the output from different stages of the conversion '
                     'pipeline to the specified '
                     'folder. Useful if you are unsure at which stage '
-                    'of the conversion process a bug is occurring.'
+                    'of the conversion process a bug is occurring. Use a new, empty folder, as '
+                    'any existing input, parsed, structure and processed sub-folders in it '
+                    'will be deleted and any existing README.txt file will be overwritten.'
                 ),
             ),
             OptionRecommendation(
