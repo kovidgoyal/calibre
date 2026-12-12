@@ -344,4 +344,9 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'textile', 3))
             self.assertIn('Ask NASA or EX(Example) today.', text)
 
+        def test_markdown_image_alt(self) -> None:
+            html = '<html><body><p>A <img src="x.png"> B <img src="x.png" alt="R ]"></p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_image_references', True, 3))
+            self.assertIn(r'A ![](x.png) B ![R \]](x.png)', text)
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(TXTOutputTest)

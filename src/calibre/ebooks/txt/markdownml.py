@@ -201,13 +201,10 @@ class MarkdownMLizer(OEB2HTML):
                 tags.append('](' + attribs['href'] + title + ')')
         elif tag == 'img':
             if self.opts.keep_image_references:
-                txt = '!'
-                if 'alt' in attribs:
-                    remove_space = self.remove_space_after_newline
-                    txt += '[' + self.remove_newlines(attribs['alt']) + ']'
-                    self.remove_space_after_newline = remove_space
-                txt += '(' + attribs['src'] + ')'
-                text.append(txt)
+                remove_space = self.remove_space_after_newline
+                alt = self.prepare_string_for_markdown(self.remove_newlines(attribs.get('alt', '')))
+                self.remove_space_after_newline = remove_space
+                text.append(f'![{alt}]({attribs["src"]})')
             elif self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
                     text.append(f'![{self.remove_newlines(alt)}]()')
