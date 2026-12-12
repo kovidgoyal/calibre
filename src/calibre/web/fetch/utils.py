@@ -17,6 +17,8 @@ def rescale_image(
         wmax, hmax = scale_news_images
         if wmax < orig_w or hmax < orig_h:
             orig_w, orig_h, data = scale_image(img, wmax, hmax, compression_quality=95)
+            # Never fall back to the unscaled image as it exceeds the maximum size
+            orig_data = data
     if compress_news_images_max_size is None:
         if compress_news_images_auto_size is None:  # not compressing
             return data

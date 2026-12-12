@@ -500,6 +500,9 @@ class RecursiveFetcher:
                             data = self.rescale_image(data)
                         except Exception:
                             self.log.exception('failed to compress image ' + iurl)
+                        else:
+                            # Rescaling can change the image type, for example, from PNG to JPEG
+                            itype = what(None, data) or itype
                     # Moon+ apparently cannot handle .jpeg files
                     if itype == 'jpeg':
                         itype = 'jpg'
