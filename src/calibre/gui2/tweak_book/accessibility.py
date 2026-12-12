@@ -629,6 +629,10 @@ class MetadataPanel(QScrollArea):
             elif prop == SUMMARY:
                 if values == [' '.join(original)] or (not values and not original):
                     continue
+            elif prop in (CONFORMS_TO, CERTIFIED_BY):
+                # Only the first value is displayed, so compare against that
+                if values == original[:1]:
+                    continue
             elif values == original:
                 continue
             ans[prop] = values
