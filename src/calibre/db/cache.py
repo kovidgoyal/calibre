@@ -1239,7 +1239,9 @@ class Cache:
             f = self.fields[name]
             if not f.is_many and not self._has_id(item_id):
                 return set()
-            return f.books_for(item_id)
+            # Return a copy so that callers modifying the result do not
+            # corrupt the cached item to books map
+            return set(f.books_for(item_id))
         except KeyError, IndexError:
             return set()
 

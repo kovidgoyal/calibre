@@ -1026,6 +1026,11 @@ class ReadingTest(BaseTest):
             ae(cache.books_for_field(field, 999), set(), field)
         ae(cache.field_ids_for('title', 1), (1,))
         ae(cache.books_for_field('title', 1), {1})
+        tag_id = cache.field_ids_for('tags', 1)[0]
+        books = cache.books_for_field('tags', tag_id)
+        expected = set(books)
+        books.clear()
+        ae(cache.books_for_field('tags', tag_id), expected)
         with self.assertRaises(ValueError):
             cache.all_field_names('title', (1,))
         with self.assertRaises(ValueError):
