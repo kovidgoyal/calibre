@@ -2099,8 +2099,10 @@ class BuiltinOndevice(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``ondevice()`` -- return the string ``'Yes'`` if ``ondevice`` is set, otherwise
-return the empty string.[/] This function works only in the GUI. If you want to use
+``ondevice()`` -- return ``'Yes'`` if ``ondevice`` is set, otherwise
+return the empty string.[/] The ``'Yes'`` is translated into the language of
+the user interface, so to test the result use ``if ondevice() then ... fi``
+rather than comparing it to ``'Yes'``. This function works only in the GUI. If you want to use
 this value in save-to-disk or send-to-device templates then you must make a
 custom "Column built from other columns", use the function in that column\'s
 template, and use that column\'s value in your save/send templates.
@@ -2182,7 +2184,10 @@ class BuiltinHasCover(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``has_cover()`` -- return ``'Yes'`` if the book has a cover, otherwise the empty string.
+``has_cover()`` -- return ``'Yes'`` if the book has a cover, otherwise the empty string.[/]
+The ``'Yes'`` is translated into the language of the user interface, so to
+test the result use ``if has_cover() then ... fi`` rather than comparing it to
+``'Yes'``.
 '''
         )
 
