@@ -17,7 +17,7 @@ from base64 import standard_b64decode
 from http.client import responses
 from typing import TYPE_CHECKING, Self, cast
 from urllib.error import URLError
-from urllib.parse import quote, urljoin, urlparse, urlsplit, urlunparse, urlunsplit
+from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit, urlunparse, urlunsplit
 from urllib.request import url2pathname, urlopen
 
 from calibre import browser, relpath, unicode_path
@@ -305,7 +305,13 @@ class RecursiveFetcher:
             url = url[is_local:]
             if iswindows and url.startswith('/'):
                 url = url[1:]
-            with open(url, 'rb') as f:
+            # Decode percent escapes, as produced by, for example,
+            # Path.as_uri(), falling back to the undecoded path for
+            # compatibility with unescaped file URLs
+            path = unquote(url)
+            if path != url and not os.path.exists(path) and os.path.exists(url):
+                path = url
+            with open(path, 'rb') as f:
                 data = response(f.read())
                 data.newurl = 'file:' + url  # This is what mechanize does for
                 # local URLs

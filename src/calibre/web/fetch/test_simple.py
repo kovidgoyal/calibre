@@ -91,6 +91,21 @@ class TestRecursiveFetcher(unittest.TestCase):
         for url in ('https://example.com/track.ogg', 'https://example.com/file.EXE', 'https://example.com/a.mp3 ', 'mailto:a@b.c'):
             self.assertFalse(fetcher.is_link_ok(url), url)
 
+    def test_percent_encoded_file_url(self) -> None:
+        with TemporaryDirectory('web2disk-test') as tdir:
+            src = Path(tdir) / 'src'
+            src.mkdir()
+            (src / 'my story.html').write_text('<html><body><p>INTENDED</p></body></html>')
+            (src / 'my%20story.html').write_text('<html><body><p>UNRELATED</p></body></html>')
+            start = (src / 'my story.html').as_uri()
+            dest = os.path.join(tdir, 'saved')
+            opts, _ = option_parser().parse_args(['web2disk', '--base-dir', dest, start])
+            fetcher = create_fetcher(opts, log=Log(level=Log.ERROR))
+            fetcher.show_progress = False
+            fetcher.start_fetch(start)
+            html = next(Path(dest).rglob('*.xhtml')).read_text()
+            self.assertIn('INTENDED', html)
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestRecursiveFetcher)
