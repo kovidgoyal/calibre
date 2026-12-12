@@ -219,12 +219,17 @@ details and examples.
         usage = usage[1:]
         lines += ['.. code-block:: none', '', cmdline, '']
         for line in usage:
-            if line.startswith('    calibredb '):
+            if line.startswith(('    calibredb ', 'calibredb ')):
                 # Render example command lines literally so that they can be
-                # copied without smartquotes changing the quotes
-                lines += ['.. code-block:: none', '', line, '']
+                # copied without smartquotes changing the quotes and dashes
+                lines += ['', '.. code-block:: none', '', '    ' + line.lstrip(), '']
             else:
-                lines.append(re.sub(rf'({cmd})([^a-zA-Z0-9])', r':command:`\1`\2', line))
+                # Render option names as literals so that their double hyphens
+                # are not turned into dashes by smartquotes
+                parts = re.split(r'((?<![\w`-])--[a-zA-Z0-9_-]+)', line)
+                lines.append(
+                    ''.join(('``' + part + '``') if i % 2 else re.sub(rf'({cmd})([^a-zA-Z0-9])', r':command:`\1`\2', part) for i, part in enumerate(parts))
+                )
         groups = [(None, None, parser.option_list)]
         lines += ['']
         lines += render_options('calibredb ' + cmd, groups, False)
