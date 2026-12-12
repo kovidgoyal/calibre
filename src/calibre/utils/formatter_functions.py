@@ -4521,8 +4521,11 @@ arguments control how the width is calculated.
 [LIST]
 [*] ``num_of_pages_for_max_width`` -- controls the widest books, any book with at least the specified number of pages is given width 1. Defaults to ``1500``.
 [*] ``logarithmic_factor`` --  controls how quickly width varies as pages range from 0 to the maximum. Defaults to ``2``.
-[*] ``default_width`` -- is the width for books with an invalid number of pages.
+[*] ``default_width`` -- is the width for books with an invalid number of pages. Defaults to ``0.3``.
 [/LIST]
+
+The number of pages must be a non-negative whole number, such as ``1500`` or ``1500.0``.
+An empty value, a negative number or a number with a fractional part gives ``default_width``.
 '''
         )
 
@@ -4543,8 +4546,15 @@ arguments control how the width is calculated.
                 num_of_pages_for_max_width, logarithmic_factor, default_width = int(args[0]), float(args[1]), args[2]
         try:
             pages = int(val)
-        except Exception:
-            return default_width
+        except ValueError:
+            # Accept whole numbers in decimal form, such as the 1500.0 returned by add()
+            try:
+                fpages = float(val)
+            except ValueError:
+                return default_width
+            if not fpages.is_integer():
+                return default_width
+            pages = int(fpages)
         if pages < 0:
             return default_width
         return str(width_from_pages(pages, num_of_pages_for_max_width, logarithmic_factor))

@@ -1653,6 +1653,12 @@ class ReadingTest(BaseTest):
         self.assertEqual(int(float(v) * 1000), 26)
         v = formatter.safe_format('{#pages:width_from_pages(1500,2,11)}', {}, 'TEMPLATE ERROR', mi)
         self.assertEqual(int(float(v) * 1000), 26)
+        for template, expected in (
+            ('program: width_from_pages(add(1000, 500))', '1.0'),
+            ("program: width_from_pages('1500.5')", '0.3'),
+            ("program: width_from_pages('')", '0.3'),
+        ):
+            self.assertEqual(formatter.safe_format(template, {}, 'TEMPLATE ERROR', mi), expected, template)
         # test extra file functions with a missing file
         for template in (
             "program: extra_file_modtime('missing.txt', '')",
