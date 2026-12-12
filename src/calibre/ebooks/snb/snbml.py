@@ -184,8 +184,7 @@ class SNBMLizer:
 
         if self.opts.snb_max_line_length:
             max_length = self.opts.snb_max_line_length
-            if self.opts.max_line_length < 25:  # and not self.opts.force_max_line_length:
-                max_length = 25
+            max_length = max(max_length, 25)
             short_lines = []
             lines = text.splitlines()
             for line in lines:
