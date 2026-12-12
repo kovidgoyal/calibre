@@ -97,6 +97,12 @@ class ContainerTests(BaseTest):
         raw = c.serialize_item(c.opf_name).decode('utf-8')
         for x in files:
             self.assertNotIn(x, raw)
+        # Media overlay references to a removed SMIL file are removed
+        c.add_file('overlay.smil', b'<smil xmlns="http://www.w3.org/ns/SMIL"/>')
+        overlay_id = {v: k for k, v in c.manifest_id_map.items()}['overlay.smil']
+        c.opf_xpath('//opf:manifest/opf:item[@href="index_split_000.html"]')[0].set('media-overlay', overlay_id)
+        c.remove_item('overlay.smil')
+        self.assertEqual(c.opf_xpath('//opf:item/@media-overlay'), [])
 
     def run_external_tools(self, container: Container, vim: bool = False, epubcheck: bool = True) -> None:
         with TemporaryFile(suffix='.epub', dir=self.tdir) as f:

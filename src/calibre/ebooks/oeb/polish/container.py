@@ -1134,6 +1134,12 @@ class Container(ContainerBase):  # {{{
                         del item.attrib['fallback']
                     self.dirty(self.opf_name)
 
+            # Items that use the removed item as their media overlay
+            for item in self.opf_xpath('//opf:manifest/opf:item[@media-overlay]'):
+                if item.get('media-overlay') in removed:
+                    del item.attrib['media-overlay']
+                    self.dirty(self.opf_name)
+
             for spine in self.opf_xpath('//opf:spine'):
                 tocref = spine.attrib.get('toc', None)
                 if tocref and tocref in removed:
