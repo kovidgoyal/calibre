@@ -1215,6 +1215,14 @@ class Cache:
         Return the ids (as a tuple) for the values that the field ``name`` has on the book
         identified by ``book_id``. If there are no values, or no such book, or
         no such field, an empty tuple is returned.
+
+        This is meant for fields whose values have numeric item ids, such as
+        authors, tags, series, publisher and many-one or many-many custom
+        columns. For one-one fields, such as title, the item id is the book
+        id itself. The ``formats`` and ``identifiers`` fields have no item
+        ids, for them this returns a tuple of format names and a dict
+        mapping identifier types to values, respectively. Use
+        :meth:`field_for` to get the format names or identifiers of a book.
         """
         try:
             f = self.fields[name]
