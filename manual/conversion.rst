@@ -959,8 +959,9 @@ You can also use the current section in templates, as shown below::
 :code:`_SECTION_` is replaced by whatever the name of the current section is. These
 names are taken from the metadata Table of Contents in the document (the PDF
 Outline). If the document has no table of contents then it will be replaced by
-empty text. If a single PDF page has multiple sections, the first section on
-the page will be used. Similarly, there is a variable named :code:`_TOP_LEVEL_SECTION_`
+empty text. If multiple sections start on a single PDF page, the first of the
+most deeply nested sections starting on that page will be used. If no section
+starts on a page, the section from the previous page is used. Similarly, there is a variable named :code:`_TOP_LEVEL_SECTION_`
 that can be used to get the name of the current top-level section.
 
 You can even use JavaScript inside the header and footer templates, for
