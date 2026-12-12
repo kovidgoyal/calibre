@@ -2377,10 +2377,11 @@ class TagsModel(QAbstractItemModel):  # {{{
                     tokens_db = self.db
                     assert tokens_db is not None
                     assert tag.category is not None
-                    if tokens_db.field_metadata[tag.category]['is_csp']:
+                    fm = tokens_db.field_metadata[tag.category]
+                    if fm['is_csp']:
                         add_colon = True
 
-                    if tag.name and tag.name[0] in stars:  # char is a star or a half. Assume rating
+                    if fm['datatype'] == 'rating' and tag.name and tag.name[0] in stars:  # char is a star or a half
                         rnum = len(tag.name)
                         if tag.name.endswith(stars[-1]):
                             rnum = f'{rnum - 1}.5'
