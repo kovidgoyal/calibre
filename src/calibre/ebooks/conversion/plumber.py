@@ -515,7 +515,11 @@ class Plumber:
                 name='page_breaks_before',
                 recommended_value="//*[name()='h1' or name()='h2']",
                 level=OptionRecommendation.LOW,
-                help=_('An XPath expression. Page breaks are inserted before the specified elements. To disable use the expression: /'),
+                help=_(
+                    'An XPath expression. Page breaks are inserted before the specified elements.'
+                    ' Note that no page break is inserted before an <h1> or <h2> tag that immediately follows'
+                    ' another <h1> or <h2> tag with only whitespace between them. To disable use the expression: /'
+                ),
             ),
             OptionRecommendation(
                 name='remove_fake_margins',

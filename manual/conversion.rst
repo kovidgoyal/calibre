@@ -452,6 +452,9 @@ The default setting for detecting page breaks is::
     //*[name()='h1' or name()='h2']
 
 which means that calibre will insert page breaks before every `<h1>` and `<h2>` tag by default.
+However, no page break is inserted before an `<h1>` or `<h2>` tag that immediately follows
+another `<h1>` or `<h2>` tag, with nothing but whitespace between them, so that consecutive headings
+stay together. Note that chapter detection can still insert a page break before such a heading.
 
 .. note::
 
