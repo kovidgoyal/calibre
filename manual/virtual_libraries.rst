@@ -49,9 +49,11 @@ basis of a Virtual library. The Virtual library will contain only the
 books matched by that search. First, type in the search you want to use
 in the Search bar or build a search using the :guilabel:`Tag browser`.
 When you are happy with the returned results, click the :guilabel:`Virtual library`
-button, choose :guilabel:`Create library` and enter a name for the new Virtual
-library. The Virtual library will then be created based on the search
-you just typed in. Searches are very powerful, for examples of the kinds
+button, choose :guilabel:`Create Virtual library` and enter a name for the new Virtual
+library. Check the :guilabel:`Search expression` before saving. It combines the
+currently selected Virtual library, any additional restriction and the contents
+of the Search bar with ``and``. If you want the Virtual library to be based only
+on the search you typed, edit the expression accordingly. Searches are very powerful, for examples of the kinds
 of things you can do with them, see :ref:`search_interface`.
 
 Examples of useful Virtual libraries
