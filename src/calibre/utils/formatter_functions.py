@@ -1389,8 +1389,9 @@ class BuiltinCount(BuiltinFormatterFunction):
         return translate_ffml(
             r'''
 ``list_count(value, separator)`` -- interprets the value as a list of items separated by
-``separator`` and returns the number of items in the list.[/] Most lists use
-a comma as the separator, but ``authors`` uses an ampersand (&).
+``separator`` and returns the number of items in the list.[/] Empty items are
+not counted. Most lists use a comma as the separator, but ``authors`` uses an
+ampersand (&).
 
 Examples: ``{tags:list_count(,)}``, ``{authors:list_count(&)}``.
 '''
@@ -1436,8 +1437,10 @@ class BuiltinListitem(BuiltinFormatterFunction):
 ``list_item(value, index, separator)`` -- interpret the ``value`` as a list of items
 separated by ``separator``, returning the 'index'th item.[/] The first item is
 number zero. The last item has the index ``-1`` as in
-``list_item(-1,separator)``. If the item is not in the list, then the empty
-string is returned. The separator has the same meaning as in the count function,
+``list_item(value, -1, separator)`` or, in Single Function Mode,
+``{tags:list_item(-1,\,)}``. Empty items keep their positions, so use ``-1``
+rather than ``list_count()`` to get the last item. If the item is not in the
+list, then the empty string is returned. The separator has the same meaning as in the count function,
 usually comma but is ampersand for author-like lists.
 '''
         )
