@@ -436,11 +436,12 @@ to help with the generation of simple XPath expressions.
 
 By default, calibre uses the following expression for detecting chapters::
 
-    //*[((name()='h1' or name()='h2') and re:test(., 'chapter|book|section|part\s+', 'i')) or @class = 'chapter']
+    //*[((name()='h1' or name()='h2') and re:test(., '\s*((chapter|book|section|part)\s+)|((prolog|prologue|epilogue)(\s+|$))', 'i')) or @class = 'chapter']
 
 This expression is rather complex, because it tries to handle a number of common cases simultaneously. What it means
 is that calibre will assume chapters start at either `<h1>` or `<h2>` tags that have any of the words
-`(chapter, book, section or part)` in them or that have the `class="chapter"` attribute.
+`(chapter, book, section or part)` followed by whitespace in them, or any of the words `(prolog, prologue or epilogue)`
+followed by whitespace or at the end of the heading, or that have the `class="chapter"` attribute.
 
 A related option is :guilabel:`Chapter mark`, which allows you to control what calibre does when it detects a chapter. By default,
 it will insert a page break before the chapter. You can have it insert a ruled line instead of, or in addition to the page break.
