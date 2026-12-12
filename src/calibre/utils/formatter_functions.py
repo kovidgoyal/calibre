@@ -1528,6 +1528,14 @@ formats of a book.[/] The ``date_format_string`` parameter specifies how the dat
 is to be formatted. See the :ref:`format_date` function for details. You can use
 the :ref:`select` function to get the modification time for a specific format. Note
 that format names are always uppercase, as in EPUB.
+
+As commas separate the items in the list, the formatted dates must not contain
+commas. Also, special formats like ``to_number`` from :ref:`format_date` are not
+supported. To be safe, select the date in ``iso`` format first and then format it
+with :ref:`format_date`, for example:
+[CODE]
+format_date(select(formats_modtimes('iso'), 'EPUB'), 'MMM dd, yyyy')
+[/CODE]
 '''
         )
 
