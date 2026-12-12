@@ -546,7 +546,8 @@ Here is an example of a PTM template that produces a list of all the authors for
         db = context.db.new_api
         ans = set()
         # Get the list of books in the series
-        ids = db.search(f'series:"={book.series}"', '')
+        series_id = db.get_item_id('series', book.series)
+        ids = db.books_for_field('series', series_id) if series_id is not None else set()
         if ids:
             # Get all the author_sort values for the books in the series
             author_sorts = (v for v in db.all_field_for('author_sort', ids).values())
