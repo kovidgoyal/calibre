@@ -961,7 +961,9 @@ class BasicNewsRecipe(Recipe):
             }
 
         For an example, see the recipe for downloading `The Atlantic`.
-        In addition, you can add 'author' for the author of the article.
+        In addition, you can add 'author' for the author of the article and
+        'id' for a unique identifier for the article. If two articles in the same
+        section have the same id, only the first one is used.
 
         If you want to abort processing for some reason and have
         calibre show the user a simple message instead of an error, call
