@@ -216,8 +216,12 @@ class BasicNewsRecipe(Recipe):
 
     #: Specify any extra :term:`CSS` that should be added to downloaded :term:`HTML` files.
     #: It will be inserted into `<style>` tags, just before the closing
-    #: `</head>` tag thereby overriding all :term:`CSS` except that which is
-    #: declared using the style attribute on individual :term:`HTML` tags.
+    #: `</head>` tag. The normal CSS cascade rules still apply, so it will
+    #: override only those rules in the downloaded :term:`HTML` that have the same
+    #: or lower specificity. For example, a rule using a class selector in
+    #: extra_css will not override a rule for the same element using an id
+    #: selector. Styles declared using the style attribute on individual
+    #: :term:`HTML` tags are also not overridden.
     #: Note that if you want to programmatically generate the extra_css override
     #: the :meth:`get_extra_css()` method instead.
     #: For example::
