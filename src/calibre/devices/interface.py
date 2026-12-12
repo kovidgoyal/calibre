@@ -455,7 +455,10 @@ class DevicePlugin(Plugin):
           3. Card B
 
         :return: A 3 element list with free space in bytes of (1, 2, 3). If a
-                 particular device doesn't have any of these locations it should return -1.
+                 particular device doesn't have any of these locations it should
+                 return -1 or 0 for it. The builtin USBMS and MTP drivers return
+                 0. Use :meth:`card_prefix` to tell a missing card (whose prefix
+                 is None) from a full one.
 
         """
         raise NotImplementedError()
