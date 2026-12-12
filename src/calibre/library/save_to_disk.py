@@ -127,7 +127,11 @@ def config(defaults: str | None = None) -> Config | StringConfig:
     x(
         'formats',
         default='all',
-        help=_('Comma separated list of formats to save for each book. By default all available formats are saved.'),
+        help=_(
+            'Comma separated list of formats to save for each book. By default all available formats are saved.'
+            ' Formats that a book does not have are skipped, no conversion is done. The cover, metadata and extra'
+            ' files of the book are still saved even if it has none of the specified formats.'
+        ),
     )
     x(
         'template',

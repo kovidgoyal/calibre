@@ -2,8 +2,10 @@
 # License: GPLv3 Copyright: 2017, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
+import sys
 from typing import TYPE_CHECKING, cast
 
+from calibre import prints
 from calibre.db.cli import integers_from_string
 from calibre.db.constants import DATA_FILE_PATTERN
 from calibre.db.errors import NoSuchFormat
@@ -165,7 +167,14 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
     dest, opts, length = sanitize_args(dest, opts)
     total = len(book_ids)
     for i, book_id in enumerate(book_ids):
-        export(opts, dbctx, book_id, dest, dbproxy, length, i == 0)
+        failed, book_id, title = export(opts, dbctx, book_id, dest, dbproxy, length, i == 0)
+        if failed:
+            if opts.progress:
+                print()
+            prints(
+                _('No e-book files exported for the book {0} ({1}), as none of the requested formats are available').format(book_id, title),
+                file=sys.stderr,
+            )
         if opts.progress:
             num = i + 1
             print(f'\r  {num / total:.1%} [{num}/{total}]', end=' ' * 20)

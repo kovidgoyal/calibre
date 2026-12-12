@@ -1633,6 +1633,23 @@ class ExportTest(BaseTest):
         self.assertTrue(saved)
         self.assertFalse([f for f in saved if f.endswith('.jpg')])
 
+    def test_export_warns_about_missing_formats(self) -> None:
+        from calibre.db.cli.cmd_export import implementation, main, option_parser
+        from calibre.db.cli.main import get_parser
+
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+
+        class DBCtx(StubDBCtx):
+            def run(self, name: str, *args: object) -> object:
+                return implementation(cache, None, *args)  # ty: ignore[invalid-argument-type]
+
+        for formats, warned in (('FMT1', False), ('PDF', True)):
+            opts, args = option_parser(get_parser, []).parse_args(['--to-dir', self.mkdtemp(), '--formats', formats, '1'])
+            with redirect_stderr(StringIO()) as err:
+                self.assertEqual(main(opts, args, DBCtx()), 0)
+            self.assertEqual('none of the requested formats' in err.getvalue(), warned)
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
