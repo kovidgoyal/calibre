@@ -2233,7 +2233,15 @@ class Cache:
     def books_in_virtual_library(
         self, vl: str | None, search_restriction: str | None = None, virtual_fields: dict[str, VirtualField] | None = None
     ) -> frozenset[int]:
-        "Return the set of books in the specified virtual library"
+        """
+        Return the set of books in the specified virtual library, further
+        restricted by ``search_restriction``, if specified. The virtual
+        library is looked up by its exact, case sensitive, name. If ``vl`` is
+        None or is not the name of an existing virtual library, it is ignored
+        and all books in the library (matching ``search_restriction``, if
+        any) are returned. To guard against this, check that ``vl`` is in
+        ``cache.pref('virtual_libraries', {})`` before using the result.
+        """
         vl = self._pref('virtual_libraries', {}).get(vl) if vl else None
         if not vl and not search_restriction:
             return self.all_book_ids()
