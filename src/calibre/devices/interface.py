@@ -515,13 +515,13 @@ class DevicePlugin(Plugin):
         Add locations to the booklists. This function must not communicate with
         the device.
 
-        :param locations: Result of a call to L{upload_books}
+        :param locations: Result of a call to :meth:`upload_books`
         :param metadata: List of :class:`Metadata` objects, same as for
                          :meth:`upload_books`.
-        :param booklists: A tuple containing the result of calls to
-                          (:meth:`books(oncard=None)`,
-                          :meth:`books(oncard='carda')`,
-                          :meth`books(oncard='cardb')`).
+        :param booklists: A tuple containing the results of calls to
+                          :meth:`books` for main memory (``oncard=None``),
+                          card A (``oncard='carda'``) and card B
+                          (``oncard='cardb'``), in that order.
 
         """
         raise NotImplementedError()
@@ -539,10 +539,10 @@ class DevicePlugin(Plugin):
         with the device.
 
         :param paths: paths to books on the device.
-        :param booklists: A tuple containing the result of calls to
-                          (:meth:`books(oncard=None)`,
-                          :meth:`books(oncard='carda')`,
-                          :meth`books(oncard='cardb')`).
+        :param booklists: A tuple containing the results of calls to
+                          :meth:`books` for main memory (``oncard=None``),
+                          card A (``oncard='carda'``) and card B
+                          (``oncard='cardb'``), in that order.
 
         """
         raise NotImplementedError()
@@ -551,10 +551,12 @@ class DevicePlugin(Plugin):
         """
         Update metadata on device.
 
-        :param booklists: A tuple containing the result of calls to
-                          (:meth:`books(oncard=None)`,
-                          :meth:`books(oncard='carda')`,
-                          :meth`books(oncard='cardb')`).
+        :param booklists: A tuple containing the results of calls to
+                          :meth:`books` for main memory (``oncard=None``),
+                          card A (``oncard='carda'``) and card B
+                          (``oncard='cardb'``), in that order.
+                          During a partial sync, an entry can be None if that
+                          location is not being updated.
 
         """
         raise NotImplementedError()
