@@ -650,9 +650,15 @@ class Container(ContainerBase):  # {{{
     def iterlinks(self, name: str, get_line_numbers: bool = True) -> Iterator[tuple[str | None, int | None, int] | str | None]:
         """Iterate over all links in name. If get_line_numbers is True the
         yields results of the form (link, line_number, offset). Where
-        line_number is the line_number at which the link occurs and offset is
-        the number of characters from the start of the line. Note that offset
-        could actually encompass several lines if not zero."""
+        line_number is the line_number at which the link occurs. The meaning of
+        offset depends on the file type and link syntax. For stylesheets, it is
+        the number of characters from the start of the line. For links in
+        (X)HTML attributes, such as href, and in the OPF, NCX and SMIL files, it
+        is always zero, regardless of the position of the link in the line. For
+        links in srcset attributes and in CSS inside (X)HTML, it is the number
+        of characters from the start of the attribute value or element text,
+        which could encompass several lines. So do not use it as a column
+        number in the source."""
         media_type = self.mime_map.get(name, guess_type(name))
         if name == self.opf_name:
             for elem in self.opf_xpath('//*[@href]'):
