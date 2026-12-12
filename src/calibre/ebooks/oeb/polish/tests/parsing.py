@@ -203,6 +203,26 @@ class ParsingTests(BaseTest):
         raw = '<?xml version="1.0" encoding="cp1251"?><p>\xc0'.encode('latin-1')
         self.assertEqual(x2u(raw, latin1_as_windows_1252=True), '<p>А', 'other encodings must be unaffected')
 
+    def test_pretty_html_preserves_inline_text(self) -> None:
+        "Test that beautifying HTML does not insert whitespace between text and inline tags"
+        import re
+
+        from calibre.ebooks.oeb.polish.pretty import pretty_html_tree
+
+        for body, expected in {
+            '<div>A re<em>mark</em>able day.</div>': 'A remarkable day.',
+            '<div><p>a</p> x<span>y</span><span>z</span> w <b>v</b> <p>b</p></div>': 'a xyz w v b',
+            'A re<em>mark</em>able <p>b</p>': 'A remarkable b',
+        }.items():
+            root = parse(f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>{body}</body></html>')
+            pretty_html_tree(None, root)
+            text = root.xpath('string(//*[local-name()="body"])')
+            assert isinstance(text, str)
+            self.assertEqual(re.sub(r'\s+', ' ', text).strip(), expected, body)
+        root = parse('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><div><p>a</p><p>b</p></div></body></html>')
+        pretty_html_tree(None, root)
+        self.assertIn('<div>\n\n    <p>a</p>\n\n    <p>b</p>\n\n  </div>', etree.tostring(root, encoding=str))
+
     def test_conversion_parser(self) -> None:
         "Test parsing with the HTML5 parser used for conversion"
         for test in basic_checks:

@@ -191,20 +191,36 @@ def set_indent(elem: _Element, attr: str, indent: str) -> None:
 
 def pretty_block(parent: _Element, level: int = 1, indent: str = '  ') -> None:
     """Surround block tags with blank lines and recurse into child block tags
-    that contain only other block tags"""
-    if not parent.text or isspace(parent.text):
-        parent.text = ''
+    that contain only other block tags. Whitespace is not inserted between
+    text and inline tags or between adjacent inline tags, as that would change
+    the rendered text, for example, by inserting a space inside a word."""
+
+    def can_add_whitespace(text: str | None, prev_is_block: bool, next_is_block: bool) -> bool:
+        # Adding whitespace is safe if there is already whitespace at that
+        # point or if it is adjacent to the boundary of a block, where it
+        # will be collapsed
+        if not text:
+            return prev_is_block or next_is_block
+        return isspace(text) or text[-1].isspace() or next_is_block
+
     ptag = parent.tag
     nn = '\n' if isinstance(ptag, str) and barename(ptag) in {'tr', 'td', 'th'} else '\n\n'
-    parent.text = (parent.text or '') + nn + (indent * level)
-    for i, child in enumerate(parent):
+    children = list(parent)
+    if can_add_whitespace(parent.text, True, not children or isblock(children[0])):
+        if not parent.text or isspace(parent.text):
+            parent.text = ''
+        parent.text = (parent.text or '') + nn + (indent * level)
+    for i, child in enumerate(children):
         if isblock(child) and has_only_blocks(child):
             pretty_block(child, level=level + 1, indent=indent)
         elif child.tag == SVG_TAG:
             pretty_xml_tree(child, level=level, indent=indent)
         l = level
-        if i == len(parent) - 1:
+        is_last = i == len(children) - 1
+        if is_last:
             l -= 1
+        if not can_add_whitespace(child.tail, isblock(child), is_last or isblock(children[i + 1])):
+            continue
         if not child.tail or isspace(child.tail):
             child.tail = ''
         child.tail = (child.tail or '') + nn + (indent * l)
