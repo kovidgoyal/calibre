@@ -57,7 +57,7 @@ class TXTOutput(OutputFormatPlugin):
             name='inline_toc',
             recommended_value=False,
             level=OptionRecommendation.LOW,
-            help=_('Add Table of Contents to beginning of the book.'),
+            help=_('Add Table of Contents to beginning of the book. Only works with plain formatting, it is ignored for Markdown and Textile.'),
         ),
         OptionRecommendation(
             name='max_line_length',
