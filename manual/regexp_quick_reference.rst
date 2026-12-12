@@ -64,9 +64,13 @@ Shorthand character classes
 +---------------------+-------------------------------------------------------------------------------+
 | ``\W``              | Any “non-word” character                                                      |
 +---------------------+-------------------------------------------------------------------------------+
-| ``\s``              | Space, non-breaking space, tab, carriage return                               |
+| ``\s``              | Any whitespace character, including space, non-breaking space, tab, carriage  |
+|                     | return and line feed (newline)                                                |
 +---------------------+-------------------------------------------------------------------------------+
 | ``\S``              | Any “non-whitespace” character                                                |
++---------------------+-------------------------------------------------------------------------------+
+| ``\h``              | Horizontal whitespace, such as space, non-breaking space and tab, but not     |
+|                     | line breaks. Useful to replace spaces while preserving line breaks            |
 +---------------------+-------------------------------------------------------------------------------+
 | ``.``               | Any character except newline. Use the “dot all” checkbox or the ``(?s)``      |
 |                     | regexp modifier to include the newline character.                             |
