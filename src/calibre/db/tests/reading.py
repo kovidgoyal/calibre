@@ -1150,6 +1150,12 @@ class ReadingTest(BaseTest):
         self.assertTrue(_match('..x', ('a..x',), ACCENT_MATCH))
         self.assertTrue(_match('..military', ('history.military.wwii',), EQUALS_MATCH))
 
+        # regular expressions see the original case so that inline groups can disable IGNORECASE
+        self.assertTrue(_match('^alpha$', ('Alpha',), REGEXP_MATCH))
+        self.assertTrue(_match('^(?-i:Alpha)$', ('Alpha',), REGEXP_MATCH))
+        self.assertFalse(_match('^(?-i:alpha)$', ('Alpha',), REGEXP_MATCH))
+        self.assertTrue(_match('^(?-i:[A-Z])', ('Alpha',), REGEXP_MATCH))
+
     # }}}
 
     def test_search_caching(self) -> None:  # {{{

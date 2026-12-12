@@ -100,7 +100,9 @@ def _match(
                 return True
         return False
     for t in value:
-        if not case_sensitive:
+        # Regular expressions are matched with IGNORECASE instead, so that
+        # inline groups such as (?-i:...) can still see the original case
+        if not case_sensitive and matchkind != REGEXP_MATCH:
             t = icu_lower(t)
         if matchkind == EQUALS_MATCH:
             if internal_match_ok:
