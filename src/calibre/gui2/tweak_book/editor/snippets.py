@@ -142,12 +142,19 @@ def escape_funcs() -> tuple[Callable[[str], str], Callable[[str], str]]:
     return escape, unescape
 
 
+# Matches text ending inside a quoted attribute value of an HTML/XML tag
+attr_value_pat = re.compile(r'<[^<>]*?\s[^\s<>=]+\s*=\s*(["\'])(?:(?!\1)[^<>])*$')
+
+
 class TabStop(str):
     num: int
     start: int
     is_toplevel: bool
     is_mirror: bool
     takes_selection: bool
+    # The quote character delimiting the HTML attribute value this tab stop is
+    # in, or the empty string if it is not inside a quoted attribute value
+    attr_quote: str
     # Note that for tab stops nested in the default text of another tab stop,
     # __new__() sets this to the TabStop class rather than the parent instance
     parent: TabStop | type[TabStop] | None
@@ -175,6 +182,7 @@ class TabStop(str):
         self.start = start_offset
         self.is_toplevel = is_toplevel
         self.is_mirror = False
+        self.attr_quote = ''
         self.parent = None
         tab_stops.append(self)
         return self
@@ -202,6 +210,8 @@ def parse_template(
         is_tab_stop = part.startswith('$')
         if is_tab_stop:
             ts = TabStop(part, pos, tab_stops, is_toplevel=is_toplevel)
+            if m := attr_value_pat.search(''.join(parts)):
+                ts.attr_quote = m.group(1)
             parts.append(ts)
         else:
             parts.append(unescape(part))
@@ -253,6 +263,7 @@ class EditorTabStop:
         self.is_deleted = False
         self.is_toplevel = tab_stop.is_toplevel
         self.takes_selection = tab_stop.takes_selection
+        self.attr_quote = tab_stop.attr_quote
         self.left = left + tab_stop.start
         l = string_length(tab_stop)
         self.right = self.left + l
@@ -279,10 +290,17 @@ class EditorTabStop:
     def apply_selected_text(self, text: str) -> None:
         if self.takes_selection and not self.is_deleted:
             with self:
-                self.text = text
+                self.text = self.escape_for_context(text)
             for m in self.mirrors:
                 with m:
-                    m.text = text
+                    m.text = m.escape_for_context(text)
+
+    def escape_for_context(self, text: str) -> str:
+        # Escape the quote character delimiting the attribute value this tab
+        # stop is in, so that the selected text cannot break the markup
+        if self.attr_quote:
+            text = text.replace(self.attr_quote, '&quot;' if self.attr_quote == '"' else '&#39;')
+        return text
 
     @property
     def text(self) -> str:
