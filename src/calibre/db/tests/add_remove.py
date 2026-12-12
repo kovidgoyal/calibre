@@ -369,9 +369,11 @@ class AddRemoveTest(BaseTest):
 
         # Test removal of non-existing format does nothing
         formats = {bid: tuple(cache.formats(bid)) for bid in (1, 2, 3)}
-        cache.remove_formats({1: {'NF'}, 2: {'NF'}, 3: {'NF'}})
+        lm = {bid: cache.field_for('last_modified', bid) for bid in (1, 2, 3)}
+        ae(cache.remove_formats({1: {'NF'}, 2: {'NF'}, 3: {'NF'}}), {})
         nformats = {bid: tuple(cache.formats(bid)) for bid in (1, 2, 3)}
         ae(formats, nformats)
+        ae(lm, {bid: cache.field_for('last_modified', bid) for bid in (1, 2, 3)})
 
         # Test full removal of format
         af(cache.format(1, 'FMT1') is None)

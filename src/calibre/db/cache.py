@@ -2917,8 +2917,13 @@ class Cache:
         :return: A map of book id to set of formats actually deleted from the filesystem for that book
         """
         table = self.fields['formats'].table
-        formats_map = {book_id: frozenset((f or '').upper() for f in fmts) for book_id, fmts in formats_map.items()}
+        formats_map = {
+            book_id: frozenset((f or '').upper() for f in fmts).intersection(table.book_col_map.get(book_id, ())) for book_id, fmts in formats_map.items()
+        }
+        formats_map = {book_id: fmts for book_id, fmts in formats_map.items() if fmts}
         removed_map = {}
+        if not formats_map:
+            return removed_map
 
         for book_id, fmts in formats_map.items():
             for fmt in fmts:
