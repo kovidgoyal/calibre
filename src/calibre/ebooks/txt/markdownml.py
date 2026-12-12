@@ -207,7 +207,7 @@ class MarkdownMLizer(OEB2HTML):
                 text.append(f'![{alt}]({attribs["src"]})')
             elif self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
-                    text.append(f'![{self.remove_newlines(alt)}]()')
+                    text.append(self.prepare_string_for_markdown(self.remove_newlines(alt)))
         elif tag in ('ol', 'ul'):
             tags.append(tag)
             # Add the list to our lists of lists so we can track

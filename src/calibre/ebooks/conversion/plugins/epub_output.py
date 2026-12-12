@@ -497,7 +497,7 @@ class EPUBOutput(OutputFormatPlugin):
         from kgcss import RuleType, Stylesheet
         from lxml import etree
 
-        from calibre.ebooks.oeb.base import XHTML, XPath, barename, single_class_name, urlunquote
+        from calibre.ebooks.oeb.base import XHTML, XPath, barename, extract, single_class_name, urlunquote
 
         stylesheet = self.oeb.manifest.main_stylesheet
         # ADE cries big wet tears when it encounters an invalid fragment
@@ -527,7 +527,7 @@ class EPUBOutput(OutputFormatPlugin):
                     if src in ('', '#') or src.startswith('http:'):
                         bad.append(x)
                 for img in bad:
-                    img.getparent().remove(img)
+                    extract(img)
 
                 # Add id attribute to <a> tags that have name
                 for x in XPath('//h:a[@name]')(body):
