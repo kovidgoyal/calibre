@@ -1065,11 +1065,13 @@ class SavedSearchesTest(BaseTest):
         for args, msg in (
             (('add', 'one'), 'must specify a name and a search string'),
             (('add', 'a"b', 'id:1'), 'cannot contain'),
+            (('add', 'one', 'id:1', 'or', 'id:2'), 'Too many arguments: or id:2'),
             (('remove',), 'must specify a name'),
             (('frob',), 'not recognized'),
         ):
             with self.subTest(args=args), self.assertRaisesRegex(SystemExit, msg):
                 self.run_saved_searches(db, *args)
+        self.assertIsNone(db.saved_search_lookup('one'))
 
 
 class DataFilesTest(BaseTest):

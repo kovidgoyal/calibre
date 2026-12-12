@@ -77,7 +77,10 @@ List the saved searches, the default action.
 %prog saved_searches add search_name search_expression
 
 Add a saved search with the specified expression. If a saved search
-with that name already exists, it is replaced.
+with that name already exists, it is replaced. Quote the search expression
+if it contains spaces, for example:
+
+    %prog saved_searches add pick 'title:Amber or title:Blue'
 
 %prog saved_searches remove search_name
 
@@ -98,6 +101,8 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
     elif action == 'add':
         if len(args) < 2:
             raise SystemExit(_('Error: You must specify a name and a search string'))
+        if len(args) > 2:
+            raise SystemExit(_('Error: Too many arguments: {}. Quote the search string if it contains spaces').format(' '.join(args[2:])))
         if '"' in args[0]:
             raise SystemExit(_('Error: Saved search names cannot contain " (quote) characters'))
         dbctx.run('saved_searches', 'add', args[0], args[1])
