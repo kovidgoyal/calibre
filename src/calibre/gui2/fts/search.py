@@ -938,7 +938,7 @@ class ResultDetails(QWidget):
                 _('This book has been deleted from the library but is still present in the full text search index. Remove it.'),
                 ict.format('trash.png'),
             )
-        text += '<p>' + _('This book may have more than one match, only a single match per book is shown.')
+        text += '<p>' + _('This book may have more than one match, only a single match per book format is shown.')
         self.book_info.setHtml(text)
 
     def render_results(self, results: Results, individual_match: int | None = None) -> None:

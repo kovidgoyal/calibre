@@ -651,8 +651,9 @@ they will be automatically indexed in the background. This search
 allows you to quickly find all books that contain a word or combination of
 words. You can even search for words that occur near other words, as shown in
 the examples in the search popup window. Note that this search tool will find only one
-occurrence of the search query in a particular book, not list every occurrence,
+occurrence of the search query in each format of a particular book, not list every occurrence,
 for that it is best to search inside the book using the calibre :guilabel:`E-book viewer`.
+Identical matches from different formats of a book are shown only once.
 
 You can re-index an individual book by right clicking on the :guilabel:`Book
 details panel` in calibre and choosing :guilabel:`Re-index this book for full
