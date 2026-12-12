@@ -1814,8 +1814,11 @@ The optional ``separator`` is the text between the components of the items,
 used for columns whose hierarchy separator is not the period. It defaults to
 the period. Spaces around the separator are significant, for example
 ``subitems($#genre, 0, 1, ' / ')`` returns "FICTION" for a #genre column
-containing "FICTION / Fantasy". Items that do not form a clean hierarchy, such
-as ones with empty components, are returned as a single component.
+containing "FICTION / Fantasy". When the separator is not a period, items that do
+not form a clean hierarchy, such as ones with empty components, are returned as
+a single component. With a period, an item is split only at periods
+that have a character other than a period or a space on both sides, so for
+example "A.B..C" is split into "A" and "B..C".
 
 Examples:
 [LIST]
