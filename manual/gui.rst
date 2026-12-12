@@ -918,6 +918,8 @@ You can move the window from docked to undocked as desired using the "Dock/Undoc
 
 The Quickview panel can be left open permanently, in which case it follows movements on the book list. For example, if you click in the calibre library view on a category column (tags, series, publisher, authors, etc.) for a book, the Quickview window contents will change to show you in the left-hand side panel the values in that category for the selected book (e.g., the tags for that book). The first item in that list will be selected, and Quickview will show you on the right-hand side panel all the books in your library that use that value. Click on a different value in the left-hand panel to see the books with that different value.
 
+Press :kbd:`Shift+S` to search the main book list for the item selected in the left-hand panel of the Quickview window. If the current Virtual library or additional restriction hides any of the matching books, they are cleared so that all matching books are shown.
+
 Double-click on a book in the Quickview window to select that book in the library view. This will also change the items display in the QuickView window (the left-hand panel) to show the items in the newly-selected book.
 
 :kbd:`Shift-` or :kbd:`Ctrl-` double-click on a book in the Quickview window to open the edit metadata dialog on that book in the calibre window. The edited book will be Quickview'ed when you close the edit metadata dialog.
@@ -1065,7 +1067,7 @@ calibre has several keyboard shortcuts to save you time and mouse movement. Thes
     * - :kbd:`Shift+Q`
       - Focus the opened Quick View panel
     * - :kbd:`Shift+S`
-      - Perform a search in the Quick View panel
+      - Search the main book list for the item selected in the Quick View panel
     * - :kbd:`F5`
       - Re-apply the current sort
     * - :kbd:`Ctrl+Q`
