@@ -1680,7 +1680,9 @@ def run_search(
             raw_data[n] = raw
 
         for search_name, (p, repl) in zip(search_names, compiled_searches):
-            repl_is_func = isinstance(repl, Function)
+            # When only counting, the replacement function is never called, so
+            # do not initialize it or make its final call
+            repl_is_func = replace and isinstance(repl, Function)
             file_iterator = lfiles
             if repl_is_func:
                 repl.init_env()
