@@ -3878,13 +3878,14 @@ class Cache:
         ignored before the comparison. If either has no languages, the
         languages are not compared. See also :meth:`data_for_find_identical_books`."""
         from calibre.db.utils import fuzzy_title
+        from calibre.utils.search_query_parser import exact_match_search
 
         identical_book_ids = set()
         langq = tuple(x for x in map(canonicalize_lang, mi.languages or ()) if x and x != 'und')
         if mi.authors:
             try:
                 quathors = mi.authors[:20]  # Too many authors causes parsing of the search expression to fail
-                query = ' and '.join('authors:"={}"'.format(a.replace('"', '')) for a in quathors)
+                query = ' and '.join(exact_match_search('authors', a) for a in quathors)
                 qauthors = mi.authors[20:]
             except ValueError:
                 return identical_book_ids

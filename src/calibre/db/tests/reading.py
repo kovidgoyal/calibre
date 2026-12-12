@@ -1591,6 +1591,13 @@ class ReadingTest(BaseTest):
         ):
             self.assertEqual(books, cache.find_identical_books(mi))
             self.assertEqual(books, find_identical_books(mi, data))
+        # Author names containing double quotes and backslashes
+        for author in ('John "Red" Smith', 'John \\ Smith'):
+            qmi = Metadata('An Evening', [author])
+            q = cache.create_book_entry(qmi)
+            cache.create_book_entry(Metadata('An Evening', [author.replace('"', '').replace('\\', '')]))
+            self.assertEqual({q}, cache.find_identical_books(qmi))
+            self.assertEqual({q}, find_identical_books(qmi, cache.data_for_find_identical_books()))
 
     # }}}
 
