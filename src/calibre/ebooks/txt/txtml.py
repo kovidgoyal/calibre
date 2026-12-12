@@ -178,7 +178,7 @@ class TXTMLizer:
             lines = text.splitlines()
             for line in lines:
                 while len(line) > max_length:
-                    space = line.rfind(' ', 0, max_length)
+                    space = line.rfind(' ', 0, max_length + 1)
                     if space != -1:
                         # Space was found.
                         short_lines.append(line[:space])
@@ -333,5 +333,10 @@ def find_tests() -> unittest.TestSuite:
             for recs in ((), (('remove_paragraph_spacing', True, 3),)):
                 lines = [l.strip() for l in convert(html, *recs).splitlines() if l.strip()]
                 self.assertEqual(lines, ['+358 123', 'A\t+ B'])
+
+        def test_txt_max_line_length(self) -> None:
+            html = '<html><body><p>ABCDE FGHIJ KLMNO</p></body></html>'
+            text = convert(html, ('max_line_length', 5, 3), ('force_max_line_length', True, 3))
+            self.assertEqual(text.strip().splitlines(), ['ABCDE', 'FGHIJ', 'KLMNO'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TXTOutputTest)
