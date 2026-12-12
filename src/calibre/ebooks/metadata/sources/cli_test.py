@@ -97,6 +97,20 @@ class TestSourceUtilities(unittest.TestCase):
             self.assertEqual(list(source.get_author_tokens([a])), list(source.get_author_tokens([b])))
         self.assertEqual(list(source.get_author_tokens(['Vargas Llosa, Mario'])), ['Mario', 'Vargas', 'Llosa'])
 
+    def test_relevance_order_is_consistent(self) -> None:
+        from itertools import permutations
+
+        source = FakeSource(None)
+        key = source.identify_results_keygen(title='The Moon')
+        items = []
+        for rank, length in enumerate((100, 110, 121, 0)):
+            mi = Metadata('The Moon', ['Ann'])
+            mi.comments = 'x' * length
+            mi.source_relevance = rank
+            items.append(mi)
+        for p in permutations(items):
+            self.assertEqual([len(mi.comments or '') for mi in sorted(p, key=key)], [121, 110, 100, 0])
+
 
 def find_tests() -> unittest.TestSuite:
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestFetchEbookMetadata)
