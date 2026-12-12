@@ -1360,12 +1360,12 @@ integers.
 
 Example: assume you want to display the title with a length of at most
 15 characters in length. One template that does this is
-``{title:shorten(9,-,5)}``. For a book with the title `Ancient English Laws in
-the Times of Ivanhoe` the result will be `Ancient E-anhoe`: the first 9
-characters of the title, a ``-``, then the last 5 characters. If the value's
-length is less than ``left chars`` + ``right chars`` + the length of ``middle text``
-then the value will be returned unchanged. For example, the title `The
-Dome` would not be changed.
+``{title:shorten(9,-,5)}``. For a book with the title
+`Ancient English Laws in the Times of Ivanhoe` the result will be
+`Ancient E-anhoe`: the first 9 characters of the title, a ``-``, then the last
+5 characters. If the value's length is less than or equal to ``left_chars`` +
+``right_chars`` + the length of ``middle_text`` then the value will be returned
+unchanged. For example, the title `The Dome` would not be changed.
 '''
         )
 
