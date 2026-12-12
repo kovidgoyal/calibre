@@ -914,6 +914,15 @@ class Structure(BaseTest):
         self.assertEqual(c.raw_data('a.css'), 'a{color:red;}')
         self.assertEqual(css_errors(), [])
 
+    def test_toc_from_links(self) -> None:
+        from calibre.ebooks.oeb.polish.toc import from_links
+
+        links = ''.join(f'<a href="#missing{i}">m{i}</a>' for i in range(4))
+        body = f'<p>{links}<a href="#real">r</a></p><h2 id="real">x</h2>'
+        page = f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>{body}</body></html>'
+        c = self.create_epub([cmi('a.xhtml', page)], spine=['a.xhtml'])
+        self.assertEqual([(x.title, x.frag) for x in from_links(c)], [('r', 'real')])
+
     def test_check_link_fragments(self) -> None:
         from calibre.ebooks.oeb.polish.check.links import BadDestinationFragment, check_link_destinations
 
