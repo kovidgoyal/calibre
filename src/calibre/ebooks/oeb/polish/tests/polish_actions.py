@@ -153,7 +153,7 @@ class PolishActionsTest(BaseTest):
         self.assertEqual({'page.svg', 'in_page.png'} - set(c.mime_map), set())
 
     def test_find_existing_jacket(self) -> None:
-        from calibre.ebooks.oeb.polish.jacket import find_existing_jacket
+        from calibre.ebooks.oeb.polish.jacket import find_existing_jacket, remove_jacket
 
         marker = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><meta name="calibre-content" content="jacket"/></head><body/></html>'
         legacy = html('<h1 class="calibrerescale1">x</h1>')
@@ -166,6 +166,18 @@ class PolishActionsTest(BaseTest):
         # Legacy jackets are found by name and content
         c = self.create_epub([cmi('a.xhtml', html('x')), cmi('jacket1.xhtml', legacy)], spine=['a.xhtml', 'jacket1.xhtml'])
         self.assertEqual(find_existing_jacket(c), 'jacket1.xhtml')
+        # Images in the jacket are removed only if nothing else uses them
+        c = self.create_epub(
+            [
+                cmi('a.xhtml', html('<img src="shared.png" alt="s"/>')),
+                cmi('metadata.xhtml', marker.replace('<body/>', '<body><img src="shared.png" alt="s"/><img src="only.png" alt="o"/></body>')),
+                cmi('shared.png'),
+                cmi('only.png'),
+            ],
+            spine=['metadata.xhtml', 'a.xhtml'],
+        )
+        self.assertTrue(remove_jacket(c))
+        self.assertEqual({'metadata.xhtml', 'only.png', 'shared.png'} & set(c.mime_map), {'shared.png'})
 
     def test_check_and_fix(self) -> None:
         from calibre.ebooks.oeb.polish.check.main import run_checks

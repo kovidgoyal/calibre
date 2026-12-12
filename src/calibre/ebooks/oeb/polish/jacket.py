@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 from calibre.customize.ui import output_profiles
 from calibre.ebooks.conversion.config import load_defaults
-from calibre.ebooks.oeb.base import OEB_DOCS, OPF, XPath
+from calibre.ebooks.oeb.base import OEB_DOCS, OEB_STYLES, OPF, SVG_MIME, XPath
 from calibre.ebooks.oeb.polish.cover import find_cover_page
 from calibre.ebooks.oeb.transforms.jacket import referenced_images
 from calibre.ebooks.oeb.transforms.jacket import render_jacket as render
@@ -80,12 +80,33 @@ def remove_jacket(container: Container) -> bool:
     return False
 
 
+def images_used_elsewhere(container: Container, jacket: str) -> set[str]:
+    "The names of files referenced by files other than the jacket, and the cover image"
+    from calibre.ebooks.oeb.polish.cover import get_raster_cover_name
+    from calibre.ebooks.oeb.polish.report import safe_href_to_name
+
+    ans: set[str] = set()
+    if cover := get_raster_cover_name(container):
+        ans.add(cover)
+    link_sources = OEB_STYLES | OEB_DOCS | {SVG_MIME}
+    for name, mt in container.mime_map.items():
+        if name != jacket and mt in link_sources and container.exists(name):
+            for href in container.iterlinks(name, get_line_numbers=False):
+                if (target := safe_href_to_name(container, href, name)) is not None:
+                    ans.add(target)
+    return ans
+
+
 def remove_jacket_images(container: Container, name: str) -> None:
     root = cast('_Element', container.parsed_cache[name])  # the jacket was parsed by find_existing_jacket()
+    used_elsewhere: set[str] | None = None
     for img in root.xpath('//*[local-name() = "img" and @src]'):
         iname = container.href_to_name(img.get('src'), name)
         if container.has_name(iname):
-            container.remove_item(iname)
+            if used_elsewhere is None:
+                used_elsewhere = images_used_elsewhere(container, name)
+            if iname not in used_elsewhere:
+                container.remove_item(iname)
 
 
 def add_or_replace_jacket(container: Container) -> bool:
