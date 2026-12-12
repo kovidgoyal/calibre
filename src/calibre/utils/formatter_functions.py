@@ -2538,8 +2538,9 @@ class BuiltinListSort(BuiltinFormatterFunction):
         return translate_ffml(
             r'''
 ``list_sort(value, direction, separator)`` -- return ``value`` sorted using a
-case-insensitive lexical sort.[/] If ``direction`` is zero (number or character),
-``value`` is sorted ascending, otherwise descending. The list items are separated
+case-insensitive lexical sort.[/] If ``direction`` is ``0`` or ``'0'``,
+``value`` is sorted ascending, otherwise descending. Any other value, including
+one that is numerically zero such as ``0.0``, sorts descending. The list items are separated
 by ``separator``, as are the items in the returned list.
 '''
         )
