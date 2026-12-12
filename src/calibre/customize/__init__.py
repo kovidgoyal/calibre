@@ -558,7 +558,7 @@ class MetadataReaderPlugin(Plugin):  # {{{
 
         :param type: The type of file. Guaranteed to be one of the entries
             in :attr:`file_types`.
-        :return: A :class:`calibre.ebooks.metadata.book.Metadata` object
+        :return: A :class:`calibre.ebooks.metadata.book.base.Metadata` object
         """
         return
 
@@ -568,7 +568,7 @@ class MetadataReaderPlugin(Plugin):  # {{{
 
 class MetadataWriterPlugin(Plugin):  # {{{
     """
-    A plugin that implements reading metadata from a set of file types.
+    A plugin that implements writing metadata to a set of file types.
     """
 
     #: Set of file types for which this plugin should be run.
@@ -589,12 +589,12 @@ class MetadataWriterPlugin(Plugin):  # {{{
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         """
         Set metadata for the file represented by stream (a file like object
-        that supports reading). Raise an exception when there is an error
-        with the input data.
+        that supports reading, writing and seeking). Raise an exception when
+        there is an error with the input data.
 
         :param type: The type of file. Guaranteed to be one of the entries
             in :attr:`file_types`.
-        :param mi: A :class:`calibre.ebooks.metadata.book.Metadata` object
+        :param mi: A :class:`calibre.ebooks.metadata.book.base.Metadata` object
         """
         pass
 
