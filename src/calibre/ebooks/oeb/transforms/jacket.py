@@ -17,7 +17,7 @@ from calibre.constants import iswindows
 from calibre.ebooks.chardet import strip_encoding_declarations
 from calibre.ebooks.metadata import fmt_sidx, rating_to_stars
 from calibre.ebooks.metadata.sources.identify import urls_from_identifiers
-from calibre.ebooks.oeb.base import XHTML, XHTML_NS, OEBBook, XPath, urldefrag, urlnormalize, xml2text
+from calibre.ebooks.oeb.base import XHTML, XHTML_NS, OEBBook, XPath, extract, urldefrag, urlnormalize, xml2text
 from calibre.library.comments import comments_to_html, markdown
 from calibre.utils.config import tweaks
 from calibre.utils.date import as_local_time, format_date, is_date_undefined
@@ -26,6 +26,7 @@ from calibre.utils.localization import _, ngettext
 from calibre.utils.resources import get_path as P
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Iterable, Iterator, Mapping, Sequence
     from optparse import Values
 
@@ -53,6 +54,23 @@ class Base:
     opts: Values | OptionValues
     log: Log
 
+    def image_for(self, item: Manifest.Item, img: _Element) -> Manifest.Item | None:
+        src = img.get('src')
+        if not src:
+            return None
+        href = item.abshref(src)
+        image = self.oeb.manifest.hrefs.get(href)
+        if image is None:
+            image = self.oeb.manifest.hrefs.get(urlnormalize(href))
+        return image
+
+    def is_image_used(self, image: Manifest.Item) -> bool:
+        for item in self.oeb.spine:
+            root = item.data
+            if isinstance(root, etree._Element) and any(self.image_for(item, img) is image for img in XPath('//h:img[@src]')(root)):
+                return True
+        return False
+
     def remove_images(self, item: Manifest.Item, limit: int = 1) -> int:
         path = XPath('//h:img[@src]')
         removed = 0
@@ -61,15 +79,12 @@ class Base:
         for img in path(root):
             if removed >= limit:
                 break
-            href = item.abshref(img.get('src'))
-            image = self.oeb.manifest.hrefs.get(href)
-            if image is None:
-                href = urlnormalize(href)
-                image = self.oeb.manifest.hrefs.get(href)
+            image = self.image_for(item, img)
             if image is not None:
-                self.oeb.manifest.remove(image)
-                self.oeb.guide.remove_by_href(href)
-                img.getparent().remove(img)
+                extract(img)  # preserves the tail text
+                if not self.is_image_used(image):
+                    self.oeb.manifest.remove(image)
+                    self.oeb.guide.remove_by_href(image.href)
                 removed += 1
         return removed
 
@@ -526,3 +541,42 @@ def referenced_images(root: _Element) -> Iterator[tuple[_Element, str]]:
                 path = path[1:]
             if os.path.exists(path):
                 yield img, path
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from optparse import Values
+
+    from calibre.ebooks.metadata.book.base import Metadata
+    from calibre.ebooks.oeb.base import XHTML_MIME
+
+    class JacketTest(unittest.TestCase):
+        def test_remove_first_image(self) -> None:
+            from calibre.utils.logging import default_log
+
+            oeb = OEBBook(default_log)
+            for name in ('first.png', 'other.png'):
+                oeb.manifest.add(name, name, 'image/png', data=b'x')
+            bodies = (
+                '<p>a<img src="first.png"/>tail<img src="other.png"/></p><p><img src="first.png" alt="2"/></p>',
+                '<p><img src="other.png"/></p>',
+            )
+            for i, body in enumerate(bodies):
+                html = f'<html xmlns="{XHTML_NS}"><head><title>t</title></head><body>{body}</body></html>'
+                oeb.spine.add(oeb.manifest.add(f'i{i}', f'd{i}.html', XHTML_MIME, data=html))
+
+            def remove_first() -> None:
+                RemoveFirstImage()(oeb, Values({'remove_first_image': True}), Metadata(None))
+
+            remove_first()
+            root = oeb.spine[0].data
+            assert isinstance(root, etree._Element)
+            self.assertEqual(xml2text(XPath('//h:body')(root)[0]).strip(), 'atail')
+            self.assertEqual([x.get('src') for x in XPath('//h:img')(root)], ['other.png', 'first.png'])
+            self.assertIn('first.png', oeb.manifest.hrefs)
+            remove_first()
+            remove_first()
+            self.assertNotIn('first.png', oeb.manifest.hrefs)
+            self.assertIn('other.png', oeb.manifest.hrefs)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(JacketTest)
