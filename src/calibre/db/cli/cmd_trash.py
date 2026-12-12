@@ -117,7 +117,10 @@ exist are marked as not restorable, they can only be deleted. With
 
 %prog trash restore ids
 
-Restore removed books, or with --formats, the removed formats of books.
+Restore removed books, or with --formats, all the removed formats of books.
+If a book already has a format with the same name as a restored format, the
+existing file is replaced without confirmation and is not placed in the trash
+bin.
 
 %prog trash delete ids
 
