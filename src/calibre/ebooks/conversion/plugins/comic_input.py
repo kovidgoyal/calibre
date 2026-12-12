@@ -316,7 +316,7 @@ class ComicInput(InputFormatPlugin):
             toc.add_item(x, None, _('Page') + f' {i + 1}', play_order=i)
 
     def create_wrappers(self, pages: list[str]) -> list[str]:
-        from calibre.ebooks.oeb.base import XHTML_NS
+        from calibre.ebooks.oeb.base import XHTML_NS, urlquote
 
         wrappers = []
         WRAPPER = textwrap.dedent('''\
@@ -339,7 +339,7 @@ class ComicInput(InputFormatPlugin):
         ''')
         dir = os.path.dirname(pages[0])
         for i, page in enumerate(pages):
-            wrapper = WRAPPER % (XHTML_NS, i + 1, os.path.basename(page), i + 1)
+            wrapper = WRAPPER % (XHTML_NS, i + 1, urlquote(os.path.basename(page)), i + 1)
             page = os.path.join(dir, f'page_{i + 1}.xhtml')
             with open(page, 'wb') as f:
                 f.write(wrapper.encode('utf-8'))
@@ -347,10 +347,10 @@ class ComicInput(InputFormatPlugin):
         return wrappers
 
     def create_viewer_wrapper(self, pages: list[str], cdir: str) -> str:
-        from calibre.ebooks.oeb.base import XHTML_NS
+        from calibre.ebooks.oeb.base import XHTML_NS, urlquote
 
         def page(pnum: int, src: str) -> str:
-            return f'<img id="page_{pnum + 1}" src="{os.path.basename(src)}"></img>'
+            return f'<img id="page_{pnum + 1}" src="{urlquote(os.path.basename(src))}"></img>'
 
         pages_html = '\n'.join(page(i, src) for i, src in enumerate(pages))
         base = os.path.dirname(pages[0])
