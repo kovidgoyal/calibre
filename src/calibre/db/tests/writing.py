@@ -847,6 +847,15 @@ class WritingTest(BaseTest):
             self.assertEqual(c.field_for('tags', 2), ('X', 'y', 'z'))
             self.assertEqual(c.field_for('tags', 3), ('a', 'X', 'z'))
 
+        # Test series index change with restriction
+        cache.set_field('series', {1: 'A', 2: 'A', 3: 'B'})
+        cache.set_field('series_index', {1: 1, 2: 2, 3: 1})
+        smap = {v: k for k, v in cache.get_id_map('series').items()}
+        cache.rename_items('series', {smap['A']: 'B'}, restrict_to_book_ids=(1,))
+        self.assertEqual([(cache.field_for('series', i), cache.field_for('series_index', i)) for i in (1, 2, 3)], [('B', 2.0), ('A', 2.0), ('B', 1.0)])
+        cache.rename_items('series', {smap['A']: 'C'}, restrict_to_book_ids=(2,))
+        self.assertEqual(cache.field_for('series_index', 2), 2.0)
+
     # }}}
 
     def test_set_custom_column_metadata_editable(self) -> None:  # {{{

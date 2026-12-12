@@ -3289,7 +3289,8 @@ class Cache:
         """
         Rename items from a many-one or many-many field such as tags or series.
 
-        :param change_index: When renaming in a series-like field also change the series_index values.
+        :param change_index: When renaming in a series-like field, if the books are moved into an already
+            existing series, change their series_index values according to the series_index_auto_increment tweak.
         :param restrict_to_book_ids: An optional set of book ids for which the rename is to be performed, defaults to all books.
         """
         f = self.fields[field]
@@ -3316,6 +3317,8 @@ class Cache:
                     default_process_map[old_id] = new_name
                 elif books_to_process:
                     affected_books.update(books_to_process)
+                    existing_id = self._get_item_id(field, new_names[0])
+                    merging = existing_id is not None and existing_id != old_id
                     newvals = {}
                     for book_id in books_to_process:
                         # Get the current values, remove the one being renamed, then add
@@ -3348,6 +3351,12 @@ class Cache:
                     # Allow case changes
                     self._set_field(field, newvals)
                     id_map[old_id] = self._get_item_id(field, new_names[0])
+                    if merging and change_index and hasattr(f, 'index_field') and tweaks['series_index_auto_increment'] != 'no_change':
+                        for book_id in newvals:
+                            self._set_field(
+                                f.index_field.name,
+                                {book_id: self._get_next_series_num_for(self._fast_field_for(f, book_id), field=field)},  # ty: ignore[invalid-argument-type]
+                            )
             if default_process_map:
                 ab, idm = self._rename_items(field, default_process_map, change_index=change_index)
                 affected_books.update(ab)
