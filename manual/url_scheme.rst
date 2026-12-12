@@ -60,11 +60,11 @@ The URL syntax is::
 
 This will show the book with ``book_id`` (a number) in calibre. The ids for
 books can be seen in the calibre interface by hovering over the
-:guilabel:`Click to open` link in the :guilabel:`Book details` panel, it is the number in
+:guilabel:`Book files` link in the :guilabel:`Book details` panel, it is the number in
 brackets at the end of the path to the book folder.
 
 You can copy a link to the current book displayed in calibre by right clicking
-the :guilabel:`Book details` panel and choosing :guilabel:`Copy link to book`.
+the :guilabel:`Book details` panel and choosing :guilabel:`Copy->Link to show book in calibre`.
 
 If a search is active and the book is not matched by the search then the search is cleared.
 
