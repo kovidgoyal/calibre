@@ -51,12 +51,20 @@ def ensure_unique_components(data: Mapping[int, tuple[Metadata, list[str], set[s
         cmap[tuple(components)].add(book_id)
         bid_map[book_id] = components
 
+    # Generated names must not collide with the names of other books
+    used_components = set(cmap)
     for book_ids in cmap.values():
         if len(book_ids) > 1:
-            for i, book_id in enumerate(sorted(book_ids)[1:]):
-                suffix = f' ({i + 1})'
+            n = 0
+            for book_id in sorted(book_ids)[1:]:
                 components = bid_map[book_id]
-                components[-1] = components[-1] + suffix
+                while True:
+                    n += 1
+                    candidate = (*components[:-1], f'{components[-1]} ({n})')
+                    if candidate not in used_components:
+                        break
+                used_components.add(candidate)
+                components[-1] = candidate[-1]
 
 
 # }}}
