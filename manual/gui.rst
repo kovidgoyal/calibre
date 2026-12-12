@@ -723,9 +723,12 @@ Book details
 The Book details display shows the cover and all the metadata for the currently
 selected book. It can be hidden via the :guilabel:`Layout` button in the lower
 right corner of the main calibre window. The author names shown in the Book
-details panel are click-able, they will by default take you to the Wikipedia
-page for the author.  This can be customized by right clicking on the author
-name and selecting Manage this author.
+details panel are click-able, they will by default search for the author on
+Goodreads. This can be changed with the :guilabel:`Clicking on author names
+should` setting in :guilabel:`Preferences->Interface->Look & feel->Book details`. You can
+also set a link for an individual author by right clicking on the author name
+and selecting Manage this author, this link is shown as a separate icon next to
+the author name.
 
 Similarly, if you download metadata for the book, the Book details panel will
 automatically show you links pointing to the web pages for the book on Amazon,
