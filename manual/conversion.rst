@@ -502,11 +502,13 @@ to add any detected chapters to the generated table of contents. You can learn h
 in the :ref:`structure-detection` section above. If you do not want to include detected chapters in the generated
 table of contents, check the :guilabel:`Do not add detected chapters` option.
 
-If less than the :guilabel:`Chapter threshold` number of chapters were detected, calibre will then add any hyperlinks
+If less than the :guilabel:`Chapter threshold` number of chapters were added to the Table of Contents, calibre will then add any hyperlinks
 it finds in the input document to the Table of Contents. This often works well: many input documents include a
 hyperlinked Table of Contents right at the start. The :guilabel:`Number of links` option can be used to control
 this behavior. A positive value limits how many links are added. Zero allows any number of links. To skip link
-collection, set :guilabel:`Chapter threshold` to zero.
+collection, set :guilabel:`Chapter threshold` to zero. Note that when the :guilabel:`Do not add detected chapters`
+option is used, no chapters are added, so links will be added regardless of the number of detected chapters, unless the
+threshold is zero.
 
 calibre will automatically filter duplicates from the generated Table of Contents. However, if there are some additional
 undesirable entries, you can filter them using the :guilabel:`TOC Filter` option. This is a regular expression that

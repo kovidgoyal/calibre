@@ -378,7 +378,10 @@ class Plumber:
                 name='toc_threshold',
                 recommended_value=6,
                 level=OptionRecommendation.LOW,
-                help=_('If fewer than this number of chapters is detected, then links are added to the Table of Contents. Default: %default'),
+                help=_(
+                    'If fewer than this number of chapters is added to the Table of Contents, then links are added to the Table of Contents.'
+                    ' Note that if detected chapters are not added to the Table of Contents, this count is zero. Default: %default'
+                ),
             ),
             OptionRecommendation(
                 name='max_toc_links',
