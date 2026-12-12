@@ -443,7 +443,9 @@ To set metadata, specify the individual files instead.
             'If books with similar titles and authors are found, merge the incoming formats (files) automatically into'
             ' existing book records. A value of "ignore" means duplicate formats are discarded. A value of'
             ' "overwrite" means duplicate formats in the library are overwritten with the newly added files.'
-            ' A value of "new_record" means duplicate formats are placed into a new book record.'
+            ' A value of "new_record" means that if any of the incoming formats already exist in the matching book record,'
+            ' a new book record is created containing all the incoming formats. Incoming formats that are not already'
+            ' present are also added to the existing book record.'
         ),
     )
     parser.add_option('-e', '--empty', action='store_true', default=False, help=_('Add an empty book (a book with no formats)'))
