@@ -473,6 +473,9 @@ class RecursiveFetcher:
             fname = ascii_filename('img' + str(c))
             data = self.preprocess_image_ext(data, iurl) if self.preprocess_image_ext is not None else data
             if data is None:
+                if iurl.startswith('data:'):
+                    # The image is embedded so it has to be removed to skip it
+                    tag.decompose()
                 continue
             itype = what(None, data)
             if itype == 'svg' or (itype is None and b'<svg' in data[:1024]):
