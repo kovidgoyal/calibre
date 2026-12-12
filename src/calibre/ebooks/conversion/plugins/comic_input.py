@@ -104,7 +104,8 @@ class ComicInput(InputFormatPlugin):
             help=_(
                 'Specify the image size as width x height pixels, for example: 123x321. Normally,'
                 ' an image size is automatically calculated from the output '
-                'profile, this option overrides it.'
+                'profile, this option overrides it. Note that images are not resized'
+                ' if either dimension of the resized image would be 3000 pixels or larger.'
             ),
         ),
         OptionRecommendation(
