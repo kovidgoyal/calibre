@@ -43,7 +43,9 @@ Examples:
 
 Example::
 
-    <[^<>]+> to select an HTML tag
+    <[^<>]+> to select a simple HTML tag, with no angle brackets inside quoted attribute values
+
+    <(?:[^<>"']|"[^"]*"|'[^']*')+> to select an HTML tag, even if a quoted attribute value contains angle brackets
 
 Shorthand character classes
 ---------------------------
