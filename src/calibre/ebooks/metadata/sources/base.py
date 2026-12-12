@@ -82,7 +82,11 @@ class InternalMetadataCompareKeyGen:
         * Prefer results with a cached cover URL
         * Prefer results with all available fields filled in
         * Prefer results with the same language as the current user interface language
-        * Prefer results that are an exact title match to the query
+        * Prefer results whose title matches the query title, after both are
+          normalized by lowercasing, removing a leading "the", "a", "an",
+          "of" or "and", removing a trailing parenthesized suffix and
+          collapsing whitespace. So, for example, "The Moon" and
+          "Moon (Workbook)" are considered to match. Authors are not compared.
         * Prefer results with longer comments (greater than 10% longer)
         * Use the relevance of the result as reported by the metadata source's search
            engine
