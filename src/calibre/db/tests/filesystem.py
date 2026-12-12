@@ -201,6 +201,8 @@ class FilesystemTest(BaseTest):
             return {e.relpath for e in cache.list_extra_files(1, use_cache=False, pattern=pattern)}
 
         self.assertEqual(listed('data/**/*'), {'data/inside'})
+        # Recursive patterns must not match the format files at the top level
+        self.assertEqual(listed('**/*'), {'safe', 'data/inside'})
         sibling_pattern = '../' + os.path.basename(sibling) + '/*'
         for pattern in (
             sibling_pattern,

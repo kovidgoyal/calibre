@@ -2506,12 +2506,13 @@ class DB:
         self, book_id: int, book_path: str, formats_field: FormatsField, yield_paths: bool = False, pattern: str = ''
     ) -> Iterator[tuple[str, str | BinaryIO, os.stat_result]]:
         known_files = {COVER_FILE_NAME, METADATA_FILE_NAME}
-        if '/' not in pattern:
-            for fmt in cast('tuple[str, ...]', formats_field.for_book(book_id, default_value=())):
-                fname = formats_field.format_fname(book_id, fmt)
-                fpath = self.format_abspath(book_id, fmt, fname, book_path, do_file_rename=False)
-                if fpath:
-                    known_files.add(os.path.basename(fpath))
+        # Always exclude the format files, even when pattern contains a
+        # slash, as patterns such as **/*.txt can match top level files
+        for fmt in cast('tuple[str, ...]', formats_field.for_book(book_id, default_value=())):
+            fname = formats_field.format_fname(book_id, fmt)
+            fpath = self.format_abspath(book_id, fmt, fname, book_path, do_file_rename=False)
+            if fpath:
+                known_files.add(os.path.basename(fpath))
         full_book_path = os.path.abspath(os.path.join(self.library_path, book_path))
         if pattern:
             from pathlib import Path
