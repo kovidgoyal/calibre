@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from lxml import etree
 
+from calibre import prepare_string_for_xml
 from calibre.ebooks.oeb.base import XHTML, XHTML_MIME, XHTML_NS, XPath, urlnormalize
 from calibre.utils.localization import __
 from calibre.utils.xml_parse import safe_xml_fromstring
@@ -94,7 +95,9 @@ class TOCAdder:
             css = [x.css_text for x in s.rules] + [f'body {{ font-family: {s.body_font_family} }}']
             embed_css = '\n\n'.join(css)
 
-        root = safe_xml_fromstring(TEMPLATE.format(xhtmlns=XHTML_NS, title=self.title, embed_css=embed_css, extra_css=(opts.extra_css or '')))
+        root = safe_xml_fromstring(
+            TEMPLATE.format(xhtmlns=XHTML_NS, title=prepare_string_for_xml(self.title), embed_css=embed_css, extra_css=(opts.extra_css or ''))
+        )
         parent = XPath('//h:ul')(root)[0]
         parent.text = '\n\t'
         for child in self.oeb.toc:
