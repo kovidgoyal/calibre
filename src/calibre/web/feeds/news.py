@@ -396,8 +396,10 @@ class BasicNewsRecipe(Recipe):
     #: The string will be used as the disabled message
     recipe_disabled = None
 
-    #: Ignore duplicates of articles that are present in more than one section.
-    #: A duplicate article is an article that has the same title and/or URL.
+    #: Ignore duplicate articles, both within a single section and across sections.
+    #: A duplicate article is an article that has the same title and/or URL. Only the
+    #: first occurrence of an article is kept. If different articles can share a
+    #: title, use ``{'url'}`` to compare only URLs.
     #: To ignore articles with the same title, set this to::
     #:
     #:   ignore_duplicate_articles = {'title'}
