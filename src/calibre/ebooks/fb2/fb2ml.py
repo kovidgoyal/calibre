@@ -319,7 +319,7 @@ class FB2MLizer:
             index = '1'
             if self.oeb_book.metadata.series_index:
                 index = self.oeb_book.metadata.series_index[0]
-            metadata['sequence'] = '<sequence name="{}" number="{}"/>'.format(prepare_string_for_xml(f'{self.oeb_book.metadata.series[0]}'), index)
+            metadata['sequence'] = '<sequence name="{}" number="{}"/>'.format(prepare_string_for_xml(f'{self.oeb_book.metadata.series[0]}', True), index)
 
         year = publisher = isbn = ''
         identifiers = self.oeb_book.metadata['identifier']
@@ -987,6 +987,11 @@ def find_tests() -> unittest.TestSuite:
             files = {'a.html': '<body><h1 id="ch1">One</h1><p>a</p><h1 id="ch2">Two</h1><p>c</p></body>'}
             root = convert(files, {'a.html#ch1': 'One', 'a.html#ch2': 'Two'}, ('sectionize', 'toc', 3))
             self.assertEqual(sections(root), [('One', 'a'), ('Two', 'c')])
+
+        def test_series_with_quotes(self) -> None:
+            root = convert({'a.html': '<body><p>a</p></body>'}, {}, ('series', 'The "Lost" Tales', 3), ('series_index', 2, 3))
+            seq = root.xpath('//*[local-name()="sequence"]')[0]
+            self.assertEqual((seq.get('name'), seq.get('number')), ('The "Lost" Tales', '2'))
 
         def test_tables(self) -> None:
             body = (
