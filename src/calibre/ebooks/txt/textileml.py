@@ -324,9 +324,9 @@ class TextileMLizer(OEB2HTML):
             text.append('\nbq. ')
             tags.append('\n')
         elif tag in ('abbr', 'acronym'):
-            text.append('')
-            txt = attribs['title']
-            tags.append('(' + txt + ')')
+            if txt := attribs.get('title'):
+                text.append('')
+                tags.append('(' + txt + ')')
         elif tag == 'sup':
             text.append('^')
             tags.append('^')

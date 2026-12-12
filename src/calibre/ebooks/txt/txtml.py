@@ -339,4 +339,9 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('max_line_length', 5, 3), ('force_max_line_length', True, 3))
             self.assertEqual(text.strip().splitlines(), ['ABCDE', 'FGHIJ', 'KLMNO'])
 
+        def test_textile_abbr(self) -> None:
+            html = '<html><body><p>Ask <abbr>NASA</abbr> or <abbr title="Example">EX</abbr> today.</p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3))
+            self.assertIn('Ask NASA or EX(Example) today.', text)
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(TXTOutputTest)
