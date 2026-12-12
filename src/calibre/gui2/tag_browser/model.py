@@ -217,11 +217,14 @@ class TagTreeItem:  # {{{
                         if node.type != self.TAG or node.type == self.ROOT:
                             break
                     if val_icon is None and TEMPLATE_ICON_INDICATOR in self.value_icons[category]:
+                        # Use the node values so that the count and rating
+                        # include children in hierarchical categories
+                        avg_rating = self.average_rating
                         v = {
                             'category': category,
                             'value': tag.original_name,
-                            'count': getattr(tag, 'count', ''),
-                            'avg_rating': getattr(tag, 'avg_rating', ''),
+                            'count': self.item_count,
+                            'avg_rating': '' if avg_rating is None else avg_rating,
                         }
                         from calibre.gui2.ui import get_gui
 

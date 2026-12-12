@@ -759,10 +759,12 @@ class TagsView(QTreeView):  # {{{
                 assert index is None or isinstance(index, QModelIndex)
                 if category is None:
                     if index is not None:
-                        tag = self._model.get_node(index).tag
-                        current_item = tag.original_name
-                        count = tag.count
-                        avg_rating = tag.avg_rating
+                        node = self._model.get_node(index)
+                        current_item = node.tag.original_name
+                        count = node.item_count
+                        avg_rating = node.average_rating
+                        if avg_rating is None:
+                            avg_rating = ''
                     else:
                         current_item = _('No value available')
                         count = ''
