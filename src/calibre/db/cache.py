@@ -3434,6 +3434,9 @@ class Cache:
         optional set of books ids. If specified the items will only be removed
         from those books."""
         field = self.fields[field]
+        if not isinstance(item_ids, Collection):
+            # The ids are iterated over more than once
+            item_ids = tuple(item_ids)
         if restrict_to_book_ids is not None and not isinstance(restrict_to_book_ids, (MutableSet, AbstractSet)):
             restrict_to_book_ids = frozenset(restrict_to_book_ids)
         affected_books = field.table.remove_items(item_ids, self.backend, restrict_to_book_ids=restrict_to_book_ids)

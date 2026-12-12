@@ -719,9 +719,9 @@ class WritingTest(BaseTest):
         cache.set_field('series_index', {1: 8, 2: 9, 3: 3})
         tmap, smap = cache.get_id_map('tags'), cache.get_id_map('series')
         self.assertEqual(cache.remove_items('tags', tmap, restrict_to_book_ids=()), set())
-        self.assertEqual(cache.remove_items('tags', tmap, restrict_to_book_ids={1}), {1})
+        self.assertEqual(cache.remove_items('tags', iter(tmap), restrict_to_book_ids={1}), {1})
         self.assertEqual(cache.remove_items('series', smap, restrict_to_book_ids=()), set())
-        self.assertEqual(cache.remove_items('series', smap, restrict_to_book_ids=(1,)), {1})
+        self.assertEqual(cache.remove_items('series', iter(smap), restrict_to_book_ids=(1,)), {1})
         c2 = self.init_cache()
         for c in (cache, c2):
             self.assertEqual(c.field_for('tags', 1), ())
