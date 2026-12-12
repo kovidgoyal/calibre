@@ -385,6 +385,33 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_tag_browser_value_icon_templates(self) -> None:  # {{{
+        "Test that value icon templates get the count and average rating including children"
+        from calibre.db.constants import TEMPLATE_ICON_INDICATOR
+        from calibre.srv.metadata import get_gprefs
+
+        gprefs = get_gprefs()
+        old_value_icons = gprefs.get('tags_browser_value_icons')
+        gprefs['tags_browser_value_icons'] = {'tags': {TEMPLATE_ICON_INDICATOR: ('{count}-{avg_rating}.png', False)}}
+        try:
+            with self.create_server() as server:
+                db = server.handler.router.ctx.library_broker.get(None)
+                db.set_pref('categories_using_hierarchy', ['tags'])
+                db.set_field('tags', {1: ['Fiction.Mystery'], 2: ['Fiction.Romance'], 3: ['Fiction']})
+                db.set_field('rating', {1: 4, 2: 8, 3: None})
+                query = {'library_id': db.server_library_id, 'sort_tags_by': 'name', 'partition_method': 'disable'}
+                r, data = make_request(server.connect(), '/interface-data/tag-browser?' + urlencode(query), prefix='')
+                self.ae(r.status, OK)
+                icons = {x['name']: x.get('value_icon') for x in data['item_map'].values() if x.get('category') == 'tags' and not x.get('is_category')}
+                self.ae(icons, {'Fiction': 'template_icons/3-3.0.png', 'Mystery': 'template_icons/1-2.0.png', 'Romance': 'template_icons/1-4.0.png'})
+        finally:
+            if old_value_icons is None:
+                del gprefs['tags_browser_value_icons']
+            else:
+                gprefs['tags_browser_value_icons'] = old_value_icons
+
+    # }}}
+
     def test_ajax_categories(self) -> None:  # {{{
         "Test /ajax/categories and /ajax/search"
         with self.create_server() as server:

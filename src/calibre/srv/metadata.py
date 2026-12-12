@@ -49,6 +49,8 @@ if TYPE_CHECKING:
     type ItemMap = dict[str, dict]
     type TagMap = dict[int, tuple[str, dict]]
     type CategoryData = Mapping[str, list[Tag]]
+    # A value icon for an item: (item, icon, value icon template, value for the template)
+    type PendingIcon = tuple[dict, str | None, str | None, str]
 
 IGNORED_FIELDS = frozenset('cover ondevice path marked au_map'.split())
 
@@ -229,7 +231,9 @@ def web_search_link(db: Cache, book_id: int, field: str, item_val: str) -> tuple
     return '', ''
 
 
-def get_icon_for_node(node: dict, parent: TreeNode, node_to_tag_map: dict[str, Tag], tag_map: TagMap, eval_formatter: EvalFormatter, db: Cache) -> None:
+def get_icon_for_node(node: dict, parent: TreeNode, node_to_tag_map: dict[str, Tag], tag_map: TagMap, pending_icons: list[PendingIcon]) -> None:
+    # Templates are evaluated later by set_value_icons(), once the counts and
+    # ratings including children are known
     category = node['category']
     if category in ('search', 'formats') or category.startswith('@'):
         return
@@ -256,20 +260,31 @@ def get_icon_for_node(node: dict, parent: TreeNode, node_to_tag_map: dict[str, T
             par = pd
             val_icon = None
     if val_icon is None and TEMPLATE_ICON_INDICATOR in value_icons.get(category, {}):
-        v = {
-            'category': category,
-            'value': name_for_icon(node),
-            'count': node.get('count', ''),
-            'avg_rating': node.get('avg_rating', ''),
-        }
-        t = eval_formatter.safe_format(value_icons[category][TEMPLATE_ICON_INDICATOR][0], v, 'VALUE_ICON_TEMPLATE_ERROR', {}, database=db)
-        if t:
+        pending_icons.append((node, None, value_icons[category][TEMPLATE_ICON_INDICATOR][0], name_for_icon(node)))
+    elif val_icon:
+        pending_icons.append((node, val_icon, None, ''))
+
+
+def set_value_icons(pending_icons: list[PendingIcon], eval_formatter: EvalFormatter, db: Cache) -> None:
+    for node, val_icon, template, value in pending_icons:
+        if template is not None:
+            v = {
+                'category': node['category'],
+                'value': value,
+                'count': node.get('count', ''),
+                'avg_rating': node.get('avg_rating', ''),
+            }
+            try:
+                t = eval_formatter.safe_format(template, v, 'VALUE_ICON_TEMPLATE_ERROR', {}, database=db)
+            except Exception:
+                import traceback
+
+                traceback.print_exc()
+                continue
             # Use POSIX path separator
-            val_icon = 'template_icons/' + t
-        else:
-            val_icon = None
-    if val_icon:
-        node['value_icon'] = val_icon
+            val_icon = ('template_icons/' + t) if t else None
+        if val_icon:
+            node['value_icon'] = val_icon
 
 
 class CategoriesSettings(NamedTuple):
@@ -576,7 +591,7 @@ def process_category_node(
     intermediate_nodes: dict[tuple[str | None, str], TreeNode],
     hierarchical_items: set[str],
     folder_items: set[str],
-    db: Cache,
+    pending_icons: list[PendingIcon],
 ) -> None:
     category = items[category_node['id']]['category']
     if category not in category_data:
@@ -619,7 +634,7 @@ def process_category_node(
         node: TreeNode = {'id': node_id, 'children': []}
         parent['children'].append(node)
         try:
-            get_icon_for_node(node_data, parent, node_to_tag_map, tag_map, eval_formatter, db)
+            get_icon_for_node(node_data, parent, node_to_tag_map, tag_map, pending_icons)
         except Exception:
             import traceback
 
@@ -765,6 +780,7 @@ def fillout_tree(
     # ids of the intermediate nodes of hierarchical items, that is, the ones
     # that have no books of their own
     folder_items = set()
+    pending_icons: list[PendingIcon] = []
     # User categories have to be processed after normal categories as they can
     # reference hierarchical nodes that were created only during processing of
     # normal categories
@@ -789,7 +805,7 @@ def fillout_tree(
                 intermediate_nodes,
                 hierarchical_items,
                 folder_items,
-                db,
+                pending_icons,
             )
 
     if opts.folders_first and folder_items:
@@ -816,6 +832,9 @@ def fillout_tree(
     for node in collapse_nodes:
         item = items[node['id']]
         item['count'] = sum(1 for _ in iternode_descendants(node))
+
+    # Value icon templates get the count and average rating including children
+    set_value_icons(pending_icons, eval_formatter, db)
 
 
 def render_categories(opts: CategoriesSettings, db: Cache, category_data: CategoryData) -> dict[str, object]:
