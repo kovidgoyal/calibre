@@ -233,7 +233,7 @@ button in the Browse annotations tool.
 
 Import a calibre annotation collection exported as JSON by this command or
 the Browse annotations tool. The collection must contain annotations from
-only one book. BOOK_ID is the destination book id, not the id stored in the
+only one book, including the annotations of formats that are skipped. BOOK_ID is the destination book id, not the id stored in the
 file. Only the annotations of the format FORMAT are imported, annotations of
 other formats are skipped. FORMAT must exist in the destination book. Use the
 same edition of the book so positions match.
@@ -247,8 +247,9 @@ Unrelated annotations and reading positions are preserved.
 By default annotations are imported into those of the calibre E-book viewer.
 Use --user-type web --annotation-user USER to import them into those of a
 Content server user instead. Exported collections record the user the
-annotations belong to, and if a collection contains annotations of more than
-one user, it is rejected. Use the --user-type and --annotation-user
+annotations belong to, and if the annotations of the format FORMAT in a
+collection belong to more than one user, it is rejected. The users of
+annotations of other formats are ignored. Use the --user-type and --annotation-user
 options when exporting, to export the annotations of a single user.
 
 %prog annotations remove ID ...
