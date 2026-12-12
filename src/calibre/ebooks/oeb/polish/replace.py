@@ -130,7 +130,13 @@ def replace_links(container: Container, link_map: Mapping[str, str], frag_map: F
     :param link_map: A mapping of old canonical name to new canonical name. For example: :code:`{'images/old.png': 'images/new.png'}`
     :param frag_map: A callable that takes two arguments ``(name, anchor)`` and
         returns a new anchor. This is useful if you need to change the anchors in
-        HTML files. By default, it does nothing.
+        HTML files. By default, it does nothing. For links that are only a fragment,
+        such as ``#anchor``, it is called with the name of the file containing the link.
+        For links that include a file name, it is called with the canonical name of
+        the target file, but only if that name is in ``link_map``. To change such anchors
+        without renaming the target file, map its name to itself, for example:
+        :code:`{'text/chapter.html': 'text/chapter.html'}`. To change anchors without
+        renaming any files, :func:`replace_ids` is simpler.
     :param replace_in_opf: If False, links are not replaced in the OPF file.
 
     """
