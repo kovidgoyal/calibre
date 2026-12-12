@@ -101,17 +101,18 @@ def get_gui(fail_if_absent: bool = False) -> Main | None:
     return ans
 
 
-def parse_calibre_url(url: str) -> tuple[str, str, dict[str, list[str]]] | None:
-    """Return the action, path and query of a calibre:// URL or None if it is
-    not a calibre:// URL"""
+def parse_calibre_url(url: str) -> tuple[str, tuple[str, ...], dict[str, list[str]]] | None:
+    """Return the action, non-empty path components and query of a calibre://
+    URL or None if it is not a calibre:// URL"""
     from urllib.parse import parse_qs, unquote, urlparse
 
     purl = urlparse(url)
     if purl.scheme != 'calibre':
         return None
-    # The values in the query must be decoded only once, otherwise encoded &
-    # and + characters in them are lost
-    return purl.netloc, unquote(purl.path), parse_qs(purl.query)
+    # The path must be split before decoding so that encoded slashes in path
+    # components are preserved. The values in the query must be decoded only
+    # once, otherwise encoded & and + characters in them are lost
+    return purl.netloc, tuple(unquote(x) for x in purl.path.split('/') if x), parse_qs(purl.query)
 
 
 def add_quick_start_guide(library_view: BooksView, refresh_cover_browser: Callable[[], object] | None = None) -> None:
@@ -808,16 +809,14 @@ class Main(
         if files or urls:
 
             def doit() -> None:
-                for action, path, query in urls:
-                    self.handle_url_action(action, path, query)
+                for action, parts, query in urls:
+                    self.handle_url_action(action, parts, query)
                 if files:
                     self.iactions['Add Books'].add_filesystem_book(files, delete_after_add=tuple(temp_files))
 
             QTimer.singleShot(10, doit)
 
-    def handle_url_action(self, action: str, path: str, query: dict[str, list[str]]) -> None:
-        import posixpath
-
+    def handle_url_action(self, action: str, parts: tuple[str, ...], query: dict[str, list[str]]) -> None:
         def decode_library_id(x: str) -> str:
             if x == '_':
                 return getattr(self.current_db.new_api, 'server_library_id', None) or '_'
@@ -836,7 +835,7 @@ class Main(
             return vl
 
         if action == 'switch-library':
-            library_id = decode_library_id(posixpath.basename(path))
+            library_id = decode_library_id(parts[-1] if parts else '')
             library_path = self.library_broker.path_for_library_id(library_id)
             if library_path is None:
                 prints('Ignoring unknown library id', library_id, file=sys.stderr)
@@ -844,11 +843,10 @@ class Main(
             if not db_matches(self.current_db, library_id, library_path):
                 self.library_moved(library_path)
         elif action == 'switch-library-by-path':
-            library_path = decode_library_id(posixpath.basename(path))
+            library_path = decode_library_id(parts[-1] if parts else '')
             if os.path.isdir(library_path) and not db_matches(self.current_db, library_path, library_path):
                 self.library_moved(library_path)
         elif action == 'book-details':
-            parts = tuple(filter(None, path.split('/')))
             if len(parts) != 2:
                 return
             library_id, book_id = parts
@@ -865,7 +863,6 @@ class Main(
             details = self.iactions['Show Book Details']
             details.show_book_info(library_id=library_id, library_path=library_path, book_id=book_id)
         elif action == 'show-note':
-            parts = tuple(filter(None, path.split('/')))
             if len(parts) != 3:
                 return
             library_id, field, itemx = parts
@@ -911,7 +908,6 @@ class Main(
 
             self.perform_url_action(library_id, library_path, doit)
         elif action == 'show-book':
-            parts = tuple(filter(None, path.split('/')))
             if len(parts) != 2:
                 return
             library_id, book_id = parts
@@ -943,7 +939,6 @@ class Main(
 
             self.perform_url_action(library_id, library_path, doit)
         elif action == 'view-book':
-            parts = tuple(filter(None, path.split('/')))
             if len(parts) != 3:
                 return
             library_id, book_id, fmt = parts
@@ -966,7 +961,6 @@ class Main(
 
             self.perform_url_action(library_id, library_path, doit)
         elif action == 'search':
-            parts = tuple(filter(None, path.split('/')))
             if len(parts) != 1:
                 return
             library_id = decode_library_id(parts[0])
@@ -1665,8 +1659,10 @@ def find_tests() -> unittest.TestSuite:
     class TestURLScheme(unittest.TestCase):
         def test_parse_calibre_url(self) -> None:
             for q, expected in (('title%3A%22%3DR%26D%22', 'title:"=R&D"'), ('title%3A%22%3DC%2B%2B%22', 'title:"=C++"'), ('a+b%20c', 'a b c')):
-                self.assertEqual(parse_calibre_url(f'calibre://search/_?q={q}&vl=x%20y'), ('search', '/_', {'q': [expected], 'vl': ['x y']}))
-            self.assertEqual(parse_calibre_url('calibre://show-book/a%20b/1'), ('show-book', '/a b/1', {}))
+                self.assertEqual(parse_calibre_url(f'calibre://search/_?q={q}&vl=x%20y'), ('search', ('_',), {'q': [expected], 'vl': ['x y']}))
+            self.assertEqual(parse_calibre_url('calibre://show-book/a%20b/1'), ('show-book', ('a b', '1'), {}))
+            self.assertEqual(parse_calibre_url('calibre://show-note/_/tags/val_Jazz%2F'), ('show-note', ('_', 'tags', 'val_Jazz/'), {}))
+            self.assertEqual(parse_calibre_url('calibre://show-note/_/tags/val_AC%2FDC/'), ('show-note', ('_', 'tags', 'val_AC/DC'), {}))
             self.assertIsNone(parse_calibre_url('file:///x'))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestURLScheme)
