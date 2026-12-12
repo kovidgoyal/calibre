@@ -40,6 +40,16 @@ library names look like::
 Where the part after the ``_hex_-`` prefix is the library name encoded as UTF-8
 and every byte represented by two hexadecimal characters.
 
+If two library folders have the same name after replacing spaces with
+underscores, for example, :file:`My Books` and :file:`My_Books`, a number is
+added to the end of the name of one of them, giving ``My_Books`` and
+``My_Books1``. Which library gets the plain name depends on how frequently the
+libraries are used, so it can change when calibre is restarted and links to
+these libraries can then point to the other library. Hex encoding does not
+prevent this, as it encodes the same name. For links that always point to the
+same library, use library folder names that remain different after replacing
+spaces with underscores.
+
 
 Show a specific book in calibre
 -------------------------------
