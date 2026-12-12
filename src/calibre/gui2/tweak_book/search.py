@@ -1616,7 +1616,9 @@ def run_search(
         for p, repl in compiled_searches:
             repl_is_func = isinstance(repl, Function)
             if repl_is_func:
-                repl.init_env(current_editor_name or '')
+                # The file name is empty when searching in marked text, matching
+                # the behavior of Replace all in marked text
+                repl.init_env('' if marked else (current_editor_name or ''))
             if editor.replace(p, repl, saved_match='gui'):
                 if repl_is_func:
                     repl.end()
