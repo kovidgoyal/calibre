@@ -4642,7 +4642,12 @@ The intended use is to simplify long sequences of ``str & str`` or strcat(a,b,c)
 Text between braces (``{`` and ``}``) must be General Program Mode template
 expressions. The expressions, which can be expression lists, are evaluated in
 the current context (current book and local variables). Text not between
-braces is passed through unchanged.
+braces is passed through unchanged. An expression ends at the first closing
+brace, even one inside a quoted string. If an expression needs a closing brace,
+for example in a regular expression or in a format such as ``'{0:,.2f}'``,
+compute the value in a local variable before calling ``f_string()`` and use the
+variable in the braces. For :ref:`format_number` you can also use a format
+without braces, as in ``{format_number(price, ',.2f')}``.
 
 Examples:
 [LIST]
@@ -4655,7 +4660,7 @@ replaced with the title of the current book. For example, if the book's title is
 f_string("Today's date: the {d = today(); format_date(d, 'd')} of {format_date(d, 'MMMM')}, {format_date(d, 'yyyy')}")
 [/CODE]
 returns the string `Today's date: the 18 of September, 2025`.
-Note the expression list (an assignment then an ``if`` statement) used in the first ``{ ... }`` group to assign today's date to a local variable.
+Note the expression list (an assignment then a call to ``format_date()``) used in the first ``{ ... }`` group to assign today's date to a local variable.
 [*]If the book is book #3 in a series named `Foo` that has 5 books then this template
 [CODE]
 program:
