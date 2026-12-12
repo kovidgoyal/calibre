@@ -2449,7 +2449,12 @@ class Cache:
 
     @quiet_write_api
     def mark_for_pages_recount(self, book_id: int = 0) -> None:
-        "Mark all books for recount of pages"
+        """
+        Mark the specified book for a recount of pages. If ``book_id`` is zero
+        or omitted, all books with existing page count records are marked.
+        This only sets the flag indicating that a scan is needed, use
+        :meth:`queue_pages_scan` to actually start a scan.
+        """
         if book_id:
             self.backend.execute(f'UPDATE books_pages_link SET needs_scan=1 WHERE book={int(book_id)}')
         else:
