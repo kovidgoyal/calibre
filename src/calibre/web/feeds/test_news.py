@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import IO
 
 from calibre.customize.ui import output_profiles
+from calibre.ebooks.conversion.plumber import Plumber, create_oebbook
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.logging import Log
 from calibre.web.feeds import Feed, feed_from_xml
@@ -77,6 +78,36 @@ class TestRecipeDownload(unittest.TestCase):
             html = article.read_text()
             self.assertIn('EmbeddedBody', html)
             self.assertNotIn('calibre-downloaded-from', html)
+
+    def test_internal_links_keep_fragment(self) -> None:
+        class Recipe(BasicNewsRecipe):
+            title = 'Internal links'
+            use_embedded_content = True
+            resolve_internal_links = True
+
+            def parse_index(self) -> list[tuple[str, list[dict[str, str]]]]:
+                links = '<p><a href="https://example.invalid/two#note">a</a><a href="https://example.invalid/two#missing">b</a></p>'
+                return [
+                    (
+                        'News',
+                        [
+                            dict(title='One', url='https://example.invalid/one', description=links),
+                            dict(title='Two', url='https://example.invalid/two', description='<p id="note">Note</p>'),
+                        ],
+                    )
+                ]
+
+        with TemporaryDirectory('news-test') as tdir:
+            recipe = download_recipe(Recipe, tdir)
+            log = Log(level=Log.ERROR)
+            opf = os.path.join(tdir, 'index.opf')
+            plumber = Plumber(opf, os.path.join(tdir, 'out.epub'), log)
+            plumber.setup_options()
+            oeb = create_oebbook(log, opf, plumber.opts)
+            recipe.internal_postprocess_book(oeb, plumber.opts, log)
+            root = oeb.manifest.hrefs['feed_0/article_0/index.html'].data
+            hrefs = [a.get('href') for a in root.xpath('//*[local-name()="p"]/*[local-name()="a"]')]
+            self.assertEqual(hrefs[:2], ['../article_1/index.html#note', '../article_1/index.html'])
 
 
 def find_tests() -> unittest.TestSuite:

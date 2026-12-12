@@ -2099,7 +2099,13 @@ class BasicNewsRecipe(Recipe):
                         articles = self.article_url_map.get(curl)
                         if articles:
                             arelpath = min(articles, key=numeric_sort_key)
-                            a.set('href', item.relhref(arelpath))
+                            href = item.relhref(arelpath)
+                            frag = urlsplit(url).fragment
+                            if frag:
+                                target = oeb.manifest.hrefs.get(arelpath)
+                                if target is not None and isinstance(target.data, etree._Element) and target.data.xpath('//*[@id=$frag]', frag=frag):
+                                    href += '#' + frag
+                            a.set('href', href)
                             if a.text and len(a) == 0:
                                 a.text = a.text + '·'  # mark as local link
                             if url not in seen:
