@@ -300,10 +300,13 @@ class DevicePlugin(Plugin):
         """
         :param key: The key to unlock the device
         :param log_packets: If true the packet stream to/from the device is logged
-        :param report_progress: Function that is called with a % progress
-                                (number between 0 and 100) for various tasks.
-                                If it is called with -1 that means that the
-                                task does not have any progress information
+        :param report_progress: Function that is called as
+                                ``report_progress(fraction, message)`` to report
+                                progress for various tasks. ``fraction`` is a
+                                number between 0.0 and 1.0, for example, 0.5 for
+                                50% and 1.0 for completion, and ``message`` is a
+                                status message. Use 0 if the task does not have
+                                any progress information.
         :param detected_device: Device information from the device scanner
 
         """
@@ -385,10 +388,13 @@ class DevicePlugin(Plugin):
         """
         Set a function to report progress information.
 
-        :param report_progress: Function that is called with a % progress
-                                (number between 0 and 100) for various tasks.
-                                If it is called with -1 that means that the
-                                task does not have any progress information
+        :param report_progress: Function that is called as
+                                ``report_progress(fraction, message)`` to report
+                                progress for various tasks. ``fraction`` is a
+                                number between 0.0 and 1.0, for example, 0.5 for
+                                50% and 1.0 for completion, and ``message`` is a
+                                status message. Use 0 if the task does not have
+                                any progress information.
 
         """
         raise NotImplementedError()
