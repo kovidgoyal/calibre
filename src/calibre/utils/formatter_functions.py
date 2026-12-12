@@ -533,6 +533,7 @@ class BuiltinAdd(BuiltinFormatterFunction):
 ``add(x [, y]*)`` -- returns the sum of its arguments.[/] Throws an exception if an
 argument is not a number. In most cases you can use the ``+`` operator instead
 of this function.
+An empty value or the value ``None`` is treated as zero.
 '''
         )
 
@@ -555,6 +556,7 @@ class BuiltinSubtract(BuiltinFormatterFunction):
 ``subtract(x, y)`` -- returns ``x - y``.[/] Throws an exception if either ``x`` or
 ``y`` are not numbers. This function can usually be replaced by the ``-``
 operator.
+An empty value or the value ``None`` is treated as zero.
 '''
         )
 
@@ -576,6 +578,7 @@ class BuiltinMultiply(BuiltinFormatterFunction):
 ``multiply(x [, y]*)`` -- returns the product of its arguments.[/] Throws an
 exception if any argument is not a number. This function can usually be replaced
 by the ``*`` operator.
+An empty value or the value ``None`` is treated as zero.
 '''
         )
 
@@ -598,6 +601,7 @@ class BuiltinDivide(BuiltinFormatterFunction):
 ``divide(x, y)`` -- returns ``x / y``.[/] Throws an exception if either ``x`` or
 ``y`` are not numbers. This function can usually be replaced by the ``/``
 operator.
+An empty value or the value ``None`` is treated as zero. Throws an exception if ``y`` is zero.
 '''
         )
 
@@ -618,6 +622,7 @@ class BuiltinCeiling(BuiltinFormatterFunction):
             r'''
 ``ceiling(value)`` -- returns the smallest integer greater than or equal to ``value``.[/]
 Throws an exception if ``value`` is not a number.
+An empty value or the value ``None`` is treated as zero.
 '''
         )
 
@@ -637,6 +642,7 @@ class BuiltinFloor(BuiltinFormatterFunction):
             r'''
 ``floor(value)`` -- returns the largest integer less than or equal to ``value``.[/] Throws
 an exception if ``value`` is not a number.
+An empty value or the value ``None`` is treated as zero.
 '''
         )
 
@@ -656,6 +662,7 @@ class BuiltinRound(BuiltinFormatterFunction):
             r'''
 ``round(value)`` -- returns the nearest integer to ``value``.[/] Throws an exception if
 ``value`` is not a number.
+An empty value or the value ``None`` is treated as zero.
 '''
         )
 
@@ -676,6 +683,7 @@ class BuiltinMod(BuiltinFormatterFunction):
 ``mod(value, y)`` -- returns the remainder of ``value / y`` (``value % y``),
 with any fractional part discarded by rounding toward zero.[/] Throws an
 exception if either ``value`` or ``y`` is not a number.
+An empty value or the value ``None`` is treated as zero. Throws an exception if ``y`` is zero.
 '''
         )
 
@@ -702,6 +710,7 @@ rounding errors, for example, ``fractional_part(3.14)`` returns
 display the result with fewer decimal places, for example,
 ``format_number(fractional_part(3.14), '{:.2f}')`` returns ``0.14``. Throws an
 exception if ``value`` is not a number.
+An empty value or the value ``None`` is treated as zero.
 '''
         )
 
