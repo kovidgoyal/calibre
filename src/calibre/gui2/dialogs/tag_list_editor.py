@@ -40,6 +40,7 @@ from calibre.utils.icu import capitalize, contains, primary_contains, primary_st
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import upper as icu_upper
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import exact_match_search
 from calibre.utils.titlecase import titlecase
 
 if TYPE_CHECKING:
@@ -649,7 +650,8 @@ class TagListEditor(QDialog, Ui_TagListEditor):
     def search_for_books(self, item: QTableWidgetItem) -> None:
         from calibre.gui2.ui import get_gui
 
-        get_gui(fail_if_absent=True).search.set_search_string('{}:"={}"'.format(self.category, str(item.text()).replace(r'"', r'\"')))
+        assert self.category is not None  # the action is only shown when there is a category
+        get_gui(fail_if_absent=True).search.set_search_string(exact_match_search(self.category, str(item.text())))
 
         qv = get_quickview_action_plugin()
         if qv:

@@ -6,6 +6,7 @@ from calibre.ebooks.metadata import rating_to_stars
 from calibre.library.comments import sanitize_comments_html
 from calibre.srv.content import book_filename
 from calibre.utils.date import dt_as_local, is_date_undefined, strftime
+from calibre.utils.search_query_parser import escape_search_value
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -23,7 +24,7 @@ def safe_date(dt: datetime | None, fmt: str = '%d %b %Y') -> str:
 
 def exact_match_query(field: str, value: str) -> str:
     # Same quoting rules as the tag browser, see search_expression_for_item() in search.pyj
-    value = value.replace('"', r'\"')
+    value = escape_search_value(value)
     if value.startswith('.'):
         value = '.' + value
     return f'{field}:"={value}"'

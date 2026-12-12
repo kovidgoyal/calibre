@@ -33,7 +33,7 @@ from calibre.gui2.dialogs.confirm_delete import confirm
 from calibre.gui2.widgets import ComboBoxWithHelp
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, localize_user_manual_link, ngettext
-from calibre.utils.search_query_parser import ParseException
+from calibre.utils.search_query_parser import ParseException, exact_match_search
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator
@@ -312,7 +312,7 @@ class CreateVirtualLibrary(QDialog):  # {{{
             if f == 'search':
                 search = [f'({db.saved_search_lookup(x)})' for x in d.names]
             else:
-                search = ['{}:"={}"'.format(prefix, x.replace('"', '\\"')) for x in d.names]
+                search = [exact_match_search(prefix, x) for x in d.names]
             if search:
                 if not self.editing:
                     vl_le4 = self.vl_name.lineEdit()

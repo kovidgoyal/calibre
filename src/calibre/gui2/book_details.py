@@ -361,20 +361,20 @@ def init_find_in_grouped_search(menu: QMenu, field: str, value: str, book_info: 
         m.addAction(
             QIcon.ic(get_icon_path(field, '')),
             _('in category %s') % escape_for_menu(field_name),
-            lambda g=field: book_info.search_requested.emit('{}:"={}"'.format(g, value.replace('"', r'\"')), ''),
+            lambda g=field: book_info.search_requested.emit(exact_match_search(g, value), ''),
         )
         for gst in gsts_to_show:
             icon_path = get_icon_path(gst, '@')
             m.addAction(
                 QIcon.ic(icon_path),
                 _('in grouped search %s') % gst,
-                lambda g=gst: book_info.search_requested.emit('{}:"={}"'.format(g, value.replace('"', r'\"')), ''),
+                lambda g=gst: book_info.search_requested.emit(exact_match_search(g, value), ''),
             )
     else:
         menu.addAction(
             QIcon.ic('search.png'),
             _('Search calibre for {val} in category {name}').format(val=escape_for_menu(value), name=escape_for_menu(field_name)),
-            lambda g=field: book_info.search_requested.emit('{}:"={}"'.format(g, value.replace('"', r'\"')), ''),
+            lambda g=field: book_info.search_requested.emit(exact_match_search(g, value), ''),
         )
 
 
@@ -1733,8 +1733,7 @@ class BookDetails(DetailsLayout, DropMixin):  # {{{
             if mods & Qt.KeyboardModifier.ControlModifier:
                 append = 'AND' if mods & Qt.KeyboardModifier.ShiftModifier else 'OR'
 
-            fmt = '{}:{}' if is_boolean(field) else '{}:"={}"'
-            self.search_requested.emit(fmt.format(field, val.replace('"', '\\"')), append)
+            self.search_requested.emit(f'{field}:{val}' if is_boolean(field) else exact_match_search(field, val), append)
 
         def browse(url: str) -> None:
             if url.startswith(DATA_DIR_NAME + '/') and self.last_data.get('book_id'):

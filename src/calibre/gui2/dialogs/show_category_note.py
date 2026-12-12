@@ -22,6 +22,7 @@ from calibre.gui2.dialogs.edit_category_notes import EditNoteDialog
 from calibre.gui2.ui import get_gui
 from calibre.gui2.widgets2 import Dialog, HTMLDisplay
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import exact_match_search
 
 
 class Display(HTMLDisplay):
@@ -148,8 +149,7 @@ class ShowNoteDialog(Dialog):
         self.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def find_books(self) -> None:
-        q = self.item_val.replace('"', r'\"')
-        search_string = f'{self.field}:"={q}"'
+        search_string = exact_match_search(self.field, self.item_val)
         gui = get_gui()
         if gui is not None:
             gui.apply_virtual_library()

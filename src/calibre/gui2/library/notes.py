@@ -38,6 +38,7 @@ from calibre.gui2.viewer.widgets import ResultsDelegate, SearchBox
 from calibre.gui2.widgets import BusyCursor
 from calibre.gui2.widgets2 import Dialog, FlowLayout
 from calibre.utils.localization import _, ngettext
+from calibre.utils.search_query_parser import escape_search_value
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -540,7 +541,7 @@ class NotesBrowser(Dialog):
         for item in self.results_list.selectedItems():
             r = item.data(0, Qt.ItemDataRole.UserRole)
             if isinstance(r, dict):
-                ival = r['text'].split('\n', 1)[0].replace('"', '\\"')
+                ival = escape_search_value(r['text'].split('\n', 1)[0])
                 vals.append(ival)
         if vals:
             search_expression = ' OR '.join(f'{r["field"]}:"={ival}"' for ival in vals)

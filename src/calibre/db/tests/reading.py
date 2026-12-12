@@ -1289,6 +1289,19 @@ class ReadingTest(BaseTest):
 
     # }}}
 
+    def test_escaped_search_values(self) -> None:  # {{{
+        "Test that values containing backslashes and quotes can be searched for exactly"
+        from calibre.utils.search_query_parser import escape_search_value, exact_match_search
+
+        cache = self.init_cache()
+        names = ('a\\', 'a\\\\b', 'x\\"y\\(')
+        cache.set_field('tags', {i: (name,) for i, name in enumerate(names, start=1)})
+        for i, name in enumerate(names, start=1):
+            self.assertEqual({i}, cache.search(exact_match_search('tags', name)), name)
+            self.assertEqual({i}, cache.search(f'tags:"=.{escape_search_value(name)}"'), name)
+
+    # }}}
+
     def test_hierarchy_separators(self) -> None:  # {{{
         "Test choosing the separator between the levels of hierarchical categories"
         from calibre.db.categories import hierarchy_components

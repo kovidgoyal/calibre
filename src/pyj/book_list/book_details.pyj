@@ -89,7 +89,7 @@ def field_sorter(field_metadata):
 
 
 def href_for_search(name, val, use_quotes=True):
-    query = ('{}:"={}"' if use_quotes else '{}:{}').format(name, str.replace(val, '"', r'\"'))
+    query = ('{}:"={}"' if use_quotes else '{}:{}').format(name, str.replace(str.replace(val, '\\', '\\\\'), '"', '\\"'))
     q = search_query_for(query)
     return query_as_href(q)
 

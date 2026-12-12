@@ -10,6 +10,7 @@ from calibre.startup import connect_lambda
 from calibre.utils.config import tweaks
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import exact_match_search
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -103,6 +104,6 @@ class SimilarBooksAction(InterfaceAction):
                 return re.sub(r'\s+et al\.$', '', au)
 
             vals = list(map(remove_et_al, vals))
-        search = [col + ':"=' + str(t).replace('"', '\\"') + '"' for t in vals]
+        search = [exact_match_search(col, str(t)) for t in vals]
         if search:
             self.gui.search.set_search_string(join.join(search), store_in_history=True)

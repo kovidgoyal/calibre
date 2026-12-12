@@ -2408,7 +2408,7 @@ class TagsModel(QAbstractItemModel):  # {{{
                             pat = '^' + re.escape(name) + (f'(?:{re.escape(self.hierarchy_separator(tag.category))}|$)' if use_prefix else '$')
                             ans.append(f'{prefix}{category}:"~{escape_search_value(pat)}"')
                             continue
-                        n = name.replace(r'"', r'\"')
+                        n = escape_search_value(name)
                         if name.startswith('.'):
                             n = '.' + n
                         ans.append('{}{}:"={}{}{}"'.format(prefix, category, '.' if use_prefix else '', n, ':' if add_colon else ''))

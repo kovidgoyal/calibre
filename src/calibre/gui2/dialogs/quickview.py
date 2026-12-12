@@ -30,7 +30,7 @@ from calibre.utils.date import timestampfromdt
 from calibre.utils.icu import sort_key
 from calibre.utils.iso8601 import UNDEFINED_DATE
 from calibre.utils.localization import _
-from calibre.utils.search_query_parser import exact_match_search
+from calibre.utils.search_query_parser import escape_search_value, exact_match_search
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -573,7 +573,7 @@ class Quickview(QDialog, Ui_Quickview):
             return
         self.fill_in_books_box(str(txt))
         if self.current_key is not None:
-            self.set_search_text(self.current_key + ':"=' + txt.replace('"', '\\"') + '"')
+            self.set_search_text(exact_match_search(self.current_key, txt))
 
     def vl_box_changed(self) -> None:
         gprefs['qv_respects_vls'] = self.apply_vls.isChecked()
@@ -707,7 +707,7 @@ class Quickview(QDialog, Ui_Quickview):
         else:
             sv = selected_item
         assert self.current_key is not None
-        sv = self.current_key + ':"=' + sv.replace('"', r'\"') + '"'
+        sv = self.current_key + ':"=' + escape_search_value(sv) + '"'
         db = self.db
         assert db is not None
         if self.apply_vls.isChecked():

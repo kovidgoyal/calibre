@@ -22,7 +22,7 @@ from widgets import create_pager_widget, create_button
 
 def escape_for_search(x):
     # Minimal escaping for calibre search syntax
-    return (x or '').replace('\\', '\\\\').replace('"', '\\"')
+    return str.replace(str.replace(x or '', '\\', '\\\\'), '"', '\\"')
 
 
 def sync_cs_list_row_heights(list_root):

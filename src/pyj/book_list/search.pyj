@@ -299,7 +299,7 @@ def search_expression_for_item(node, node_state):
         name = item.original_name or item.name or item.sort
         if not name:
             return ''
-        name = str.replace(name, '"', r'\"')
+        name = str.replace(str.replace(name, '\\', '\\\\'), '"', '\\"')
         if name[0] is '.':
             name = '.' + name
         if search_state is '.true' or search_state is '.false':
