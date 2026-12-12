@@ -620,7 +620,9 @@ class Plumber:
                     'sets a paragraph indent, to ensure that paragraphs can be easily '
                     'distinguished. This option controls the width of that indent (in em). '
                     'If you set this value negative, then the indent specified in the input '
-                    'document is used, that is, calibre does not change the indentation.'
+                    'document is used, that is, calibre does not change the indentation. '
+                    'For plain TXT output, paragraphs are always indented with a tab, '
+                    'regardless of this setting.'
                 ),
             ),
             OptionRecommendation(

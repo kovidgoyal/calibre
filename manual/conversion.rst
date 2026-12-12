@@ -195,7 +195,8 @@ Layout
 Normally, paragraphs in XHTML are rendered with a blank line between them and no leading text
 indent. calibre has a couple of options to control this. :guilabel:`Remove spacing between paragraphs`
 forcefully ensure that all paragraphs have no inter paragraph spacing. It also sets the text
-indent to 1.5em (can be changed) to mark the start of every paragraph.
+indent to 1.5em (can be changed) to mark the start of every paragraph. For plain TXT output,
+paragraphs are instead indented with a tab character and the indent size setting has no effect.
 :guilabel:`Insert blank line` does the
 opposite, adding space between each pair of paragraphs. The amount of space can be adjusted
 with the :guilabel:`Line size` setting next to it.
