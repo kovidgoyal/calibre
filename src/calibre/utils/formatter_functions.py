@@ -1215,7 +1215,10 @@ class BuiltinIdentifierInList(BuiltinFormatterFunction):
 format ``id_name:value``.[/] The ``id_name`` parameter is the id_name text to
 search for, either ``id_name`` or ``id_name:regexp``. The first case matches if
 there is any identifier matching that id_name. The second case matches if
-id_name matches an identifier and the regexp matches the identifier's value. If
+id_name matches an identifier and the regexp matches the identifier's value.
+The ``id_name`` is compared case-sensitively, so use it exactly as it appears in
+the list. The regexp searches anywhere in the value, ignoring case. For example,
+``local:bc`` matches ``local:AbC``, use ``local:^bc$`` to match the entire value. If
 ``found_val`` and ``not_found_val`` are provided then if there is a match then
 return ``found_val``, otherwise return ``not_found_val``. If ``found_val`` and
 ``not_found_val`` are not provided then if there is a match then return the
