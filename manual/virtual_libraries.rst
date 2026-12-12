@@ -69,6 +69,12 @@ Examples of useful Virtual libraries
         rating:false
   * Periodicals downloaded by the Fetch News function in calibre::
         tags:=News and author:=calibre
+
+    ``News`` is the tag assigned when the news is downloaded with the English
+    user interface. With other interface languages, the tag is translated, so
+    substitute the tag actually shown in your library. If you downloaded news
+    using different interface languages, combine the tags with ``or`` inside
+    parentheses, for example: ``(tags:=News or tags:=Nyheter) and author:=calibre``
   * Books with no tags::
         tags:false
   * Books with no covers::
