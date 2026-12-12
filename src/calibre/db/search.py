@@ -82,7 +82,7 @@ def _match(
     # In equality matches a leading period means a hierarchical match, whatever
     # the separator between the levels of the values is. A query of ".x"
     # matches x and all its children, "..x" matches values having x as any level.
-    if query.startswith('..'):
+    if matchkind == EQUALS_MATCH and query.startswith('..'):
         query = query[1:]
         sq = query[1:]
         internal_match_ok = True

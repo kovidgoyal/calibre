@@ -1106,6 +1106,15 @@ class ReadingTest(BaseTest):
         self.assertFalse(_match('thehobbit', ('The Hobbit',), CONTAINS_MATCH, use_primary_find_in_search=False))
         self.assertTrue(_match('thehobbit', ('The Hobbit',), CONTAINS_MATCH, use_primary_find_in_search=True))
 
+        # leading periods are only special in equality matches
+        from calibre.db.search import ACCENT_MATCH, EQUALS_MATCH, REGEXP_MATCH
+
+        self.assertFalse(_match('..x', ('ax',), REGEXP_MATCH))
+        self.assertTrue(_match('..x', ('abx',), REGEXP_MATCH))
+        self.assertFalse(_match('..x', ('a.x',), ACCENT_MATCH))
+        self.assertTrue(_match('..x', ('a..x',), ACCENT_MATCH))
+        self.assertTrue(_match('..military', ('history.military.wwii',), EQUALS_MATCH))
+
     # }}}
 
     def test_search_caching(self) -> None:  # {{{
