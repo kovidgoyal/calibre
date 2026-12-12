@@ -121,7 +121,7 @@ def words_and_interval_for_near(expr: str, default_interval: int = 60) -> tuple[
     interval = default_interval
 
     for i, q in enumerate(parts):
-        if q is parts[-1] and q.isdigit() and i > 1:
+        if i == len(parts) - 1 and q.isdigit() and i > 1:
             interval = int(q)
         else:
             words.append(text_to_regex(q))
@@ -1284,5 +1284,15 @@ def find_tests() -> TestSuite:
             self.assertEqual(spans(text, 'tea good 5'), ['tea is good'])
             self.assertEqual(spans('tea is good, good is tea', 'tea good 4'), ['tea is good', 'good is tea'])
             self.assertEqual(spans(text, 'like good 4'), [])
+
+        def test_near_interval(self) -> None:
+            def wi(expr: str) -> tuple[int, int]:
+                words, interval = words_and_interval_for_near(expr)
+                return len(words), interval
+
+            self.assertEqual(wi('Book Chapter 1 1'), (3, 1))
+            self.assertEqual(wi('Book Chapter 1 01'), (3, 1))
+            self.assertEqual(wi('Book 1 Chapter'), (3, 60))
+            self.assertEqual(wi('a b 120'), (2, 120))
 
     return unittest.TestLoader().loadTestsFromTestCase(SearchScopeTest)
