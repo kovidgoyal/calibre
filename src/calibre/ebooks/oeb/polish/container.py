@@ -1093,14 +1093,32 @@ class Container(ContainerBase):  # {{{
         any internal caches.
         """
         removed: set[str] = set()
+        removed_fallbacks: dict[str, str | None] = {}
         for elem in self.opf_xpath('//opf:manifest/opf:item[@href]'):
             if self.href_to_name(elem.get('href'), self.opf_name) == name:
                 id_ = elem.get('id', None)
                 if id_ is not None:
                     removed.add(id_)
+                    removed_fallbacks[id_] = elem.get('fallback')
                 self.remove_from_xml(elem)
                 self.dirty(self.opf_name)
         if removed:
+            # Items that use the removed item as a fallback use its fallback instead, if any
+            for item in self.opf_xpath('//opf:manifest/opf:item[@fallback]'):
+                fallback: str | None = item.get('fallback')
+                seen: set[str] = set()
+                while fallback in removed and fallback not in seen:
+                    seen.add(fallback)
+                    fallback = removed_fallbacks.get(fallback)
+                if fallback in removed:
+                    fallback = None
+                if fallback != item.get('fallback'):
+                    if fallback:
+                        item.set('fallback', fallback)
+                    else:
+                        del item.attrib['fallback']
+                    self.dirty(self.opf_name)
+
             for spine in self.opf_xpath('//opf:spine'):
                 tocref = spine.attrib.get('toc', None)
                 if tocref and tocref in removed:

@@ -1124,6 +1124,38 @@ class Structure(BaseTest):
         self.assertNotEqual(items[0].get('id'), 'c+.html')
         self.assertEqual(items[0].get('media-type'), 'application/xhtml+xml')
 
+    def test_manifest_fallbacks(self) -> None:
+        "Manifest fallbacks of used resources are used and removing them keeps the fallback chain"
+        from calibre.ebooks.oeb.polish.check.links import DanglingFallback, UnreferencedResource, check_links
+
+        html = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><img src="p.webp" alt="i"/></body></html>'
+        c = self.create_epub([cmi('a.xhtml', html), cmi('p.webp'), cmi('f.gif'), cmi('f.png'), cmi('unused.png')])
+
+        def item(name: str) -> _Element:
+            return c.opf_xpath(f'//opf:manifest/opf:item[@id="{name}"]')[0]
+
+        item('p.webp').set('fallback', 'f.gif')
+        item('f.gif').set('fallback', 'f.png')
+        item('f.png').set('fallback', 'p.webp')  # a cycle
+        c.dirty(c.opf_name)
+
+        def errors(cls: type) -> list[str]:
+            return sorted(e.name for e in check_links(c) if isinstance(e, cls))
+
+        self.assertEqual(errors(UnreferencedResource), ['unused.png'])
+        self.assertEqual(errors(DanglingFallback), [])
+        c.remove_item('f.gif')
+        self.assertEqual(item('p.webp').get('fallback'), 'f.png')
+        self.assertEqual(errors(UnreferencedResource), ['unused.png'])
+        item('p.webp').set('fallback', 'missing')
+        self.assertEqual(errors(UnreferencedResource), ['f.png', 'unused.png'])
+        self.assertEqual(errors(DanglingFallback), [c.opf_name])
+        e = next(e for e in check_links(c) if isinstance(e, DanglingFallback))
+        self.assertTrue(e(c))
+        self.assertIsNone(item('p.webp').get('fallback'))
+        c.remove_item('p.webp')
+        self.assertIsNone(item('f.png').get('fallback'))
+
     def test_links_in_svg(self) -> None:
         "Links in SVG images are found, checked and replaced"
         from calibre.ebooks.oeb.polish.check.links import DanglingLink, UnreferencedResource, check_links

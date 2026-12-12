@@ -211,6 +211,30 @@ class Unmanifested(BadLink):
         return True
 
 
+class DanglingFallback(BadLink):
+    RULE_NAME = _('Fallback does not exist')
+    HELP = _(
+        'The fallback attribute of this manifest item refers to an item that does not exist in the manifest.'
+        ' Reading systems that need the fallback will not be able to display the item.'
+        ' You should either add the fallback item back to the book or remove the fallback attribute.'
+    )
+    INDIVIDUAL_FIX = _('Remove the fallback attribute')
+
+    def __init__(self, item_name: str, fallback_id: str, opf_name: str, lnum: int | None) -> None:
+        BadLink.__init__(self, _('The fallback {0} of {1} does not exist').format(fallback_id, item_name), opf_name, lnum)
+        self.fallback_id = fallback_id
+
+    def __call__(self, container: Container) -> bool:
+        changed = False
+        for item in container.opf_xpath('//opf:manifest/opf:item[@fallback]'):
+            if item.get('fallback') == self.fallback_id:
+                del item.attrib['fallback']
+                changed = True
+        if changed:
+            container.dirty(container.opf_name)
+        return changed
+
+
 class DanglingLink(BadLink):
     RULE_NAME = _('Linked resource does not exist')
 
@@ -484,6 +508,26 @@ def check_links(container: Container) -> list[BaseError]:
                 spine_resources.add(tname)
                 if container.mime_map[tname] == SVG_MIME:
                     pending.append(tname)
+    # Resources that are manifest fallbacks of used items are used as well
+    fallback_map: dict[str, str] = {}
+    for item in container.opf_xpath('//opf:manifest/opf:item[@href and @fallback]'):
+        if (iname := container.href_to_name(item.get('href'), container.opf_name)) is None:
+            continue
+        iname = canonical(iname)
+        fid = item.get('fallback') or ''
+        if (fname := manifest_id_map.get(fid)) is None:
+            a(DanglingFallback(iname, fid, container.opf_name, item.sourceline))
+        else:
+            fallback_map[iname] = canonical(fname)
+    pending = list(spine_docs | spine_resources)
+    while pending:
+        fname = fallback_map.get(pending.pop())
+        if fname is not None and fname in container.mime_map and fname not in spine_resources and fname not in spine_docs:
+            if container.mime_map[fname] in OEB_DOCS:
+                spine_docs.add(fname)
+            else:
+                spine_resources.add(fname)
+            pending.append(fname)
     media_overlays = frozenset(locate_spine_media_overlays(container))
     unreferenced = set()
 
