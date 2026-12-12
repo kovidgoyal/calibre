@@ -559,6 +559,7 @@ Identifiers (e.g., ISBN, DOI, LCCN, etc.) use an extended syntax. An identifier 
     * ``identifiers:=123456789`` will search for books with any type having a value equal to `123456789`.
     * ``identifiers:=isbn:`` and ``identifiers:isbn:true`` will find books with a type equal to ISBN having any value
     * ``identifiers:=isbn:false`` will find books with no type equal to ISBN.
+    * ``identifiers:~^is:true`` will find books with a type starting with `is`, ``identifiers:~^is:false`` will find books with no such type.
     * ``identifiers:=isbn:123`` will find books with a type equal to ISBN having a value containing `123`.
     * ``identifiers:=isbn:=123456789`` will find books with a type equal to ISBN having a value equal to `123456789`.
     * ``identifiers:i:1`` will find books with a type containing an `i` having a value containing a `1`.

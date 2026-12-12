@@ -395,6 +395,14 @@ class ReadingTest(BaseTest):
         self.assertEqual(cache.search('id:1', ''), {1})
         self.assertEqual(cache.search('id:>1', ''), {2, 3})
 
+        # Regex identifier types with true/false
+        orig_ids = {k: cache.field_for('identifiers', k) for k in (1, 2, 3)}
+        cache.set_field('identifiers', {1: {'isbn': '1'}, 2: {'doi': '2'}, 3: {}})
+        self.assertEqual(cache.search('identifiers:~^is:true'), {1})
+        self.assertEqual(cache.search('identifiers:~^is:false'), {2, 3})
+        self.assertEqual(cache.search('identifiers:isbn:false'), {2, 3})
+        cache.set_field('identifiers', orig_ids)
+
         # Numeric/rating searches with relops in the old db were incorrect, so
         # test them specifically here
         cache.set_field('rating', {1: 4, 2: 2, 3: 5})

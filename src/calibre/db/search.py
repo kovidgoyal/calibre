@@ -517,7 +517,14 @@ class KeyPairSearch:  # {{{
 
         if valq in {'true', 'false'}:
             found: set[int] = set()
-            if keyq:
+            if keyq and keyq_mkind == REGEXP_MATCH:
+                for val, book_ids in field_iter():
+                    if val and any(
+                        v and _match(keyq, (k,), keyq_mkind, use_primary_find_in_search=use_primary_find)
+                        for k, v in val.items()  # ty: ignore[missing-attribute]
+                    ):
+                        found |= book_ids
+            elif keyq:
                 for val, book_ids in field_iter():
                     if val and val.get(keyq, False):  # ty: ignore[missing-attribute]
                         found |= book_ids
