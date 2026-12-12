@@ -58,11 +58,19 @@ class ComicInput(InputFormatPlugin):
             recommended_value=False,
             help=_('Disable trimming of comic pages. For some comics, trimming might remove content as well as borders.'),
         ),
-        OptionRecommendation(name='landscape', recommended_value=False, help=_("Don't split landscape images into two portrait images")),
+        OptionRecommendation(
+            name='landscape',
+            recommended_value=False,
+            help=_("Don't split landscape images into two portrait images. Instead, rotate them 90 degrees counterclockwise."),
+        ),
         OptionRecommendation(
             name='wide',
             recommended_value=False,
-            help=_('Keep aspect ratio and scale image using screen height as image width for viewing in landscape mode.'),
+            help=_(
+                'Keep aspect ratio and scale image using screen height as image width for viewing in landscape mode.'
+                ' Note that 25 pixels are added to the screen height when calculating the image width, to'
+                ' account for the status bar on some devices. Ignored if --keep-aspect-ratio is also set.'
+            ),
         ),
         OptionRecommendation(
             name='right2left',
