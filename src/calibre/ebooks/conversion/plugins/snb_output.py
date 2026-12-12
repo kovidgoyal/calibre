@@ -24,7 +24,7 @@ class SNBOutput(OutputFormatPlugin):
             name='snb_output_encoding',
             recommended_value='utf-8',
             level=OptionRecommendation.LOW,
-            help=_('Specify the character encoding of the output document. The default is utf-8.'),
+            help=_('This option is ignored. SNB files are always encoded in UTF-8.'),
         ),
         OptionRecommendation(
             name='snb_max_line_length',
@@ -72,6 +72,8 @@ class SNBOutput(OutputFormatPlugin):
         from calibre.ebooks.snb.snbml import ProcessFileName, SNBMLizer
 
         self.opts = opts
+        if opts.snb_output_encoding.lower().replace('_', '-') not in ('utf-8', 'utf8'):
+            log.warn(f'Ignoring the requested output encoding: {opts.snb_output_encoding}, SNB files are always encoded in UTF-8')
         from calibre.ebooks.oeb.transforms.rasterize import SVGRasterizer, Unavailable
 
         try:
