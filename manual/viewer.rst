@@ -198,12 +198,17 @@ Available modes are:
    is searched for anywhere. All punctuation, accents and spaces are ignored.
    For example, the search: ``Pena`` will match all of the following:
    ``penal, pen a, pen.a and Peña``. If you select the :guilabel:`Case sensitive` box
-   then accents, spaces and punctuation are no longer ignored.
+   then accents, spaces and punctuation are no longer ignored. However, even
+   then, straight quotation marks in the search text also match curly
+   quotation marks and spaces match any run of whitespace, including
+   non-breaking spaces. Use :guilabel:`Regex` mode to distinguish these
+   characters.
 
 #. :guilabel:`Whole words` - Searches for whole words. So for example, the search
    ``pena`` will match the word ``Peña`` but not the word ``Penal``. As with
    :guilabel:`Contains` searches above, accents and punctuation are ignored
-   unless the :guilabel:`Case sensitive` box is checked.
+   unless the :guilabel:`Case sensitive` box is checked, and straight
+   quotation marks and spaces match their variants even when it is checked.
 
 #. :guilabel:`Nearby words` - Searches for whole words that are near each other. So for example,
    the search ``calibre cool`` will match places where the words ``calibre``
