@@ -118,8 +118,9 @@ class Tool:
             def create_action(self, for_toolbar=True):
                 ac = QAction(get_icons('myicon.png'), 'Do something')
                 if for_toolbar:
-                    # We want the toolbar button to have a popup menu
-                    menu = QMenu()
+                    # We want the toolbar button to have a popup menu,
+                    # parented to the main window so it is not garbage collected
+                    menu = QMenu(self.gui)
                     ac.setMenu(menu)
                     menu.addAction('Do something else')
                     subaction = menu.addAction('And another')
