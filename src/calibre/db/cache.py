@@ -1391,7 +1391,7 @@ class Cache:
 
     @read_api
     def get_item_ids(self, field: str, item_names: Iterable[str], case_sensitive: bool = False) -> dict[str, int | None]:
-        "Return a dict mapping item_name to the item id or None"
+        "Return a dict mapping each of the specified item_names to the item id or None"
         field = self.fields[field]
         if hasattr(field, 'item_ids_for_names'):
             return field.item_ids_for_names(self.backend, item_names, case_sensitive)

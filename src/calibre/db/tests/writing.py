@@ -628,6 +628,9 @@ class WritingTest(BaseTest):
             set(cache.get_item_ids('authors', ('A1', 'a2')).values()),
             set(cache.get_item_ids('authors', ('a1', 'a2'), case_sensitive=True).values()),
         )
+        self.assertIsNotNone(cache.get_item_id('authors', 'a1', case_sensitive=True))
+        self.assertIsNone(cache.get_item_id('authors', 'A1', case_sensitive=True))
+        self.assertEqual(cache.get_item_ids('authors', ('A1', 'x'), case_sensitive=True), {'A1': None, 'x': None})
         self.assertEqual('a1 & a2', cache.field_for('author_sort', 1))
         cache.set_sort_for_authors({cache.get_item_id('authors', 'a1', case_sensitive=True): 'xy'})
         self.assertEqual('xy & a2', cache.field_for('author_sort', 1))
