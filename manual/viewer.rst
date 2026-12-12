@@ -246,9 +246,13 @@ Press the letter on your keyboard to click the link. Pressing the :kbd:`Esc`
 key will abort the :guilabel:`Hints mode` without selecting any link.
 
 If more than thirty five links are on-screen then some of them will have
-multiple letters, in which case type the first and second, or the first and
-press :kbd:`Enter` to activate. You can also use the :kbd:`Backspace` key to
-undo a mistake in typing.
+multiple letters. Type the letters shown for the link you want, it is activated
+as soon as what you have typed matches only a single link. If the letters of a
+shorter hint are also the start of longer hints, press :kbd:`Enter` after
+typing them to activate the link with the shorter hint. For example, type
+:kbd:`1` and then :kbd:`Enter` to activate the link with the hint ``1`` and
+:kbd:`1` and then :kbd:`0` to activate the link with the hint ``10``. You can
+also use the :kbd:`Backspace` key to undo a mistake in typing.
 
 
 Customizing the look and feel of your reading experience
