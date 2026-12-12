@@ -1614,6 +1614,12 @@ class Structure(BaseTest):
         self.assertIn('a.html', c.dirtied)
         self.assertNotIn('b.html', c.dirtied)
 
+        h = '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><img src="i.png" alt="" aria-hidden="true" role="presentation"/></body></html>'
+        c = self.create_epub([('h.html', h, None), ('i.png', b'', None)], spine=('h.html',))
+        set_alt_text(c, {('h.html', 0): 'A map'})
+        img = c.parsed('h.html').xpath('//*[local-name()="img"]')[0]
+        self.assertEqual(dict(img.attrib), {'src': 'i.png', 'alt': 'A map'})
+
     def test_accessibility_tool_svg_alt_text(self) -> None:
         from calibre.ebooks.oeb.polish.accessibility import image_uses, set_alt_text
         from calibre.ebooks.oeb.polish.check.accessibility import images_without_alt
