@@ -121,7 +121,9 @@ class MOBIOutput(OutputFormatPlugin):
                 'as some older MOBI viewers have problems with other image '
                 'formats. This option tells calibre not to do this. '
                 'Useful if your document contains lots of GIF/PNG images that '
-                'become very large when converted to JPEG.'
+                'become very large when converted to JPEG. Note that PNG images '
+                'are still converted to GIF for Kindle compatibility, which can '
+                'reduce the number of colors in them to 256 or fewer.'
             ),
         ),
         OptionRecommendation(
