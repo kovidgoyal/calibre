@@ -1317,7 +1317,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
                 raise Exception(_('You must specify a destination identifier type'))
 
         if self.destination_field_fm['is_multiple']:
-            if self.comma_separated.isChecked():
+            if self.s_r_split_result():
                 splitter = self.destination_field_fm['is_multiple']['ui_to_list']
                 res = []
                 for v in val:
@@ -1350,8 +1350,13 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
             val[0:0] = dest_val
         return val
 
+    def s_r_split_result(self) -> bool:
+        # The Split result checkbox is hidden in character match mode, so
+        # ignore its state there
+        return self.search_mode.currentIndex() == 0 or self.comma_separated.isChecked()
+
     def s_r_replace_mode_separator(self) -> str:
-        if self.comma_separated.isChecked():
+        if self.s_r_split_result():
             return ','
         return ''
 
