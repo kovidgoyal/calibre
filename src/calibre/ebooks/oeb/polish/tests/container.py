@@ -274,6 +274,12 @@ class ContainerTests(BaseTest):
         self.assertTrue(c.add_properties('index_split_000.html', 'svg'))
         c.commit()
         self.assertIn(b'properties="svg"', c.raw_data(c.opf_name, decode=False))
+        # Removing an item only from the spine is saved on commit
+        c.remove_from_spine([(name, name == 'index_split_001.html') for name, linear in c.spine_names], remove_if_no_longer_in_spine=False)
+        c.commit()
+        c = get_container(book_copy)
+        self.assertNotIn('index_split_001.html', {name for name, linear in c.spine_names})
+        self.assertTrue(c.has_name('index_split_001.html'))
 
         self.check_links(c)
 

@@ -1067,6 +1067,8 @@ class Container(ContainerBase):  # {{{
             if remove and name == xname:
                 self.remove_from_xml(item)
                 nixed.add(name)
+        if nixed:
+            self.dirty(self.opf_name)
         if remove_if_no_longer_in_spine:
             # Remove from the book if no longer in spine
             nixed -= {name for name, linear in self.spine_names}
