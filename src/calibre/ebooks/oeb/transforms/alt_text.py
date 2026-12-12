@@ -26,7 +26,8 @@ def process_spine_item(item: Manifest.Item, hrefs: dict[str, Manifest.Item], log
     for elem in imgs:
         src = urlnormalize(elem.attrib['src'])
         image = hrefs.get(item.abshref(src), None)
-        if image and image.media_type != SVG_MIME and not elem.attrib.get('alt'):
+        if image and image.media_type != SVG_MIME and elem.get('alt') is None:
+            # An empty alt attribute marks a decorative image, so leave it alone
             data = image.bytes_representation
             try:
                 with Image.open(BytesIO(data)) as im:
