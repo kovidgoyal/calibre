@@ -245,11 +245,11 @@ This sets the displayed time on the front page of the created e-book to be in th
 
 Then we see a group of directives to cleanup the downloaded :term:`HTML`::
 
-    remove_tags_before = dict(name='h1')
-    remove_tags_after  = dict(id='footer')
+    remove_tags_before = dict(id='article')
+    remove_tags_after  = dict(id='article')
     remove_tags = ...
 
-These remove everything before the first ``<h1>`` tag and everything after the first tag whose id is ``footer``. See :attr:`remove_tags <calibre.web.feeds.news.BasicNewsRecipe.remove_tags>`, :attr:`remove_tags_before <calibre.web.feeds.news.BasicNewsRecipe.remove_tags_before>`, :attr:`remove_tags_after <calibre.web.feeds.news.BasicNewsRecipe.remove_tags_after>`.
+These remove everything before and after the first tag whose id is ``article``, leaving only that tag and its contents. Then ``remove_tags`` removes unwanted tags, such as the ones whose id is ``footer``, from what remains. See :attr:`remove_tags <calibre.web.feeds.news.BasicNewsRecipe.remove_tags>`, :attr:`remove_tags_before <calibre.web.feeds.news.BasicNewsRecipe.remove_tags_before>`, :attr:`remove_tags_after <calibre.web.feeds.news.BasicNewsRecipe.remove_tags_after>`.
 
 The next interesting feature is::
 
