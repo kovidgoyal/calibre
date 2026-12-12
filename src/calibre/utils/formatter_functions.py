@@ -2734,11 +2734,11 @@ class BuiltinDateArithmetic(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``date_arithmetic(value, calc_spec, fmt)`` -- Calculate a new date from ``value``
+``date_arithmetic(value, calc_spec [, fmt])`` -- Calculate a new date from ``value``
 using ``calc_spec``.[/] Return the new date formatted according to optional
 ``fmt``: if not supplied then the result will be in ISO format. The ``calc_spec`` is
 a string formed by concatenating pairs of ``vW`` (``valueWhat``) where ``v`` is
-a possibly-negative number and W is one of the following letters:
+a possibly-negative integer and W is one of the following letters:
 [LIST]
 [*]``s``: add ``v`` seconds to ``date``
 [*]``m``: add ``v`` minutes to ``date``
@@ -2748,6 +2748,8 @@ a possibly-negative number and W is one of the following letters:
 [*]``y``: add ``v`` years to ``date``, where a year is 365 days.
 [/LIST]
 Example: ``'1s3d-1m'`` will add 1 second, add 3 days, and subtract 1 minute from ``date``.
+Fractional amounts are not allowed. For example, to add one and a half days use
+``'1d12h'`` or ``'36h'``, not ``'1.5d'``.
   '''
         )
 
