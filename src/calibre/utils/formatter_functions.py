@@ -724,7 +724,7 @@ own context, meaning that variables are not shared between the caller and the
 template evaluation.  If not using General Program Mode, because the ``{`` and
 ``}`` characters are special, you must use ``[[`` for the ``{`` character and
 ``]]`` for the } character; they are converted automatically. For example,
-``template(\'[[title_sort]]\')`` will evaluate the template ``{title_sort}`` and return
+``template('[[title_sort]]')`` will evaluate the template ``{title_sort}`` and return
 its value. Note also that prefixes and suffixes (the ``|prefix|suffix`` syntax)
 cannot be used in the argument to this function when using template program
 mode.
