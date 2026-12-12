@@ -36,6 +36,10 @@ def meta_info_to_oeb_metadata(mi: Metadata, m: OEBMetadata, log: Log, override_i
             if mi.author_sort:
                 attrib[OPF('file-as')] = mi.author_sort
             m.add('creator', a, attrib=attrib)
+    elif not mi.is_null('author_sort'):
+        for c in m.creator:
+            if c.role is None or c.role.lower() in ('aut', ''):
+                c.file_as = mi.author_sort
     if not mi.is_null('book_producer'):
         m.filter('contributor', lambda x: x.role.lower() == 'bkp')
         assert mi.book_producer is not None  # not null
