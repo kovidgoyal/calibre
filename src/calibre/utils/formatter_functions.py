@@ -1083,7 +1083,7 @@ class BuiltinStrcatMax(BuiltinFormatterFunction):
 ``strcat_max(max, string1 [, prefix2, string2]*)`` -- Returns a string formed by
 concatenating the arguments.[/] The returned value is initialized to ``string1``.
 Strings made from ``prefix, string`` pairs are added to the end of the value as
-long as the resulting string length is less than ``max``. Prefixes can be empty.
+long as the resulting string length is less than or equal to ``max``. Prefixes can be empty.
 Returns ``string1`` even if ``string1`` is longer than ``max``. You can pass as
 many ``prefix, string`` pairs as you wish.
 '''
