@@ -1132,6 +1132,9 @@ class BasicNewsRecipe(Recipe):
 
         if self.delay > 0:
             self.simultaneous_downloads = 1
+        # Time of the last fetch across all articles, so that delay is
+        # respected between successive articles as well
+        self.last_article_fetch_at = 0.0
 
         self.navbar = templates.TouchscreenNavBarTemplate() if self.touchscreen else templates.NavBarTemplate()
         self.failed_downloads = []
@@ -1361,7 +1364,12 @@ class BasicNewsRecipe(Recipe):
         fetcher.image_url_processor = self.image_url_processor
         if preloaded is not None:
             fetcher.preloaded_urls[url] = preloaded
-        res, path, failures = fetcher.start_fetch(url), fetcher.downloaded_paths, fetcher.failed_links
+        fetcher.last_fetch_at = self.last_article_fetch_at
+        try:
+            res = fetcher.start_fetch(url)
+        finally:
+            self.last_article_fetch_at = max(self.last_article_fetch_at, fetcher.last_fetch_at)
+        path, failures = fetcher.downloaded_paths, fetcher.failed_links
         if not res or not os.path.exists(res):
             msg = _('Could not fetch article.') + ' '
             if self.debug:
