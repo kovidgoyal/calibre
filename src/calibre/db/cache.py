@@ -4695,7 +4695,11 @@ class Cache:
         Set the per book storage for the specified book_id, format, user_type
         and user, unless the existing storage is newer than entry. Returns the
         storage in effect after the update. Clear the storage by passing an
-        entry with empty data.
+        entry with empty data. The keys and values in the data must be strings
+        and their total size must be at most
+        :data:`calibre.db.book_storage.MAX_BOOK_STORAGE_SIZE` UTF-16 code
+        units, otherwise :class:`calibre.db.book_storage.InvalidBookStorage`
+        is raised and the existing storage is left unchanged.
         """
         return self.backend.update_book_storage_for_book(book_id, fmt, entry, user_type, user)
 

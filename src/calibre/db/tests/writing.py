@@ -1134,6 +1134,10 @@ class WritingTest(BaseTest):
         e2 = new_book_storage_entry({}, 11)
         ae(cache.update_book_storage_for_book(1, 'FMT1', e2), e2)
         ae(cache.book_storage_for_book(1, 'FMT1'), e2)
+        # Invalid entries are rejected without replacing the existing entry
+        with self.assertRaises(InvalidBookStorage):
+            cache.update_book_storage_for_book(1, 'FMT1', new_book_storage_entry({'k': 'a' * MAX_BOOK_STORAGE_SIZE}, 20))
+        ae(cache.book_storage_for_book(1, 'FMT1'), e2)
         # Saving from the viewer also saves to the sync user
         e3 = new_book_storage_entry({'synced': '1'}, 12)
         cache.save_book_storage(1, 'FMT1', 'webuser', e3)

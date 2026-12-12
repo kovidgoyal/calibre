@@ -488,8 +488,10 @@ def update_book_storage_for_book(
 ) -> BookStorageEntry:
     """
     Store entry unless the existing storage for the book is newer. Returns
-    whichever entry is stored after the update.
+    whichever entry is stored after the update. Raises InvalidBookStorage,
+    without changing the stored entry, if entry is not valid.
     """
+    entry = validate_book_storage(entry)
     existing = book_storage_for_book(cursor, book_id, fmt, user_type, user)
     if existing is not None and existing['timestamp'] > entry['timestamp']:
         return existing
