@@ -59,10 +59,12 @@ of things you can do with them, see :ref:`search_interface`.
 Examples of useful Virtual libraries
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-  * Books added to calibre in the last day::
-        date:>1daysago
-  * Books added to calibre in the last month::
+  * Books added to calibre today::
+        date:today
+  * Books added to calibre in the last 30 days, including today::
         date:>30daysago
+  * Books added to calibre in the previous calendar month::
+        date:lastmonth
   * Books with a rating of 5 stars::
         rating:5
   * Books with a rating of at least 4 stars::
