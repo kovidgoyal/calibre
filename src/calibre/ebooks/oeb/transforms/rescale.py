@@ -7,7 +7,10 @@ from calibre import fit_image
 
 if TYPE_CHECKING:
     import unittest
+    from io import BytesIO
     from optparse import Values
+
+    from PIL import Image
 
     from calibre.ebooks.conversion.plumber import OptionValues
     from calibre.ebooks.oeb.base import OEBBook
@@ -86,19 +89,37 @@ class RescaleImages:
                     new_width = max(1, new_width)
                     new_height = max(1, new_height)
                     self.log(f'Rescaling image from {width}x{height} to {new_width}x{new_height}', item.href)
-                    try:
-                        img = img.resize((new_width, new_height))
-                    except Exception:
-                        self.log.exception(f'Failed to rescale image: {item.href}')
-                        continue
                     buf = BytesIO()
                     try:
-                        img.save(buf, fmt)
+                        if getattr(img, 'is_animated', False):
+                            save_animated_image(img, (new_width, new_height), buf, fmt)
+                        else:
+                            img = img.resize((new_width, new_height))
+                            img.save(buf, fmt)
                     except Exception:
                         self.log.exception(f'Failed to rescale image: {item.href}')
                     else:
                         item.data = buf.getvalue()
                         item.unload_data_from_memory()
+
+
+def save_animated_image(img: Image.Image, size: tuple[int, int], dest: BytesIO, fmt: str) -> None:
+    "Resize all frames of an animated image, preserving frame durations, disposal and looping"
+    from PIL import ImageSequence
+
+    frames: list[Image.Image] = []
+    durations: list[int] = []
+    disposals: list[int] = []
+    for frame in ImageSequence.Iterator(img):
+        durations.append(int(frame.info.get('duration', 0)))
+        disposals.append(int(getattr(frame, 'disposal_method', 0)))
+        frames.append(frame.resize(size))
+    kw: dict[str, object] = {'duration': durations}
+    if 'loop' in img.info:
+        kw['loop'] = img.info['loop']
+    if fmt == 'GIF':
+        kw['disposal'] = disposals
+    frames[0].save(dest, fmt, save_all=True, append_images=frames[1:], **kw)
 
 
 def find_tests() -> unittest.TestSuite:
@@ -131,5 +152,21 @@ def find_tests() -> unittest.TestSuite:
                 assert isinstance(data, bytes)
                 out = Image.open(BytesIO(data))
                 self.assertEqual((out.format, out.size, out.mode), (fmt, (100, 50), img.mode), href)
+
+        def test_rescaled_animated_images_keep_all_frames(self) -> None:
+            oeb = OEBBook(Log(level=Log.ERROR))
+            frames = [Image.new('RGB', (40, 40), c) for c in ('white', 'black')]
+            buf = BytesIO()
+            frames[0].save(buf, 'GIF', save_all=True, append_images=frames[1:], duration=[100, 300], loop=0)
+            oeb.manifest.add('anim', 'anim.gif', 'image/gif', data=buf.getvalue())
+            dest = Values({'width': 600, 'height': 800, 'dpi': 72})
+            opts = Values({'is_image_collection': False, 'dest': dest, 'margin_left': 0, 'margin_right': 0, 'margin_top': 0, 'margin_bottom': 0})
+            RescaleImages()(oeb, opts, max_size='20x20')
+            data = oeb.manifest.hrefs['anim.gif'].data
+            assert isinstance(data, bytes)
+            out = Image.open(BytesIO(data))
+            self.assertEqual((out.format, out.size, getattr(out, 'n_frames', 1), out.info.get('loop')), ('GIF', (20, 20), 2, 0))
+            out.seek(1)
+            self.assertEqual(out.info['duration'], 300)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RescaleImagesTest)
