@@ -809,6 +809,9 @@ class AddRemoveTest(BaseTest):
         at(db.save_original_format(1, 'FMT1'))
         at(db.has_format(1, 'ORIGINAL_FMT1'))
         raw = db.format(1, 'FMT1')
+        # Passing the name of the current format must not remove it
+        af(db.restore_original_format(1, 'FMT1'))
+        ae(set(db.formats(1)), set(fmts) | {'ORIGINAL_FMT1'})
         ae(raw, db.format(1, 'ORIGINAL_FMT1'))
         db.add_format(1, 'FMT1', BytesIO(b'replacedfmt'))
         self.assertNotEqual(db.format(1, 'FMT1'), db.format(1, 'ORIGINAL_FMT1'))

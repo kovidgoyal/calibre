@@ -1913,9 +1913,18 @@ class Cache:
     def restore_original_format(self, book_id: int, original_fmt: str) -> bool:
         """Restore the specified format from the previously saved
         ORIGINAL_FORMAT, if any. Return True on success. The ORIGINAL_FORMAT is
-        deleted after a successful restore."""
+        deleted after a successful restore. Note that ``original_fmt`` must be
+        the name of the saved copy, not of the format to restore, for example::
+
+            cache.save_original_format(book_id, 'EPUB')
+            cache.restore_original_format(book_id, 'ORIGINAL_EPUB')
+
+        Returns False without changing anything if ``original_fmt`` does not
+        start with ``ORIGINAL_``."""
         original_fmt = original_fmt.upper()
-        fmt = original_fmt.partition('_')[2]
+        prefix, _, fmt = original_fmt.partition('_')
+        if prefix != 'ORIGINAL' or not fmt:
+            return False
         try:
             ofmt_name = self.fields['formats'].format_fname(book_id, original_fmt)
             path = self._get_book_path(book_id)
