@@ -57,7 +57,7 @@ Add books
 
     #. **Add files to selected book records**: Allows you to add or update the files associated with an existing book in your library.
 
-    #. **Add files to selected book records from clipboard**: Allows you to add or update the files associated with an existing book in your library from the current contents of the clipboard
+    #. **Add files to selected book records from clipboard**: Allows you to add or update the files associated with an existing book in your library from the current contents of the clipboard. If the clipboard contains image files, the first image is used as the cover, replacing the existing cover of the selected book without asking (when several books are selected, you are asked before the same cover is set for all of them). To add an image as an extra file instead, use :guilabel:`Add data files to selected book records`.
 
     #. **Add data files to selected book records**: Allows you to add any number of extra files that will be stored in a :file:`data` sub-directory in the book directory. See :ref:`data_files` for details.
 
