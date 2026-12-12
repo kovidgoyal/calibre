@@ -494,22 +494,22 @@ def check_links(container: Container) -> list[BaseError]:
     for idref in container.opf_xpath('//opf:spine/opf:itemref/@idref'):
         if (sname := manifest_id_map.get(idref)) and (sname := canonical(sname)) in container.mime_map:
             spine_docs.add(sname)
-    spine_styles = {tname for name in spine_docs for tname in links_map[name] if container.mime_map.get(tname, None) in OEB_STYLES}
-    num = -1
-    while len(spine_styles) > num:
-        # Handle import rules in stylesheets
-        num = len(spine_styles)
-        spine_styles |= {tname for name in spine_styles for tname in links_map[name] if container.mime_map.get(tname, None) in OEB_STYLES}
-    seen = set(OEB_DOCS) | set(OEB_STYLES)
-    spine_resources = {tname for name in spine_docs | spine_styles for tname in links_map[name] if container.mime_map[tname] not in seen}
-    # Resources referenced by SVG images, such as images in <image> elements,
-    # are used if the SVG image is used
-    pending = [name for name in spine_resources if container.mime_map[name] == SVG_MIME]
+    # Stylesheets and resources used by spine documents, by stylesheets they
+    # use, via import rules, and by SVG images they use, such as images in
+    # <image> elements and stylesheets imported in <style> elements
+    spine_styles: set[str] = set()
+    spine_resources: set[str] = set()
+    pending = list(spine_docs)
     while pending:
         for tname in links_map[pending.pop()]:
-            if tname not in spine_resources and container.mime_map[tname] not in seen:
+            tmt = container.mime_map[tname]
+            if tmt in OEB_STYLES:
+                if tname not in spine_styles:
+                    spine_styles.add(tname)
+                    pending.append(tname)
+            elif tmt not in OEB_DOCS and tname not in spine_resources:
                 spine_resources.add(tname)
-                if container.mime_map[tname] == SVG_MIME:
+                if tmt == SVG_MIME:
                     pending.append(tname)
     # Resources that are manifest fallbacks of used items are used as well
     fallback_map: dict[str, str] = {}

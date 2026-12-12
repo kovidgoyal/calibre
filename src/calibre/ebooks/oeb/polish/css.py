@@ -24,7 +24,7 @@ from kgcss.cssom.values import Separator
 from kgcss.selectors import AttributeSelector
 from lxml import etree
 
-from calibre.ebooks.oeb.base import OEB_DOCS, OEB_STYLES, XHTML
+from calibre.ebooks.oeb.base import OEB_DOCS, OEB_STYLES, SVG_MIME, XHTML
 from calibre.ebooks.oeb.normalize_css import normalize_filter_css, normalize_shorthand
 from calibre.ebooks.oeb.polish.pretty import pretty_script_or_style, pretty_xml_tree, serialize
 from calibre.utils.icu import lower as icu_lower
@@ -275,9 +275,16 @@ def remove_unused_css(
     num_of_removed_classes = 0
 
     for name, mt in container.mime_map.items():
-        if mt not in OEB_DOCS:
+        # SVG images can use stylesheets via their <style> elements
+        is_svg = mt == SVG_MIME
+        if is_svg:
+            if (svg_root := container.parsed_svg(name)) is None:
+                continue
+            root = svg_root
+        elif mt in OEB_DOCS:
+            root = container.parsed(name)
+        else:
             continue
-        root = container.parsed(name)
         assert isinstance(root, etree._Element)
         # quirks_mode matches ids and classes case-insensitively, as the
         # selector engine used before kgcss did
@@ -329,7 +336,7 @@ def remove_unused_css(
                 if remove_unused_classes:
                     used_classes |= class_map[iname]
 
-        if remove_unused_classes:
+        if remove_unused_classes and not is_svg:
             for elem in root.xpath('//*[@class]'):
                 original_classes: list[str] = elem.get('class', '').split()
                 classes: list[str] = []

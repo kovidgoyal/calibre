@@ -89,6 +89,21 @@ class PolishCSS(BaseTest):
         # Merged in the same list of rules only
         self.assertEqual(sheet.css_text, 'p {\n  x: 1;\n  y: 2;\n}\n@media print {\n  p {\n    x: 1;\n    y: 2;\n  }\n}')
 
+    def test_svg_stylesheets(self) -> None:
+        from calibre.ebooks.oeb.polish.check.links import UnreferencedResource, check_links
+        from calibre.ebooks.oeb.polish.css import remove_unused_css
+
+        svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(colors.css);</style><circle class="c" r="5"/></svg>'
+        c = self.container({
+            'a.html': '<html xmlns="http://www.w3.org/1999/xhtml"><body><object data="d.svg" type="image/svg+xml"/></body></html>',
+            'd.svg': svg,
+            'colors.css': '.c { fill: white } .unused { fill: red }',
+        })
+        # Stylesheets imported by a used SVG image are used
+        self.assertFalse([e for e in check_links(c) if isinstance(e, UnreferencedResource)])
+        self.assertTrue(remove_unused_css(c, remove_unreferenced_sheets=True))
+        self.assertEqual(self.style_rules(c.parsed_stylesheet('colors.css')), ['.c'])
+
     def test_merging_preserves_cascade(self) -> None:
         from calibre.ebooks.oeb.polish.css import merge_identical_properties, merge_identical_selectors
 
