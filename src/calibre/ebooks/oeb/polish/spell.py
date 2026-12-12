@@ -423,11 +423,19 @@ def replace(text: str | None, original_word: str | None, new_word: str, lang: st
 
 def replace_word(container: Container, new_word: str, locations: Iterable[Location], locale: DictionaryLocale, undo_cache: UndoCache | None = None) -> set[str]:
     changed: set[str] = set()
+    seen: set[tuple[str, _Element, bool, str, str | None, str]] = set()
     for loc in locations:
         node = loc.location_node
         # locations are always created with a file name and node item, see add_words()
         is_attr, attr = cast('tuple[bool, str]', loc.node_item)
         file_name = cast('str', loc.file_name)
+        # replace() replaces all occurrences in the text, so process each
+        # text only once, otherwise a replacement that contains the original
+        # word would be replaced again
+        key = (file_name, node, is_attr, attr, loc.original_word, loc.elided_prefix)
+        if key in seen:
+            continue
+        seen.add(key)
         if is_attr:
             text = node.get(attr)
         else:
@@ -436,7 +444,8 @@ def replace_word(container: Container, new_word: str, locations: Iterable[Locati
         rtext, replaced = replace(text, loc.original_word, replacement, locale.langcode)
         if replaced:
             if undo_cache is not None:
-                undo_cache[(file_name, node, is_attr, attr)] = text
+                # Keep the original text if the node was already changed
+                undo_cache.setdefault((file_name, node, is_attr, attr), text)
             if is_attr:
                 node.set(attr, rtext)
             else:

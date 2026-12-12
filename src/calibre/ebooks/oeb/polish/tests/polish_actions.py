@@ -223,6 +223,21 @@ class PolishActionsTest(BaseTest):
         self.assertEqual(report, ['No errors found'])
         self.assertIn('id="1x"', self.raw(c, 'a.xhtml'))
 
+    def test_spell_replace_word(self) -> None:
+        from calibre.ebooks.oeb.polish.spell import UndoCache, get_all_words, replace_word, undo_replace_word
+        from calibre.spell.dictionary import parse_lang_code
+
+        c = self.create_epub([cmi('a.html', html('<p>A river and another river.</p>')), cmi('b.html', html('<p>One river.</p>'))])
+        locale = parse_lang_code('en')
+        words = get_all_words(c, locale)
+        undo_cache: UndoCache = {}
+        self.assertEqual(replace_word(c, 'river bank', words['river', locale], locale, undo_cache), {'a.html', 'b.html'})
+        self.assertIn('A river bank and another river bank.', self.raw(c, 'a.html'))
+        self.assertIn('One river bank.', self.raw(c, 'b.html'))
+        undo_replace_word(c, undo_cache)
+        self.assertIn('A river and another river.', self.raw(c, 'a.html'))
+        self.assertIn('One river.', self.raw(c, 'b.html'))
+
 
 def find_tests() -> unittest.TestSuite:
     import unittest
