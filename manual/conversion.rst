@@ -897,6 +897,14 @@ If this property is detected by calibre, the following custom properties are rec
     opf.language
     opf.series
     opf.seriesindex
+    opf.identifiers
+    opf.rating
+
+``opf.identifiers`` is a JSON object mapping identifier types to values, for
+example ``{"isbn":"9780140328721","local":"A123"}``. It replaces all other
+identifiers, including the one from ``opf.isbn``, so include the ISBN in it if
+you use both. ``opf.rating`` is a number from 0 to 10, where each star is two
+points, so ``8`` means four stars.
 
 In addition to this, you can specify the picture to use as the cover by naming
 it ``opf.cover`` (right click, Picture->Options->Name) in the ODT. If no
