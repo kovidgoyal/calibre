@@ -213,8 +213,9 @@ class FilenamePattern(QWidget, Ui_Form):  # {{{
     def pattern(self) -> re.Pattern[str]:
         re_line_edit = self.re.lineEdit()
         assert re_line_edit is not None
-        pat = str(re_line_edit.text())
-        return re.compile(pat)
+        from calibre.ebooks.metadata.meta import compile_filename_pattern
+
+        return compile_filename_pattern(str(re_line_edit.text()))
 
     def commit(self) -> str:
         pat = self.pattern().pattern

@@ -183,6 +183,16 @@ def set_metadata(
     set_file_type_metadata(cast('IO[bytes]', stream), mi, stream_type or '', report_error=report_error)
 
 
+def compile_filename_pattern(pat: str) -> re.Pattern[str]:
+    """Compile a regular expression for reading metadata from file names,
+    using the same rules when testing the expression and when adding books.
+    Raises regex.error if the expression is invalid."""
+    try:
+        return regex.compile(pat, flags=regex.UNICODE | regex.VERSION1 | regex.FULLCASE)
+    except regex.error:
+        return regex.compile(pat, flags=regex.UNICODE | regex.VERSION0 | regex.FULLCASE)
+
+
 def metadata_from_filename(name: str | bytes, pat: re.Pattern[str] | None = None, fallback_pat: re.Pattern[str] | None = None) -> Metadata:
     if isinstance(name, bytes):
         name = name.decode(filesystem_encoding, 'replace')
@@ -190,12 +200,9 @@ def metadata_from_filename(name: str | bytes, pat: re.Pattern[str] | None = None
     mi = MetaInformation(None, None)
     if pat is None:
         try:
-            pat = regex.compile(prefs.get('filename_pattern'), flags=regex.UNICODE | regex.VERSION1 | regex.FULLCASE)
+            pat = compile_filename_pattern(prefs.get('filename_pattern'))
         except Exception:
-            try:
-                pat = regex.compile(prefs.get('filename_pattern'), flags=regex.UNICODE | regex.VERSION0 | regex.FULLCASE)
-            except Exception:
-                pat = regex.compile(r'(?P<title>.+) - (?P<author>[^_]+)', flags=regex.UNICODE | regex.VERSION0 | regex.FULLCASE)
+            pat = regex.compile(r'(?P<title>.+) - (?P<author>[^_]+)', flags=regex.UNICODE | regex.VERSION0 | regex.FULLCASE)
 
     name = name.replace('_', ' ')
     match = pat.search(name)
