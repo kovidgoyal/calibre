@@ -516,7 +516,16 @@ def option_parser() -> OptionParser:
             'If no cover is present, or the cover is not properly identified, inserts a new cover.'
         ),
     )
-    a('--opf', '-o', help=_('Path to an OPF file. The metadata in the book is updated from the OPF file.'))
+    a(
+        '--opf',
+        '-o',
+        help=_(
+            'Path to an OPF file. The metadata in the book is replaced by the metadata from the OPF file,'
+            ' so fields not present in the OPF file, such as the publisher, tags or comments, are cleared.'
+            ' If the book has a metadata jacket, it is regenerated from the new metadata, replacing any'
+            ' changes made to it by hand.'
+        ),
+    )
     o('--jacket', '-j', help=CLI_HELP['jacket'])
     o('--remove-jacket', help=CLI_HELP['remove_jacket'])
     o('--smarten-punctuation', '-p', help=CLI_HELP['smarten_punctuation'])
