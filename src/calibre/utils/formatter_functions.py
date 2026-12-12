@@ -4432,11 +4432,13 @@ This function can be used only in the GUI.
         g = get_gui()
         if g is None:
             return ''
-        bids = [int(b.strip()) for b in book_ids.split(',')]
         if len(args) < 2:
             raise ValueError(_('The sort_book_ids function requires at least 3 arguments'))
         if len(args) % 2 != 0:
             raise ValueError(_('The id and direction arguments must be in pairs'))
+        bids = [int(b) for b in (b.strip() for b in book_ids.split(',')) if b]
+        if not bids:
+            return ''
         sort_spec = []
         for i in range(0, len(args), 2):
             sort_by = args[i]
