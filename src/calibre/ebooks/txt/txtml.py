@@ -138,10 +138,9 @@ class TXTMLizer:
         # Replace bad characters.
         text = text.replace('\xa0', ' ')
 
-        # Replace tabs, vertical tags and form feeds with single space.
-        text = text.replace('\t+', ' ')
-        text = text.replace('\v+', ' ')
-        text = text.replace('\f+', ' ')
+        # Replace vertical tabs and form feeds with single space. Tabs are
+        # kept as they are used for paragraph indentation.
+        text = re.sub(r'[\v\f]+', ' ', text)
 
         # Single line paragraph.
         text = re.sub(r'(?<=.)\n(?=.)', ' ', text)
@@ -328,5 +327,11 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(lines, ['foo', 'bar', 'baz', 'xy', 'z'])
             lines = [l.strip() for l in convert(html, ('remove_paragraph_spacing', True, 3)).splitlines() if l.strip()]
             self.assertEqual(lines, ['foo', 'bar', 'baz', 'xy', 'z'])
+
+        def test_txt_plus_after_tab(self) -> None:
+            html = '<html><body><p>+358 123</p><p>A&#9;+ B</p></body></html>'
+            for recs in ((), (('remove_paragraph_spacing', True, 3),)):
+                lines = [l.strip() for l in convert(html, *recs).splitlines() if l.strip()]
+                self.assertEqual(lines, ['+358 123', 'A\t+ B'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TXTOutputTest)
