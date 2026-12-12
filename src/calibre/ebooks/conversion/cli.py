@@ -189,7 +189,7 @@ def add_input_output_options(parser: OptionParser, plumber: Plumber) -> None:
     def add_options(group: Callable[[Option], object], options: Iterable[OptionRecommendation]) -> None:
         for opt in options:
             if plumber.input_fmt == 'recipe' and opt.option.long_switch == 'test':
-                group(Option('--test', dest='test', action='callback', callback=recipe_test))
+                group(Option('--test', dest='test', action='callback', callback=recipe_test, help=opt.help))
             else:
                 option_recommendation_to_cli_option(group, opt)
 

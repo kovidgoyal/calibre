@@ -47,6 +47,8 @@ class RecipeInput(InputFormatPlugin):
                 ' max_articles_per_feed to 2 and downloads at most 2 feeds.'
                 ' You can change the number of feeds and articles by supplying optional arguments.'
                 ' For example: --test 3 1 will download at most 3 feeds and only 1 article per feed.'
+                ' Note that the feed limit only restricts which feeds articles are downloaded from.'
+                ' For recipes that specify a list of RSS feeds, every feed in the list is still fetched and parsed.'
             ),
         ),
         OptionRecommendation(
