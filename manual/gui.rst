@@ -346,14 +346,15 @@ The search interface
 ---------------------
 You can search all book metadata by entering search terms in the Search bar. For example::
 
-    Asimov Foundation format:lrf
+    Asimov Foundation format:=lrf
 
 This will match all books in your library that have ``Asimov`` and ``Foundation`` in their metadata and
-are available in the LRF format. Some more examples::
+are available in the LRF format. The equals sign makes the format match only the complete format name, without
+it ``format:lrf`` would also match formats such as ``ORIGINAL_LRF``. Some more examples::
 
     author:Asimov and not series:Foundation
     title:"The Ring" or "This book is about a ring"
-    format:epub publisher:feedbooks.com
+    format:=epub publisher:feedbooks.com
 
 .. _search_kinds:
 
