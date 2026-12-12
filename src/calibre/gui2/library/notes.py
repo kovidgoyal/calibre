@@ -537,14 +537,13 @@ class NotesBrowser(Dialog):
         QTimer.singleShot(0, self.do_find)
 
     def search_books(self) -> None:
-        vals = []
-        for item in self.results_list.selectedItems():
-            r = item.data(0, Qt.ItemDataRole.UserRole)
-            if isinstance(r, dict):
-                ival = escape_search_value(r['text'].split('\n', 1)[0])
-                vals.append(ival)
-        if vals:
-            search_expression = ' OR '.join(f'{r["field"]}:"={ival}"' for ival in vals)
+        terms = []
+        for r in self.results_list.selected_results():
+            # The selected notes can be for items in different fields
+            ival = escape_search_value(r['text'].split('\n', 1)[0])
+            terms.append(f'{r["field"]}:"={ival}"')
+        if terms:
+            search_expression = ' OR '.join(terms)
             from calibre.gui2.ui import get_gui
 
             get_gui(fail_if_absent=True).search.set_search_string(search_expression)
