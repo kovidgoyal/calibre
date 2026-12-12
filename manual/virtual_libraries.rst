@@ -132,3 +132,11 @@ saved search that shows you unread books, you can click the :guilabel:`Virtual
 Library` button and choose the :guilabel:`Additional restriction` option to
 show only unread Historical Fiction books. To learn about saved searches, see
 :ref:`saved_searches`.
+
+You can also use a search without saving it first. Type the search into the
+Search bar, then click the :guilabel:`Virtual library` button and choose
+:guilabel:`Additional restriction->*current search`. Note that this is
+different from the :guilabel:`*current search` entry directly in the
+:guilabel:`Virtual library` menu, which replaces the current Virtual library
+with a temporary one. To remove just the additional restriction, while keeping
+the current Virtual library, choose :guilabel:`Additional restriction-><None>`.
