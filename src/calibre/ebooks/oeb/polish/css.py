@@ -6,7 +6,8 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from kgcss import DeclarationBlock, FontFaceRule, GroupingRule, RuleContainer, RuleType, Select, SelectorError, StyleRule, Stylesheet
+from kgcss import DeclarationBlock, FontFaceRule, GroupingRule, RuleContainer, RuleType, Select, SelectorError, StyleRule, Stylesheet, is_color, parse_value
+from kgcss.cssom.values import Separator
 from lxml import etree
 
 from calibre.ebooks.oeb.base import OEB_DOCS, OEB_STYLES, XHTML
@@ -384,11 +385,45 @@ def remove_unused_css(
     return num_changes > 0
 
 
+def remove_color_from_background(value: str) -> str | None:
+    """
+    Return the value of the background shorthand with the color removed or None
+    if it does not specify a color. The color can only be in the final layer.
+    """
+    items = parse_value(value).items
+    start = 0
+    for i, c in enumerate(items):
+        if isinstance(c, Separator) and c.css_text == ',':
+            start = i + 1
+    color_indices = {i for i in range(start, len(items)) if is_color(items[i])}
+    if not color_indices:
+        return None
+    parts: list[str] = []
+    for i, c in enumerate(items):
+        if i in color_indices:
+            continue
+        if isinstance(c, Separator) and c.css_text == ',' and parts:
+            parts[-1] += ','
+        else:
+            parts.append(c.css_text)
+    return ' '.join(parts)
+
+
 def filter_declaration(style: DeclarationBlock, properties: set[str] | frozenset[str] = frozenset()) -> bool:
     changed = False
     for prop in properties:
         if style.remove(prop) != '':
             changed = True
+    if 'background-color' in properties and 'background' not in properties:
+        for prop in tuple(style):
+            if prop.name.lower() == 'background':
+                nval = remove_color_from_background(prop.value_to_css())
+                if nval is not None:
+                    changed = True
+                    if nval:
+                        style.set(prop.name, nval, prop.priority)
+                    else:
+                        style.remove(prop.name)
     all_props = set(style.keys())
     for prop in tuple(style):
         normalized = normalize_shorthand(prop.name, prop.value_to_css())

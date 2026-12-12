@@ -136,6 +136,14 @@ class PolishCSS(BaseTest):
         self.assertEqual(root.xpath('//*[local-name()="p"]/@style'), ['margin-top: 1px; margin-right: 1px; margin-bottom: 1px', 'margin-top: 1px'])
         self.assertEqual(root.xpath('//*[local-name()="style"]')[0].text.strip(), '')
 
+        bg = self.container({
+            's.css': '.a { background: black } .b { background: url(x.png) no-repeat white !important; color: red }'
+            ' .c { background: url(x.png), url(y.png) 0 0 / cover }'
+        })
+        self.assertTrue(filter_css(bg, {'color', 'background-color'}))
+        rules = [r.css_text for r in bg.parsed_stylesheet('s.css').iter_rules(RuleType.STYLE)]
+        self.assertEqual(rules, ['.b {\n  background: url(x.png) no-repeat !important;\n}', '.c {\n  background: url(x.png), url(y.png) 0 0 / cover;\n}'])
+
         self.assertTrue(rename_class(c, 'old', '1new'))
         # Whole class names only, escaped as needed
         self.assertEqual(self.style_rules(sheet), ['p.\\31 new, .old-x, #old'])
