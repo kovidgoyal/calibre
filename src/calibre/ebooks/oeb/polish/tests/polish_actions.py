@@ -140,6 +140,17 @@ class PolishActionsTest(BaseTest):
         self.assertFalse(remove_unused_images(c, report.append))
         self.assertIn('unused.png', c.mime_map)
         self.assertTrue(any('Failed to parse' in x for x in report), report)
+        # An SVG page in the spine is kept, along with the images it references
+        c = self.create_epub(
+            [
+                cmi('a.xhtml', html('<p>x</p>')),
+                cmi('page.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="in_page.png"/></svg>'),
+                cmi('in_page.png'),
+            ],
+            spine=['a.xhtml', 'page.svg'],
+        )
+        self.assertFalse(remove_unused_images(c))
+        self.assertEqual({'page.svg', 'in_page.png'} - set(c.mime_map), set())
 
     def test_check_and_fix(self) -> None:
         from calibre.ebooks.oeb.polish.check.main import run_checks

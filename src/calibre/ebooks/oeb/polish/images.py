@@ -456,7 +456,8 @@ def remove_unused_images(container: Container, report: Report | None = None) -> 
     """
     Remove images that are not referenced by any HTML file, by any stylesheet
     used by an HTML file, directly or via @import, or by any SVG image that is
-    itself referenced. The cover image is never removed.
+    itself referenced. The cover image and images that are in the spine, such
+    as SVG pages, are never removed.
     """
     report = report or (lambda x: x)
     from calibre.ebooks.oeb.base import SVG_MIME
@@ -470,6 +471,12 @@ def remove_unused_images(container: Container, report: Report | None = None) -> 
     # Start from all HTML files, not just those in the spine, as files such as
     # the EPUB 3 navigation document need not be in the spine
     pending = [name for name, mt in container.mime_map.items() if mt in OEB_DOCS and container.exists(name)]
+    # Images in the spine, such as EPUB 3 SVG content documents, are pages of the book
+    for name, _linear in container.spine_names:
+        if container.mime_map.get(name, '').startswith('image/'):
+            referenced_images.add(name)
+            if container.mime_map[name] == SVG_MIME and name not in pending:
+                pending.append(name)
     seen = set(pending)
     while pending:
         source_name = pending.pop()

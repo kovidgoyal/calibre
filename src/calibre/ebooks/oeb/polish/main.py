@@ -181,7 +181,8 @@ All such resources will be downloaded and added to the book so that the book no 
 <li>Fix any errors in the HTML markup of all HTML files in the book, such as unclosed tags.
 This is the same as the <i>Fix HTML - all files</i> tool in the calibre e-book editor.</li>
 <li>Remove all images that are not referenced by any HTML file in the book or by
-any stylesheet used by those files. The cover image is always kept.</li>
+any stylesheet used by those files. The cover image and images that are pages of the book,
+such as SVG files in the spine, are always kept, along with the images they reference.</li>
 <li>Check the book for errors and automatically fix all errors that can be fixed automatically.
 This is the same as running <i>Check book</i> in the calibre e-book editor and then
 using <i>Try to fix all fixable errors automatically</i>. Rules that you have chosen
