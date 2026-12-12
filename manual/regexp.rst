@@ -137,6 +137,11 @@ Adding books
 
 Another thing you can use regular expressions for is to extract metadata from filenames. You can find this feature in the "Adding books" part of the settings. There's a special feature here: You can use field names for metadata fields, for example ``(?P<title>)`` would indicate that calibre uses this part of the string as book title. The allowed field names are listed in the windows, together with another nice test field. An example: Say you want to import a whole bunch of files named like ``Classical Texts: The Divine Comedy by Dante Alighieri.mobi``.
 (Obviously, this is already in your library, since we all love classical Italian poetry) or ``Science Fiction epics: The Foundation Trilogy by Isaac Asimov.epub``. This is obviously a naming scheme that calibre won't extract any meaningful data out of - its standard expression for extracting metadata is ``(?P<title>.+) - (?P<author>[^_]+)``. A regular expression that works here would be ``[a-zA-Z]+: (?P<title>.+) by (?P<author>.+)``. Please note that, inside the group for the metadata field, you need to use expressions to describe what the field actually matches. And also note that, when using the test field calibre provides, you need to add the file extension to your testing filename, otherwise you won't get any matches at all, despite using a working expression.
+Note that when actually adding books, if your expression does not match a
+filename, calibre tries the expression ``^(?P<title>.+) - (?P<author>[^-]+)$``,
+which matches the filenames calibre itself creates when saving books, so
+a file named ``Notes - Ada Reader.txt`` will still get the title ``Notes`` and
+the author ``Ada Reader``. The test field does not use this fallback expression.
 
 Bulk editing metadata
 ^^^^^^^^^^^^^^^^^^^^^^^
