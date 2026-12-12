@@ -342,6 +342,11 @@ def identifier_writer(name: str) -> Callable[[_Element, Prefixes, Refines, int |
             if (val.startswith(name + ':') or ident.get(OPF('scheme')) == name) and not is_package_id:
                 remove_element(ident, refines)
         metadata = XPath('./opf:metadata')(root)[0]
+        if ival and package_identifier is not None:
+            pval = (package_identifier.text or '').strip()
+            if pval and parse_identifier(package_identifier, pval, refines) == (name, str(ival)):
+                # The package identifier already has this value, no need to duplicate it
+                return
         if ival:
             ident = metadata.makeelement(DC('identifier'))
             ident.text = f'{name}:{ival}'

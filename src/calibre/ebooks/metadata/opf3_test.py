@@ -56,6 +56,7 @@ from calibre.ebooks.metadata.opf3 import (  # ruff: ignore[unused-import]
     set_title,
     set_user_categories,
     set_user_metadata,
+    set_uuid,
 )
 
 # This import is needed to prevent a test from running slowly
@@ -145,6 +146,16 @@ class TestOPF3(unittest.TestCase):
         set_application_id(root, {}, default_refines, 'y')
         mi = read_metadata(root)
         self.ae(mi.application_id, 'y')
+        # no duplicate when the package identifier already has the value
+        root = self.get_opf(metadata=idt('uuid:x', iid='uid') + idt('uuid:x'))
+        set_uuid(root, {}, default_refines, 'x')
+        self.ae({'uuid': ['x']}, ri(root))
+        root = self.get_opf(metadata=idt('urn:uuid:x', iid='uid'))
+        set_uuid(root, {}, default_refines, 'x')
+        self.ae({'uuid': ['x']}, ri(root))
+        set_uuid(root, {}, default_refines, 'y')
+        self.ae({'uuid': ['y', 'x']}, ri(root))
+        self.ae(read_metadata(root).uuid, 'y')
 
     # }}}
 
