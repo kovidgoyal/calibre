@@ -226,7 +226,7 @@ The following functions are usable in Single Function Mode because their first p
 
 **Using functions and formatting in the same template**
 
-Suppose you have an integer custom column ``#myint`` that you want displayed with leading zeros, as in ``003``. One way to do this is to use a format of ``0>3s``. However, by default if a number (integer or float) equals zero then the value is displayed as the empty string so zero values will produce the empty string, not ``000``. If you want to see ``000`` values then you use both the format string and the ``ifempty`` function to change the empty value back to a zero. The template would be::
+Suppose you have an integer custom column ``#myint`` that you want displayed with leading zeros, as in ``003``. One way to do this is to use a format of ``0>3s``, as in ``{#myint:0>3s}``. This displays a zero value as ``000`` and leaves books with no value empty. However, when saving to disk or sending to device, a number (integer or float) that equals zero is converted to the empty string before formatting, so zero values will produce the empty string, not ``000``. If you want to see ``000`` in that case, or for books with no value, then use both the format string and the ``ifempty`` function to change the empty value to a zero. The template would be::
 
     {#myint:0>3s:ifempty(0)}
 
