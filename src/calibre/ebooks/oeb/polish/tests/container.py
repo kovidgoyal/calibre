@@ -259,6 +259,13 @@ class ContainerTests(BaseTest):
 
         self.check_links(c)
 
+        # Test that the inline ToC does not collide with an existing file
+        # differing only in case
+        from calibre.ebooks.oeb.polish.toc import create_inline_toc
+
+        c.add_file('TOC.xhtml', b'<html xmlns="http://www.w3.org/1999/xhtml"><body><p>x</p></body></html>')
+        self.assertEqual(create_inline_toc(c), 'toc1.xhtml')
+
     def test_actual_case(self) -> None:
         "Test getting the actual case for files from names on case insensitive filesystems"
         from calibre.ebooks.oeb.polish.utils import actual_case_for_name, corrected_case_for_name

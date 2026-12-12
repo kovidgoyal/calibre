@@ -1180,7 +1180,7 @@ def create_inline_toc(container: Container, title: str | None = None) -> str | N
     raw = serialize(html, 'text/html')
     if name is None:
         name, c = 'toc.xhtml', 0
-        while container.has_name(name):
+        while container.has_name_case_insensitive(name) or container.manifest_has_name(name):
             c += 1
             name = f'toc{c}.xhtml'
         container.add_file(name, raw, spine_index=0)
