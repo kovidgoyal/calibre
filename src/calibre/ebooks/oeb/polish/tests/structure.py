@@ -914,7 +914,20 @@ class Structure(BaseTest):
         self.assertEqual(c.raw_data('a.css'), 'a{color:red;}')
         self.assertEqual(css_errors(), [])
 
-    def test_invalid_id_fix(self) -> None:
+    def test_check_link_fragments(self) -> None:
+        from calibre.ebooks.oeb.polish.check.links import BadDestinationFragment, check_link_destinations
+
+        page = (
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><meta name="description" content="d"/></head><body>'
+            '<h1 id="chapter-one">x</h1><a name="old">y</a>'
+            '<a href="#chapter%2Done">1</a><a href="#chapter-one">2</a><a href="#old">3</a><a href="#description">4</a><a href="#missing">5</a>'
+            '</body></html>'
+        )
+        c = self.create_epub([cmi('a.xhtml', page)], spine=['a.xhtml'])
+        errors = check_link_destinations(c)
+        self.assertTrue(all(isinstance(e, BadDestinationFragment) for e in errors))
+        self.assertEqual(sorted(e.bad_href for e in errors), ['#description', '#missing'])
+
         from kgcss import rename_ids
 
         from calibre.ebooks.oeb.polish.check.main import fix_errors

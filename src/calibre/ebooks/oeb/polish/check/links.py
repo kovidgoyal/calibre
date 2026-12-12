@@ -352,9 +352,12 @@ def check_link_destination(container: Container, dest_map: dict[str, set[str]], 
             root = container.parsed(tname)
             if isinstance(root, etree._Element):
                 if tname not in dest_map:
-                    dest_map[tname] = set(root.xpath('//*/@id|//*/@name'))
+                    # Only anchor elements are link destinations via their name attribute
+                    dest_map[tname] = set(root.xpath('//*/@id|//*[local-name()="a"]/@name'))
                 purl = urlparse(href)
-                if purl.fragment and purl.fragment not in dest_map[tname]:
+                frag = purl.fragment
+                # Browsers try the fragment as is and then percent-decoded
+                if frag and frag not in dest_map[tname] and urlunquote(frag) not in dest_map[tname]:
                     errors.append(BadDestinationFragment(name, tname, a, purl.fragment))
             else:
                 errors.append(BadDestinationType(name, tname, a))
