@@ -514,7 +514,9 @@ class FileTypePlugin(Plugin):  # {{{
         has been added to a book. postadd() is called only when an entire book record
         with possibly more than one book file has been created for the first time.
         This is useful if you wish to modify the book record in the database when the
-        book is first added to calibre.
+        book is first added to calibre. It is called once for every newly
+        created book record, regardless of :attr:`file_types` and the formats
+        the book has, which can be none.
 
         :param book_id: Database id of the added book.
         :param fmt_map: Map of file format to path from which the file format

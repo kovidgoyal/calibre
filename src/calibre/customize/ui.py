@@ -225,12 +225,13 @@ def reread_filetype_plugins() -> None:
             if ismacos and plugin.name == 'DeDRM' and plugin.version < (10, 0, 3):
                 print(f'Blacklisting the {plugin.name} plugin as it is too old and causes crashes', file=sys.stderr)
                 continue
+            if plugin.on_postimport:
+                _on_postadd.append(plugin)
             for ft in plugin.file_types:
                 if plugin.on_import:
                     _on_import[ft].append(plugin)
                 if plugin.on_postimport:
                     _on_postimport[ft].append(plugin)
-                    _on_postadd.append(plugin)
                 if plugin.on_postconvert:
                     _on_postconvert[ft].append(plugin)
                 if plugin.on_postdelete:
