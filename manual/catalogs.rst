@@ -12,7 +12,7 @@ calibre's Create catalog feature enables you to create a catalog of your library
 Selecting books to catalog
 -------------------------------
 
-If you want *all* of your library cataloged, remove any search or filtering criteria in the main window. With a single book selected, all books in your library will be candidates for inclusion in the generated catalog. Individual books may be excluded by various criteria; see the :ref:`excluded_genres` section below for more information.
+If you want *all* of your library cataloged, remove any search or filtering criteria in the main window. With a single book selected, all books in your library will be candidates for inclusion in the generated catalog. Individual books may be excluded by various criteria; see the :ref:`excluded_books` section below for more information.
 
 If you want only *some* of your library cataloged, you have two options:
 
@@ -67,6 +67,8 @@ Three prefix rules have been specified in the example above:
     3. :guilabel:`Library` books specifies that any book with a value of True (or Yes) in a custom column :guilabel:`Available in Library` will be prefixed with a double arrow symbol.
 
 The first matching rule supplies the prefix. Disabled or incomplete rules are ignored.
+
+.. _excluded_books:
 
 Excluded books
 -----------------
