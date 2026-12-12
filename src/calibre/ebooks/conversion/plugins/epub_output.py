@@ -730,17 +730,21 @@ class KEPUBOutput(OutputFormatPlugin):
                 'Modify how hyphenation is performed for this book. Note that hyphenation'
                 ' does not perform well for all languages, as it depends on the dictionaries'
                 ' present on the device, which are not always of the highest quality.'
+                ' Without this option, the other hyphenation options have no effect.'
             ),
         ),
         OptionRecommendation(
             name='kepub_disable_hyphenation',
             recommended_value=False,
-            help=_('Override all hyphenation settings in book, forcefully disabling hyphenation completely.'),
+            help=_(
+                'Override all hyphenation settings in book, forcefully disabling hyphenation completely.'
+                ' Only works if the option to modify hyphenation is also enabled.'
+            ),
         ),
         OptionRecommendation(
             name='kepub_hyphenation_min_chars',
             recommended_value=6,
-            help=_('Minimum word length to hyphenate, in characters.'),
+            help=_('Minimum word length to hyphenate, in characters. Only works if the option to modify hyphenation is also enabled.'),
         ),
         OptionRecommendation(name='kepub_hyphenation_min_chars_before', recommended_value=3, help=_('Minimum characters before hyphens.')),
         OptionRecommendation(name='kepub_hyphenation_min_chars_after', recommended_value=3, help=_('Minimum characters after hyphens.')),
