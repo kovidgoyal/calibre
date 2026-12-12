@@ -152,6 +152,21 @@ class PolishActionsTest(BaseTest):
         self.assertFalse(remove_unused_images(c))
         self.assertEqual({'page.svg', 'in_page.png'} - set(c.mime_map), set())
 
+    def test_find_existing_jacket(self) -> None:
+        from calibre.ebooks.oeb.polish.jacket import find_existing_jacket
+
+        marker = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><meta name="calibre-content" content="jacket"/></head><body/></html>'
+        legacy = html('<h1 class="calibrerescale1">x</h1>')
+        # A chapter whose name starts with jacket is not a jacket
+        c = self.create_epub([cmi('a.xhtml', html('x')), cmi('jacket-making.xhtml', legacy)], spine=['a.xhtml', 'jacket-making.xhtml'])
+        self.assertIsNone(find_existing_jacket(c))
+        # Marked jackets are found whatever their name
+        c = self.create_epub([cmi('a.xhtml', html('x')), cmi('metadata.xhtml', marker)], spine=['a.xhtml', 'metadata.xhtml'])
+        self.assertEqual(find_existing_jacket(c), 'metadata.xhtml')
+        # Legacy jackets are found by name and content
+        c = self.create_epub([cmi('a.xhtml', html('x')), cmi('jacket1.xhtml', legacy)], spine=['a.xhtml', 'jacket1.xhtml'])
+        self.assertEqual(find_existing_jacket(c), 'jacket1.xhtml')
+
     def test_check_and_fix(self) -> None:
         from calibre.ebooks.oeb.polish.check.main import run_checks
 
