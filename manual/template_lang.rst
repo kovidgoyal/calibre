@@ -158,7 +158,7 @@ The syntax for using functions is one of::
   {lookup_name:function(arguments)|prefix|suffix}
   {lookup_name:format:function(arguments)|prefix|suffix}
 
-Function names must always be followed by opening and closing parentheses. Some functions require extra values (arguments), and these go inside the parentheses. Arguments are separated by commas. Literal commas (commas as text, not argument separators) must be preceded by a backslash (``\``) . The last (or only) argument cannot contain a textual closing parenthesis.
+Function names must always be followed by opening and closing parentheses. Some functions require extra values (arguments), and these go inside the parentheses. Arguments are separated by commas. Literal commas (commas as text, not argument separators) must be preceded by a backslash (``\``), as in ``{tags:list_item(1,\,)}``. The last argument cannot contain a textual closing parenthesis. The exception is functions that take only one argument in addition to the field value, such as ``list_count`` and ``ifempty``. For these the text between the parentheses is used unchanged, so commas and closing parentheses must not be escaped, as in ``{tags:list_count(,)}``.
 
 Functions are evaluated before format specifications and the prefix/suffix. See further down for an example of using both a format and a function.
 
