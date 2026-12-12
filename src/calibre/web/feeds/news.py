@@ -1500,18 +1500,23 @@ class BasicNewsRecipe(Recipe):
                 art_dir = os.path.join(feed_dir, f'article_{a}')
                 if not os.path.isdir(art_dir):
                     os.makedirs(art_dir)
-                try:
-                    url = self.print_version(article.url)  # ty: ignore[invalid-argument-type]
-                except NotImplementedError:
-                    url = article.url
-                except Exception:
-                    self.log.exception('Failed to find print version for: ' + article.url)  # ty: ignore[unsupported-operator]
+                use_embedded = self.use_embedded_content or (self.use_embedded_content is None and feed.has_embedded_content())
+                if use_embedded and not article.url:
+                    # Articles with embedded content do not need a URL
                     url = None
-                if not url:
-                    continue
+                else:
+                    try:
+                        url = self.print_version(article.url)  # ty: ignore[invalid-argument-type]
+                    except NotImplementedError:
+                        url = article.url
+                    except Exception:
+                        self.log.exception('Failed to find print version for: ' + article.url)  # ty: ignore[unsupported-operator]
+                        url = None
+                    if not url:
+                        continue
                 func, arg = (
                     (self.fetch_embedded_article, article)
-                    if self.use_embedded_content or (self.use_embedded_content is None and feed.has_embedded_content())
+                    if use_embedded
                     else ((self.fetch_obfuscated_article if self.articles_are_obfuscated else self.fetch_article), url)
                 )
                 req = WorkRequest(
@@ -1810,8 +1815,9 @@ class BasicNewsRecipe(Recipe):
                         self.play_order_counter += 1
                         po = self.play_order_counter
                     arelpath = f'{adir}index.html'
-                    for curl in self.canonicalize_internal_url(a.orig_url, is_link=False):
-                        aumap[curl].add(arelpath)
+                    if a.orig_url:
+                        for curl in self.canonicalize_internal_url(a.orig_url, is_link=False):
+                            aumap[curl].add(arelpath)
                     article_toc_entry = parent.add_item(
                         arelpath,
                         None,

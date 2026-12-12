@@ -213,7 +213,7 @@ class NavBarTemplate(Template):
 
         navbar = DIV(attrs('calibre_navbar', rescale=70, style='text-align:' + align))
         if bottom:
-            if not url.startswith('file://'):
+            if url and not url.startswith('file://'):
                 navbar.append(HR())
                 text = 'This article was downloaded by '
                 p = PT(

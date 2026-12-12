@@ -1,9 +1,48 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
+import os
 import unittest
+from pathlib import Path
+from typing import IO
 
+from calibre.customize.ui import output_profiles
+from calibre.ptempfile import TemporaryDirectory
+from calibre.utils.logging import Log
+from calibre.web.feeds import Feed, feed_from_xml
 from calibre.web.feeds.news import BasicNewsRecipe
+
+
+class Options:
+    verbose = 0
+    test = False
+    username = password = None
+    lrf = False
+    recipe_specific_option = None
+
+    def __init__(self) -> None:
+        self.output_profile = next(p for p in output_profiles() if p.short_name == 'default')
+
+
+def download_recipe(recipe_class: type[BasicNewsRecipe], output_dir: str) -> BasicNewsRecipe:
+    class NoImages(recipe_class):  # ty: ignore[unsupported-base]
+        # Generating the default cover and masthead needs a QApplication,
+        # which tests must not create
+
+        def default_cover(self, cover_file: IO[bytes]) -> bool:
+            return False
+
+        def resolve_masthead(self) -> None:
+            self.masthead_path = None
+
+    cwd = os.getcwd()
+    os.chdir(output_dir)
+    try:
+        recipe = NoImages(Options(), Log(level=Log.ERROR), lambda *a: None)  # ty: ignore[invalid-argument-type]
+        recipe.download()
+    finally:
+        os.chdir(cwd)
+    return recipe
 
 
 class TestTagToString(unittest.TestCase):
@@ -17,5 +56,30 @@ class TestTagToString(unittest.TestCase):
         self.assertEqual(R.tag_to_string(nested_space, normalize_whitespace=False), 'AC   DB')
 
 
+class TestRecipeDownload(unittest.TestCase):
+    def test_embedded_article_without_url(self) -> None:
+        class Recipe(BasicNewsRecipe):
+            title = 'Embedded'
+            use_embedded_content = True
+
+            def parse_feeds(self) -> list[Feed]:
+                return [
+                    feed_from_xml(
+                        b'''<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>A</title>
+<item><title>No link</title><content:encoded>&lt;p&gt;EmbeddedBody&lt;/p&gt;</content:encoded></item></channel></rss>'''
+                    )
+                ]
+
+        with TemporaryDirectory('news-test') as tdir:
+            download_recipe(Recipe, tdir)
+            article = Path(tdir, 'feed_0', 'article_0', 'index.html')
+            self.assertTrue(article.exists())
+            html = article.read_text()
+            self.assertIn('EmbeddedBody', html)
+            self.assertNotIn('calibre-downloaded-from', html)
+
+
 def find_tests() -> unittest.TestSuite:
-    return unittest.defaultTestLoader.loadTestsFromTestCase(TestTagToString)
+    ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestTagToString)
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestRecipeDownload))
+    return ans
