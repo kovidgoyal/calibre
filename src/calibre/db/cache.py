@@ -4731,7 +4731,21 @@ class Cache:
     def add_extra_files(
         self, book_id: int, map_of_relpath_to_stream_or_path: Mapping[str, str | IO[bytes]], replace: bool = True, auto_rename: bool = False
     ) -> dict[str, bool]:
-        "Add extra data files"
+        """
+        Add extra data files. ``map_of_relpath_to_stream_or_path`` maps
+        relative paths inside the book folder to a readable stream or the path
+        to a file. Returns a map of the requested relative paths to True if
+        the file was added and False otherwise.
+
+        :param replace: If True (the default), an existing file at the requested path is
+            overwritten, regardless of the value of ``auto_rename``.
+        :param auto_rename: Only used when ``replace`` is False. If True and
+            a file already exists at the requested path, the new file is added
+            under a ``merge conflict`` sub-folder instead. If False, the file is
+            not added. To keep both files, pass ``replace=False, auto_rename=True``
+            and use :meth:`list_extra_files` to find the actual path of the
+            renamed file.
+        """
         path = self._get_book_path(book_id)
         added = {}
         for relpath, stream_or_path in map_of_relpath_to_stream_or_path.items():
