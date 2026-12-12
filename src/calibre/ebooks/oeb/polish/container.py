@@ -1000,7 +1000,10 @@ class Container(ContainerBase):  # {{{
     def spine_iter(self) -> Iterator[tuple[_Element, str, bool]]:
         """An iterator that yields item, name is_linear for every item in the
         books' spine. item is the lxml element, name is the canonical file name
-        and is_linear is True if the item is linear. See also: :attr:`spine_names` and :attr:`spine_items`."""
+        and is_linear is True if the item is linear. Linear items are yielded first, followed by non-linear items, each in their
+        order in the spine, so the position of an item may differ from its position in the OPF. To get the
+        items in OPF order, iterate over :code:`container.opf_xpath('//opf:spine/opf:itemref[@idref]')` and use
+        :attr:`manifest_id_map` to get the names. See also: :attr:`spine_names` and :attr:`spine_items`."""
         manifest_id_map = self.manifest_id_map
         non_linear = []
         for item in self.opf_xpath('//opf:spine/opf:itemref[@idref]'):
@@ -1026,14 +1029,20 @@ class Container(ContainerBase):  # {{{
     @property
     def spine_names(self) -> Iterator[tuple[str, bool]]:
         """An iterator yielding name and is_linear for every item in the
-        books' spine. See also: :attr:`spine_iter` and :attr:`spine_items`."""
+        books' spine. Linear items are yielded first, followed by non-linear items, each in their
+        order in the spine, so the position of an item may differ from its position in the OPF. To get the
+        items in OPF order, iterate over :code:`container.opf_xpath('//opf:spine/opf:itemref[@idref]')` and use
+        :attr:`manifest_id_map` to get the names. See also: :attr:`spine_iter` and :attr:`spine_items`."""
         for item, name, linear in self.spine_iter:
             yield name, linear
 
     @property
     def spine_items(self) -> Iterator[str]:
         """An iterator yielding the path for every item in the
-        books' spine. See also: :attr:`spine_iter` and :attr:`spine_items`."""
+        books' spine. Linear items are yielded first, followed by non-linear items, each in their
+        order in the spine, so the position of an item may differ from its position in the OPF. To get the
+        items in OPF order, iterate over :code:`container.opf_xpath('//opf:spine/opf:itemref[@idref]')` and use
+        :attr:`manifest_id_map` to get the names. See also: :attr:`spine_iter` and :attr:`spine_names`."""
         for name, linear in self.spine_names:
             yield self.name_path_map[name]
 
