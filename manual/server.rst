@@ -171,7 +171,8 @@ dots in the top right corner.
 
 Sorting and searching of the book list should be familiar to calibre users.
 They can be accessed by clicking their icons in the top right area. They both
-work exactly the same as in the main calibre program. The search page even
+work the same as in the main calibre program, except that template searches
+(``template:``) are not allowed, for security. The search page even
 allows you to construct search queries by clicking on authors/tags/etc., just as
 you can using the Tag browser in the main program.
 
