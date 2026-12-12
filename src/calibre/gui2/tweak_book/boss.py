@@ -2232,11 +2232,16 @@ class Boss(QObject):
     def edit_file(self, name: str, syntax: str | None = None, use_template: str | None = None) -> EditorType | int:
         """Open the file specified by name in an editor
 
-        :param syntax: The media type of the file, for example, ``'text/html'``. If not specified it is guessed from the file extension.
+        :param syntax: The editor syntax to use for the file, one of ``'html'``, ``'css'``, ``'xml'``,
+            ``'javascript'``, ``'text'`` or ``'raster_image'``. A media type, for example, ``'text/html'``
+            is also accepted and converted to the corresponding syntax. If not specified it is guessed
+            from the file extension.
         :param use_template: A template to initialize the opened editor with
         """
         editor = editors.get(name, None)
         if editor is None:
+            if syntax and '/' in syntax:
+                syntax = syntax_from_mime(name, syntax)
             syntax = syntax or syntax_from_mime(name, guess_type(name))
             if use_template is None:
                 data = current_container().raw_data(name)
