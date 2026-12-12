@@ -1072,6 +1072,17 @@ class Cache:
         Register a callback function that will be called after certain actions are
         taken on this database. The function must take three arguments:
         (:class:`EventType`, library_id, event_type_specific_data)
+
+        Note that only a weak reference to the callback is stored, so you must
+        keep a reference to the exact callback object for as long as you want it
+        to be called. In particular, for bound methods, store the method itself,
+        as every access of a method on an object creates a new bound method
+        object, for example::
+
+            self.listener = self.on_event
+            db.add_listener(self.listener)
+            ...
+            db.remove_listener(self.listener)
         """
         self.event_dispatcher.library_id = getattr(self, 'server_library_id', self.library_id)
         if check_already_added and event_callback_function in self.event_dispatcher:
