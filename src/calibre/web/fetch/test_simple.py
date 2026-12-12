@@ -83,6 +83,14 @@ class TestRecursiveFetcher(unittest.TestCase):
             self.assertEqual(len(images), 1)
             self.assertEqual(images[0].suffix, '.' + what(None, images[0].read_bytes()).replace('jpeg', 'jpg'))
 
+    def test_builtin_link_filter(self) -> None:
+        opts, _ = option_parser().parse_args(['web2disk', 'https://example.com'])
+        fetcher = create_fetcher(opts, log=Log(level=Log.ERROR))
+        for url in ('https://example.com/blogg', 'https://example.com/annexe', 'https://example.com/podmp3'):
+            self.assertTrue(fetcher.is_link_ok(url), url)
+        for url in ('https://example.com/track.ogg', 'https://example.com/file.EXE', 'https://example.com/a.mp3 ', 'mailto:a@b.c'):
+            self.assertFalse(fetcher.is_link_ok(url), url)
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestRecursiveFetcher)

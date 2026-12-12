@@ -140,7 +140,7 @@ def is_stylesheet_link(tag: Tag) -> bool:
 
 
 class RecursiveFetcher:
-    LINK_FILTER = tuple(re.compile(i, re.IGNORECASE) for i in (r'.exe\s*$', r'.mp3\s*$', r'.ogg\s*$', r'^\s*mailto:', r'^\s*$'))
+    LINK_FILTER = tuple(re.compile(i, re.IGNORECASE) for i in (r'\.exe\s*$', r'\.mp3\s*$', r'\.ogg\s*$', r'^\s*mailto:', r'^\s*$'))
     # ADBLOCK_FILTER = tuple(re.compile(i, re.IGNORECASE) for it in
     #                       (
     #
