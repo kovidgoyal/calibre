@@ -511,6 +511,20 @@ def save_book_storage_to_cursor(cursor: apsw.Connection | apsw.Cursor, entry: Bo
 # }}}
 
 
+def is_same_open_file(f: BinaryIO, dest: object) -> bool:
+    "Return True if dest is a file object open on the same file as f"
+    if isinstance(dest, tempfile.SpooledTemporaryFile):
+        return False  # calling fileno() would move it to disk, and it cannot be a library file
+    fileno = getattr(dest, 'fileno', None)
+    if fileno is None:
+        return False
+    try:
+        return os.path.samestat(os.fstat(f.fileno()), os.fstat(fileno()))
+    except OSError, ValueError:
+        # In memory streams such as BytesIO have no file descriptor
+        return False
+
+
 class Connection(apsw.Connection):  # {{{
     BUSY_TIMEOUT = 10000  # milliseconds
     fts_dbpath: str | None
@@ -2161,6 +2175,8 @@ class DB:
         elif os.access(path, os.R_OK):
             with open_with_retry(path, 0.2) as f:
                 if hasattr(dest, 'write'):
+                    if is_same_open_file(f, dest):
+                        return False
                     if report_file_size is not None:
                         f.seek(0, os.SEEK_END)
                         report_file_size(f.tell())

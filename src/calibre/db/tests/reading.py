@@ -294,6 +294,13 @@ class ReadingTest(BaseTest):
         buf = BytesIO()
         self.assertFalse(cache.copy_cover_to(99999, buf), 'copy_cover_to() did not return False for non-existent book_id')
         self.assertFalse(cache.copy_cover_to(3, buf), 'copy_cover_to() did not return False for non-existent cover')
+        self.assertTrue(cache.copy_cover_to(1, buf))
+        self.assertEqual(buf.getvalue(), covers[1])
+        cover_path = os.path.join(self.library_path, cache.field_for('path', 1), 'cover.jpg')
+        self.assertFalse(cache.copy_cover_to(1, cover_path))
+        with open(cover_path, 'r+b') as f:
+            self.assertFalse(cache.copy_cover_to(1, f), 'copy_cover_to() did not return False for a stream open on the cover')
+            self.assertEqual(f.tell(), 0)
 
     # }}}
 

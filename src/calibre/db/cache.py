@@ -1785,7 +1785,8 @@ class Cache:
     ) -> bool:
         """
         Copy the cover to the file like object ``dest``. Returns False
-        if no cover exists or dest is the same file as the current cover.
+        if no cover exists or dest is the same file as the current cover
+        (for file objects this is detected using their file descriptor).
         dest can also be a path in which case the cover is
         copied to it if and only if the path is different from the current path (taking
         case sensitivity into account).
