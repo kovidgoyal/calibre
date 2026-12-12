@@ -9,6 +9,7 @@ from calibre import guess_type
 from calibre.utils.date import isoformat, now
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.conversion.plumber import OptionValues
@@ -83,7 +84,7 @@ def meta_info_to_oeb_metadata(mi: Metadata, m: OEBMetadata, log: Log, override_i
         for lang in mi.languages:
             if lang and lang.lower() not in ('und', ''):
                 m.add('language', lang)
-    if not mi.is_null('series_index'):
+    if mi.series_index is not None:  # is_null() treats a series index of zero as null
         m.clear('series_index')
         m.add('series_index', mi.format_series_index())
     elif override_input_metadata:
@@ -239,3 +240,29 @@ class MergeMetadata:
                 self.oeb.spine.remove(item)
                 self.oeb.manifest.remove(item)
                 self.oeb.guide.remove_by_href(item.href)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre.ebooks.metadata.book.base import Metadata
+    from calibre.ebooks.oeb.base import OEBBook
+    from calibre.utils.logging import default_log
+
+    class MetadataTransformTest(unittest.TestCase):
+        def test_series_index(self) -> None:
+            def sidx(val: float | None, existing: str | None = None, override: bool = False) -> list[str]:
+                m = OEBBook(default_log).metadata
+                if existing is not None:
+                    m.add('series_index', existing)
+                mi = Metadata('t')
+                mi.series_index = val
+                meta_info_to_oeb_metadata(mi, m, default_log, override_input_metadata=override)
+                return [str(x) for x in m.series_index]
+
+            self.assertEqual(sidx(0, '2'), ['0'])
+            self.assertEqual(sidx(2.5, '2'), ['2.5'])
+            self.assertEqual(sidx(None, '2'), ['2'])
+            self.assertEqual(sidx(None, '2', override=True), [])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(MetadataTransformTest)
