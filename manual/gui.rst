@@ -439,7 +439,7 @@ then these character variant searches find:
 
 A `search expression` is a sequence of `search terms` optionally separated by the operators ``and`` and ``or``. If two search terms occur without a separating operator, ``and`` is assumed. The ``and`` operator has priority over the ``or`` operator; for example the expression ``a or b and c`` is the same as ``a or (b and c)``. You can use parenthesis to change the priority; for example ``(a or b) and c`` to make the ``or`` evaluate before the ``and``. You can use the operator ``not`` to negate (invert) the result of evaluating a search expression. Examples:
 
-  * ``not tag:foo`` finds all books that don't contain the tag ``foo``
+  * ``not tag:"=foo"`` finds all books that don't have the tag ``foo``. Note that ``not tag:foo`` would also exclude books with tags containing ``foo``, such as ``football``
   * ``not (author:Asimov or author:Weber)`` finds all books not written by either Asimov or Weber.
 
 The above examples show examples of `search terms`. A basic `search term` is a sequence of characters not including spaces, quotes (``"``), backslashes (``\``), or parentheses (``( )``). It can be optionally preceded by a column name specifier: the `lookup name` of a column followed by a colon (``:``), for example ``author:Asimov``. If a search term must contain a space then the entire term must be enclosed in quotes, as in ``title:"The Ring"``. If the search term must contain quotes then they must be `escaped` with backslashes. For example, to search for a series named `The "Ball" and The "Chain"`, use::
