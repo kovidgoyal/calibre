@@ -381,6 +381,10 @@ then these searches find:
 
 If the `Unaccented characters match ...` option is not checked then character variants, punctuation, and spacing are all significant.
 
+A search term containing only whitespace, such as ``title:" "``, never matches anything. To find titles
+containing a space use a regular expression search such as ``title:"~[ ]"``. To find titles without a space use
+``not title:"~[ ]"``.
+
 You can set only one of the search options `Case sensitive searching` and `Unaccented characters match accented characters and punctuation is ignored`.
 
 *'Equality' searches*
