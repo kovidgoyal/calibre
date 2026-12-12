@@ -78,6 +78,11 @@ class Formatter(TemplateFormatter):
         return cast('str', book.format_field(str(key), series_with_index=False)[1])
 
 
+def days_since_added(timestamp: datetime.datetime, today: datetime.date) -> int:
+    """Number of local calendar days between the date a book was added and today"""
+    return (today - as_local_time(timestamp).date()).days
+
+
 class CatalogBuilder:
     """
     Generates catalog source files from calibre database
@@ -1872,7 +1877,7 @@ class CatalogBuilder:
             self.books_by_date_range = sorted(nspt, key=lambda x: (x['timestamp'], x['timestamp']), reverse=True)
 
         date_range_list = []
-        today_time = nowf().replace(hour=23, minute=59, second=59)
+        today = nowf().date()
         for i, date in enumerate(self.DATE_RANGE):
             date_range_limit = self.DATE_RANGE[i]
             if i:
@@ -1881,9 +1886,10 @@ class CatalogBuilder:
                 date_range = f'Last {self.DATE_RANGE[i]} days'
 
             for book in self.books_by_date_range:
-                book_time = book['timestamp']
-                delta = today_time - book_time
-                if delta.days <= date_range_limit:
+                age = days_since_added(book['timestamp'], today)
+                if age < 0:
+                    continue  # ignore books with a date in the future
+                if age < date_range_limit:
                     date_range_list.append(book)
                 else:
                     break
@@ -3449,8 +3455,7 @@ class CatalogBuilder:
         # Create an NCX article entry for each date range
         current_titles_list = []
         master_date_range_list = []
-        today = datetime.datetime.now(local_tz)
-        today_time = datetime.datetime(today.year, today.month, today.day, tzinfo=local_tz)
+        today = nowf().date()
         for i, date in enumerate(self.DATE_RANGE):
             if i:
                 date_range = f'{self.DATE_RANGE[i - 1]} to {self.DATE_RANGE[i]} days ago'
@@ -3459,9 +3464,11 @@ class CatalogBuilder:
             date_range_limit = self.DATE_RANGE[i]
             assert self.books_by_date_range is not None
             for book in self.books_by_date_range:
-                book_time = datetime.datetime(book['timestamp'].year, book['timestamp'].month, book['timestamp'].day, tzinfo=local_tz)
-                if (today_time - book_time).days <= date_range_limit:
-                    # print('generate_ncx_by_date_added: %s added %d days ago' % (book['title'], (today_time-book_time).days))
+                age = days_since_added(book['timestamp'], today)
+                if age < 0:
+                    continue  # ignore books with a date in the future
+                if age < date_range_limit:
+                    # print('generate_ncx_by_date_added: %s added %d days ago' % (book['title'], age))
                     current_titles_list.append(book['title'])
                 else:
                     break
