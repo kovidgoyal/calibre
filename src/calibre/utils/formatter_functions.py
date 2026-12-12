@@ -3597,7 +3597,11 @@ class BuiltinBookValues(BuiltinFormatterFunction):
 ``book_values(column, query, sep, use_vl)`` -- returns a list of the unique
 values contained in the column ``column`` (a lookup name), separated by ``sep``,
 in the books found by searching for ``query``.[/] If ``use_vl`` is ``0`` (zero)
-then virtual libraries are ignored. This function and its companion
+then virtual libraries are ignored. The values are the raw values stored in the
+database, which can differ from what ``$column`` returns. For example, ratings
+are returned on a scale of 0 to 10 while ``$rating`` and ``rating_to_stars()``
+use a scale of 0 to 5, so divide each rating by 2 before passing it to
+``rating_to_stars()``. This function and its companion
 ``book_count()`` are particularly useful in template searches, supporting
 searches that combine information from many books such as looking for series
 with only one book. It cannot be used in composite columns unless the tweak
