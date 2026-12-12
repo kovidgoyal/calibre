@@ -337,6 +337,14 @@ class ContainerTests(BaseTest):
         self.assertEqual(0, len(troot.xpath('//*[@id="container"]')), 'Split point was not adjusted')
         self.check_links(c)
 
+        # percent encoded fragments
+        c = get_container(get_simple_book())
+        c.add_file('a.html', '<p><a href="#caf%C3%A9">next</a></p><h1 id="café">x</h1>'.encode())
+        c.add_file('b.html', b'<p><a href="a.html#caf%C3%A9">x</a></p>')
+        nname = split(c, 'a.html', '//*[local-name()="h1"]')
+        self.assertEqual(c.parsed('a.html').xpath('//*/@href'), [c.name_to_href(nname, 'a.html') + '#caf%C3%A9'])
+        self.assertEqual(c.parsed('b.html').xpath('//*/@href'), [c.name_to_href(nname, 'b.html') + '#caf%C3%A9'])
+
     def test_split_at_body_children(self) -> None:
         "Test that splitting at many points at once matches sequential splitting"
         log = DevNull()

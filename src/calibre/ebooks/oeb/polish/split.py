@@ -5,7 +5,7 @@ import copy
 import os
 import re
 from typing import TYPE_CHECKING, cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from kgcss import RuleType
 from lxml import etree
@@ -257,7 +257,7 @@ class SplitLinkReplacer:
         if name != self.top_name:
             return url
         purl = urlparse(url)
-        if purl.fragment and purl.fragment in self.bottom_anchors:
+        if purl.fragment and unquote(purl.fragment) in self.bottom_anchors:
             url = self.container.name_to_href(self.bottom_name, self.base) + '#' + purl.fragment
             self.replaced = True
         return url
@@ -327,12 +327,13 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
                 fname = container.href_to_name(url, name)
             if fname == name:
                 purl = urlparse(url)
-                if purl.fragment in anchors_in_top:
+                frag = unquote(purl.fragment)
+                if frag in anchors_in_top:
                     if r is root2:
                         a.set('href', f'{container.name_to_href(name, bottom_name)}#{purl.fragment}')
                     else:
                         a.set('href', '#' + purl.fragment)
-                elif purl.fragment in anchors_in_bottom:
+                elif frag in anchors_in_bottom:
                     if r is root1:
                         a.set('href', f'{container.name_to_href(bottom_name, name)}#{purl.fragment}')
                     else:
