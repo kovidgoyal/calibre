@@ -807,8 +807,10 @@ To choose icons for values in categories, right-click on a value then choose `Ma
     program:
       if substr($value, 0, 7) == 'History' then 'flower.png' fi
 
-  If a template returns the empty string (``''``) then the category icon will be used. If the template
-  returns a file name that doesn't exist then no icon is displayed.
+  If a template returns the empty string (``''``) then the category icon will be used. The category
+  icon is also used if the template returns the name of a file that doesn't exist or that cannot be
+  loaded as an image. If an expected icon is missing, check the file name returned by the template
+  and the image in the :file:`tb_icons/template_icons` folder.
 
 * `Use the category icon as the default`. This option specifies that the icon used for the category should be used for any value that doesn't otherwise have an icon. Selecting this option removes any template icon specification.
 
