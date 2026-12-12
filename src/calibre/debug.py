@@ -137,6 +137,8 @@ as a shebang in scripts, like this:
             'depend on the input format. For EPUB, AZW3 and HTMLZ files, these are HTML '
             'files and metadata, which you can edit using standard HTML editing tools. '
             'For DOCX files, edit the WordprocessingML in word/document.xml.'
+            ' Use an empty folder, as when imploding, all files in the folder are'
+            ' included in the book, even ones the book does not reference.'
         ),
     )
     parser.add_option(
@@ -148,7 +150,8 @@ as a shebang in scripts, like this:
             'Implode a previously exploded book.\nUsage: -i output_dir file.epub\n'
             'Imports the book from the files in output_dir which must have'
             ' been created by a previous call to --explode-book. Be sure to'
-            ' specify the same file type as was used when exploding.'
+            ' specify the same file type as was used when exploding. Note that'
+            ' all files in output_dir are included in the book.'
         ),
     )
     parser.add_option(
