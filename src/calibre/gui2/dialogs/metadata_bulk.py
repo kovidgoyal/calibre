@@ -1300,7 +1300,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
             dest = src
 
         if self.destination_field_fm['datatype'] == 'rating' and val[0]:
-            ok = True
+            ok, v = True, 0
             try:
                 v = int(val[0])
                 if v < 0 or v > 10:
@@ -1309,6 +1309,13 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
                 ok = False
             if not ok:
                 raise Exception(_('The replacement value for a rating column must be empty or an integer between 0 and 10'))
+            if dest == 'rating' and v % 2:
+                raise Exception(
+                    _(
+                        'The replacement value for the rating column must be empty or an even integer between 0 and 10.'
+                        ' Each star is two units, so use 2, 4, 6, 8 or 10 for one to five stars'
+                    )
+                )
         dest_mode = self.replace_mode.currentIndex()
 
         if self.destination_field_fm['is_csp']:

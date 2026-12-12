@@ -77,6 +77,8 @@ One useful pattern: assume you want to change the case of an entire field. The e
 
 Finally, in regular expression mode you can copy values from one field to another. Simply make the source and destination field different. The copy can replace the destination field, prepend to the field (add to the front), or append to the field (add at the end). The :guilabel:`Split result` checkbox has different effects depending on the destination field. If the destination is a multiple value field (e.g., tags), checking it splits each result into multiple values at the separator of the destination field (a comma for tags, an ampersand for authors), while unchecking it keeps each result as a single value, removing any commas in it. For example, copying the title `History, Fiction` into tags gives the two tags `History` and `Fiction` when it is checked and the single tag `History Fiction` when it is unchecked. If the destination is a single value field, the checkbox tells calibre to (or not to) add a comma between the text and the destination field in prepend and append modes.
 
+If the destination is the built-in rating field, the result must be empty or an even number between 0 and 10, since each star is two units. Use 2, 4, 6, 8 or 10 for one to five stars and 0 or an empty value to clear the rating.
+
 Search and replace is done after all the other metadata changes in the other tabs are applied. This can lead to some confusion, because the test boxes will show the information before the other changes, but the operation will be applied after the other changes. If you have any doubts about what is going to happen, do not mix search/replace with other changes.
 
 Bulk downloading of metadata
