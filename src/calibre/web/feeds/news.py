@@ -837,6 +837,16 @@ class BasicNewsRecipe(Recipe):
         of it.
 
         `url_or_raw`: Either a URL or the downloaded index page as a string
+
+        `raw`: If True, return the downloaded data (or `url_or_raw` itself if it is not a URL)
+        as is, without decoding, saving or parsing it. In this case `save_raw` is ignored.
+        To preserve the original bytes of a downloaded page, use `raw=True` and write the result
+        to a file yourself.
+
+        `as_tree`: If True, return an lxml tree instead of a BeautifulSoup object.
+
+        `save_raw`: Path to a file in which to save the decoded and cleaned up HTML, encoded as UTF-8,
+        just before it is parsed. Note that encoding declarations will have been removed from it.
         """
         if re.match((rb'\w+://' if isinstance(url_or_raw, bytes) else r'\w+://'), url_or_raw):  # ty: ignore[no-matching-overload]
             # We may be called in a thread (in the skip_ad_pages method), so
