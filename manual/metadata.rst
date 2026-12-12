@@ -64,7 +64,8 @@ You can have calibre change the case of the result (information after the replac
 
     * `Lower case` -- change all the characters in the field to lower case
     * `Upper case` -- change all the characters in the field to upper case
-    * `Title case` -- capitalize each word in the result.
+    * `Title case` -- apply title capitalization rules to the result. Short words such as `of` and `the` stay lower case inside a title.
+    * `Capitalize` -- change the first character in the field to upper case and the rest to lower case
 
 The `Your test` box is provided for you to enter text to check that search/replace is doing what you want. In the majority of cases the book test boxes will be sufficient, but it is possible that there is a case you want to check that isn't shown in these boxes. Enter that case into `Your test`.
 
