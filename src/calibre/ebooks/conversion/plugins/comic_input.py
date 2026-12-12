@@ -163,13 +163,17 @@ class ComicInput(InputFormatPlugin):
                 line = line.strip()
                 if not line:
                     continue
-                fname, title = line.partition(':')[0], line.partition(':')[-1]
-                fname = fname.replace('#', '_')
-                fname = os.path.join(tdir, *fname.split('/'))
+                name, title = line.partition(':')[0], line.partition(':')[-1]
+                fname = os.path.join(tdir, *name.split('/'))
+                if not os.access(fname, os.R_OK):
+                    # For backwards compatibility, also accept names with # replaced by _
+                    fname = os.path.join(tdir, *name.replace('#', '_').split('/'))
                 if not title:
                     title = os.path.basename(fname).rpartition('.')[0]
                 if os.access(fname, os.R_OK):
                     comics.append([title, fname])
+                else:
+                    self.log.warning(f'The comic {name} listed in comics.txt was not found in the collection, ignoring it')
         if not comics:
             raise ValueError(f'{stream.name} has no comics')
         return comics
