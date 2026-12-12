@@ -480,7 +480,7 @@ class Container(ContainerBase):  # {{{
     def make_name_unique(self, name: str) -> str:
         """Ensure that `name` does not already exist in this book. If it does, return a modified version that does not exist."""
         counter = count()
-        while self.has_name_case_insensitive(name) or self.manifest_has_name(name):
+        while self.has_name_case_insensitive(name) or self.manifest_has_name(name) or self.exists(name):
             c = next(counter) + 1
             base, ext = name.rpartition('.')[::2]
             if c > 1:
@@ -1213,7 +1213,11 @@ class Container(ContainerBase):  # {{{
     def generate_item(self, name: str, id_prefix: str | None = None, media_type: str | None = None, unique_href: bool = True) -> _Element:
         """Add an item to the manifest with href derived from the given
         name. Ensures uniqueness of href and id automatically. Returns
-        generated item."""
+        generated item. An empty file is created for the item, replacing any
+        existing file with the same name when ``unique_href`` is False, so write
+        the contents of the file only after calling this method, using the name
+        of the returned item. To add a file along with its contents, use
+        :meth:`add_file` instead."""
         id_prefix = id_prefix or 'id'
         media_type = media_type or self.guess_type(name)
         if unique_href:

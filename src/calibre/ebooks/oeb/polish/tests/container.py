@@ -256,6 +256,14 @@ class ContainerTests(BaseTest):
         self.assertEqual(c.make_name_unique(name), 'added-1.css')
         c.add_file('added-1.css', b'xxx')
         self.assertEqual(c.make_name_unique(name.upper()), 'added-2.css'.upper())
+        # A file written to disk but not yet in the book is not overwritten
+        with c.open('demo.css', 'wb') as f:
+            f.write(b'p {}')
+        item = c.generate_item('demo.css')
+        self.assertEqual(item.get('href'), 'demo-1.css')
+        self.assertEqual(c.raw_data('demo.css', decode=False), b'p {}')
+        c.remove_item('demo-1.css')
+        os.remove(c.name_to_abspath('demo.css'))
 
         self.check_links(c)
 
