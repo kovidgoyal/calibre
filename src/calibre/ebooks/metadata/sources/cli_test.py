@@ -91,6 +91,12 @@ class TestSourceUtilities(unittest.TestCase):
         self.assertEqual(list(source.get_title_tokens(title, strip_joiners=False)), ['The', 'Moon', 'Stars', 'Night'])
         self.assertEqual(list(source.get_title_tokens('Blue-Green 1,000 「Moon」')), ['Blue-Green', '1000', 'Moon'])
 
+    def test_author_tokens(self) -> None:
+        source = FakeSource(None)
+        for a, b in (('García Márquez, Gabriel', 'Gabriel García Márquez'), ('Austen, Jane', 'Jane Austen')):
+            self.assertEqual(list(source.get_author_tokens([a])), list(source.get_author_tokens([b])))
+        self.assertEqual(list(source.get_author_tokens(['Vargas Llosa, Mario'])), ['Mario', 'Vargas', 'Llosa'])
+
 
 def find_tests() -> unittest.TestSuite:
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestFetchEbookMetadata)

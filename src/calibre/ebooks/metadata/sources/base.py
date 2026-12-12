@@ -393,12 +393,12 @@ class Source(Plugin):
             if only_first_author:
                 authors = authors[:1]
             for au in authors:
-                has_comma = ',' in au
+                if ',' in au:
+                    # au probably in ln, fn form
+                    ln, sep, fn = au.partition(',')
+                    au = fn + ' ' + ln
                 au = replace_pat.sub(' ', au)
                 parts = au.split()
-                if has_comma:
-                    # au probably in ln, fn form
-                    parts = parts[1:] + parts[:1]
                 for tok in parts:
                     tok = remove_pat.sub('', tok).strip()
                     if len(tok) > 2 and tok.lower() not in ('von', 'van', _('Unknown').lower()):
