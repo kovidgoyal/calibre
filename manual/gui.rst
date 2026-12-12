@@ -483,7 +483,11 @@ translated) can be used to compare to a date some number of days, months or year
     date:<=45daysago
     pubdate:lastmonth Will find all books published last month
     date:>3monthsago Will find all books added to calibre in the last three calendar months, including this month
-    pubdate:<10yearsago Will find all books published before the year ten years ago
+    pubdate:<10yearsago Will find all books published before the year ten years ago, as well as books with an unknown publication date
+
+An unknown date is stored as a date in the distant past, so ``<`` and ``<=`` comparisons also find
+books where the date is unknown. To find only books known to have been published before the year ten
+years ago, use ``pubdate:true and pubdate:<10yearsago``.
 
 To avoid potential problems with translated strings when using a non-English version of calibre, the strings
 ``_today``, ``_yesterday``, ``_thismonth``, ``_lastmonth``, ``_thisyear``, ``_lastyear``, ``_daysago``,
