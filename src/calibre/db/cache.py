@@ -3417,7 +3417,10 @@ class Cache:
         """Get data for name. By default returns data for all book_ids, pass
         in a list of book ids if you only want some data. Returns a map of
         book_id to values. If a particular value could not be decoded, uses
-        default for it."""
+        default for it. Note that books that have no data for name are not
+        present in the returned map, except when a single book id is passed in,
+        in which case it is mapped to default. Use ``ans.get(book_id, default)``
+        to handle missing data."""
         return self.backend.get_custom_book_data(name, book_ids, default)
 
     _get_custom_book_data = get_custom_book_data
