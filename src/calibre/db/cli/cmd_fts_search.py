@@ -43,7 +43,7 @@ def implementation(
     is_remote = notify_changes is not None
     if not db.is_fts_enabled():
         raise NoTracebackException(
-            _('Full text searching is not enabled on this library. Use the calibredb fts_index enable --wait-until-complete command to enable it')
+            _('Full text searching is not enabled on this library. Use the calibredb fts_index enable --wait-for-completion command to enable it')
         )
     l, t = db.fts_indexing_progress()[:2]
     # Compare the indexed fraction rather than (1 - threshold) * t to avoid
@@ -93,7 +93,10 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
             '''\
 %prog fts_search [options] search expression
 
-Do a full text search on the entire library or a subset of it.
+Do a full text search on the entire library or a subset of it. If full text
+searching is not enabled for the library, enable it first with:
+
+    %prog fts_index enable --wait-for-completion
 
 '''
         )
