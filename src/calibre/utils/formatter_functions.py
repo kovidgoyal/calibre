@@ -3868,16 +3868,23 @@ This function has two variants:
 [LIST]
 [*]if ``field_value`` is not ``''`` (the empty string) return ``'1'`` if the
 value ``field_value`` in the field ``field_name`` has a note, otherwise ``''``.
+The value is looked up in the whole library, so the result does not depend on
+whether the current book has that value.
 
-Example: ``has_note('tags', 'Fiction')`` returns ``'1'`` if the tag ``fiction`` has an attached note, otherwise ``''``.
+Example: ``has_note('tags', 'Fiction')`` returns ``'1'`` if the tag ``Fiction`` has an attached note, otherwise ``''``.
 
-[*]If ``field_value`` is ``''`` then return a list of values in ``field_name``
-that have a note. If no item in the field has a note, return ``''``.  This
+[*]If ``field_value`` is ``''`` then return a list of the values in ``field_name``
+of the current book that have a note. If no item in the field has a note, return ``''``.  This
 variant is useful for showing column icons if any value in the field has a note,
 rather than a specific value.
 
 Example: ``has_note('authors', '')``   returns a list of authors that have notes, or
 ``''`` if no author has a note.
+
+To check whether the current book has the tag ``Fiction`` and that tag has a note, use:
+[CODE]
+    str_in_list(has_note('tags', ''), ',', 'Fiction', '1', '')
+[/CODE]
 [/LIST]
 
 You can test if all the values in ``field_name`` have a note by comparing the
