@@ -92,8 +92,10 @@ class EPUB_MOBI(CatalogPlugin):
                 "The model for an exclusion rule is either\n('<rule name>','Tags','<comma-separated list of tags>') or\n"
                 "('<rule name>','<custom column>','<pattern>').\n"
                 "For example:\n"
-                "(('Archived books','#status','Archived'),)\n"
+                "(('Archived books','#status','^Archived$'),)\n"
                 "will exclude a book with a value of 'Archived' in the custom column 'status'.\n"
+                "For custom columns, the pattern is a case-insensitive regular expression that can match\n"
+                "part of the value, so the pattern 'Archived' would also match 'Not archived'.\n"
                 "When multiple rules are defined, all rules will be applied.\n"
                 "Default: \n" + '"' + '%default' + '"' + '\n'
                 'Applies to: AZW3, EPUB, MOBI output formats'

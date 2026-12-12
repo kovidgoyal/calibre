@@ -86,6 +86,8 @@ Two exclusion rules have been specified in the example above:
     1. The :guilabel:`Catalogs` rule specifies that any book with a :guilabel:`Catalog` tag will be excluded from the generated catalog.
     2. The :guilabel:`Archived` Books rule specifies that any book with a value of :guilabel:`Archived` in the custom column :guilabel:`Status` will be excluded from the generated catalog.
 
+For a custom column, :guilabel:`Value` is a case-insensitive regular expression that can match part of the value. For example, the pattern ``Archived`` also matches ``Not archived``. To exclude only books whose :guilabel:`Status` is exactly ``Archived``, use ``^Archived$`` as the pattern.
+
 All rules are evaluated for every book. Disabled or incomplete rules are ignored.
 
 .. _excluded_genres:
