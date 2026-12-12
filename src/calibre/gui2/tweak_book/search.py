@@ -62,7 +62,7 @@ from calibre.gui2.tweak_book.function_replace import functions as replace_functi
 from calibre.gui2.widgets import BusyCursor
 from calibre.gui2.widgets2 import FlowLayout, HistoryComboBox
 from calibre.startup import connect_lambda
-from calibre.utils.icu import primary_contains
+from calibre.utils.icu import primary_contains, utf16_length
 from calibre.utils.localization import _
 from polyglot.builtins import error_message
 
@@ -121,18 +121,19 @@ class PushButton(AnimatablePushButton):
 
 
 def expand_template(line_edit: QLineEdit) -> bool:
-    pos = line_edit.cursorPosition()
-    text = line_edit.text()[:pos]
+    ft = line_edit.text()
+    # The cursor position is in UTF-16 code units, convert it to an index into the Python string
+    pos = len(ft.encode('utf-16-le')[: line_edit.cursorPosition() * 2].decode('utf-16-le'))
+    text = ft[:pos]
     if text:
         snip, trigger = find_matching_snip(text)
         if snip is None:
             error_dialog(line_edit, _('No snippet found'), _('No matching snippet was found'), show=True)
             return False
         text, tab_stops = parse_template(snip['template'])
-        ft = line_edit.text()
-        l = string_length(trigger)
-        line_edit.setText(ft[: pos - l] + text + ft[pos:])
-        line_edit.setCursorPosition(pos - l + string_length(text))
+        prefix = ft[: pos - string_length(trigger)] + text
+        line_edit.setText(prefix + ft[pos:])
+        line_edit.setCursorPosition(utf16_length(prefix))
         return True
     return False
 
