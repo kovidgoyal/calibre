@@ -247,6 +247,9 @@ class Editor(QMainWindow):
     def all_in_marked(self, *args: object, **kwargs: object) -> int:
         return 0
 
+    def selection_is_in_marked_text(self) -> bool:
+        return False
+
     @property
     def selected_text(self) -> str:
         return ''

@@ -444,6 +444,13 @@ class TextEdit(PlainTextEdit):
             self.current_search_mark = None
         self.update_extra_selections()
 
+    def selection_is_in_marked_text(self) -> bool:
+        if self.current_search_mark is None:
+            return False
+        csm = self.current_search_mark.cursor
+        c = self.textCursor()
+        return csm.selectionStart() <= c.selectionStart() and c.selectionEnd() <= csm.selectionEnd()
+
     def find_in_marked(self, pat: RegexPattern, wrap: bool = False, save_match: str | None = None) -> bool:
         if self.current_search_mark is None:
             return False

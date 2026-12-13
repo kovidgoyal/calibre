@@ -1617,6 +1617,8 @@ def run_search(
     def do_replace() -> bool:
         if editor is None:
             return no_replace()
+        if marked and not editor.selection_is_in_marked_text():
+            return no_replace(_('The currently selected text is not inside the marked text.'))
         for p, repl in compiled_searches:
             repl_is_func = isinstance(repl, Function)
             if repl_is_func:

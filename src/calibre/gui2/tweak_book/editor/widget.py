@@ -494,6 +494,9 @@ class Editor(QMainWindow):
     def has_marked_text(self) -> bool:
         return self.editor.current_search_mark is not None
 
+    def selection_is_in_marked_text(self) -> bool:
+        return self.editor.selection_is_in_marked_text()
+
     @property
     def is_modified(self) -> bool:
         return self.editor.is_modified
