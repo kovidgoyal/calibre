@@ -269,7 +269,12 @@ class ImagesPanel(QWidget):
         la.setAlignment(Qt.AlignmentFlag.AlignTop)
         pl.addWidget(la, stretch=10)
         self.apply_to_all_button = b = QPushButton(_('&Use for all uses of this image'), p)
-        b.setToolTip(_('Use the description of the current image for every other place in the book where the same image is used'))
+        b.setToolTip(
+            _(
+                'Use the description of the current image for every other place in the book where the same image is used.'
+                ' Inline SVG images are not changed, as they can contain more than the image.'
+            )
+        )
         b.clicked.connect(self.apply_to_all_uses)
         pl.addWidget(b)
         s.addWidget(p)
@@ -394,7 +399,8 @@ class ImagesPanel(QWidget):
 
     def current_changed(self, row: int, *a: int) -> None:
         use = self.uses[row] if 0 <= row < len(self.uses) else None
-        self.apply_to_all_button.setEnabled(use is not None and use.image_name is not None)
+        # An inline SVG image can show more than the image it links to, so it is not matched by image
+        self.apply_to_all_button.setEnabled(use is not None and use.image_name is not None and not use.is_svg)
         if use is None:
             self.preview.clear()
             self.image_name_label.clear()
@@ -421,7 +427,7 @@ class ImagesPanel(QWidget):
         image_name = self.uses[row].image_name
         decorative, text = self.is_decorative(row), self.description(row)
         for other, use in enumerate(self.uses):
-            if other != row and use.image_name == image_name:
+            if other != row and use.image_name == image_name and not use.is_svg:
                 self.set_row(other, decorative, text)
         self.update_summary()
 
