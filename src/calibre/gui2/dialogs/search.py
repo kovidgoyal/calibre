@@ -84,6 +84,22 @@ def create_msg_label(self: SearchDialog) -> QFrame:
     return f
 
 
+def parse_template_search(text: str) -> tuple[str, str, str] | None:
+    """Return the template, the comparison type and the value if text is a
+    single template search, otherwise None."""
+    text = text.strip()
+    if m := re.fullmatch(r'template:"""((?:(?!""").)*)"""', text, flags=re.DOTALL):
+        expr = m.group(1)
+    elif m := re.fullmatch(r'template:"((?:[^"\\]|\\.)*)"', text, flags=re.DOTALL):
+        expr = re.sub(r'\\(.)', r'\1', m.group(1), flags=re.DOTALL)
+    else:
+        return None
+    parts = re.split(r'#@#:([tdnb]):', expr, flags=re.IGNORECASE)
+    if len(parts) != 3:
+        return None
+    return parts[0], parts[1], parts[2]
+
+
 def create_match_kind(self: SearchDialog) -> QHBoxLayout:
     self.cmk_label = la = QLabel(_('What &kind of match to use:'))
     self.matchkind = m = QComboBox(self)
@@ -401,7 +417,7 @@ class SearchDialog(QDialog):
     template_program_box: TemplateLineEditor
     template_value_box: QLineEdit
     template_test_type_box: QComboBox
-    current_search_text: str
+    current_template_search: tuple[str, str, str] | None
     copy_current_template_search_button: QPushButton
     edit_template_button: QToolButton
     date_tab: QWidget
@@ -454,20 +470,18 @@ class SearchDialog(QDialog):
             self.template_program_box.setText(gprefs.get('advanced_search_template_tab_program_field', ''))
             self.template_value_box.setText(gprefs.get('advanced_search_template_tab_value_field', ''))
             self.template_test_type_box.setCurrentIndex(int(gprefs.get('advanced_search_template_tab_test_field', '0')))
-        self.current_search_text = get_gui(fail_if_absent=True).search.current_text
-        if self.current_search_text.startswith('template:'):
-            self.current_search_text = self.current_search_text[len('template:') :]
-            if self.current_search_text.startswith('"""'):
-                self.current_search_text = self.current_search_text[3:-3]
-            elif self.current_search_text.startswith('"'):
-                # This is a hack to try to compensate for template searches
-                # that were surrounded with quotes not docstrings. If there is
-                # escaping in the quoted string it won't be right because the
-                # final output will be docstring encoded.
-                self.current_search_text = self.current_search_text[1:-1]
-            self.copy_current_template_search_button.setEnabled(True)
-        else:
-            self.copy_current_template_search_button.setEnabled(False)
+        self.current_template_search = parse_template_search(get_gui(fail_if_absent=True).search.current_text)
+        b = self.copy_current_template_search_button
+        b.setEnabled(self.current_template_search is not None)
+        if self.current_template_search is None:
+            b.setToolTip(
+                b.toolTip()
+                + '. '
+                + _(
+                    'Only available when the current search is a single template search.'
+                    ' Searches that combine a template search with other searches can be edited in the search bar.'
+                )
+            )
         self.copy_current_template_search_button.clicked.connect(self.retrieve_template_search)
         self.edit_template_button.clicked.connect(self.open_template_program_box_editor)
         self.resize(self.sizeHint())
@@ -476,7 +490,9 @@ class SearchDialog(QDialog):
         self.template_program_box.open_editor()
 
     def retrieve_template_search(self) -> None:
-        template, sep, query = re.split(r'#@#:([tdnb]):', self.current_search_text, flags=re.IGNORECASE)
+        if self.current_template_search is None:
+            return
+        template, sep, query = self.current_template_search
         self.template_value_box.setText(query)
         cb = self.template_test_type_box
         for idx in range(cb.count()):
