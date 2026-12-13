@@ -234,7 +234,7 @@ def get_bulk_rename_settings(
         if leading_zeros:
             largest = num + number - 1
             fmt = f'%0{len(str(largest))}d'
-        ans['prefix'] = prefix + fmt
+        ans['prefix'] = prefix.replace('%', '%%') + fmt
         ans['start'] = num
         if allow_spine_order and spine_order_cb is not None:
             ans['spine_order'] = spine_order_cb.isChecked()
