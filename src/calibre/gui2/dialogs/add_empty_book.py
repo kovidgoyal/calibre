@@ -111,7 +111,14 @@ class AddEmptyBookDialog(QDialog):
             assert b is not None
             b.clicked.connect(self.do_duplicate_book)
             b.setIcon(QIcon.ic('edit-copy.png'))
-            b.setToolTip(_('Make the new empty book records exact duplicates\nof the current book "%s", with all metadata identical') % dup_title)
+            b.setToolTip(
+                _(
+                    'Make the new empty book records duplicates of the current book "%s",\n'
+                    'with all metadata identical, except that any tags configured\n'
+                    'to be applied to newly added books are also added'
+                )
+                % dup_title
+            )
         self.resize(self.sizeHint())
         self.duplicate_current_book = False
 
