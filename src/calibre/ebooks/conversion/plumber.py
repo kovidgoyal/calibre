@@ -615,7 +615,8 @@ class Plumber:
                 level=OptionRecommendation.LOW,
                 help=_(
                     'Remove spacing between paragraphs. Also sets an indent on '
-                    'paragraphs of 1.5em. Spacing removal will not work '
+                    'paragraphs of 1.5em, except for centered and right aligned paragraphs. '
+                    'The top and bottom padding and borders of paragraphs are also removed. Spacing removal will not work '
                     'if the source file does not use paragraphs (<p> or <div> tags).'
                 ),
             ),
@@ -643,7 +644,10 @@ class Plumber:
                 name='insert_blank_line',
                 recommended_value=False,
                 level=OptionRecommendation.LOW,
-                help=_('Insert a blank line between paragraphs. Will not work if the source file does not use paragraphs (<p> or <div> tags).'),
+                help=_(
+                    'Insert a blank line between paragraphs. The top and bottom padding and borders of paragraphs are removed.'
+                    ' Will not work if the source file does not use paragraphs (<p> or <div> tags).'
+                ),
             ),
             OptionRecommendation(
                 name='insert_blank_line_size',
