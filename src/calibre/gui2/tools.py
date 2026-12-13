@@ -233,7 +233,8 @@ class QueueBulk(QProgressDialog):
         temp_files: list[PersistentTemporaryFile] = []
 
         try:
-            input_format = get_input_format_for_book(self.db, book_id, None)[0]
+            # Only use the input format from the last conversion if saved settings are being used
+            input_format = get_input_format_for_book(self.db, book_id, None if self.use_saved_single_settings else False)[0]
             input_fmt = self.db.original_fmt(book_id, input_format).lower()
             same_fmt = input_fmt == self.output_format.lower()
             mi, opf_file = create_opf_file(self.db, book_id, for_conversion=True)
