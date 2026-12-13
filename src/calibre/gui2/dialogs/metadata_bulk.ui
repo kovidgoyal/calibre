@@ -915,8 +915,8 @@ as that of the first selected book.</string>
            <widget class="QComboBox" name="search_mode">
             <property name="toolTip">
              <string>&lt;p&gt;Choose whether to use basic text matching or advanced
-                regular expression matching. Changing the mode clears all the fields
-                in this dialog.&lt;/p&gt;</string>
+                regular expression matching. Changing the mode resets the field selections
+                but keeps the search and replacement text. Check the preview before applying changes.&lt;/p&gt;</string>
             </property>
            </widget>
           </item>
