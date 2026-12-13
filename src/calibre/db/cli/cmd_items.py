@@ -109,7 +109,11 @@ series, publisher or #mycolumn. Items are matched case insensitively.
 Rename an item. If an item named NEW_NAME already exists, the two items are
 merged. For fields that contain multiple values, NEW_NAME can contain more
 than one value, separated by the separator for the field, for example a comma
-for tags. The item is then replaced by all the values.
+for tags. The item is then replaced by all the values. When renaming a series
+to the name of an existing series, the books being moved into the existing
+series may get new series numbers, depending on the series_index_auto_increment
+tweak. By default, they are numbered after the highest existing number in the
+series.
 
 %prog items remove FIELD ITEM [ITEM ...]
 
