@@ -268,8 +268,8 @@ class FieldsModel(QAbstractListModel):  # {{{
         self.endResetModel()
 
     def commit_user_defaults(self) -> None:
-        default_ignored_fields = {x for x in msprefs['user_default_ignore_fields'] if x not in self.overrides}
-        changed = {k for k, v in self.overrides.items() if v == Qt.CheckState.Unchecked}
+        default_ignored_fields = {x for x in msprefs['user_default_ignore_fields'] if x not in self.fields}
+        changed = {f for f in self.fields if self.overrides.get(f, self.state(f)) == Qt.CheckState.Unchecked}
         msprefs['user_default_ignore_fields'] = list(default_ignored_fields.union(changed))
 
 
