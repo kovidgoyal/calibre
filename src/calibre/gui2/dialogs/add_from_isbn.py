@@ -66,7 +66,7 @@ class AddFromISBN(QDialog):
         le.setText(', '.join(gprefs.get('add from ISBN tags', [])))
         la.setBuddy(le)
         l.addWidget(le)
-        self._check_for_existing = ce = QCheckBox(_('Check for books with the same ISBN already in library'), self)
+        self._check_for_existing = ce = QCheckBox(_('Check for books with the same ISBN or other identifier already in library'), self)
         ce.setChecked(gprefs.get('add from ISBN dup check', False))
         l.addWidget(ce)
         self._convert_to_13 = c13 = QCheckBox(_('Convert ISBN-10 to ISBN-13 automatically'), self)

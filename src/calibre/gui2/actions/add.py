@@ -460,12 +460,12 @@ class AddAction(InterfaceAction):
                 else:
                     ok.append(book)
         if duplicates:
-            det_msg = '\n'.join(f'{book[book[""] or ""]}: {db.field_for("title", book_id)}' for book, book_id in duplicates)
+            det_msg = '\n'.join(f'{book[""]}:{book[book[""] or ""]}: {db.field_for("title", book_id)}' for book, book_id in duplicates)
             if question_dialog(
                 self.gui,
                 _('Duplicates found'),
                 _(
-                    'Books with some of the specified ISBNs already exist in the calibre library.'
+                    'Books with some of the specified ISBNs or other identifiers already exist in the calibre library.'
                     ' Click "Show details" for the full list. Do you want to add them anyway?'
                 ),
                 det_msg=det_msg,
