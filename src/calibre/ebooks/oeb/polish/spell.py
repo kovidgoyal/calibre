@@ -239,14 +239,20 @@ def count_chars_in_ncx(root: _Element, counter: CharCounter, file_name: str, boo
             count_chars_in_text(tag, 'text', counter, file_name, book_locale)
 
 
-html_spell_tags = {'script', 'style', 'link'}
+# Tags whose text and attributes are not shown to the reader, so they are not spell checked
+html_spell_tags = {'script', 'style', 'link', 'title', 'desc'}
+
+
+def tag_is_visible(tag: _Element) -> bool:
+    return isinstance(tag.tag, str) and barename(tag.tag) not in html_spell_tags
 
 
 def read_words_from_html_tag(tag: _Element, words: WordsMap, file_name: str, parent_locale: DictionaryLocale, locale: DictionaryLocale) -> None:
-    if tag.text is not None and isinstance(tag.tag, str) and barename(tag.tag) not in html_spell_tags:
-        add_words_from_text(tag, 'text', words, file_name, locale)
-    for attr in ('alt', 'title'):
-        add_words_from_attr(tag, attr, words, file_name, locale)
+    if tag_is_visible(tag):
+        if tag.text is not None:
+            add_words_from_text(tag, 'text', words, file_name, locale)
+        for attr in ('alt', 'title'):
+            add_words_from_attr(tag, attr, words, file_name, locale)
     if tag.tail is not None and (parent := tag.getparent()) is not None:
         ptag = parent.tag
         assert isinstance(ptag, str)  # the parent of a node is always an element
@@ -255,10 +261,11 @@ def read_words_from_html_tag(tag: _Element, words: WordsMap, file_name: str, par
 
 
 def count_chars_in_html_tag(tag: _Element, counter: CharCounter, file_name: str, parent_locale: DictionaryLocale, locale: DictionaryLocale) -> None:
-    if tag.text is not None and isinstance(tag.tag, str) and barename(tag.tag) not in html_spell_tags:
-        count_chars_in_text(tag, 'text', counter, file_name, locale)
-    for attr in ('alt', 'title'):
-        count_chars_in_attr(tag, attr, counter, file_name, locale)
+    if tag_is_visible(tag):
+        if tag.text is not None:
+            count_chars_in_text(tag, 'text', counter, file_name, locale)
+        for attr in ('alt', 'title'):
+            count_chars_in_attr(tag, attr, counter, file_name, locale)
     if tag.tail is not None and (parent := tag.getparent()) is not None:
         ptag = parent.tag
         assert isinstance(ptag, str)  # the parent of a node is always an element
