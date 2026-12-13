@@ -460,8 +460,22 @@ To set metadata, specify the individual files instead.
         help=_('Set the identifiers for this book, e.g. -I asin:XXX -I isbn:YYY'),
     )
     parser.add_option('-T', '--tags', default=None, help=_('Set the tags of the added book(s)'))
-    parser.add_option('-s', '--series', default=None, help=_('Set the series of the added book(s)'))
-    parser.add_option('-S', '--series-index', default=1.0, type=float, help=_('Set the series number of the added book(s)'))
+    parser.add_option(
+        '-s',
+        '--series',
+        default=None,
+        help=_('Set the series of the added book(s). If you omit --series-index, the series number defaults to 1, replacing any series number in the file.'),
+    )
+    parser.add_option(
+        '-S',
+        '--series-index',
+        default=1.0,
+        type=float,
+        help=_(
+            'Set the series number of the added book(s). This option only takes effect when you also specify --series,'
+            ' even if the file already contains a series name.'
+        ),
+    )
     parser.add_option('-c', '--cover', default=None, help=_('Path to the cover to use for the added book'))
     parser.add_option(
         '-l',
