@@ -173,6 +173,21 @@ class FilesystemTest(BaseTest):
         self.assertEqual(cache.rename_extra_files(1, {'B': 'data/c'}), set())
         self.assertEqual(cache.rename_extra_files(1, {'B': 'data/c'}, replace=True), {'B'})
 
+    def test_check_library_ignores_do_not_hide_cover(self) -> None:
+        from calibre.library.check_library import CheckLibrary
+
+        db = self.init_legacy(self.cloned_library)
+        self.assertTrue(db.has_cover(1))
+        for names, exts in (((), ()), (('*.jpg',), ()), (('cover*',), ('jpg',))):
+            checker = CheckLibrary(db.library_path, db)
+            checker.scan_library(names, exts)
+            self.assertFalse(checker.missing_covers, f'{names} {exts}')
+            self.assertFalse(checker.extra_covers, f'{names} {exts}')
+        os.remove(os.path.join(db.library_path, db.path(1, index_is_id=True), 'cover.jpg'))
+        checker = CheckLibrary(db.library_path, db)
+        checker.scan_library(('*.jpg',), ())
+        self.assertEqual([x[2] for x in checker.missing_covers], [1])
+
     def test_extra_file_paths_are_confined_to_book_dir(self) -> None:
         cl = self.cloned_library
         cache = self.init_cache(cl)

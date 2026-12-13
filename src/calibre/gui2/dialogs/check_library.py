@@ -32,6 +32,7 @@ from qt.core import (
 )
 
 from calibre import as_unicode, prints
+from calibre.db.constants import COVER_FILE_NAME
 from calibre.gui2 import open_local_file
 from calibre.gui2.dialogs.confirm_delete import confirm
 from calibre.library.check_library import CHECKS, CheckLibrary
@@ -553,7 +554,10 @@ class CheckLibraryDialog(QDialog):
         for i in range(child_count):
             item = tl.child(i)
             id = int(item.data(0, Qt.ItemDataRole.UserRole))
-            self.db.set_has_cover(id, False)
+            # Only clear the cover flag if the cover file is really gone
+            cpath = os.path.join(self.db.library_path, self.db.path(id, index_is_id=True), COVER_FILE_NAME)
+            if not os.path.exists(cpath):
+                self.db.set_has_cover(id, False)
 
     def fix_extra_covers(self) -> None:
         tl = self.top_level_items['extra_covers']

@@ -187,10 +187,12 @@ class CheckLibrary:
 
     def process_book(self, lib: str, book_info: tuple[str, str, str]) -> None:
         db_path, title_dir, book_id = book_info
+        # The cover file is managed by calibre, so it is never ignored,
+        # otherwise an existing cover would be reported as missing
         filenames = frozenset(
             f
             for f in os.listdir(os.path.join(lib, db_path))
-            if not self.ignore_name(f) and (os.path.splitext(f)[1] not in self.ignore_ext or f == COVER_FILE_NAME)
+            if f == COVER_FILE_NAME or (not self.ignore_name(f) and os.path.splitext(f)[1] not in self.ignore_ext)
         )
         book_id = int(book_id)
         formats = frozenset(filter(self.is_ebook_file, filenames))
