@@ -132,11 +132,13 @@ class PrintDialog(Dialog):
             m.setValue(val / MARGIN_UNITS[unit])
             self.margin_inches[edge] = val
             m.valueChanged.connect(partial(self.margin_value_changed, edge))
+            m.setToolTip(_('Ignored for comic books, whose pages are printed using the full paper size'))
             setattr(self, f'{edge}_margin', m)
             l.addRow(tmap[edge], m)
         mu.currentIndexChanged.connect(self.margin_unit_changed)
         self.pnum = pnum = QCheckBox(_('Add page &number to printed pages'), self)
         pnum.setChecked(vprefs.get('print-to-pdf-page-numbers', True))
+        pnum.setToolTip(_('Ignored for comic books, whose pages are printed using the full paper size'))
         l.addRow(pnum)
 
         self.show_file = sf = QCheckBox(_('&Open PDF file after printing'), self)
