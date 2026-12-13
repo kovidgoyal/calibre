@@ -42,9 +42,11 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         r('limit_search_columns_to', prefs, setting=CommaSeparatedList, choices=fl)
         self.clear_history_button.clicked.connect(self.clear_histories)
         self.opt_use_primary_find_in_search.setToolTip(
-            _('Searching will ignore accents on characters as well as punctuation and spaces.\nSo for example: {0} will match {1}').format(
-                'Penasthumb', 'Peña’s Thumb'
-            )
+            _(
+                'Searching will ignore accents on characters as well as punctuation and spaces.\nSo for example: {0} will match {1}.\n'
+                'Which characters are considered variants of each other depends on the language used for sorting,'
+                ' for example, in Spanish n and ñ are different letters.'
+            ).format('Cafenoir', 'Café Noir')
         )
         self.gst_explanation.setText(
             '<p>'
