@@ -58,7 +58,10 @@ datatype is one of: {0}
         '--is-multiple',
         default=False,
         action='store_true',
-        help=_('This column stores tag like data (i.e. multiple comma separated values). Only applies if datatype is text or composite.'),
+        help=_(
+            'This column stores tag like data (i.e. multiple comma separated values). Only applies if datatype is text or composite.'
+            ' For text columns with is_names set in --display, the values are separated by & instead, like authors.'
+        ),
     )
     parser.add_option(
         '--display',
