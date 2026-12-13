@@ -51,11 +51,33 @@ LIGATURES = {
     'ﬂ': 'fl',
     'ﬃ': 'ffi',
     'ﬄ': 'ffl',
-    'ﬅ': 'ft',
+    'ﬅ': 'st',
     'ﬆ': 'st',
 }
 
-_ligpat = re.compile('|'.join(LIGATURES))
+LIGATURE_ENTITIES = {
+    'fflig': 'ﬀ',
+    'filig': 'ﬁ',
+    'fllig': 'ﬂ',
+    'ffilig': 'ﬃ',
+    'ffllig': 'ﬄ',
+}
+# Match ligatures as literal characters as well as numeric and named character references
+_ligpat = re.compile(
+    '|'.join(LIGATURES)
+    + '|&#(?:0*(?P<dec>{})|[xX]0*(?P<hex>(?i:{})));'.format('|'.join(str(ord(x)) for x in LIGATURES), '|'.join(f'{ord(x):x}' for x in LIGATURES))
+    + '|&(?P<name>{});'.format('|'.join(LIGATURE_ENTITIES))
+)
+
+
+def expand_ligature(m: re.Match[str]) -> str:
+    if (dec := m.group('dec')) is not None:
+        return LIGATURES[chr(int(dec))]
+    if (hx := m.group('hex')) is not None:
+        return LIGATURES[chr(int(hx, 16))]
+    if (name := m.group('name')) is not None:
+        return LIGATURES[LIGATURE_ENTITIES[name]]
+    return LIGATURES[m.group()]
 
 
 def sanitize_head(match: re.Match[str]) -> str:
@@ -636,7 +658,7 @@ class HTMLPreProcessor:
         start_rules = []
 
         if not getattr(self.extra_opts, 'keep_ligatures', False):
-            html = _ligpat.sub(lambda m: LIGATURES[m.group()], html)
+            html = _ligpat.sub(expand_ligature, html)
 
         user_sr_rules = {}
         # Function for processing search and replace
