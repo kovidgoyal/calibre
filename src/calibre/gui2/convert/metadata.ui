@@ -178,7 +178,7 @@
           </sizepolicy>
          </property>
          <property name="toolTip">
-          <string>Change the author(s) of this book. Multiple authors should be separated by a comma</string>
+          <string>Enter the text used to sort this book by author.</string>
          </property>
          <property name="clearButtonEnabled">
           <bool>true</bool>
@@ -280,6 +280,9 @@
         <widget class="EditWithComplete" name="author">
          <property name="editable">
           <bool>true</bool>
+         </property>
+         <property name="toolTip">
+          <string>Enter the authors of this book. Separate multiple authors with an ampersand (&amp;).</string>
          </property>
         </widget>
        </item>
