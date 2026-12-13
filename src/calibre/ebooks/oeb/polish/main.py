@@ -112,7 +112,9 @@ changes needed for the desired effect.</p>
     'embed': _('''\
 <p>Embed all fonts that are referenced in the document and are not already embedded.
 This will scan your computer for the fonts, and if they are found, they will be
-embedded into the document.</p>
+embedded into the document. Note that only the first font in a list of fonts
+in the font-family CSS property is embedded. If that font is not found, the
+fallback fonts later in the list are not embedded.</p>
 <p>Please ensure that you have the proper license for embedding the fonts used in this document.</p>
 '''),
     'subset': _('''\
