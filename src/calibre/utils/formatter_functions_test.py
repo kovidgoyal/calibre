@@ -155,6 +155,16 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.ae(t("program: format_duration(-176420, '[h][m][s]', 'd')"), '-1h 0m 20s')
         self.ae(t("program: format_duration(-0.4, '[m][s]')"), '0s')
 
+    def test_format_date_field_undefined_date(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+        from calibre.utils.date import UNDEFINED_DATE
+
+        mi = Metadata('Test book', ['Author'])
+        mi.pubdate = UNDEFINED_DATE
+        for fmt in ('yyyy-MM-dd', 'iso', 'to_number', 'from_number:iso'):
+            self.ae(SafeFormat().safe_format(f"program: format_date_field('pubdate', '{fmt}')", mi, 'TEMPLATE ERROR', mi), '', fmt)
+
     def test_eval_variable_case(self) -> None:
         from calibre.ebooks.metadata.book.base import Metadata
         from calibre.ebooks.metadata.book.formatter import SafeFormat

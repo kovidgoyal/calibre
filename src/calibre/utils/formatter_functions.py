@@ -29,7 +29,7 @@ from calibre.ebooks.metadata import title_sort
 from calibre.ebooks.metadata.book.base import Metadata, field_metadata
 from calibre.ebooks.metadata.search_internet import qquote
 from calibre.utils.config import tweaks
-from calibre.utils.date import UNDEFINED_DATE, format_date, now, parse_date
+from calibre.utils.date import UNDEFINED_DATE, format_date, is_date_undefined, now, parse_date
 from calibre.utils.icu import capitalize, sort_key, strcmp
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.localization import _, calibre_langcode_to_name, canonicalize_lang, reverse_lang_map_for_ui
@@ -2017,7 +2017,7 @@ format_date_field('#date_read', 'MMM dd, yyyy')
             val = mi.get(field, None)
             if mi.metadata_for_field(field)['datatype'] != 'datetime':  # ty: ignore[not-subscriptable] None for non-field keys raises TypeError, handled below
                 raise ValueError(_("Function {0}: field '{1}' is not a date").format('format_date_field', field))
-            if val is None:
+            if val is None or (isinstance(val, datetime) and is_date_undefined(val)):
                 s = ''
             elif format_string == 'to_number':
                 assert isinstance(val, datetime)  # the value of a datetime field
