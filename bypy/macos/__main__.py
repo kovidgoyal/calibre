@@ -48,7 +48,7 @@ APPNAME, VERSION = calibre_constants['appname'], calibre_constants['version']
 basenames, main_modules, main_functions = calibre_constants['basenames'], calibre_constants['modules'], calibre_constants['functions']
 ARCH_FLAGS = '-arch x86_64 -arch arm64'.split()
 EXPECTED_ARCHES = {'x86_64', 'arm64'}
-MINIMUM_SYSTEM_VERSION = '14.0.0'
+MINIMUM_SYSTEM_VERSION = '15.0.0'
 
 
 def generate_icns(light_iconset: str, dark_iconset: str, output_path: str) -> None:
