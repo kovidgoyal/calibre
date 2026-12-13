@@ -625,8 +625,8 @@ class TestNotes(BaseTest):
 
 def note_pr(tag: str, restart: str | None = None, start: int | None = None, fmt: str | None = None) -> str:
     ans = '' if fmt is None else f'<w:numFmt w:val="{fmt}"/>'
-    ans += '' if restart is None else f'<w:numRestart w:val="{restart}"/>'
     ans += '' if start is None else f'<w:numStart w:val="{start}"/>'
+    ans += '' if restart is None else f'<w:numRestart w:val="{restart}"/>'
     return f'<w:{tag}>{ans}</w:{tag}>' if ans else ''
 
 
@@ -644,7 +644,8 @@ class TestNoteNumbering(unittest.TestCase):
 
     def convert(self, *sections: str | tuple[str, str], settings: str = '') -> tuple[list[str], list[str]]:
         """Convert a DOCX file with the specified sections. Each section is a
-        string of note references, f for a footnote and e for an endnote,
+        string of note references, f for a footnote, e for an endnote, c for a
+        footnote with a custom mark and n for a footnote that references an endnote,
         optionally paired with the XML for the section's note properties.
         settings is the XML for the document wide note properties. Returns
         the text of the note references and the note bodies in the notes
@@ -657,10 +658,17 @@ class TestNoteNumbering(unittest.TestCase):
         for i, section in enumerate(sections):
             refs, props = (section, '') if isinstance(section, str) else section
             for kind in refs:
-                tag = {'f': 'footnote', 'e': 'endnote'}[kind]
+                tag = 'endnote' if kind == 'e' else 'footnote'
                 fid = sum(map(len, notes.values())) + 1
-                body.append(f'<w:p><w:r><w:t>Text {fid}</w:t></w:r><w:r><w:{tag}Reference w:id="{fid}"/></w:r></w:p>')
-                notes[kind].append(f'<w:{tag} w:id="{fid}"><w:p><w:r><w:t>{tag} {fid}</w:t></w:r></w:p></w:{tag}>')
+                ref, note_text = f'<w:{tag}Reference w:id="{fid}"/>', f'<w:t>{tag} {fid}</w:t>'
+                if kind == 'c':  # custom mark in the same run as the reference
+                    ref = f'<w:{tag}Reference w:customMarkFollows="1" w:id="{fid}"/><w:t>*</w:t>'
+                elif kind == 'n':  # a note that references an endnote
+                    nid = fid + 1
+                    notes['e'].append(f'<w:endnote w:id="{nid}"><w:p><w:r><w:t>endnote {nid}</w:t></w:r></w:p></w:endnote>')
+                    note_text += f'<w:endnoteReference w:id="{nid}"/>'
+                body.append(f'<w:p><w:r><w:t>Text {fid}</w:t></w:r><w:r>{ref}</w:r></w:p>')
+                notes['f' if tag == 'footnote' else 'e'].append(f'<w:{tag} w:id="{fid}"><w:p><w:r>{note_text}</w:r></w:p></w:{tag}>')
             sect = f'<w:sectPr>{props}</w:sectPr>'
             body.append(sect if i == len(sections) - 1 else f'<w:p><w:pPr>{sect}</w:pPr></w:p>')
         rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -717,8 +725,12 @@ class TestNoteNumbering(unittest.TestCase):
         # Section level properties override document wide ones
         self.assertEqual(self.numbers(('ff', fpr('eachSect')), ('ff', fpr('eachSect')), ('f', fpr('continuous'))), ['1', '2', '1', '2', '3'])
         self.assertEqual(self.numbers('ff', ('ff', fpr('continuous')), settings=fpr('eachSect')), ['1', '2', '3', '4'])
-        # Restarting on every page is not possible in reflowable output
-        self.assertEqual(self.numbers('ff', 'ff', settings=fpr('eachPage')), ['1', '2', '3', '4'])
+        # Restarting on every page is not possible in reflowable output, so
+        # restart in every section, since sections start on a new page
+        self.assertEqual(self.numbers('ff', 'ff', settings=fpr('eachPage')), ['1', '2', '1', '2'])
+        # Tracked changes to section properties are ignored
+        changed = f'<w:sectPrChange w:id="1" w:author="x"><w:sectPr>{fpr("continuous")}</w:sectPr></w:sectPrChange>'
+        self.assertEqual(self.numbers(('f', fpr('eachSect')), ('f', fpr('eachSect') + changed), 'f'), ['1', '1', '2'])
         # Numbering starts at numStart, both initially and when restarting
         self.assertEqual(self.numbers('ff', 'ff', settings=fpr(start=5)), ['5', '6', '7', '8'])
         self.assertEqual(self.numbers('ff', 'ff', settings=fpr('eachSect', 3)), ['3', '4', '3', '4'])
@@ -735,6 +747,15 @@ class TestNoteNumbering(unittest.TestCase):
         self.assertEqual(self.numbers('fe', 'fe', settings=fpr('eachSect') + epr(fmt='decimal')), ['1', '1', '1', '2'])
         self.assertEqual(self.numbers('fe', ('fe', epr('eachSect', fmt='upperRoman'))), ['1', 'i', '2', 'I'])
         self.assertEqual(self.numbers('ee', settings=epr(start=4, fmt='lowerLetter')), ['d', 'e'])
+        # Notes with custom marks do not use up a number and the custom mark
+        # is not duplicated in the text
+        refs, listed = self.convert('fcf')
+        self.assertEqual(refs, ['1', '*', '2'])
+        self.assertEqual(listed, ['footnote 1', 'footnote 2', 'footnote 3'])
+        # A note referenced from inside another note is not lost
+        refs, listed = self.convert('fnf')
+        self.assertEqual(refs, ['1', '2', '3', 'i'])
+        self.assertEqual(listed, ['footnote 1', 'footnote 2i', 'footnote 4', 'endnote 3'])
 
     def test_number_formats(self) -> None:
         from calibre.ebooks.docx.footnotes import format_note_number as f
@@ -743,6 +764,8 @@ class TestNoteNumbering(unittest.TestCase):
         self.assertEqual([f(n, 'chicago') for n in (1, 2, 3, 4, 5, 8)], ['*', '†', '‡', '§', '**', '§§'])
         self.assertEqual([f(n, 'decimalZero') for n in (1, 10)], ['01', '10'])
         self.assertEqual([f(n, 'upperRoman') for n in (4, 0)], ['IV', '0'])
+        self.assertEqual([f(n, 'decimalEnclosedCircle') for n in (1, 20, 21)], ['\u2460', '\u2473', '21'])
+        self.assertEqual(f(10, 'decimalFullWidth'), '\uff11\uff10')
         self.assertEqual(f(7, 'ordinalText'), '7')
 
 

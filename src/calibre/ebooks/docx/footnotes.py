@@ -20,6 +20,7 @@ NoteType = Literal['footnote', 'endnote']
 # The default number formats used by Word when none is specified
 DEFAULT_NUMBER_FORMATS: dict[NoteType, str] = {'footnote': 'decimal', 'endnote': 'lowerRoman'}
 CHICAGO_SYMBOLS = '*\u2020\u2021\u00a7'
+FULL_WIDTH_DIGITS = str.maketrans('0123456789', '\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19')
 
 
 def format_note_number(num: int, fmt: str) -> str:
@@ -38,8 +39,12 @@ def format_note_number(num: int, fmt: str) -> str:
         if fmt == 'chicago':
             q, r = divmod(num - 1, len(CHICAGO_SYMBOLS))
             return CHICAGO_SYMBOLS[r] * (q + 1)
+        if fmt == 'decimalEnclosedCircle' and num <= 20:
+            return chr(0x245F + num)  # ① to ⑳
     if fmt == 'decimalZero' and 0 <= num < 10:
         return f'0{num}'
+    if fmt == 'decimalFullWidth':
+        return str(num).translate(FULL_WIDTH_DIGITS)
     return str(num)
 
 
@@ -121,12 +126,13 @@ class Footnotes:
     def start_section(self, footnote_numbering: NoteNumbering, endnote_numbering: NoteNumbering, is_first: bool) -> None:
         for note_type, numbering in (('footnote', footnote_numbering), ('endnote', endnote_numbering)):
             # Restarting on every page is not possible in a reflowable
-            # document, so eachPage is treated as continuous.
-            if is_first or numbering.restart == 'eachSect':
+            # document, so eachPage restarts in every section, since in Word
+            # every section starts on a new page.
+            if is_first or numbering.restart in ('eachSect', 'eachPage'):
                 self.numbers[note_type] = (1 if numbering.start is None else numbering.start) - 1
             self.formats[note_type] = numbering.fmt or DEFAULT_NUMBER_FORMATS[note_type]
 
-    def get_ref(self, ref: _Element) -> tuple[str, str] | tuple[None, None]:
+    def get_ref(self, ref: _Element, custom_mark: str | None = None) -> tuple[str, str] | tuple[None, None]:
         fid = self.namespace.get(ref, 'w:id')
         tag = ref.tag
         assert isinstance(tag, str)  # ref is a w:footnoteReference or w:endnoteReference element
@@ -134,17 +140,26 @@ class Footnotes:
         note = (self.footnotes if note_type == 'footnote' else self.endnotes).get(fid, None)
         if note is not None and note.type == 'normal':
             self.counter += 1
-            self.numbers[note_type] += 1
             anchor = f'note_{self.counter}'
-            text = format_note_number(self.numbers[note_type], self.formats[note_type])
+            if custom_mark:
+                # As in Word, notes with custom marks do not use up a number
+                text = custom_mark
+            else:
+                self.numbers[note_type] += 1
+                text = format_note_number(self.numbers[note_type], self.formats[note_type])
             self.notes[note_type][anchor] = (text, note)
             return anchor, text
         return None, None
 
     def __iter__(self) -> Iterator[tuple[str, str, Note]]:
-        # Footnotes come before endnotes, since they are numbered independently
-        for notes in self.notes.values():
-            for anchor, (text, note) in notes.items():
+        # Footnotes come before endnotes, since they are numbered
+        # independently. Converting the yielded notes can add new notes, when
+        # a note references another note, so keep going until all notes have
+        # been yielded.
+        done: set[str] = set()
+        while pending := [(anchor, text, note) for notes in self.notes.values() for anchor, (text, note) in notes.items() if anchor not in done]:
+            for anchor, text, note in pending:
+                done.add(anchor)
                 yield anchor, text, note
 
     @property
