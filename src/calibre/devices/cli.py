@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from calibre.devices.usbms.cli import File
 
 MINIMUM_COL_WIDTH = 12  # : Minimum width of columns in ls output
+PATH_HELP = 'Use / for main storage, carda:/ for the first storage card or cardb:/ for the second storage card, if present.'
 
 
 class FileFormatter:
@@ -281,14 +282,14 @@ def main() -> int:
             for book in dev.books(oncard='cardb'):
                 print(book)
         elif command == 'mkdir':
-            parser = OptionParser(usage='usage: %prog mkdir [options] path\nCreate a folder on the device\n\npath must begin with / or card:/')
+            parser = OptionParser(usage='usage: %prog mkdir [options] path\nCreate a folder on the device\n\n' + PATH_HELP)
             if len(args) != 1:
                 parser.print_help()
                 sys.exit(1)
             assert isinstance(dev, CLI), 'This device does not support the mkdir command'
             dev.mkdir(args[0])
         elif command == 'ls':
-            parser = OptionParser(usage='usage: %prog ls [options] path\nList files on the device\n\npath must begin with / or card:/')
+            parser = OptionParser(usage='usage: %prog ls [options] path\nList files on the device\n\n' + PATH_HELP)
             parser.add_option(
                 '-l',
                 help='In addition to the name of each file, print the file type, permissions, and  timestamp  (the  modification time, in the local timezone). Times are local.',  # ruff: ignore[line-too-long]
@@ -328,7 +329,8 @@ def main() -> int:
                 'usage: %prog cp [options] source destination\nCopy files to/from the device\n\n'
                 'One of source or destination must be a path on the device. \n\nDevice paths have the form\n'
                 'dev:mountpoint/my/path\n'
-                'where mountpoint is one of / or carda: or cardb:/\n\n'
+                'where mountpoint is one of / or carda:/ or cardb:/\n'
+                'For example: dev:/book.epub, dev:carda:/book.epub or dev:cardb:/book.epub\n\n'
                 'source must point to a file for which you have read permissions\n'
                 'destination must point to a file or folder for which you have write permissions'
             )
@@ -389,9 +391,7 @@ def main() -> int:
                 return 1
         elif command == 'cat':
             outfile = sys.stdout
-            parser = OptionParser(
-                usage='usage: %prog cat path\nShow file on the device\n\npath should point to a file on the device and must begin with /,a:/ or b:/'
-            )
+            parser = OptionParser(usage='usage: %prog cat path\nShow file on the device\n\npath should point to a file on the device.\n' + PATH_HELP)
             options, args = parser.parse_args(args)
             if len(args) != 1:
                 parser.print_help()
@@ -404,8 +404,9 @@ def main() -> int:
             dev.get_file(path, outfile)
         elif command == 'rm':
             parser = OptionParser(
-                usage='usage: %prog rm path\nDelete files from the device\n\npath should point to a file or empty folder on the device '
-                + 'and must begin with / or card:/\n\n'
+                usage='usage: %prog rm path\nDelete files from the device\n\npath should point to a file or empty folder on the device.\n'
+                + PATH_HELP
+                + '\n\n'
                 + 'rm will DELETE the file. Be very CAREFUL'
             )
             options, args = parser.parse_args(args)
@@ -416,7 +417,9 @@ def main() -> int:
             dev.rm(args[0])
         elif command == 'touch':
             parser = OptionParser(
-                usage='usage: %prog touch path\nCreate an empty file on the device\n\npath should point to a file on the device and must begin with /,a:/ or b:/\n\n'  # ruff: ignore[line-too-long]
+                usage='usage: %prog touch path\nCreate an empty file on the device\n\npath should point to a file on the device.\n'
+                + PATH_HELP
+                + '\n\n'
                 + "Unfortunately, I can't figure out how to update file times on the device, so if path already exists, touch does nothing"
             )
             options, args = parser.parse_args(args)
