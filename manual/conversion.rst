@@ -939,9 +939,12 @@ footer template::
 
     <footer><div style="margin: auto; color: green">_PAGENUM_</div></footer>
 
-calibre will automatically replace :code:`_PAGENUM_` with the current page number. You
-can even put different content on even and odd pages, for example the following
-header template will show the title on odd pages and the author on even pages::
+calibre will automatically replace :code:`_PAGENUM_` with the current page
+number. The outermost element of the template is displayed as a flex box, with
+its children laid out in a row. Templates with more than one top level element
+are automatically wrapped in a :code:`<div>`. You can even put different
+content on even and odd pages, for example the following header template will
+show the title on odd pages and the author on even pages::
 
     <header style="justify-content: flex-end">
         <div class="even-page">_AUTHOR_</div>

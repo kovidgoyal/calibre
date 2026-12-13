@@ -1234,7 +1234,13 @@ def add_header_footer(
         template = template.replace('_WIDTH_PIXELS_', str(div_width_px))
         template = template.replace('_HEIGHT_PIXELS_', str(pt_to_px(height)))
         troot = parse(template, namespace_elements=True)
-        ans = last_tag(troot)[0]
+        tbody = last_tag(troot)
+        if len(tbody) == 1 and not (tbody.text or '').strip() and not (tbody[0].tail or '').strip():
+            ans = tbody[0]
+        else:
+            # Wrap multiple top level elements or bare text so that nothing is lost
+            ans = m('div', tbody.text)
+            ans.extend(list(tbody))
         style = ans.get('style') or ''
         style = (
             f'margin: 0; padding: 0; height: {height}pt; border-width: 0;display: flex; align-items: center; overflow: hidden; background-color: unset;'
