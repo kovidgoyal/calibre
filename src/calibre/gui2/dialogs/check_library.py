@@ -333,8 +333,9 @@ class CheckLibraryDialog(QDialog):
         self.name_ignores = QLineEdit()
         self.name_ignores.setText(db.new_api.pref('check_library_ignore_names', ''))
         tt_ext = '<br><br>' + _(
-            'Note: ignoring folders or files inside a book folder can lead to data loss. Ignored '
-            "folders and files will be lost if you change the book's title or author(s)."
+            'Note: these only control what is reported by this check. Files and folders placed'
+            ' directly in book folders are not managed by calibre and are not guaranteed to be'
+            " preserved. Use the book's data folder for additional files and keep a backup."
         )
         self.name_ignores.setToolTip(
             '<p>'
