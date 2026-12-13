@@ -72,7 +72,10 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 Export the books specified by ids (a comma separated list) to the filesystem.
 The export operation saves all formats of the book, its cover and metadata (in
 an OPF file). Any extra data files associated with the book are also saved.
-You can get id numbers from the search command.
+You can get id numbers from the search command. Note that if the filename
+template produces the same path for different books, for example because of the
+conversion of non-English characters to ASCII, the files of later books will
+overwrite earlier ones. Include {id} in the template to avoid this.
 '''
         )
     )
