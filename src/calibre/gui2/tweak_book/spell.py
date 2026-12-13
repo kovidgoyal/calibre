@@ -74,7 +74,7 @@ from calibre.spell.dictionary import (
 )
 from calibre.spell.import_from import import_from_online, import_from_oxt
 from calibre.startup import connect_lambda
-from calibre.utils.icu import contains, primary_contains, primary_sort_key, sort_key, upper
+from calibre.utils.icu import contains, lower, primary_contains, primary_sort_key, sort_key, upper
 from calibre.utils.localization import _, calibre_langcode_to_name, canonicalize_lang, get_lang, get_language
 from calibre.utils.resources import get_path as P
 from calibre_extensions.progress_indicator import set_no_activate_on_click
@@ -818,7 +818,7 @@ class WordsModel(QAbstractTableModel):
             Qt.AlignmentFlag.AlignHCenter,
         )
         self.num_pat = regex.compile(r'\d', flags=regex.UNICODE)
-        self.camel_case_pat = regex.compile(r'[a-z][A-Z]', flags=regex.UNICODE)
+        self.camel_case_pat = regex.compile(r'\p{Ll}\p{Lu}', flags=regex.UNICODE)
         self.snake_case_pat = regex.compile(r'\w_\w', flags=regex.UNICODE)
 
     def to_csv(self) -> str:
@@ -958,7 +958,8 @@ class WordsModel(QAbstractTableModel):
         word = x[0]
         if self.filter_expression is not None and not func(self.filter_expression, word):
             return False
-        if self.all_caps and upper(word) == word:
+        # Words in scripts without case, such as Hebrew or Chinese, are not ALL CAPS
+        if self.all_caps and upper(word) == word and lower(word) != word:
             return False
         if self.with_numbers and self.num_pat.search(word) is not None:
             return False
