@@ -150,9 +150,9 @@ class MergeMetadata:
             ext = mi.cover.rpartition('.')[-1].lower().strip()
         elif mi.cover_data[-1]:
             cdata = mi.cover_data[1]
-            ext = mi.cover_data[0]
-        if ext not in ('png', 'jpg', 'jpeg'):
-            ext = 'jpg'
+            ext = mi.cover_data[0] or 'jpg'
+        if cdata:
+            cdata, ext = self.normalize_cover_data(cdata, ext)
         id = old_cover = None
         if 'cover' in self.oeb.guide:
             old_cover = self.oeb.guide['cover']
@@ -185,6 +185,25 @@ class MergeMetadata:
             assert new_cover_item is not None
             self.remove_old_cover(item, new_cover_item.href)
         return id
+
+    def normalize_cover_data(self, cdata: bytes, ext: str) -> tuple[bytes, str]:
+        # Use the actual type of the image data rather than the file extension
+        # so that the file name and media type match the image data. Images in
+        # formats that are not widely supported are converted to JPEG.
+        from calibre.utils.imghdr import what
+
+        fmt = what(None, cdata)
+        if fmt == 'jpeg':
+            return cdata, ('jpeg' if ext == 'jpeg' else 'jpg')
+        if fmt in ('png', 'gif'):
+            return cdata, fmt
+        from calibre.utils.img import image_from_data, image_to_data
+
+        try:
+            return image_to_data(image_from_data(cdata)), 'jpg'
+        except Exception as err:
+            self.log.warn(f'Failed to convert cover image of type {fmt or ext} to JPEG with error: {err}')
+        return cdata, (ext if ext in ('png', 'gif', 'jpeg') else 'jpg')
 
     def remove_old_cover(self, cover_item: Manifest.Item, new_cover_href: str | None = None) -> None:
         from lxml import etree
@@ -264,5 +283,35 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(sidx(2.5, '2'), ['2.5'])
             self.assertEqual(sidx(None, '2'), ['2'])
             self.assertEqual(sidx(None, '2', override=True), [])
+
+        def test_cover_type(self) -> None:
+            from qt.core import QImage
+
+            from calibre.utils.img import image_to_data
+
+            def cover(ext: str, data: bytes) -> tuple[str, str, bytes]:
+                oeb = OEBBook(default_log)
+                mm = MergeMetadata()
+                mm.oeb, mm.log = oeb, oeb.log
+                mi = Metadata('t')
+                mi.cover_data = (ext, data)
+                cid = mm.set_cover(mi, False)
+                assert cid is not None
+                item = oeb.manifest.ids[cid]
+                self.assertEqual(oeb.guide['cover'].href, item.href)
+                assert isinstance(item.data, bytes)
+                return item.href, item.media_type, item.data
+
+            gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+            self.assertEqual(cover('jpg', gif), ('cover.gif', 'image/gif', gif))
+            img = QImage(2, 2, QImage.Format.Format_RGB32)
+            img.fill(0xFF0000)
+            png = image_to_data(img, fmt='PNG')
+            self.assertEqual(cover('jpg', png), ('cover.png', 'image/png', png))
+            jpeg = image_to_data(img)
+            self.assertEqual(cover('jpeg', jpeg), ('cover.jpeg', 'image/jpeg', jpeg))
+            self.assertEqual(cover('png', jpeg), ('cover.jpg', 'image/jpeg', jpeg))
+            href, mt, data = cover('bmp', image_to_data(img, fmt='BMP'))
+            self.assertEqual((href, mt, data[:2]), ('cover.jpg', 'image/jpeg', b'\xff\xd8'))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(MetadataTransformTest)
