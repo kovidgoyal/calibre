@@ -817,6 +817,18 @@ class TestDocProps(unittest.TestCase):
             with self.subTest(keywords=keywords):
                 self.assertEqual(self.read_tags(self.core_properties(keywords)), expected)
 
+    def test_no_cover_option_docx_to_docx(self) -> None:
+        # docx_no_cover is an option for both DOCX input and output
+        from calibre.ebooks.conversion.plumber import Plumber
+
+        with TemporaryDirectory() as tdir:
+            src = Path(tdir) / 'input.docx'
+            src.write_bytes(b'')
+            plumber = Plumber(str(src), str(Path(tdir) / 'output.docx'), DevNull())
+            plumber.merge_ui_recommendations([('docx_no_cover', True, 3)])
+            plumber.setup_options()
+            self.assertTrue(plumber.opts.docx_no_cover)
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader

@@ -1087,13 +1087,16 @@ class Plumber:
             return a == b
 
         for name, val, level in recommendations:
-            rec = self.get_option_by_name(name)
-            if rec is not None and rec.level <= level and rec.level < rec.HIGH:
-                changed = not eq(name, rec.recommended_value, val)
-                rec.recommended_value = val
-                rec.level = level
-                if changed:
-                    self.changed_options.add(rec)
+            # The same option name can be used by both the input and output
+            # plugins, for example, docx_no_cover, so apply to all matches
+            for group in (self.input_options, self.pipeline_options, self.output_options, self.all_format_options):
+                for rec in group:
+                    if rec.option == name and rec.level <= level and rec.level < rec.HIGH:
+                        changed = not eq(name, rec.recommended_value, val)
+                        rec.recommended_value = val
+                        rec.level = level
+                        if changed:
+                            self.changed_options.add(rec)
 
     def opts_to_mi(self, mi: Metadata) -> None:
         from calibre.ebooks.metadata import string_to_authors
