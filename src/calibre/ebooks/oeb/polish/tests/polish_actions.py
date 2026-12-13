@@ -130,6 +130,20 @@ class PolishActionsTest(BaseTest):
         self.assertIn(f'Total image filesize reduced from {human_readable(len(gif))} to {human_readable(final_size)}', msgs[-1])
         self.assertIn('1 images changed', msgs[-1])
 
+    def test_compress_images_webp_lossless(self) -> None:
+        from io import BytesIO
+
+        from PIL import Image
+
+        from calibre.ebooks.oeb.polish.images import compress_images
+
+        buf = BytesIO()
+        Image.frombytes('RGB', (64, 64), os.urandom(64 * 64 * 3)).save(buf, 'PNG')
+        c = self.create_epub([cmi('a.xhtml', html('<img src="i.png" alt="i"/>')), cmi('i.png', buf.getvalue())], spine=['a.xhtml'])
+        self.assertTrue(compress_images(c, png_to_format='webp-lossless', webp_quality=50)[0])
+        # The lossless WEBP must not be re-encoded lossily
+        self.assertEqual(c.raw_data('i.webp', decode=False)[12:16], b'VP8L')
+
     def test_remove_unused_images_svg(self) -> None:
         from calibre.ebooks.oeb.polish.images import remove_unused_images
 

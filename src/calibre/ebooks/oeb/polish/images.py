@@ -314,6 +314,9 @@ def compress_images(
         if changed or was_changed:
             overall_changed.add(new_name)
 
+    # Images converted to lossless WEBP, these must not be lossily re-encoded
+    lossless_webp: set[str] = set()
+
     # Convert PNG images to the target format before any other compression
     conv_before_total = conv_after_total = conv_num = 0
     if png_to_format:
@@ -330,6 +333,8 @@ def compress_images(
                 conv_before_total += before
                 conv_after_total += after
                 record_size_change(name, new_name, before, after, True)
+                if png_to_format == 'webp-lossless':
+                    lossless_webp.add(new_name)
 
     gif_conv_before_total = gif_conv_after_total = gif_conv_num = 0
     if gif_to_format:
@@ -352,9 +357,13 @@ def compress_images(
                 gif_conv_before_total += before
                 gif_conv_after_total += after
                 record_size_change(name, new_name, before, after, True)
+                if effective_gif_format == 'webp-lossless':
+                    lossless_webp.add(new_name)
 
     # Remove any remaining GIFs — no lossless compression tool is available for them
     images = {name for name in images if container.mime_map.get(name) != 'image/gif'}
+    if webp_quality is not None:
+        images -= lossless_webp
 
     if not compress_png:
         images = {name for name in images if container.mime_map.get(name) != 'image/png'}
