@@ -74,6 +74,8 @@ class CoverGridTab(QTabWidget, LazyConfigWidgetBase, Ui_cover_grid_tab):
         connect_lambda(self.cover_grid_smaller_cover.clicked, self, lambda self: self.resize_cover(True))
         connect_lambda(self.cover_grid_larger_cover.clicked, self, lambda self: self.resize_cover(False))
         self.cover_grid_reset_size.clicked.connect(self.cg_reset_size)
+        self.opt_cover_grid_width.valueChanged.connect(self.update_aspect_ratio)
+        self.opt_cover_grid_height.valueChanged.connect(self.update_aspect_ratio)
 
     def lazy_initialize(self) -> None:
         self.update_aspect_ratio()
