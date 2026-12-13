@@ -11,6 +11,7 @@ import re
 import runpy
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import zipfile
@@ -165,7 +166,10 @@ def freeze(env, ext_dir, incdir):
     copybin(os.path.join(env.python_base, 'python%s.dll' % env.py_ver.replace('.', '')))
     copybin(os.path.join(env.python_base, 'python%s.dll' % env.py_ver[0]))
     for x in glob.glob(os.path.join(env.python_base, 'DLLs', '*.dll')):  # dlls needed by python
-        copybin(x)
+        # The ARM64 python build ships an x64 vcruntime140_1.dll which cannot
+        # be loaded by native ARM64 processes
+        if is_native_dll(x):
+            copybin(x)
     for f in walk(os.path.join(env.python_base, 'Lib')):
         q = f.lower()
         if q.endswith('.dll') and 'scintilla' not in q and 'pyqtbuild' not in q:
@@ -498,6 +502,20 @@ def build_launchers(env, incdir, debug=False):
             run(*cmd)
 
 
+def pe_machine(path):
+    with open(path, 'rb') as f:
+        f.seek(0x3c)
+        pe_offset = struct.unpack('<I', f.read(4))[0]
+        f.seek(pe_offset)
+        if f.read(4) != b'PE\0\0':
+            raise ValueError(f'{path} is not a PE file')
+        return struct.unpack('<H', f.read(2))[0]
+
+
+def is_native_dll(path):
+    return pe_machine(path) == (0xaa64 if is_arm64 else 0x8664)
+
+
 def copy_crt_and_d3d(env):
     printf('Copying CRT and D3D...')
     plat = 'arm64' if is_arm64 else 'x64'
@@ -549,7 +567,14 @@ def copy_crt_and_d3d(env):
             # Those two DLLs are not required vccorlib is for the CORE CLR
             # I think concrt is the concurrency runtime for C++ which I believe
             # nothing in calibre currently uses
-            copy_dll(dll)
+            if is_native_dll(dll):
+                copy_dll(dll)
+            else:
+                # vcruntime140_1.dll is x64 only, it cannot be loaded by native
+                # ARM64 processes. Also remove any copy placed by earlier steps.
+                printf(f'Skipping non-native CRT DLL: {bname}')
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(os.path.join(env.dll_dir, bname))
 
 
 def sign_all_pe_files(env):
