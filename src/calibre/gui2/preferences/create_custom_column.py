@@ -500,13 +500,20 @@ class CreateCustomColumn(QDialog):
         eb.setToolTip(
             _(
                 "A comma-separated list of permitted values. The empty value is always\n"
-                "included, and is the default. For example, the list 'one,two,three' has\n"
-                "four values, the first of them being the empty value."
+                "included, and is the default unless you specify a different default value.\n"
+                "For example, the list 'one,two,three' has four values, the first of them\n"
+                "being the empty value."
             )
         )
         self.enum_default_label = add_row(_('&Values:'), eb)
         self.enum_colors = ec = QLineEdit(self)
-        ec.setToolTip(_('A list of color names to use when displaying an item. The\nlist must be empty or contain a color for each value.'))
+        ec.setToolTip(
+            _(
+                'A list of color names to use when displaying an item. The\n'
+                'list must be empty or contain a color for each non-empty value,\n'
+                "in the same order. For example, for 'one,two,three' enter three colors."
+            )
+        )
         self.enum_colors_label = add_row(_('Colors:'), ec)
 
         # Rating allow half stars
