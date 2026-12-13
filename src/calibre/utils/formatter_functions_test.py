@@ -138,6 +138,23 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.ae(t("program: format_number('3.6', 'd')"), '')
         self.ae(t("program: format_number('3.6', '.2f')"), '3.60')
 
+    def test_format_duration_negative(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        self.ae(t("program: format_duration(1, '[h][m][s]')"), '1s')
+        self.ae(t("program: format_duration(-1, '[h][m][s]')"), '-1s')
+        self.ae(t("program: format_duration(-1, '[m][s]')"), '-1s')
+        self.ae(t("program: format_duration(-60, '[m][s]')"), '-1m 0s')
+        self.ae(t("program: format_duration(-3601, 'T: [H][M][S]')"), 'T: -1h 0m 1s')
+        self.ae(t("program: format_duration(-176420, '[h][m][s]', 'd')"), '-1h 0m 20s')
+        self.ae(t("program: format_duration(-0.4, '[m][s]')"), '0s')
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)

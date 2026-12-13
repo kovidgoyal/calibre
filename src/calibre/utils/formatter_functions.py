@@ -4356,6 +4356,10 @@ and seconds that will be produced by the template. It must be one of the value s
 This can be useful to truncate a value.
 
 ``format_duration(176420, '[h][m][s]', 'd')`` will return the value ``1h 0m 20s`` instead of ``49h 0m 20s``.
+
+If the value is negative then its absolute value is formatted and a minus sign
+is placed before the first value shown. For example,
+``format_duration(-3601, '[h][m][s]')`` returns ``-1h 0m 1s``.
 '''
         )
 
@@ -4379,12 +4383,19 @@ This can be useful to truncate a value.
                     raise ValueError(_('The {} format specifier is not valid').format(m.group()))
             largest_unit = 'smhdw'[highest_index]
 
-        int_val = remainder = round(float(value)) if value else 0
+        int_val = round(float(value)) if value else 0
+        # Decompose the absolute value and show the sign once, on the first
+        # displayed value. Negative values cannot be decomposed directly as
+        # divmod() would produce a mix of negative and positive units.
+        is_negative = int_val < 0
+        int_val = remainder = abs(int_val)
         weeks, remainder = divmod(remainder, 60 * 60 * 24 * 7) if largest_unit == 'w' else (-1, remainder)
         days, remainder = divmod(remainder, 60 * 60 * 24) if largest_unit in 'wd' else (-1, remainder)
         hours, remainder = divmod(remainder, 60 * 60) if largest_unit in 'wdh' else (-1, remainder)
         minutes, remainder = divmod(remainder, 60) if largest_unit in 'wdhm' else (-1, remainder)
         seconds = remainder
+
+        sign = '-' if is_negative else ''
 
         def repl(mo: Match[str]) -> str:
             fmt_char = mo.group(1)
@@ -4408,17 +4419,21 @@ This can be useful to truncate a value.
                         zero_suffix = one_suffix = more_suffix = '@@too many suffixes@@'
 
             def val_with_suffix(val: int, test_val: int) -> str:
+                nonlocal sign
                 match val:
                     case -1:
                         return ''
                     case 0 if fmt_char.islower() and int_val < test_val:
                         return ''
                     case 0:
-                        return str(val) + zero_suffix
+                        suffix = zero_suffix
                     case 1:
-                        return str(val) + one_suffix
+                        suffix = one_suffix
                     case _:
-                        return str(val) + more_suffix
+                        suffix = more_suffix
+                ans = sign + str(val) + suffix
+                sign = ''
+                return ans
 
             match fmt_char.lower():
                 case 'w':
