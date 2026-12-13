@@ -193,7 +193,12 @@ def compile_filename_pattern(pat: str) -> re.Pattern[str]:
         return regex.compile(pat, flags=regex.UNICODE | regex.VERSION0 | regex.FULLCASE)
 
 
-def metadata_from_filename(name: str | bytes, pat: re.Pattern[str] | None = None, fallback_pat: re.Pattern[str] | None = None) -> Metadata:
+def metadata_from_filename(
+    name: str | bytes, pat: re.Pattern[str] | None = None, fallback_pat: re.Pattern[str] | None = None, swap_author_names: bool | None = None
+) -> Metadata:
+    """If swap_author_names is None, the value from the preferences is used"""
+    if swap_author_names is None:
+        swap_author_names = bool(prefs['swap_author_names'])
     if isinstance(name, bytes):
         name = name.decode(filesystem_encoding, 'replace')
     name = name.rpartition('.')[0]
@@ -218,7 +223,7 @@ def metadata_from_filename(name: str | bytes, pat: re.Pattern[str] | None = None
             aus = string_to_authors(au)
             if aus:
                 mi.authors = aus
-                if prefs['swap_author_names'] and mi.authors:
+                if swap_author_names and mi.authors:
 
                     def swap(a: str) -> str:
                         if ',' in a:

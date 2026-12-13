@@ -110,6 +110,9 @@ class FilenamePattern(QWidget, Ui_Form):  # {{{
     def __init__(self, parent: QWidget | None) -> None:
         QWidget.__init__(self, parent)
         self.setupUi(self)
+        # Can be set to a function returning the current, possibly not yet
+        # saved, value of the swap author names setting for use when testing
+        self.get_swap_author_names: Callable[[], bool] | None = None
         try:
             self.help_label.setText(self.help_label.text() % localize_user_manual_link('https://manual.calibre-ebook.com/regexp.html'))
         except TypeError:
@@ -191,7 +194,8 @@ class FilenamePattern(QWidget, Ui_Form):  # {{{
         except Exception as err:
             error_dialog(self, _('Invalid regular expression'), _('Invalid regular expression: %s') % err).exec()
             return
-        mi = metadata_from_filename(fname, pat)
+        swap_author_names = None if self.get_swap_author_names is None else self.get_swap_author_names()
+        mi = metadata_from_filename(fname, pat, swap_author_names=swap_author_names)
         if mi.title:
             self.title.setText(mi.title)
         else:

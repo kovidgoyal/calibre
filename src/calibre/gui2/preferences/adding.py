@@ -48,6 +48,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         r('auto_convert_same_fmt', gprefs)
 
         self.filename_pattern = FilenamePattern(self)
+        self.filename_pattern.get_swap_author_names = self.opt_swap_author_names.isChecked
         mb_layout = QVBoxLayout(self.metadata_box)
         mb_layout.insertWidget(0, self.filename_pattern)
         self.filename_pattern.changed_signal.connect(self.changed_signal.emit)
