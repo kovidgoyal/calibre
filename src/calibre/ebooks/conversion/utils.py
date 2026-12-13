@@ -91,14 +91,13 @@ class HeuristicProcessor:
         span = match.group('span')
         self.found_indents = self.found_indents + 1
         if pstyle:
-            if pstyle.lower().find('style') != -1:
-                pstyle = re.sub(r'"$', '; text-indent:3%"', pstyle)
-            else:
+            pstyle, num = re.subn(r'''(\sstyle\s*=\s*(["']))(.*?)\2''', r'\1\3; text-indent:3%\2', pstyle, count=1, flags=re.IGNORECASE | re.DOTALL)
+            if not num:
                 pstyle = pstyle + ' style="text-indent:3%"'
             if not span:
-                return '<' + tag + ' ' + pstyle + '>'
+                return '<' + tag + pstyle + '>'
             else:
-                return '<' + tag + ' ' + pstyle + '>' + span
+                return '<' + tag + pstyle + '>' + span
         elif not span:
             return '<' + tag + ' style="text-indent:3%">'
         else:
@@ -566,7 +565,7 @@ class HeuristicProcessor:
         return html
 
     def fix_nbsp_indents(self, html: str) -> str:
-        txtindent = re.compile(r'<(?P<tagtype>p|div)(?P<formatting>[^>]*)>\s*(?P<span>(<span[^>]*>\s*)+)?\s*(\u00a0){2,}', re.IGNORECASE)
+        txtindent = re.compile(r'<(?P<tagtype>p|div)(?P<formatting>(?:\s[^>]*)?)>\s*(?P<span>(<span[^>]*>\s*)+)?\s*(\u00a0){2,}', re.IGNORECASE)
         html = txtindent.sub(self.insert_indent, html)
         if self.found_indents > 1:
             self.log.debug('replaced ' + str(self.found_indents) + ' nbsp indents with inline styles')
