@@ -66,7 +66,10 @@ dont_split_on_page_breaks = OptionRecommendation(
 )
 extract_to = OptionRecommendation(
     name='extract_to',
-    help=_('Extract the contents of the generated book to the specified folder. The contents of the folder are first deleted, so be careful.'),
+    help=_(
+        'Extract the contents of the generated book to the specified folder. The contents of the folder are first deleted, so be careful.'
+        ' If the path points to a file, the conversion fails without changing the file.'
+    ),
 )
 
 max_image_size_help = _(
@@ -249,6 +252,8 @@ class EPUBOutput(OutputFormatPlugin):
         oeb = oeb_book
         output_path = output
         self.log, self.opts, self.oeb = log, opts, oeb
+        if opts.extract_to is not None and os.path.exists(opts.extract_to) and not os.path.isdir(opts.extract_to):
+            raise NotADirectoryError(f'The path to extract the book to is not a folder: {opts.extract_to}')
 
         if self.opts.epub_inline_toc:
             from calibre.ebooks.mobi.writer8.toc import TOCAdder
@@ -363,10 +368,7 @@ class EPUBOutput(OutputFormatPlugin):
                 from calibre.utils.zipfile import ZipFile
 
                 if os.path.exists(opts.extract_to):
-                    if os.path.isdir(opts.extract_to):
-                        shutil.rmtree(opts.extract_to)
-                    else:
-                        os.remove(opts.extract_to)
+                    shutil.rmtree(opts.extract_to)
                 os.mkdir(opts.extract_to)
                 with ZipFile(output_path) as zf:
                     zf.extractall(path=opts.extract_to)
