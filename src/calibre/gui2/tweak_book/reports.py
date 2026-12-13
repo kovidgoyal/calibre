@@ -1012,7 +1012,7 @@ class CharsWidget(QWidget):
 
         self.summary = la = QLineEdit(self)
         la.setReadOnly(True)
-        la.setToolTip(_('All the characters in the book'))
+        la.setToolTip(_('All the characters in the book, except spaces and control characters'))
         l.addWidget(la)
         self.chars.restore_table('chars-table')
 
