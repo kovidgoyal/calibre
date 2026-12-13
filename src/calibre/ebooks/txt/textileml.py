@@ -447,7 +447,7 @@ class TextileMLizer(OEB2HTML):
                 txt = '%'
                 if self.opts.keep_links:
                     txt += self.check_id_tag(attribs)
-                    txt += self.check_styles(style)
+                txt += self.check_styles(style)
                 if txt != '%':
                     text.append(txt)
                     tags.append('%')
