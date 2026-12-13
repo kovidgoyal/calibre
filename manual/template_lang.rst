@@ -682,8 +682,8 @@ to construct some of the URLs. See :doc:`url_scheme` for details on the URLs ava
 
 * Open the notes associated with an author/series/etc. The syntax of the URL is::
 
-    calibre://book-details/Library_Name/Field_Name/id_Item_Id
-    calibre://book-details/Library_Name/Field_Name/hex_Hex_Encoded_Item_Name
+    calibre://show-note/Library_Name/Field_Name/id_Item_Id
+    calibre://show-note/Library_Name/Field_Name/hex_Hex_Encoded_Item_Name
 
   ``Field_Name`` is the lookup name of the field. If the field is a custom column then replace the ``#`` character
   with an underscore (``_``). ``Item_Id`` is the internal numeric ID of the value in the field. There isn't a template
