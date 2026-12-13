@@ -72,9 +72,21 @@ class POT(Command):  # {{{
         kw['cwd'] = kw.get('cwd', self.TRANSLATIONS)
         if hasattr(cmd, 'format'):
             cmd = shlex.split(cmd)
+        # Transifex servers sporadically fail with 5xx errors, which the tx
+        # client does not always retry, so retry commands that talk to the
+        # server. tx set only modifies the local config so is never retried.
+        num_attempts = 5 if is_ci and cmd[0] in ('push', 'pull') else 1
         cmd = [tx_exe()] + cmd
-        self.info(' '.join(cmd))
-        return subprocess.check_call(cmd, **kw)
+        for attempt in range(num_attempts):
+            self.info(' '.join(cmd))
+            try:
+                return subprocess.check_call(cmd, **kw)
+            except subprocess.CalledProcessError as err:
+                if attempt >= num_attempts - 1:
+                    raise
+                delay = 30 * (attempt + 1)
+                self.warn(f'tx failed with exit code {err.returncode}, retrying in {delay} seconds...')
+                time.sleep(delay)
 
     def git(self, cmd, **kw):
         kw['cwd'] = kw.get('cwd', self.TRANSLATIONS)
