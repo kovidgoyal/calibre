@@ -105,7 +105,10 @@ searching is not enabled for the library, enable it first with:
         '--include-snippets',
         default=False,
         action='store_true',
-        help=_('Include snippets of the text surrounding each match. Note that this makes searching much slower.'),
+        help=_(
+            'Include a short snippet of the text surrounding the matches for each matching book format. A snippet'
+            ' may not show every occurrence of the matched words in the format. Note that this makes searching much slower.'
+        ),
     )
     parser.add_option(
         '--match-start-marker',
