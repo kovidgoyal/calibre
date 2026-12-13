@@ -221,6 +221,12 @@ class CSSFlattener:
             if epub3_nav is not None and epub3_nav not in self.items:
                 self.items.append(epub3_nav)
 
+        # The margin properties on <body> that are set from the page margin conversion options
+        self.body_page_margins = {'margin-top', 'margin-bottom'}
+        if float(self.context.margin_left) >= 0:
+            self.body_page_margins.add('margin-left')
+        if float(self.context.margin_right) >= 0:
+            self.body_page_margins.add('margin-right')
         self.filter_css: frozenset[str] | set[str] = frozenset()
         if self.opts.filter_css:
             try:
@@ -342,6 +348,7 @@ class CSSFlattener:
                 body.set('style', html.attrib['style'] + ';' + b)
                 del html.attrib['style']
             bs = body.get('style', '').split(';')
+            # Note that any properties added here must also be added to self.body_page_margins
             bs.append('margin-top: 0pt')
             bs.append('margin-bottom: 0pt')
             if float(self.context.margin_left) >= 0:
@@ -596,6 +603,9 @@ class CSSFlattener:
 
         if cssdict:
             for x in self.filter_css:
+                if tag == 'body' and x in self.body_page_margins:
+                    # These are set from the page margins conversion options, not the source styles
+                    continue
                 popval = cssdict.pop(x, None)
                 if self.body_font_family and popval and x == 'font-family' and popval.partition(',')[0][1:-1] == self.body_font_family.partition(',')[0][1:-1]:
                     cssdict[x] = popval
