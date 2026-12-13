@@ -9,6 +9,7 @@ import time
 from collections import namedtuple
 from glob import glob
 from threading import Event
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Never
 from unittest import skipIf
 
@@ -407,6 +408,20 @@ class LoopTest(BaseTest):
         self.assertFalse(jm.cancelled_job_ids)
         jm.start_job('simple test', 'calibre.srv.jobs', 'sleep_test', args=(1.0,))
         jm.shutdown(), jm.wait_for_shutdown(monotonic() + 1)
+
+        # A max_job_time of zero means no limit
+        jm = JobsManager(O(1, 0), FakeLog())
+        job = SimpleNamespace(done=False, abort_event=Event(), start_time=monotonic() - 1000)
+        jm.jobs[0] = job  # type: ignore[assignment]
+        jm.update_max_block()
+        self.assertIsNone(jm.max_block)
+        jm.abort_hanging_jobs()
+        self.assertFalse(job.abort_event.is_set())
+        jm.max_job_time = 60
+        jm.update_max_block()
+        self.assertEqual(jm.max_block, 0)
+        jm.abort_hanging_jobs()
+        self.assertTrue(job.abort_event.is_set())
 
 
 def find_tests() -> unittest.TestSuite:

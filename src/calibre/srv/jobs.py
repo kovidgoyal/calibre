@@ -245,6 +245,9 @@ class JobsManager:
     def update_max_block(self) -> None:
         with self.lock:
             mb: float | None = None
+            if self.max_job_time <= 0:  # no limit on job run time
+                self.max_block = mb
+                return
             now = monotonic()
             for job in self.jobs.values():
                 if not job.done and not job.abort_event.is_set():
@@ -259,6 +262,8 @@ class JobsManager:
             self.max_block = mb
 
     def abort_hanging_jobs(self) -> None:
+        if self.max_job_time <= 0:  # no limit on job run time
+            return
         now = monotonic()
         found = False
         for job in self.jobs.values():
