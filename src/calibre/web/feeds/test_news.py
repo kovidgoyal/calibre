@@ -10,7 +10,7 @@ from calibre.customize.ui import output_profiles
 from calibre.ebooks.conversion.plumber import Plumber, create_oebbook
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.logging import Log
-from calibre.web.feeds import Feed, feed_from_xml
+from calibre.web.feeds import Feed, feed_from_xml, feeds_from_index
 from calibre.web.feeds.news import BasicNewsRecipe
 
 
@@ -125,6 +125,21 @@ class TestRecipeDownload(unittest.TestCase):
         opts.recipe_specific_option = ['edition:2030-11-30']
         Recipe(opts, Log(level=Log.ERROR), lambda *a: None)  # ty: ignore[invalid-argument-type]
         self.assertEqual(seen, ['current', '2030-11-30'])
+
+    def test_remove_duplicate_articles(self) -> None:
+        class Recipe(BasicNewsRecipe):
+            title = 'Duplicates'
+            ignore_duplicate_articles = {'title', 'url'}
+
+        recipe = Recipe(Options(), Log(level=Log.ERROR), lambda *a: None)  # ty: ignore[invalid-argument-type]
+        u = 'https://example.invalid/'
+        index = [
+            ('A', [dict(title='Budget', url=u + '1'), dict(title='Budget', url=u + '2'), dict(title='Other', url=u + '1')]),
+            ('B', [dict(title='Markets', url=u + '2'), dict(title='Other', url=u + '3')]),
+        ]
+        feeds = recipe.remove_duplicate_articles(feeds_from_index(index, oldest_article=0))
+        # A discarded duplicate must not cause later articles to be discarded
+        self.assertEqual([[(a.title, a.url) for a in f] for f in feeds], [[('Budget', u + '1')], [('Markets', u + '2'), ('Other', u + '3')]])
 
 
 def find_tests() -> unittest.TestSuite:

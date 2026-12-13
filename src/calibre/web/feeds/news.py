@@ -410,7 +410,8 @@ class BasicNewsRecipe(Recipe):
 
     #: Ignore duplicate articles, both within a single section and across sections.
     #: A duplicate article is an article that has the same title and/or URL. Only the
-    #: first occurrence of an article is kept. If different articles can share a
+    #: first occurrence of an article is kept and each article is compared only
+    #: with the articles that have been kept. If different articles can share a
     #: title, use ``{'url'}`` to compare only URLs.
     #: To ignore articles with the same title, set this to::
     #:
@@ -1450,14 +1451,14 @@ class BasicNewsRecipe(Recipe):
         remove = []
         for f in feeds:
             for article in f:
-                for key in self.ignore_duplicate_articles or ():
-                    val = getattr(article, key)
-                    seen = seen_keys[key]
-                    if val:
-                        if val in seen:
-                            remove.append((f, article))
-                        else:
-                            seen.add(val)
+                keys = [(key, val) for key in self.ignore_duplicate_articles or () if (val := getattr(article, key))]
+                if any(val in seen_keys[key] for key, val in keys):
+                    remove.append((f, article))
+                else:
+                    # Only kept articles are recorded, so that a discarded
+                    # duplicate cannot cause later articles to be discarded
+                    for key, val in keys:
+                        seen_keys[key].add(val)
 
         for feed, article in remove:
             self.log.debug(f'Removing duplicate article: {article.title} from section: {feed.title}')
