@@ -284,6 +284,22 @@ class PolishActionsTest(BaseTest):
         c = self.create_epub([cmi('a.html', html('<p><img src="i.png" alt="a"/><img src="i.png" alt="b"/></p>')), cmi('i.png', b'')])
         self.assertEqual([len(i.usage) for i in images_data(c)], [2])
 
+    def test_remove_embedded_tts(self) -> None:
+        from calibre.ebooks.oeb.polish.tts import remove_embedded_tts
+
+        smil = (
+            '<smil xmlns="http://www.w3.org/ns/SMIL" version="3.0"><body>'
+            '<par><text src="a.html#x"/><audio src="a.mp3"/><audio src="b.mp3"/></par></body></smil>'
+        )
+        c = self.create_epub([cmi('a.html', html('<p id="x">x</p><audio src="b.mp3"/>')), cmi('s.smil'), cmi('a.mp3'), cmi('b.mp3')])
+        with c.open('s.smil', 'wb') as f:
+            f.write(smil.encode())
+        item = c.manifest_items[0]
+        item.set('media-overlay', c.manifest_items[1].get('id', ''))
+        remove_embedded_tts(c)
+        # Audio still used by the <audio> element is kept
+        self.assertEqual([c.has_name(x) for x in ('s.smil', 'a.mp3', 'b.mp3')], [False, False, True])
+
     def test_spell_replace_word_in_escaped_html(self) -> None:
         from calibre.ebooks.oeb.polish.container import OPF_NAMESPACES
         from calibre.ebooks.oeb.polish.spell import get_all_words, replace_word

@@ -524,6 +524,11 @@ def remove_embedded_tts(container: Container) -> None:
                         aname = cast('str', container.href_to_name(ahref, smil_name))
                         media_files.add(aname)
                     container.remove_from_xml(smil_item)
+    # Do not remove audio that is still used, for example by <audio> elements
+    for name, mt in container.mime_map.items():
+        if mt in OEB_DOCS:
+            for href in container.iterlinks(name, get_line_numbers=False):
+                media_files.discard(container.href_to_name(href, name) or '')
     for aname in media_files:
         container.remove_item(aname)
     container.dirty(container.opf_name)
