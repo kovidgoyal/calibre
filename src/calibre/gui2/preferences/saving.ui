@@ -59,7 +59,11 @@
     </widget>
    </item>
    <item row="7" column="1">
-    <widget class="QLineEdit" name="opt_formats"/>
+    <widget class="QLineEdit" name="opt_formats">
+     <property name="toolTip">
+      <string>Comma separated list of formats to save for each book. By default all available formats are saved. No conversion is done. If a book has none of the specified formats, it is skipped entirely, including its cover, metadata and extra files.</string>
+     </property>
+    </widget>
    </item>
    <item row="6" column="0">
     <widget class="QLabel" name="label_2">
