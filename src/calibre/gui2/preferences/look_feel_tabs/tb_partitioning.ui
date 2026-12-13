@@ -27,7 +27,9 @@
 there are more items than the limit. Select by first
 letter to see an A, B, C list. Choose partitioned to
 have a list of fixed-sized groups. Set to disabled
-if you never want subcategories&lt;/p&gt;</string>
+if you never want subcategories. Note that by first letter is only
+used when sorting by name. When sorting by number of books or average
+rating, partitioned is always used.&lt;/p&gt;</string>
          </property>
         </widget>
        </item>
@@ -67,7 +69,8 @@ not set to first letter, this value is ignored. Set to zero to disable.&lt;/p&gt
         <widget class="QSpinBox" name="opt_tags_browser_collapse_at">
          <property name="toolTip">
           <string>&lt;p&gt;If a Tag browser category has more than this number of items, it is divided
-up into subcategories. If the partition method is set to disable, this value is ignored.&lt;/p&gt;</string>
+up into subcategories. If the partition method is set to disable, this value is ignored.
+Set to zero to disable partitioning.&lt;/p&gt;</string>
          </property>
          <property name="maximum">
           <number>10000</number>
