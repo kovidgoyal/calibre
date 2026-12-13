@@ -90,7 +90,7 @@ class FetchNewsAction(InterfaceAction):
             keep_issues = 0
         if keep_issues > 0:
             ids_with_tag = sorted(
-                self.gui.current_db.tags_older_than(arg['title'], None, must_have_tag=_('News')),
+                self.gui.current_db.tags_older_than(arg['title'], None, must_have_tag=_('News'), must_have_authors=['calibre']),
                 reverse=True,
             )
             ids_to_delete = ids_with_tag[keep_issues:]
