@@ -9,7 +9,9 @@ For usage information run the script.
 
 import os
 import sys
+import tempfile
 import time
+from contextlib import suppress
 from optparse import OptionParser
 from typing import TYPE_CHECKING
 
@@ -19,6 +21,7 @@ from calibre.devices.errors import ArgumentError, DeviceError, DeviceLocked
 from calibre.devices.scanner import DeviceScanner
 from calibre.devices.usbms.cli import CLI
 from calibre.utils.config import device_prefs
+from calibre.utils.filenames import atomic_rename
 from polyglot.io import PolyglotStringIO
 
 if TYPE_CHECKING:
@@ -348,15 +351,29 @@ def main() -> int:
                 path = path.removesuffix('/')
                 if os.path.isdir(outfile):
                     outfile = os.path.join(outfile, path[path.rfind('/') + 1 :])
+                if not options.force and os.path.lexists(outfile):
+                    print(f'File already exists: {outfile}. Use --force to overwrite it.', file=sys.stderr)
+                    return 1
+                # Download to a temporary file and only move it into place once
+                # the transfer succeeds so that a failed transfer does not
+                # damage an existing file.
                 try:
-                    outfile = open(outfile, 'wb')  # ruff: ignore[open-file-without-context-manager]
+                    tf = tempfile.NamedTemporaryFile(  # ruff: ignore[open-file-without-context-manager]
+                        dir=os.path.dirname(os.path.abspath(outfile)), prefix='.ebook-device-', suffix='.tmp', delete=False
+                    )
                 except OSError as e:
                     print(e, file=sys.stderr)
                     parser.print_help()
                     return 1
-                dev.get_file(path, outfile)
-                fsync(outfile)
-                outfile.close()
+                try:
+                    with tf:
+                        dev.get_file(path, tf)
+                        fsync(tf)
+                    atomic_rename(tf.name, outfile)
+                except BaseException:
+                    with suppress(OSError):
+                        os.remove(tf.name)
+                    raise
             elif args[1].startswith('dev:'):
                 try:
                     infile = open(args[0], 'rb')  # ruff: ignore[open-file-without-context-manager]
