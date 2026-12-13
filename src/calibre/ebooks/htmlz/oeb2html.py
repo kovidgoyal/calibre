@@ -10,7 +10,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 from urllib.parse import urldefrag
 
-from kgcss import Stylesheet, replace_urls
+from kgcss import Stylesheet, parse_style, replace_urls
 from lxml import etree, html
 
 from calibre import prepare_string_for_xml
@@ -20,6 +20,7 @@ from calibre.utils.localization import _
 from calibre.utils.logging import default_log
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from lxml.etree import _Element
@@ -136,14 +137,17 @@ class OEB2HTML:
     def rewrite_link(self, url: str, page: Manifest.Item | None = None) -> str:
         if not page:
             return url
-        abs_url = page.abshref(urlnormalize(url))
+        return self.map_absolute_link(page.abshref(urlnormalize(url))) or url
+
+    def map_absolute_link(self, abs_url: str) -> str:
+        """Map a URL relative to the root of the book to its location in the output, returning an empty string if it is not a known resource"""
         if abs_url in self.images:
             return f'images/{self.images[abs_url]}'
         if abs_url in self.links:
             return self.links[abs_url]
         if abs_url in self.fonts:
             return f'fonts/{self.fonts[abs_url]}'
-        return url
+        return ''
 
     def rewrite_ids(self, root: _Element, page: Manifest.Item) -> None:
         for el in root.iter():
@@ -166,6 +170,15 @@ class OEB2HTML:
                 replace_urls(sheet, partial(self.rewrite_link, page=item))
                 css += sheet.css_text + '\n\n'
         return css
+
+    def rewrite_style_urls(self, style_text: str) -> str:
+        # The stylizer has already made the URLs in computed styles relative to
+        # the root of the book
+        if 'url(' not in style_text:
+            return style_text
+        decl = parse_style(style_text)
+        replace_urls(decl, lambda url: self.map_absolute_link(urlnormalize(url)) or url)
+        return '; '.join(prop.css_text.rstrip(';') for prop in decl)
 
     def prepare_string_for_html(self, raw: str) -> str:
         raw = prepare_string_for_xml(raw)
@@ -288,8 +301,7 @@ class OEB2HTMLInlineCSSizer(OEB2HTML):
         tag = barename(elem.tag)
         attribs = elem.attrib
 
-        style_a = f'{style}'
-        style_a = style_a or ''
+        style_a = self.rewrite_style_urls(f'{style}')
         if tag == 'body':
             # Change the body to a div so we can merge multiple files.
             tag = 'div'
@@ -460,3 +472,22 @@ def oeb2html_class_css(oeb_book: OEBBook, log: Log, opts: Values) -> tuple[str, 
     html = izer.oeb2html(oeb_book, opts)
     images = izer.images
     return html, images
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class OEB2HTMLTest(unittest.TestCase):
+        def test_inline_style_urls(self) -> None:
+            c = OEB2HTMLInlineCSSizer()
+            c.images = {'OEBPS/img/art.png': '000000.png'}
+            c.fonts = {'fonts/f.ttf': '000000.ttf'}
+            self.assertEqual(c.rewrite_style_urls('display: block'), 'display: block')
+            self.assertEqual(
+                c.rewrite_style_urls('background-image: url(OEBPS/img/art.png); display: block'),
+                'background-image: url(images/000000.png); display: block',
+            )
+            self.assertEqual(c.rewrite_style_urls('src: url(fonts/f.ttf)'), 'src: url(fonts/000000.ttf)')
+            self.assertEqual(c.rewrite_style_urls('background-image: url(missing.png)'), 'background-image: url(missing.png)')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(OEB2HTMLTest)
