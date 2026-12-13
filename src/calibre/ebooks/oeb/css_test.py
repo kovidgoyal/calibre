@@ -394,6 +394,16 @@ class ConversionTest(unittest.TestCase):
         prop = self.flattened_css(css, '<p>a</p>', [('disable_font_rescaling', True, 1)], renderer_base_font_size=15)
         self.assertEqual(prop('a', 'line-height'), '14pt')
 
+    def test_line_height_without_rescaling(self) -> None:
+        # The em line height must be relative to the font size of the element,
+        # which is not changed when font rescaling is disabled
+        css = 'body { font-size: 10pt } .a { font-size: 20pt } .c { font-size: 5pt }'
+        body = '<p class="a">a</p><p>b</p><p class="c">c</p>'
+        prop = self.flattened_css(css, body, [('disable_font_rescaling', True, 1), ('minimum_line_height', 0, 1), ('line_height', 18, 1)])
+        self.assertEqual(prop('a', 'line-height'), '0.9em')
+        self.assertEqual(prop('b', 'line-height'), '1.8em')
+        self.assertEqual(prop('c', 'line-height'), '3.6em')
+
     def test_inherited_line_height(self) -> None:
         # Unitless line heights are inherited as is, so are relative to the
         # font size of the element and must not be reduced to the minimum

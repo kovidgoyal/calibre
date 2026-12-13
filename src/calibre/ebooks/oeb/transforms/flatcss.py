@@ -663,7 +663,10 @@ class CSSFlattener:
             if 'vertical-align' in cssdict and cssdict['vertical-align'] == 'sup':
                 cssdict['vertical-align'] = 'super'
         if self.lineh and 'line-height' not in cssdict and tag != 'html':
-            lineh = self.lineh / (psize * self.render_scale)
+            # em units are relative to the font size of the element itself. When
+            # font rescaling is disabled, psize is not updated to the font size of this element.
+            lh_fsize = fsize if self.context.disable_font_rescaling and isinstance(fsize, (int, float)) and fsize > 0 else psize
+            lineh = self.lineh / (lh_fsize * self.render_scale)
             cssdict['line-height'] = f'{lineh:0.5f}em'
 
         if (self.context.remove_paragraph_spacing or self.context.insert_blank_line) and tag in ('p', 'div'):
