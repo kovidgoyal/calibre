@@ -66,11 +66,18 @@ def matcher(rule: Rule, separator: str = ',') -> Matcher:
 
 def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str = ',') -> list[str]:
     ans: list[str] = []
-    tags: deque[str] = deque()
-    tags.append(tag)
-    maxiter = 20
+    # Each pending tag is stored with the number of rule applications that
+    # produced it, so that the limit guarding against recursive rules applies
+    # to each chain of replacements separately. The total number of tags
+    # processed is also limited to guard against rules that multiply tags.
+    tags: deque[tuple[str, int]] = deque()
+    tags.append((tag, 0))
+    max_depth, maxiter = 20, 1000
     while tags and maxiter > 0:
-        tag = tags.popleft()
+        tag, depth = tags.popleft()
+        if depth >= max_depth:
+            ans.append(tag)
+            continue
         ltag = icu_lower(tag)
         maxiter -= 1
         for rule, matches in rules:
@@ -96,13 +103,13 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                                     self_added = True
                             else:
                                 replacement_tags.append(rtag)
-                        tags.extendleft(reversed(replacement_tags))
+                        tags.extendleft((x, depth + 1) for x in reversed(replacement_tags))
                     else:
                         if icu_lower(tag) == ltag:
                             # Case change or self replacement
                             ans.append(tag)
                             break
-                        tags.appendleft(tag)
+                        tags.appendleft((tag, depth + 1))
                     break
                 if ac == 'capitalize':
                     ans.append(tag.capitalize())
@@ -124,12 +131,12 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                         if stags[0] == tag:
                             ans.append(tag)
                         else:
-                            tags.extendleft(reversed(stags))
+                            tags.extendleft((x, depth + 1) for x in reversed(stags))
                     break
         else:  # no rule matched, default keep
             ans.append(tag)
 
-    ans.extend(tags)
+    ans.extend(t for t, d in tags)
     return ans
 
 
@@ -198,6 +205,11 @@ def find_tests() -> unittest.TestSuite:
             run(rule('split', '/', '/', 'has'), '/a/', 'a')
             run(rule('split', 'a,b', '/'), 'a,b', 'a,b')
             run(rule('split', 'a b', ' ', 'has'), 'a b', 'a,b')
+            stags = list('abcdefghijklmnopqrs')
+            split_remove = [rule('split', '/', '/', 'has'), rule('remove', 'obsolete')]
+            for t in (stags[:-1] + ['obsolete'], stags + ['obsolete'], ['obsolete'] + stags):
+                run(split_remove, '/'.join(t), ','.join(x for x in t if x != 'obsolete'))
+            run(rule('replace', '(.+)', r'\g<1>x', 'matches'), 'a', 'a' + 'x' * 20)
             run(rule('upper', 'a, b, c'), 'a, b, c', 'A, B, C', sep='')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestTagMapper)
