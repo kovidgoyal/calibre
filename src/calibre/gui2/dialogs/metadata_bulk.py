@@ -805,7 +805,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
                 b.setIcon(QIcon.ic('clear_left.png')),
                 b.setToolTip(_('Clear the rules')),
             )
-            for b in (self.button_clear_tags_rules, self.button_clear_authors_rules, self.button_clear_publishers_rules)
+            for b in (self.button_clear_tags_rules, self.button_clear_authors_rules, self.button_clear_publishers_rules, self.button_clear_series_rules)
         )
         self.update_transform_labels()
         if starting_tab < 0:
