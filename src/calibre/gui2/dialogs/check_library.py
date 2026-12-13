@@ -249,6 +249,12 @@ class CheckLibraryDialog(QDialog):
         missing.</li>
         <li><b>Cover files not in database</b>: These are books that have
         cover files but are marked as not having covers in the database.</li>
+        <li><b>Malformed formats</b>: These are book format files whose names
+        differ only in capitalization from the names recorded in the
+        database.</li>
+        <li><b>Malformed book paths</b>: These are book folders that have a
+        recognized book id, but are not at the location recorded in the
+        database, and that location does not exist.</li>
         <li><b>Folder raising exception</b>: These represent folders in the
         calibre library that could not be processed/understood by this
         tool.</li>
@@ -260,8 +266,8 @@ class CheckLibraryDialog(QDialog):
         have no entries in the database. Check the box next to the item you want
         to delete. Use with caution.</p>
 
-        <p><i>Fix marked</i> is applicable only to covers and missing formats
-        (the three lines marked 'fixable'). In the case of missing cover files,
+        <p><i>Fix marked</i> is applicable only to the lines marked
+        'fixable'. In the case of missing cover files,
         checking the fixable box and pushing this button will tell calibre that
         there is no cover for all of the books listed. Use this option if you
         are not going to restore the covers from a backup. In the case of extra
@@ -270,7 +276,12 @@ class CheckLibraryDialog(QDialog):
         listed. Use this when you are not going to delete the file(s). In the
         case of missing formats, checking the fixable box and pushing this
         button will tell calibre that the formats are really gone. Use this if
-        you are not going to restore the formats from a backup.</p>
+        you are not going to restore the formats from a backup. In the case
+        of malformed formats, checking the fixable box and pushing this button
+        will rename the format files to the names recorded in the database.
+        In the case of malformed book paths, checking the fixable box and
+        pushing this button will move the book folders to the locations
+        recorded in the database.</p>
 
         ''')
         )
