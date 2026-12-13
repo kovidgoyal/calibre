@@ -375,7 +375,8 @@ class CreateCustomColumn(QDialog):
             _(
                 "Show check marks in the GUI. Values of 'yes', 'checked', and 'true'\n"
                 "will show a green check. Values of 'no', 'unchecked', and 'false' will show a red X.\n"
-                "Everything else will show nothing. Note that the values of 'true' and 'false' don't\n"
+                "An integer shows a red X if it is zero and a green check otherwise. Any other\n"
+                "value is shown as text, without an icon. Note that the values of 'true' and 'false' don't\n"
                 "follow calibre's language settings and are always in English."
             )
         )
