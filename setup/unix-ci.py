@@ -6,6 +6,7 @@ import glob
 import io
 import lzma
 import os
+import platform
 import shlex
 import subprocess
 import sys
@@ -355,6 +356,11 @@ username = api
         os.environ['TX'] = os.path.abspath('tx')
         run(sys.executable, 'setup.py', 'pot', timeout=30 * 60)
     elif action == 'browser-deps':
+        if iswindows and platform.machine().lower() == 'arm64':
+            # The browser tests are not run on Windows ARM64, see
+            # skip_camoufox_tests in src/calibre/utils/run_tests.py
+            print('Skipping download of browser automation dependencies on Windows ARM64', flush=True)
+            return
         runtime_env()
         # Hundreds of megabytes of browser, so allow plenty of time for it
         run_python('setup.py browser_deps', timeout=1800, print_crash_reports=False)
