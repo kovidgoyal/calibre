@@ -801,6 +801,7 @@ add_extra_css(def ():
     ans += build_rule(qsel + ' .title > button:focus-visible', box_shadow='none')
     ans += build_rule(qsel + ' .title:has(> button:focus-visible)', box_shadow='var(--calibre-focus-ring)', border_radius='4px')
     ans += build_rule(qsel + ' .title-row', display='flex', align_items='center', justify_content='space-between')
+    ans += build_rule(qsel + ' .unanchored', font_style='italic', font_size='smaller', margin_top='0.5ex', color=get_color('window-error-foreground'))
     current = qsel + '.current'
     ans += build_rule(current + ' .title', font_weight='bold', font_size='larger')
     ans += build_rule(current + ' .notes', display='block')
@@ -986,7 +987,11 @@ def delete_selection(annotations_manager, view):
     )
 
 
-def highlight_entry(h, onclick, view, hide_panel):
+def unanchored_highlight_message():
+    return _('The highlighted text was not found in the book, it may have been changed by editing the book')
+
+
+def highlight_entry(h, onclick, view, hide_panel, is_unanchored):
     def action(func, ev):
         ev.stopPropagation(), ev.preventDefault()
         onclick(func)
@@ -1025,6 +1030,8 @@ def highlight_entry(h, onclick, view, hide_panel):
         ),
         E.div(class_='notes', id=notes_id)
     )
+    if is_unanchored:
+        ans.querySelector('.title-row').after(E.div(class_='unanchored', unanchored_highlight_message()))
     if h.notes:
         render_notes(h.notes, ans.querySelector('.notes'), True)
     ans.dataset.notes = h.notes or ''
@@ -1126,5 +1133,6 @@ def create_highlights_panel(annotations_manager, hide_panel, book, container, on
         c.appendChild(g)
         ic = g.lastChild
         for h in highlights:
-            ic.appendChild(highlight_entry(h, onclick, annotations_manager.view, hide_panel))
+            ic.appendChild(highlight_entry(
+                h, onclick, annotations_manager.view, hide_panel, annotations_manager.is_highlight_unanchored(h.uuid)))
             # }}}

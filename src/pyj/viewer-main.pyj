@@ -573,6 +573,8 @@ if window is window.top:
     ui_operations.annots_changed = def (amap):
         if amap.highlight:
             to_python.highlights_changed(amap.highlight)
+    ui_operations.highlights_unanchored = def (uuids):
+        to_python.highlights_unanchored(uuids)
     ui_operations.speak_simple_text = def (text):
         to_python.speak_simple_text(text)
     ui_operations.tts = def (action, data):

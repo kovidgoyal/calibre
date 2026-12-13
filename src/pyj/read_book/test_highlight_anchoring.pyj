@@ -1,0 +1,127 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+from __python__ import bound_methods, hash_literals
+
+from elementmaker import E
+
+from read_book.annotations import AnnotationsManager
+from read_book.cfi import cfi_for_selection, range_from_cfi
+from read_book.globals import ui_operations
+from read_book.highlight_anchoring import find_text_occurrences, range_matches_text, reanchor_highlights
+from testing import assert_equal, assert_true, test
+
+
+def range_over_text(node, start, end):
+    r = document.createRange()
+    r.setStart(node, start)
+    r.setEnd(node, end)
+    return r
+
+
+def with_content(content, proceed):
+    container = E.div(*content)
+    document.body.appendChild(container)
+    try:
+        proceed(container)
+    finally:
+        container.remove()
+
+
+@test
+def highlight_text_matching():
+    assert_equal(find_text_occurrences('Quick  brown\nfox', 'the quick brown fox, the QUICK\nBROWN fox'), [[4, 19], [25, 40]])
+    # Whitespace from block boundaries in the highlighted text need not exist in the DOM text
+    assert_equal(find_text_occurrences('end.\n\nStart', 'the end.Start'), [[4, 13]])
+    assert_equal(find_text_occurrences('a.b (c)', 'axb (c) a.b (c)'), [[8, 15]])
+    assert_equal(find_text_occurrences('  ', 'some text'), [])
+    assert_equal(find_text_occurrences('missing', 'some text'), [])
+
+    def run(container):
+        p = container.firstChild
+        # Hidden text is not part of the stored highlighted text
+        r = document.createRange()
+        r.selectNodeContents(p)
+        assert_true(range_matches_text(r, 'Alpha beta'))
+        assert_true(not range_matches_text(r, 'Alpha HIDDEN beta'))
+
+    with_content([E.p('Alpha ', E.span('HIDDEN', style='display:none'), 'beta')], run)
+
+
+@test
+def highlight_reanchoring():
+    def run(container):
+        p = container.firstChild
+        text = p.firstChild
+        start = text.nodeValue.indexOf('quick')
+        good = cfi_for_selection(range_over_text(text, start, start + 'quick brown'.length))
+        assert_true(range_matches_text(range_from_cfi(good.start, good.end), 'quick\nbrown'))
+
+        # A CFI that has shifted because text before it was edited
+        stale = cfi_for_selection(range_over_text(text, start - 3, start - 3 + 'quick brown'.length))
+        h = {'uuid': 'x', 'highlighted_text': 'Quick Brown', 'start_cfi': stale.start, 'end_cfi': stale.end}
+        assert_true(not range_matches_text(range_from_cfi(h.start_cfi, h.end_cfi), h.highlighted_text))
+        assert_equal(reanchor_highlights([h], []), {'x': good})
+
+        # Text spanning several nodes, including an existing highlight wrapper
+        # and ending at the end of the document
+        multi = {'uuid': 'm', 'highlighted_text': 'one two three'}
+        b = reanchor_highlights([multi], []).m
+        r = range_from_cfi(b.start, b.end)
+        assert_equal(r.toString(), 'one two three')
+
+        # Text that no longer exists is not re-anchored
+        assert_equal(reanchor_highlights([{'uuid': 'y', 'highlighted_text': 'slow red fox'}], []), {})
+        # Text covered by a correctly anchored highlight is not re-anchored
+        covering = range_over_text(text, start + 2, start + 4)
+        assert_equal(reanchor_highlights([h], [covering]), {})
+        # Two misplaced highlights with the same text cannot both use it
+        h2 = {'uuid': 'z', 'highlighted_text': 'quick brown'}
+        assert_equal(Object.keys(reanchor_highlights([h, h2], [])), ['x'])
+        # Ambiguous text is not re-anchored
+        container.appendChild(E.p('The quick brown fox again.'))
+        assert_equal(reanchor_highlights([h], []), {})
+
+    with_content([
+        E.p('A typo fixed here. The quick brown fox jumps.'),
+        E.p('one ', E.span('two', data_calibre_range_wrapper='1'), E.em(' three')),
+    ], run)
+
+
+@test
+def highlight_anchor_updates():
+    old = {'uuid': 'a', 'start_cfi': '/2/4/2:1', 'end_cfi': '/2/4/2:5', 'timestamp': '2020', 'highlighted_text': 'abcd'}
+    other = {'uuid': 'b', 'start_cfi': '/2/4/4:1', 'end_cfi': '/2/4/4:5', 'timestamp': '2020', 'highlighted_text': 'efgh'}
+    synced, flags = [], []
+    orig_changed, orig_unanchored = ui_operations.annots_changed, ui_operations.highlights_unanchored
+
+    def annots_changed(amap):
+        synced.push(amap)
+
+    def highlights_unanchored(uuids):
+        flags.push(uuids)
+
+    ui_operations.annots_changed, ui_operations.highlights_unanchored = annots_changed, highlights_unanchored
+    try:
+        am = AnnotationsManager({})
+        am.set_highlights([old, other])
+        moved = {
+            'uuid': 'a', 'start_cfi': '/2/4/2:2', 'end_cfi': '/2/4/2:6', 'old_start_cfi': '/2/4/2:1', 'old_end_cfi': '/2/4/2:5',
+            'toc_family_titles': ['Chapter']}
+        assert_true(am.update_highlight_anchors(['a', 'b'], [moved], ['b']))
+        assert_equal([old.start_cfi, old.end_cfi, old.toc_family_titles], ['/2/4/2:2', '/2/4/2:6', ['Chapter']])
+        assert_true(old.timestamp is not '2020')
+        assert_equal(synced.length, 1)
+        assert_true(am.is_highlight_unanchored('b'))
+        assert_equal(flags, [['b']])
+        # An update computed from stale data is ignored
+        assert_true(not am.update_highlight_anchors(['a'], [moved], []))
+        assert_equal(old.start_cfi, '/2/4/2:2')
+        # Checking again without problems clears the flag
+        am.update_highlight_anchors(['b'], [], [])
+        assert_true(not am.is_highlight_unanchored('b'))
+        assert_equal(flags, [['b'], []])
+        am.update_highlight_anchors([], [], ['b'])
+        am.clear_unanchored_highlights()
+        assert_equal(flags[-1], [])
+    finally:
+        ui_operations.annots_changed, ui_operations.highlights_unanchored = orig_changed, orig_unanchored

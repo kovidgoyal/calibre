@@ -1,0 +1,142 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+from __python__ import bound_methods, hash_literals
+
+from read_book.cfi import cfi_for_selection, range_from_cfi
+from read_book.find import build_text_map, get_occurrence_data
+
+# Detect highlights whose stored CFIs no longer point at the text that was
+# highlighted, typically because the book was edited after the highlight was
+# created, and try to re-anchor them to the same text in the same file.
+
+regex_special_chars = /[.*+?^${}()|[\]\\]/g
+whitespace_pat = /\s+/
+
+
+def normalized_text(text):
+    # Whitespace and case are ignored as they can differ between the text as
+    # stored for a highlight and the text in the DOM
+    return (text or '').replace(/\s+/g, '').toLowerCase()
+
+
+def rendered_text(r):
+    # The text stored for a highlight comes from Selection.toString(), which
+    # omits hidden text and applies CSS text-transform, unlike
+    # Range.toString(), so use the same serializer for comparisons.
+    sel = window.getSelection()
+    saved = [sel.getRangeAt(i) for i in range(sel.rangeCount)]
+    try:
+        sel.removeAllRanges()
+        sel.addRange(r)
+        text = sel.toString()
+    finally:
+        sel.removeAllRanges()
+        for x in saved:
+            sel.addRange(x)
+    # Selection.toString() is empty when the document is not rendered
+    return text or r.toString()
+
+
+def range_matches_text(r, text):
+    expected = normalized_text(text)
+    return expected.length > 0 and normalized_text(rendered_text(r)) is expected
+
+
+def range_intersects_math(r):
+    # MathML is rendered by MathJax only after highlights are applied, so the
+    # text of highlights containing math cannot be checked
+    for m in document.getElementsByTagNameNS('*', 'math'):
+        if r.intersectsNode(m):
+            return True
+    return False
+
+
+def regex_for_text(text):
+    parts = [x.replace(regex_special_chars, '\\$&') for x in (text or '').split(whitespace_pat) if x]
+    if not parts.length:
+        return None
+    # Whitespace in the highlighted text may correspond to arbitrary or even
+    # no whitespace in the DOM text, for example at block boundaries.
+    return RegExp(parts.join('\\s*'), 'giu')
+
+
+def find_text_occurrences(text, flat_text):
+    pat = regex_for_text(text)
+    ans = []
+    m = None
+    if pat:
+        for v'm of flat_text.matchAll(pat)':
+            if m[0].length:
+                ans.push(v'[m.index, m.index + m[0].length]')
+    return ans
+
+
+def range_for_occurrence(text_map, start, end):
+    node_list = text_map.node_list
+    occ = get_occurrence_data(node_list, start, end)
+    if occ:
+        r = document.createRange()
+        r.setStart(occ.start_node, occ.start_offset)
+        r.setEnd(occ.end_node, occ.end_offset)
+        return r
+    if end > start:
+        # The occurrence ends at the end of the last text node so there is no
+        # node containing the end index, use the position after the last
+        # character instead.
+        occ = get_occurrence_data(node_list, start, end - 1)
+        if occ:
+            r = document.createRange()
+            r.setStart(occ.start_node, occ.start_offset)
+            r.setEnd(occ.end_node, occ.end_offset + 1)
+            return r
+
+
+def span_for_range(text_map, r):
+    # The [start, end) offsets in the flat text covered by the range r
+    start = end = None
+    for entry in text_map.node_list:
+        if not r.intersectsNode(entry.node):
+            continue
+        if start is None:
+            start = entry.offset + (r.startOffset if entry.node is r.startContainer else 0)
+        end = entry.offset + (r.endOffset if entry.node is r.endContainer else entry.length)
+    if start is not None and end > start:
+        return v'[start, end]'
+
+
+def spans_overlap(a, b):
+    return a[0] < b[1] and b[0] < a[1]
+
+
+def reanchor_highlights(highlights, anchored_ranges):
+    # Find the highlighted text of each highlight in the current document.
+    # A highlight is re-anchored only if its text occurs exactly once and
+    # does not overlap an already anchored highlight. anchored_ranges are the
+    # ranges of correctly anchored highlights. Returns a map of uuid to the
+    # new CFI bounds. Must be called before any highlights are wrapped.
+    text_map = build_text_map()
+    occupied = []
+    for r in anchored_ranges:
+        span = span_for_range(text_map, r)
+        if span:
+            occupied.push(span)
+    ans = {}
+    for h in highlights:
+        occurrences = find_text_occurrences(h.highlighted_text, text_map.flat_text)
+        if occurrences.length is not 1:
+            continue
+        occ = occurrences[0]
+        if occupied.some(def (x): return spans_overlap(x, occ);):
+            continue
+        r = range_for_occurrence(text_map, occ[0], occ[1])
+        if not r or not range_matches_text(r, h.highlighted_text):
+            continue
+        bounds = cfi_for_selection(r)
+        # Ensure the new CFIs round trip, otherwise the highlight would be
+        # re-anchored again every time this file is loaded
+        check = range_from_cfi(bounds.start, bounds.end)
+        if not check or not range_matches_text(check, h.highlighted_text):
+            continue
+        occupied.push(occ)
+        ans[h.uuid] = bounds
+    return ans

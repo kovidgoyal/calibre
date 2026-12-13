@@ -35,7 +35,10 @@ def with_highlights(proceed):
             return calls.notes_saved
 
         view = {'highlight_action': highlight_action, 'set_notes_for_highlight': set_notes}
-        manager = {'view': view, 'all_highlights': def (): return highlights;}
+        manager = {
+            'view': view, 'all_highlights': def (): return highlights;,
+            'is_highlight_unanchored': def (uuid): return uuid is 'third';,
+        }
         create_modal_container()
         try:
             create_highlights_panel(manager, def (): pass;, {'metadata': {}}, parent, def (action): action(view);)
@@ -102,6 +105,11 @@ def highlight_entries_are_named_disclosures_with_selectable_text():
         # Clicking the text still opens the entry, as before
         label.click()
         assert_equal(button.getAttribute('aria-expanded'), 'true')
+        # Highlights whose text was not found in the book are flagged
+        assert_equal(first.querySelector('.unanchored'), None)
+        warning = entry(container, 'third').querySelector('.unanchored')
+        assert_true(is_visible(warning))
+        assert_true(warning.textContent.indexOf('not found in the book') > -1)
 
     with_highlights(run)
 

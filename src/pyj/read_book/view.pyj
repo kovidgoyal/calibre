@@ -1011,6 +1011,7 @@ class View:
                 # are not carried over to a book with no saved annotations
                 self.annotations_manager.set_bookmarks(bm or [])
             self.annotations_manager.set_highlights(hl or [])
+            self.annotations_manager.clear_unanchored_highlights()
             if runtime.is_standalone_viewer:
                 add_book_to_recently_viewed(book)
         if ui_operations.update_last_read_time:

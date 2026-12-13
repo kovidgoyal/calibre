@@ -243,6 +243,15 @@ EDITING = 3
 # }}}
 
 
+def toc_family_for_anchor(anchor_before):
+    if anchor_before:
+        return family_for_toc_node(anchor_before.id)
+    before = get_toc_nodes_bordering_spine_item()[0]
+    if before:
+        return family_for_toc_node(before.id)
+    return []
+
+
 class SelectionBar:
     def __init__(self, view):
         self.view = view
@@ -1150,14 +1159,7 @@ class SelectionBar:
                     _('Highlighting failed'),
                     _('Failed to apply highlighting, try adjusting extent of highlight')
                 )
-            toc_family = []
-            if msg.anchor_before:
-                toc_family = family_for_toc_node(msg.anchor_before.id)
-            else:
-                before = get_toc_nodes_bordering_spine_item()[0]
-                if before:
-                    toc_family = family_for_toc_node(before.id)
-            self.annotations_manager.add_highlight(msg, msg.style, notes, toc_family)
+            self.annotations_manager.add_highlight(msg, msg.style, notes, toc_family_for_anchor(msg.anchor_before))
         elif msg.type is 'highlight-overlapped':
             question_dialog(
                 _('Are you sure?'), _('This highlight overlaps existing highlights. Creating it will cause notes'
@@ -1176,6 +1178,10 @@ class SelectionBar:
                 self.create_highlight()
         elif msg.type is 'edit-highlight-failed':
             self.report_failed_edit_highlight(msg.uuid)
+        elif msg.type is 'highlights-anchoring-checked':
+            for x in msg.reanchored:
+                x.toc_family_titles = [n.title for n in (toc_family_for_anchor(x.anchor_before) or v'[]') if n.title]
+            self.annotations_manager.update_highlight_anchors(msg.checked, msg.reanchored, msg.unanchored)
         elif msg.type is 'double-click':
             self.last_double_click_at = window.performance.now()
         elif msg.type is 'cite-data':

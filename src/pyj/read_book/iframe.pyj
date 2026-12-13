@@ -48,6 +48,7 @@ from read_book.globals import (
     set_layout_mode,
     set_toc_anchor_map
 )
+from read_book.highlight_anchoring import range_intersects_math, range_matches_text, reanchor_highlights
 from read_book.highlights import highlight_style_as_css
 from read_book.hints import apply_prefix_to_hints, hint_visible_links, unhint_links
 from read_book.mathjax import apply_mathjax
@@ -1017,24 +1018,88 @@ class IframeBoss:
         else:
             console.log('Ignoring annotations message to iframe with unknown type: ' + dtype)
 
+    def wrap_highlight(self, h, r):
+        style = highlight_style_as_css(h.style, opts.is_dark_theme, opts.color_scheme.foreground)
+        cls = 'crw-has-dot' if h.notes else None
+        title = None if opts.hide_tooltips else h.notes
+        annot_id, intersecting_wrappers = wrap_text_in_range(style, r, cls, self.add_highlight_listeners, title)
+        if annot_id is not None:
+            annot_id_uuid_map[annot_id] = h.uuid
+            for crw in intersecting_wrappers:
+                unwrap_crw(crw)
+                v'delete annot_id_uuid_map[crw]'
+
+    def toc_anchor_before_range(self, r):
+        # Unlike find_anchor_before_range() this does not depend on layout
+        ans = ans_range = None
+        for anchor in self.book.manifest.toc_anchor_map[current_spine_item().name] or v'[]':
+            if not anchor.frag:
+                if not ans:
+                    ans = anchor
+                continue
+            elem = document.getElementById(anchor.frag)
+            if not elem:
+                continue
+            q = document.createRange()
+            q.selectNode(elem)
+            if q.compareBoundaryPoints(window.Range.START_TO_START, r) <= 0:
+                if not ans_range or q.compareBoundaryPoints(window.Range.START_TO_START, ans_range) > 0:
+                    ans, ans_range = anchor, q
+        return ans
+
     def apply_highlights_on_load(self, highlights):
         clear_annot_id_uuid_map()
         reset_highlight_counter()
         strcmp = v'new Intl.Collator().compare'
         highlights.sort(def (a, b): return strcmp(a.timestamp, b.timestamp);)
+        checked, misplaced, anchored_ranges = [], [], []
+        bounds_map = {}
         for h in highlights:
             r = range_from_cfi(h.start_cfi, h.end_cfi)
-            if not r:
-                continue
-            style = highlight_style_as_css(h.style, opts.is_dark_theme, opts.color_scheme.foreground)
-            cls = 'crw-has-dot' if h.notes else None
-            title = None if opts.hide_tooltips else h.notes
-            annot_id, intersecting_wrappers = wrap_text_in_range(style, r, cls, self.add_highlight_listeners, title)
-            if annot_id is not None:
-                annot_id_uuid_map[annot_id] = h.uuid
-                for crw in intersecting_wrappers:
-                    unwrap_crw(crw)
-                    v'delete annot_id_uuid_map[crw]'
+            # Highlights without stored text (very old ones) cannot be checked
+            if h.highlighted_text and not (r and range_intersects_math(r)):
+                checked.push(h.uuid)
+                if not r or not range_matches_text(r, h.highlighted_text):
+                    # The book was probably edited after this highlight was
+                    # created. It is not shown at its stale position as that
+                    # would show the wrong text and could hide other highlights.
+                    misplaced.push(h)
+                    continue
+            if r:
+                anchored_ranges.push(r)
+                bounds_map[h.uuid] = {'start': h.start_cfi, 'end': h.end_cfi}
+        reanchored, unanchored = [], []
+        if misplaced.length:
+            try:
+                new_bounds = reanchor_highlights(misplaced, anchored_ranges)
+            except Exception as err:
+                (console.error or console.log)(f'Failed to re-anchor highlights: {err}')
+                new_bounds = {}
+            for h in misplaced:
+                b = new_bounds[h.uuid]
+                if b:
+                    bounds_map[h.uuid] = b
+                    r = range_from_cfi(b.start, b.end)
+                    reanchored.push({
+                        'uuid': h.uuid, 'start_cfi': b.start, 'end_cfi': b.end,
+                        'old_start_cfi': h.start_cfi, 'old_end_cfi': h.end_cfi,
+                        'anchor_before': self.toc_anchor_before_range(r) if r else None,
+                    })
+                else:
+                    unanchored.push(h.uuid)
+        # Wrap in timestamp order so that newer highlights win on overlap.
+        # Ranges are decoded just before wrapping as wrapping changes the DOM.
+        for h in highlights:
+            b = bounds_map[h.uuid]
+            if b:
+                r = range_from_cfi(b.start, b.end)
+                if r:
+                    self.wrap_highlight(h, r)
+        if reanchored.length:
+            reset_find_caches()
+        if checked.length:
+            self.send_message(
+                'annotations', type='highlights-anchoring-checked', checked=checked, reanchored=reanchored, unanchored=unanchored)
 
     def replace_highlights(self, data):
         highlights = data.highlights

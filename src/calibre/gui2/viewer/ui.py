@@ -270,6 +270,7 @@ class EbookViewer(MainWindow):
         self.web_view.scrollbar_context_menu.connect(self.scrollbar_context_menu)
         self.web_view.close_prep_finished.connect(self.close_prep_finished)
         self.web_view.highlights_changed.connect(self.highlights_changed)
+        self.web_view.highlights_unanchored.connect(self.highlights_widget.set_unanchored)
         self.web_view.update_reading_rates.connect(self.update_reading_rates)
         self.web_view.reset_reading_rates.connect(self.reset_reading_rates)
         self.web_view.book_storage_changed.connect(self.book_storage_changed)

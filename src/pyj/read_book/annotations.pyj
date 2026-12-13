@@ -105,6 +105,7 @@ def merge_annotation_maps(a, b):
 class AnnotationsManager:  # {{{
     def __init__(self, view):
         self.view = view
+        self.unanchored_highlights = {}
         self.set_highlights()
         self.set_bookmarks()
 
@@ -190,6 +191,50 @@ class AnnotationsManager:  # {{{
     def set_highlights(self, highlights):
         highlights = highlights or []
         self.highlights = {h.uuid: h for h in highlights}
+
+    def clear_unanchored_highlights(self):
+        had_unanchored = bool(self.unanchored_highlights and Object.keys(self.unanchored_highlights).length)
+        self.unanchored_highlights = {}
+        if had_unanchored and ui_operations.highlights_unanchored:
+            ui_operations.highlights_unanchored([])
+
+    def is_highlight_unanchored(self, uuid):
+        return bool(self.unanchored_highlights[uuid])
+
+    def update_highlight_anchors(self, checked, reanchored, unanchored):
+        # Called after the highlights in a file have been checked against the
+        # file's text. checked is the list of uuids that were checked,
+        # reanchored is a list of {uuid, start_cfi, end_cfi, old_start_cfi,
+        # old_end_cfi, toc_family_titles} for highlights whose text was found
+        # at a new location and unanchored is the list of uuids whose text
+        # could not be found.
+        flags_changed = False
+        for uuid in checked:
+            if self.unanchored_highlights[uuid]:
+                v'delete self.unanchored_highlights[uuid]'
+                flags_changed = True
+        for uuid in unanchored:
+            h = self.highlights[uuid]
+            if h and not h.removed:
+                self.unanchored_highlights[uuid] = True
+                flags_changed = True
+        now = Date().toISOString()
+        positions_changed = False
+        for x in reanchored:
+            h = self.highlights[x.uuid]
+            # Ignore the update if the highlight was changed, for example by
+            # a sync, after the iframe checked it
+            if h and not h.removed and h.start_cfi is x.old_start_cfi and h.end_cfi is x.old_end_cfi:
+                h.start_cfi, h.end_cfi = x.start_cfi, x.end_cfi
+                if x.toc_family_titles?.length:
+                    h.toc_family_titles = x.toc_family_titles
+                h.timestamp = now
+                positions_changed = True
+        if positions_changed:
+            self.sync_annots_to_server('highlights')
+        if flags_changed and ui_operations.highlights_unanchored:
+            ui_operations.highlights_unanchored(Object.keys(self.unanchored_highlights))
+        return positions_changed
 
     def all_highlights(self):
         ans = [h for h in Object.values(self.highlights) if not h.removed].as_array()
@@ -304,6 +349,11 @@ class AnnotationsManager:  # {{{
         }
         if notes:
             annot.notes = notes
+        if self.unanchored_highlights[msg.uuid]:
+            # The highlight was re-created by the user so is anchored again
+            v'delete self.unanchored_highlights[msg.uuid]'
+            if ui_operations.highlights_unanchored:
+                ui_operations.highlights_unanchored(Object.keys(self.unanchored_highlights))
         if toc_family?.length:
             toc_family_titles = []
             for x in toc_family:
