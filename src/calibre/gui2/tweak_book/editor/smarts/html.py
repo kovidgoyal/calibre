@@ -878,7 +878,7 @@ class Smarts(NullSmarts):
             return 'complete_names', (names_type, doc_name, c.root), query
 
     def find_text(self, pat: RegexPattern, cursor: QTextCursor, reverse: bool) -> tuple[bool, int, int]:
-        from calibre.gui2.tweak_book.text_search import find_text_in_chunks
+        from calibre.gui2.tweak_book.text_search import clip_chunk, find_text_in_chunks, text_chunks_in_block
 
         chunks = []
 
@@ -903,43 +903,14 @@ class Smarts(NullSmarts):
                     break
                 pb = pb.previous()
 
-        def append(text: str, start: int) -> None:
-            text = text.replace(PARAGRAPH_SEPARATOR, '\n')
-            after = start + len(text)
-            if start <= cend and cstart < after:
-                extra = after - (cend + 1)
-                if extra > 0:
-                    text = text[:-extra]
-                extra = cstart - start
-                if extra > 0:
-                    text = text[extra:]
-                chunks.append((text, start + max(extra, 0)))
-
         while block.isValid() and block.position() <= cend:
             ud = block.userData()
             assert isinstance(ud, HTMLUserData)
             boundaries = sorted(chain(ud.tags, ud.non_tag_structures), key=get_offset)
-            if not boundaries:
-                # Add the whole line
-                if in_text:
-                    text = block.text() + '\n'
-                    append(text, block.position())
-            else:
-                start = block.position()
-                c.setPosition(start)
-                for b in boundaries:
-                    if in_text:
-                        c.setPosition(start + b.offset, QTextCursor.MoveMode.KeepAnchor)
-                        if c.hasSelection():
-                            append(c.selectedText(), c.anchor())
-                    in_text = not b.is_start
-                    c.setPosition(start + b.offset + 1)
-                if in_text:
-                    # Add remaining text in block
-                    c.setPosition(block.position() + boundaries[-1].offset + 1)
-                    c.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
-                    if c.hasSelection():
-                        append(c.selectedText() + '\n', c.anchor())
+            block_chunks, in_text = text_chunks_in_block(block.text(), block.position(), ((b.offset, b.is_start) for b in boundaries), in_text)
+            for text, start in block_chunks:
+                if (clipped := clip_chunk(text, start, cstart, cend)) is not None:
+                    chunks.append(clipped)
             block = block.next()
         s, e = find_text_in_chunks(pat, chunks)
         return s != -1 and e != -1, s, e

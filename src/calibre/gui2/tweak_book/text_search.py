@@ -19,7 +19,8 @@ from calibre.utils.localization import _
 from polyglot.builtins import error_message
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    import unittest
+    from collections.abc import Callable, Iterable, Sequence
 
     from calibre.gui2.dialogs.message_box import MessageBox
     from calibre.gui2.tweak_book import EditorType
@@ -231,6 +232,50 @@ def run_text_search(
     return error_dialog(gui_parent, _('Not found'), msg, show=True)
 
 
+def text_chunks_in_block(text: str, position: int, boundaries: Iterable[tuple[int, bool]], in_text: bool) -> tuple[list[tuple[str, int]], bool]:
+    """
+    Return the chunks of text that are outside markup in the block of text
+    starting at the Qt position, position. boundaries are the offsets into
+    text (in Python characters) of the start/end of markup, with a flag that
+    is True for starts. The returned chunk positions are in UTF-16 code units,
+    as used by Qt. Also returns whether the end of the block is in text.
+    """
+    ans: list[tuple[str, int]] = []
+    prev = 0
+    has_boundaries = False
+    for offset, is_start in boundaries:
+        has_boundaries = True
+        if in_text and offset > prev:
+            ans.append((text[prev:offset], position + utf16_length(text[:prev])))
+        in_text = not is_start
+        prev = offset + 1
+    if in_text and (not has_boundaries or prev < len(text)):
+        ans.append((text[prev:] + '\n', position + utf16_length(text[:prev])))
+    return ans, in_text
+
+
+def clip_chunk(text: str, start: int, cstart: int, cend: int) -> tuple[str, int] | None:
+    """
+    Clip the chunk of text at the Qt position start to the range
+    cstart to cend (inclusive). All positions are in UTF-16 code units.
+    Returns None if the chunk is entirely outside the range.
+    """
+    from calibre.utils.grammar.document import Utf16Map
+
+    after = start + utf16_length(text)
+    if start > cend or cstart >= after:
+        return None
+    um = Utf16Map(text)
+    extra = after - (cend + 1)
+    if extra > 0:
+        text = text[: um.from_utf16(after - extra - start)]
+    extra = cstart - start
+    if extra > 0:
+        text = text[um.from_utf16(extra) :]
+        start = cstart
+    return text, start
+
+
 def find_text_in_chunks(pat: RegexPattern, chunks: Sequence[tuple[str, int]]) -> tuple[int, int]:
     text = ''.join(x[0] for x in chunks)
     m = pat.search(text)
@@ -251,7 +296,7 @@ def find_text_in_chunks(pat: RegexPattern, chunks: Sequence[tuple[str, int]]) ->
             continue  # this chunk ends before start
         if start_pos is None:
             if contains(clen, start):
-                start_pos = chunk_start + (start - offset)
+                start_pos = chunk_start + utf16_length(chunk[: start - offset])
         if start_pos is not None:
             if contains(clen, after - 1):
                 end_pos = chunk_start + utf16_length(chunk[: after - offset])
@@ -260,3 +305,33 @@ def find_text_in_chunks(pat: RegexPattern, chunks: Sequence[tuple[str, int]]) ->
         if offset > after:
             break  # the next chunk starts after end
     return -1, -1
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    import regex
+
+    class TestTextSearch(unittest.TestCase):
+        def find(self, html: str, query: str) -> str:
+            # Tag boundaries are the offsets of < and > in html
+            boundaries = [(i, ch == '<') for i, ch in enumerate(html) if ch in '<>']
+            chunks, in_text = text_chunks_in_block(html, 0, boundaries, True)
+            start, end = find_text_in_chunks(regex.compile(query), chunks)
+            # Positions are in UTF-16 code units
+            return html.encode('utf-16-le')[start * 2 : end * 2].decode('utf-16-le')
+
+        def test_find_text_in_chunks_with_non_bmp_chars(self) -> None:
+            self.assertEqual(self.find('<p>\U0001f642XabcDEF</p>', 'abc'), 'abc')
+            self.assertEqual(self.find('<p>\U0001f642Xabc</p>', 'abc'), 'abc')
+            self.assertEqual(self.find('<p>\U0001f642X</p><i>a\U0001f642b</i>c', 'a\U0001f642bc'), 'a\U0001f642b</i>c')
+
+        def test_clip_chunk_with_non_bmp_chars(self) -> None:
+            text = 'a\U0001f642bc'
+            self.assertEqual(clip_chunk(text, 10, 13, 13), ('b', 13))
+            self.assertEqual(clip_chunk(text, 10, 11, 14), ('\U0001f642bc', 11))
+            self.assertEqual(clip_chunk(text, 10, 0, 12), ('a\U0001f642', 10))
+            self.assertIsNone(clip_chunk(text, 10, 15, 20))
+            self.assertIsNone(clip_chunk(text, 10, 0, 9))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestTextSearch)
