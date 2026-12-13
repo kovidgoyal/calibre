@@ -223,7 +223,10 @@ as a shebang in scripts, like this:
         '--kepubify',
         default=False,
         action='store_true',
-        help=_('Convert the specified EPUB file to KEPUB without doing a full conversion. This is what the Kobo driver does when sending files to the device.'),
+        help=_(
+            'Convert the specified EPUB file to KEPUB without doing a full conversion. This is what the Kobo driver does when sending files to the device.'
+            ' The output is saved next to the input, for example, book.epub is converted to book.kepub.epub. An existing output file is replaced.'
+        ),
     )
     parser.add_option(
         '--un-kepubify',
@@ -231,6 +234,7 @@ as a shebang in scripts, like this:
         action='store_true',
         help=_(
             'Convert the specified KEPUB file to EPUB without doing a full conversion. This is what the Kobo driver does when importing files from the device.'
+            ' The output is saved next to the input, for example, book.kepub.epub is converted to book.epub. An existing output file is replaced.'
         ),
     )
     parser.add_option(
