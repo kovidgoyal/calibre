@@ -192,6 +192,25 @@ class ListTest(BaseTest):
         assert not isinstance(ans, str), ans
         self.assertIn('title_sort', ans['fields'])
 
+    def test_list_all_fields_with_template(self) -> None:
+        from calibre.db.cli.cmd_list import implementation, main, option_parser
+        from calibre.db.cli.main import get_parser
+
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+
+        class DBCtx(StubDBCtx):
+            def run(self, name: str, *args: object) -> object:
+                return implementation(cache, None, *args)  # ty: ignore[invalid-argument-type]
+
+        for fields in ('all', 'all,template'):
+            with self.subTest(fields=fields):
+                opts, args = option_parser(get_parser, []).parse_args(['--fields', fields, '--template', '{title}/xyz', '--for-machine', '--search', 'id:1'])
+                with redirect_stdout(StringIO()) as out:
+                    main(opts, args, DBCtx())
+                (book,) = json.loads(out.getvalue())
+                self.assertEqual(book['template'], f'{book["title"]}/xyz')
+
 
 class SetCustomTest(BaseTest):
     def test_set_custom_append_multiple_values(self) -> None:

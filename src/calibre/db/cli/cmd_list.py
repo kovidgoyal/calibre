@@ -233,7 +233,8 @@ def do_list(
         ascending = True
     if dbctx.is_remote and (template or template_file):
         raise SystemExit(_('The use of templates is disallowed when connecting to remote servers for security reasons'))
-    if 'template' in (f.strip() for f in fields):
+    sfields = {f.strip() for f in fields}
+    if 'template' in sfields or ('all' in sfields and (template or template_file)):
         if template_file:
             with open(template_file, 'rb') as f:
                 template = f.read().decode('utf-8')
@@ -399,18 +400,18 @@ List the books available in the calibre database.
         '--template',
         default=None,
         help=_(
-            'The template to run if "{}" is in the field list. This option requires a local library path.'
+            'The template to run if "{}" or "{}" is in the field list. This option requires a local library path.'
             ' Using it when connecting to a calibre server causes the command to exit with an error. Default: None'
-        ).format('template'),
+        ).format('template', 'all'),
     )
     parser.add_option(
         '--template_file',
         '-t',
         default=None,
         help=_(
-            'Path to a file containing the template to run if "{}" is in the field list. This option requires a local library path.'
+            'Path to a file containing the template to run if "{}" or "{}" is in the field list. This option requires a local library path.'
             ' Using it when connecting to a calibre server causes the command to exit with an error. Default: None'
-        ).format('template'),
+        ).format('template', 'all'),
     )
     parser.add_option(
         '--template_heading',
