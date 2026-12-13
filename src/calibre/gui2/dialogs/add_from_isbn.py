@@ -102,6 +102,8 @@ class AddFromISBN(QDialog):
             gprefs['convert_isbn_10_to_13'] = self.convert_to_13
         self.set_tags = tags
         bad = set()
+        isbns: list[str] = []
+        books: list[dict[str, str | None]] = []
         for line in str(self.isbn_box.toPlainText()).strip().splitlines():
             line = line.strip()
             if not line:
@@ -127,15 +129,15 @@ class AddFromISBN(QDialog):
                     if gprefs['convert_isbn_10_to_13']:
                         isbn = normalize_isbn(isbn)
                     isbn = isbn.upper()
-                    if isbn not in self.isbns:
-                        self.isbns.append(isbn)
-                        self.books.append({'isbn': isbn, 'path': path, '': 'isbn'})
+                    if isbn not in isbns:
+                        isbns.append(isbn)
+                        books.append({'isbn': isbn, 'path': path, '': 'isbn'})
                 else:
                     bad.add(parts[0])
             elif prefix != 'path':
-                self.books.append({prefix: val, 'path': path, '': prefix})
+                books.append({prefix: val, 'path': path, '': prefix})
         if bad:
-            if self.books:
+            if books:
                 if not question_dialog(
                     self,
                     _('Some invalid ISBNs'),
@@ -152,4 +154,5 @@ class AddFromISBN(QDialog):
                     show=True,
                 )
                 return
+        self.isbns, self.books = isbns, books
         QDialog.accept(self, *args)
