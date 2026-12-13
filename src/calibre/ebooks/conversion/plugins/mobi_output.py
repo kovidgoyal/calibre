@@ -90,9 +90,9 @@ class MOBIOutput(OutputFormatPlugin):
             name='mobi_ignore_margins',
             recommended_value=False,
             help=_(
-                'Ignore margins in the input document. If False, then '
-                'the MOBI output plugin will try to convert margins specified'
-                ' in the input document, otherwise it will ignore them.'
+                'Prevent left margins in the input document from being converted to '
+                'blockquote indentation in the MOBI 6 output. Vertical spacing is still '
+                'preserved. This option has no effect on the KF8 part of the book.'
             ),
         ),
         OptionRecommendation(
