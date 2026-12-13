@@ -1031,6 +1031,17 @@ class ReadingTest(BaseTest):
         self.assertEqual({s: db.get_next_series_num_for(s) for s in series}, nvals)
         db.close()
 
+        from calibre.db import _get_next_series_num_for_list
+        from calibre.utils.config_base import tweaks
+
+        orig = tweaks['series_index_auto_increment']
+        tweaks['series_index_auto_increment'] = 'last_free'
+        try:
+            for indices, expected in (((1, 3.5), 3), ((1, 3), 2), ((1, 2, 4.5), 4), ((1, 2, 3), 4), ((0.5,), 1.5)):
+                self.assertEqual(_get_next_series_num_for_list(indices, unwrap=False), expected, f'{indices=}')
+        finally:
+            tweaks['series_index_auto_increment'] = orig
+
     # }}}
 
     def test_has_book(self) -> None:  # {{{
