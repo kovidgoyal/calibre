@@ -144,6 +144,14 @@ class PolishActionsTest(BaseTest):
         # The lossless WEBP must not be re-encoded lossily
         self.assertEqual(c.raw_data('i.webp', decode=False)[12:16], b'VP8L')
 
+        # Images converted to a lossy format must not be lossily re-encoded
+        for fmt, new_name in (('jpeg', 'i.jpg'), ('webp', 'i.webp')):
+            c = self.create_epub([cmi('a.xhtml', html('<img src="i.png" alt="i"/>')), cmi('i.png', buf.getvalue())], spine=['a.xhtml'])
+            msgs: list[str] = []
+            self.assertTrue(compress_images(c, msgs.append, png_to_format=fmt, jpeg_quality=50, webp_quality=50)[0])
+            self.assertIn(new_name, c.mime_map)
+            self.assertFalse([m for m in msgs if m.startswith(f'{new_name} c')], msgs)
+
     def test_remove_unused_images_svg(self) -> None:
         from calibre.ebooks.oeb.polish.images import remove_unused_images
 
