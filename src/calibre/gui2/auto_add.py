@@ -411,7 +411,16 @@ class AutoAdder(QObject):
                 metadata.extend(mi)
             dups = [(mic, mic.cover, [p]) for mic, p in zip(metadata, paths)]
             assert m.db is not None
-            d = DuplicatesQuestion(m.db, dups, parent=gui, allow_merge=False)
+            d = DuplicatesQuestion(
+                m.db,
+                dups,
+                parent=gui,
+                allow_merge=False,
+                extra_message=_(
+                    'The files being added have already been removed from the folder for automatic adding.'
+                    ' Any books you leave unselected will be discarded. Clicking Cancel discards all the books shown here.'
+                ),
+            )
             dups = tuple(d.duplicates)
             if dups:
                 paths, formats, metadata = [], [], []

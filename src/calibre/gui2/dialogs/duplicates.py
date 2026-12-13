@@ -31,7 +31,14 @@ REPLACE_FORMATS_PREF = 'duplicates_question_replace_formats'
 
 
 class DuplicatesQuestion(QDialog):
-    def __init__(self, db: LibraryDatabase, duplicates: Sequence[DuplicateEntry], parent: QWidget | None = None, allow_merge: bool = True) -> None:
+    def __init__(
+        self,
+        db: LibraryDatabase,
+        duplicates: Sequence[DuplicateEntry],
+        parent: QWidget | None = None,
+        allow_merge: bool = True,
+        extra_message: str = '',
+    ) -> None:
         QDialog.__init__(self, parent)
         self.allow_merge = allow_merge
         self.ignore_item_changes = False
@@ -49,6 +56,8 @@ class DuplicatesQuestion(QDialog):
                 'To instead update a book already in calibre with the files from the book being added, select that existing book.'
                 ' Its metadata will not be changed.'
             )
+        if extra_message:
+            msg += ' ' + extra_message
         self.l2 = l2 = QLabel(msg)
         l2.setWordWrap(True)
         l1.setPixmap(i.pixmap(128, 128))

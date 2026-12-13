@@ -398,8 +398,11 @@ that have been explicitly ignored below.</string>
        </item>
        <item row="2" column="0" colspan="3">
         <widget class="QLabel" name="label_2">
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
          <property name="text">
-          <string>&lt;b&gt;WARNING:&lt;/b&gt; Files in the above folder will be deleted after being added to calibre.</string>
+          <string>&lt;b&gt;WARNING:&lt;/b&gt; Files in the above folder will be deleted after being added to calibre. If duplicates are being checked for, files you choose not to add are deleted as well. Place only copies of your files in this folder.</string>
          </property>
         </widget>
        </item>
@@ -409,7 +412,9 @@ that have been explicitly ignored below.</string>
           <string>If set, this option will cause calibre to check if a file
  being automatically added is already in the calibre library.
  If it is, a message will pop up asking you whether
- you want to add it anyway.</string>
+ you want to add it anyway. Note that the file is removed
+ from the folder before you are asked, so if you choose
+ not to add it, it is discarded.</string>
          </property>
          <property name="text">
           <string>Check for &amp;duplicates when automatically adding files</string>

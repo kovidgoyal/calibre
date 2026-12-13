@@ -208,7 +208,12 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
                 if not question_dialog(
                     self,
                     _('Are you sure?'),
-                    _('<b>WARNING:</b> Any files you place in %s will be automatically deleted after being added to calibre. Are you sure?') % path,
+                    _(
+                        '<b>WARNING:</b> Any files you place in %s will be automatically deleted after being added to calibre.'
+                        ' This includes files you choose not to add when asked about duplicates.'
+                        ' Place only copies of your files in this folder. Are you sure?'
+                    )
+                    % path,
                 ):
                     return False
         pattern = self.filename_pattern.commit()
