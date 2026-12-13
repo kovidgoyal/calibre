@@ -709,8 +709,11 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         self.refresh_book_list.setChecked(gprefs['refresh_book_list_on_bulk_edit'])
         self.refresh_book_list.toggled.connect(self.save_refresh_booklist)
         self.ids = [self.db.id(r) for r in rows]
-        self.first_title = self.db.title(self.ids[0], index_is_id=True)
-        self.cover_clone.setToolTip(str(self.cover_clone.toolTip()) + f' ({self.first_title})')
+        cache = self.db.new_api
+        cover_source = next((book_id for book_id in self.ids if cache.field_for('cover', book_id)), None)
+        if cover_source is not None:
+            title = cache.field_for('title', cover_source)
+            self.cover_clone.setToolTip(str(self.cover_clone.toolTip()) + f' ({title})')
         self.setWindowTitle(ngettext('Editing metadata for one book', 'Editing metadata for {} books', len(rows)).format(len(rows)))
         self.write_series = False
         self.changed = False

@@ -649,7 +649,7 @@ title and author are swapped before the title case is set</string>
             <widget class="QRadioButton" name="cover_clone">
              <property name="toolTip">
               <string>Set the covers of all selected books to be the same
-as that of the first selected book.</string>
+as that of the first selected book that has a cover.</string>
              </property>
              <property name="text">
               <string>&amp;Clone covers</string>
