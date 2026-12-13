@@ -549,11 +549,17 @@ def chapter_scope_for_toc_node(toc_data: ToCData, node_id: int) -> ChapterScope 
 
 
 def near_match_spans(raw: str, word_pats: tuple[RegexPattern, ...], full_pat: RegexPattern) -> Iterator[tuple[int, int]]:
+    # A word repeated in the query must occur that many times in the match
+    required: dict[str, tuple[RegexPattern, int]] = {}
+    for word_pat in word_pats:
+        key = word_pat.pattern.lower() if word_pat.flags & regex.IGNORECASE else word_pat.pattern
+        pat, count = required.get(key, (word_pat, 0))
+        required[key] = pat, count + 1
     pos = 0
     while (match := full_pat.search(raw, pos)) is not None:
         text = match.group()
         start, end = match.span()
-        if all(word_pat.search(text) for word_pat in word_pats):
+        if all((word_pat.search(text) if count == 1 else len(word_pat.findall(text)) >= count) for word_pat, count in required.values()):
             yield start, end
             pos = end
         else:
@@ -1284,6 +1290,12 @@ def find_tests() -> TestSuite:
             self.assertEqual(spans(text, 'tea good 5'), ['tea is good'])
             self.assertEqual(spans('tea is good, good is tea', 'tea good 4'), ['tea is good', 'good is tea'])
             self.assertEqual(spans(text, 'like good 4'), [])
+            # A repeated query word must occur that many times
+            self.assertEqual(spans('one one two', 'one one two 1'), ['one one two'])
+            self.assertEqual(spans('two one one', 'one one two 1'), ['two one one'])
+            self.assertEqual(spans('one two two', 'one one two 1'), [])
+            self.assertEqual(spans('one two', 'one one two 1'), [])
+            self.assertEqual(spans('One one two', 'one ONE two 1'), ['One one two'])
 
         def test_near_interval(self) -> None:
             def wi(expr: str) -> tuple[int, int]:
