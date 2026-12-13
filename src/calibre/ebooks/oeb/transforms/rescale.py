@@ -74,24 +74,29 @@ class RescaleImages:
                 # matches the media type and filename of the item and keeps
                 # any transparency
                 fmt = img.format
+                converted = False
 
                 try:
                     if self.check_colorspaces and img.mode == 'CMYK':
                         self.log.warn(f'The image {item.href} is in the CMYK colorspace, converting it to RGB as Adobe Digital Editions cannot display CMYK')
                         img = img.convert('RGB')
+                        converted = True
                 except Exception:
                     self.log.exception(f'Failed to convert image {item.href} from CMYK to RGB')
 
                 scaled, new_width, new_height = fit_image(width, height, page_width, page_height)
                 if scaled and not fmt:
                     self.log.warn(f'Not rescaling image of unknown format: {item.href}')
-                elif scaled and fmt:
+                elif (scaled or converted) and fmt:
                     new_width = max(1, new_width)
                     new_height = max(1, new_height)
-                    self.log(f'Rescaling image from {width}x{height} to {new_width}x{new_height}', item.href)
+                    if scaled:
+                        self.log(f'Rescaling image from {width}x{height} to {new_width}x{new_height}', item.href)
                     buf = BytesIO()
                     try:
-                        if getattr(img, 'is_animated', False):
+                        if not scaled:
+                            img.save(buf, fmt)
+                        elif getattr(img, 'is_animated', False):
                             save_animated_image(img, (new_width, new_height), buf, fmt)
                         else:
                             img = img.resize((new_width, new_height))
@@ -168,5 +173,18 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual((out.format, out.size, getattr(out, 'n_frames', 1), out.info.get('loop')), ('GIF', (20, 20), 2, 0))
             out.seek(1)
             self.assertEqual(out.info['duration'], 300)
+
+        def test_cmyk_images_converted_without_rescaling(self) -> None:
+            oeb = OEBBook(Log(level=Log.ERROR))
+            buf = BytesIO()
+            Image.new('CMYK', (40, 20)).save(buf, 'JPEG')
+            oeb.manifest.add('cmyk', 'cmyk.jpg', 'image/jpeg', data=buf.getvalue())
+            dest = Values({'width': 600, 'height': 800, 'dpi': 72})
+            opts = Values({'is_image_collection': False, 'dest': dest, 'margin_left': 0, 'margin_right': 0, 'margin_top': 0, 'margin_bottom': 0})
+            RescaleImages(check_colorspaces=True)(oeb, opts, max_size='100x100')
+            data = oeb.manifest.hrefs['cmyk.jpg'].data
+            assert isinstance(data, bytes)
+            out = Image.open(BytesIO(data))
+            self.assertEqual((out.format, out.size, out.mode), ('JPEG', (40, 20), 'RGB'))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RescaleImagesTest)
