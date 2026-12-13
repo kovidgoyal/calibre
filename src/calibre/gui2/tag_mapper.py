@@ -603,7 +603,7 @@ class SaveLoadMixin:
             return
         text, ok = QInputDialog.getText(self, _('Save ruleset as'), _('Enter a name for this ruleset:'), text=self.loaded_ruleset or '')
         if ok and text:
-            if self.loaded_ruleset and text == self.loaded_ruleset:
+            if text in self.PREFS_OBJECT:
                 if not question_dialog(
                     self,
                     _('Are you sure?'),
