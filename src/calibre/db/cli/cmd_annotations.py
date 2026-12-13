@@ -37,11 +37,13 @@ TEXT_FIELDS = {
 
 
 def canonical_timestamp(ts: str) -> str:
-    # Annotations are merged by comparing their timestamps as strings, so use
-    # the UTC format created by the viewers, for example: 2026-01-01T00:00:00.000Z
+    # Use the UTC format created by the viewers, for example:
+    # 2026-01-01T00:00:00.000Z keeping microseconds if present, so that
+    # timestamps less than a millisecond apart are not merged as equal
     from calibre.utils.iso8601 import parse_iso8601
 
-    return parse_iso8601(ts, assume_utc=True).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    dt = parse_iso8601(ts, assume_utc=True)
+    return dt.isoformat(timespec='microseconds' if dt.microsecond % 1000 else 'milliseconds').replace('+00:00', 'Z')
 
 
 def annotations_to_import(data: object, fmt: str) -> tuple[list[dict], int]:

@@ -959,11 +959,33 @@ class AnnotationsTest(BaseTest):
         hmap = {h['uuid']: h for h in db.annotations_map_for_book(1, 'FMT1')['highlight']}
         self.assertEqual(set(hmap), {'u', 'naive'})
         self.assertEqual(hmap['u']['highlighted_text'], 'Newer')
-        # Timestamps are stored in the UTC format used by the viewers and
-        # unknown fields are dropped
+        # Timestamps are stored in the UTC format used by the viewers, keeping
+        # microseconds, and unknown fields are dropped
         self.assertEqual(
-            hmap['naive'], {'type': 'highlight', 'uuid': 'naive', 'timestamp': '2026-01-02T03:04:05.678Z', 'style': {'kind': 'color', 'which': 'yellow'}}
+            hmap['naive'], {'type': 'highlight', 'uuid': 'naive', 'timestamp': '2026-01-02T03:04:05.678912Z', 'style': {'kind': 'color', 'which': 'yellow'}}
         )
+
+        # The newer bookmark wins even when the timestamps differ by less than
+        # a millisecond or are in different formats
+        def bookmark(pos: str, ts: str) -> dict[str, object]:
+            return {
+                'version': 1,
+                'type': 'calibre_annotation_collection',
+                'annotations': [annot(type='bookmark', title='Mark', pos=pos, pos_type='epubcfi', timestamp=ts)],
+            }
+
+        def pos() -> str:
+            return db.annotations_map_for_book(1, 'FMT1')['bookmark'][0]['pos']
+
+        for ts, imported, expected in (
+            ('2026-01-01T10:00:00.001100Z', '/1', '/1'),
+            ('2026-01-01T10:00:00.001900Z', '/2', '/2'),
+            ('2026-01-01T10:00:00.001Z', '/3', '/2'),
+            ('2026-01-01T10:00:00.001900+00:00', '/4', '/2'),
+            ('2026-01-01T10:00:00.002Z', '/5', '/5'),
+        ):
+            implementation(db, None, 'import', 1, 'FMT1', bookmark(imported, ts), 'local', 'viewer')
+            self.assertEqual(pos(), expected, ts)
 
     def test_annotations_import_users(self) -> None:
         from io import BytesIO

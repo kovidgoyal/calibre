@@ -119,7 +119,13 @@ def safe_timestamp_sort_key(x: dict) -> str:
             ans = str(ans)
         except Exception:
             ans = 'zzzz'
-    return ans
+    # Timestamps are created in different formats, for example 2026-01-01T00:00:00.000Z
+    # by the viewer and 2026-01-01T00:00:00.000000+00:00 by Python code, so
+    # normalize them to be able to compare them as strings
+    try:
+        return parse_iso8601(ans, assume_utc=True).isoformat(timespec='microseconds')
+    except Exception:
+        return ans
 
 
 def merge_annotations(annots: Iterable[dict] | dict[str, list[dict]], annots_map: dict[str, list[dict]], merge_last_read: bool = True) -> None:
