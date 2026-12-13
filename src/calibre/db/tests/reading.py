@@ -1311,6 +1311,15 @@ class ReadingTest(BaseTest):
             self.assertEqual({i}, cache.search(exact_match_search('tags', name)), name)
             self.assertEqual({i}, cache.search(f'tags:"=.{escape_search_value(name)}"'), name)
 
+        # Values with leading periods must be matched literally, not as
+        # hierarchical searches
+        names = ('..f(o)', '.f(o)', 'a.f(o)')
+        cache.set_field('tags', {i: (name,) for i, name in enumerate(names, start=1)})
+        for i, name in enumerate(names, start=1):
+            self.assertEqual({i}, cache.search(exact_match_search('tags', name)), name)
+        cache.set_field('#float', {1: 0.5, 2: 1.5})
+        self.assertEqual({1}, cache.search(exact_match_search('#float', '.5')))
+
     # }}}
 
     def test_hierarchy_separators(self) -> None:  # {{{

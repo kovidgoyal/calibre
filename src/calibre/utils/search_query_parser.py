@@ -48,6 +48,15 @@ def escape_search_value(val: str) -> str:
 
 def exact_match_search(location: str, val: str) -> str:
     "Return a search expression that matches val exactly in location"
+    if val.startswith('.'):
+        try:
+            float(val)
+        except ValueError:
+            # A leading period in an equality search means a hierarchical
+            # search, so use an anchored regular expression to match val
+            # literally. Numbers such as .5 are left as equality searches,
+            # since numeric columns do not support regular expressions.
+            return f'{location}:"~{escape_search_value("^" + re.escape(val) + "$")}"'
     return f'{location}:"={escape_search_value(val)}"'
 
 

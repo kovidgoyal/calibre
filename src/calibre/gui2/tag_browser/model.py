@@ -2409,7 +2409,7 @@ class TagsModel(QAbstractItemModel):  # {{{
                             ans.append(f'{prefix}{category}:"~{escape_search_value(pat)}"')
                             continue
                         n = escape_search_value(name)
-                        if name.startswith('.') and not name.startswith('..'):
+                        if name.startswith('.'):
                             n = '.' + n
                         ans.append('{}{}:"={}{}{}"'.format(prefix, category, '.' if use_prefix else '', n, ':' if add_colon else ''))
         return ans

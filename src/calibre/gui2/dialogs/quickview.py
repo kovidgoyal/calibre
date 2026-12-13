@@ -701,13 +701,8 @@ class Quickview(QDialog, Ui_Quickview):
         Given the selected row in the left-hand box, fill in the grid with
         the books that contain that data.
         """
-        # Do a bit of fix-up on the items so that the search works.
-        if selected_item.startswith('.') and not selected_item.startswith('..'):
-            sv = '.' + selected_item
-        else:
-            sv = selected_item
         assert self.current_key is not None
-        sv = exact_match_search(self.current_key, sv)
+        sv = exact_match_search(self.current_key, selected_item)
         db = self.db
         assert db is not None
         if self.apply_vls.isChecked():

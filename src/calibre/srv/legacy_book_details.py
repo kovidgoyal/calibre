@@ -6,7 +6,7 @@ from calibre.ebooks.metadata import rating_to_stars
 from calibre.library.comments import sanitize_comments_html
 from calibre.srv.content import book_filename
 from calibre.utils.date import dt_as_local, is_date_undefined, strftime
-from calibre.utils.search_query_parser import escape_search_value
+from calibre.utils.search_query_parser import exact_match_search
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -20,14 +20,6 @@ def safe_date(dt: datetime | None, fmt: str = '%d %b %Y') -> str:
     if not dt or is_date_undefined(dt):
         return ''
     return strftime(fmt, t=dt_as_local(dt).timetuple())
-
-
-def exact_match_query(field: str, value: str) -> str:
-    # Same quoting rules as the tag browser, see search_expression_for_item() in search.pyj
-    value = escape_search_value(value)
-    if value.startswith('.') and not value.startswith('..'):
-        value = '.' + value
-    return f'{field}:"={value}"'
 
 
 def search_link(ctx: Context, library_id: str, text: str, query: str) -> str:
@@ -45,7 +37,7 @@ def render_legacy_book_details(ctx: Context, rd: RequestData, mi: Metadata, libr
         series = mi.series + (f' [{mi.series_index}]' if mi.series_index is not None else '')
 
     tags = mi.tags or []
-    tags_html = ', '.join(search_link(ctx, library_id, tag, exact_match_query('tags', tag)) for tag in tags)
+    tags_html = ', '.join(search_link(ctx, library_id, tag, exact_match_search('tags', tag)) for tag in tags)
 
     comments = mi.comments or ''
 
@@ -74,13 +66,13 @@ def render_legacy_book_details(ctx: Context, rd: RequestData, mi: Metadata, libr
 
     # Authors
     if mi.authors:
-        author_links = [search_link(ctx, library_id, author, exact_match_query('authors', author)) for author in mi.authors]
+        author_links = [search_link(ctx, library_id, author, exact_match_search('authors', author)) for author in mi.authors]
         metadata_rows.append(f'<tr><td>Authors</td><td>{" ".join(author_links)}</td></tr>')
 
     # Series
     if series:
         assert mi.series is not None  # series is only set when mi.series is not empty
-        link = search_link(ctx, library_id, series, exact_match_query('series', mi.series))
+        link = search_link(ctx, library_id, series, exact_match_search('series', mi.series))
         metadata_rows.append(f'<tr><td>Series</td><td>{link}</td></tr>')
 
     # Tags
@@ -104,7 +96,7 @@ def render_legacy_book_details(ctx: Context, rd: RequestData, mi: Metadata, libr
         metadata_rows.append(f'<tr><td>Rating</td><td>{link}</td></tr>')
 
     if mi.languages:
-        lang_links = [search_link(ctx, library_id, lang, exact_match_query('languages', lang)) for lang in mi.languages]
+        lang_links = [search_link(ctx, library_id, lang, exact_match_search('languages', lang)) for lang in mi.languages]
         metadata_rows.append(f'<tr><td>Languages</td><td>{", ".join(lang_links)}</td></tr>')
 
     # Identifiers
