@@ -2217,8 +2217,11 @@ class EvalFormatter(TemplateFormatter):
     def get_value(self, key: int | str, args: Sequence[object], kwargs: Kwargs) -> str:
         if key == '':
             return ''
-        key = str(key).lower()
-        return kwargs.get(key, _('No such variable {0}').format(key))  # ty: ignore[invalid-explicit-return]
+        name = str(key)
+        # Use the exact name if present, falling back to a case insensitive
+        # lookup for compatibility
+        key = name if name in kwargs else name.lower()
+        return kwargs.get(key, _('No such variable {0}').format(name))  # ty: ignore[invalid-explicit-return]
 
 
 # DEPRECATED. This is not thread safe. Do not use.

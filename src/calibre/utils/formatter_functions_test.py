@@ -155,6 +155,21 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.ae(t("program: format_duration(-176420, '[h][m][s]', 'd')"), '-1h 0m 20s')
         self.ae(t("program: format_duration(-0.4, '[m][s]')"), '0s')
 
+    def test_eval_variable_case(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        self.ae(t("program: myname = 'First'; myName = 'Second'; eval('[[myName]]')"), 'Second')
+        self.ae(t("program: myname = 'First'; myName = 'Second'; eval('[[myname]]')"), 'First')
+        self.ae(t("program: myName = 'Second'; eval('[[myName]]')"), 'Second')
+        self.ae(t("program: myname = 'First'; eval('[[myName]]')"), 'First')
+        self.ae(t("program: x = 4; eval('program: add($x, 2)')"), '6.0')
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)

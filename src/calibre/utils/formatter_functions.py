@@ -756,9 +756,18 @@ class BuiltinEval(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``eval(string)`` -- evaluates the string as a program, passing the local
-variables.[/] This permits using the template processor to construct complex
-results from local variables. In
+``eval(string)`` -- evaluates the string as a new template, with the local
+variables of the caller available as fields.[/] This permits using the template
+processor to construct complex results from local variables. Unless the
+string starts with ``program:`` it is treated as a Single Function Mode
+template, where text outside ``{}`` is returned unchanged, so for example
+``eval('add(4, 2)')`` returns the text ``add(4, 2)``. To evaluate an
+expression, start the string with ``program:`` and use field references to read
+the local variables. For example, the following returns ``6.0``:
+
+``program: x = 4; eval('program: add($x, 2)')``
+
+In
 [URL href="https://manual.calibre-ebook.com/template_lang.html#more-complex-programs-in-template-expressions-template-program-mode"]
 Template Program Mode[/URL],
 because the ``{`` and ``}`` characters are interpreted before the template is
