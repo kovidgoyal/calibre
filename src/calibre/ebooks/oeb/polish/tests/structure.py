@@ -923,6 +923,21 @@ class Structure(BaseTest):
         c = self.create_epub([cmi('a.xhtml', page)], spine=['a.xhtml'])
         self.assertEqual([(x.title, x.frag) for x in from_links(c)], [('r', 'real')])
 
+        def toc_for(body: str) -> list[tuple[str | None, str | None]]:
+            page = f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>{body}</body></html>'
+            c = self.create_epub([cmi('a.xhtml', page)], spine=['a.xhtml'])
+            return [(x.title, x.frag) for x in from_links(c)]
+
+        # Rejected links must not prevent later valid links from being used
+        self.assertEqual(
+            toc_for('<p><a href="#missing">Intro</a> <a href="#intro">Intro</a> <a href="#end">End</a></p><h1 id="intro">x</h1><h1 id="end">y</h1>'),
+            [('Intro', 'intro'), ('End', 'end')],
+        )
+        self.assertEqual(
+            toc_for('<p><a href="#one">Read</a> <a href="#two">Read</a> <a href="#two">Two</a></p><h1 id="one">x</h1><h1 id="two">y</h1>'),
+            [('Read', 'one'), ('Two', 'two')],
+        )
+
     def test_check_link_fragments(self) -> None:
         from calibre.ebooks.oeb.polish.check.links import BadDestinationFragment, check_link_destinations
 

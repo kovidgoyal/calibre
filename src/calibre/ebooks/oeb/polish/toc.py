@@ -601,10 +601,8 @@ def from_links(container: Container) -> TOC:
     """
     Generate a Table of Contents from links in the book.
     """
-    toc = TOC()
+    candidates = TOC()
     link_path = XPath('//h:a[@href]')
-    seen_titles: set[str] = set()
-    seen_dests: set[tuple[str | None, str | None]] = set()
     for name, is_linear in container.spine_names:
         root = container.parsed(name)
         assert isinstance(root, etree._Element)
@@ -619,19 +617,20 @@ def from_links(container: Container) -> TOC:
             else:
                 href, _, frag = href.partition('#')
                 dest = container.href_to_name(href, base=name)
-            frag = frag or None
-            if (dest, frag) in seen_dests:
-                continue
-            seen_dests.add((dest, frag))
-            text = elem_to_toc_text(a)
-            if text in seen_titles:
-                continue
-            seen_titles.add(text)
-            toc.add(text, dest, frag=frag)
-    verify_toc_destinations(container, toc)
-    for child in tuple(toc):
-        if not child.dest_exists:
-            toc.remove(child)
+            candidates.add(elem_to_toc_text(a), dest, frag=frag or None)
+    verify_toc_destinations(container, candidates)
+    # Only links that are accepted count when checking for duplicate titles
+    # and destinations, so that a broken or duplicate link does not cause a
+    # later valid link to be discarded
+    toc = TOC()
+    seen_titles: set[str | None] = set()
+    seen_dests: set[tuple[str | None, str | None]] = set()
+    for child in candidates:
+        if not child.dest_exists or (child.dest, child.frag) in seen_dests or child.title in seen_titles:
+            continue
+        seen_dests.add((child.dest, child.frag))
+        seen_titles.add(child.title)
+        toc.add(child.title, child.dest, frag=child.frag).dest_exists = True
     return toc
 
 
