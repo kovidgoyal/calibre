@@ -144,8 +144,10 @@ an HTML document with any images embedded, suitable for use with set.
 Replace the note for an item with the contents of an HTML file. Use - to
 read the HTML from standard input. Images embedded as base64-encoded data:
 URLs are added to the note for both local and remote libraries. When using a
-local library and reading from a file, images referenced by paths relative to
-the file are added as well.
+local library and reading from a file, images in the folder containing the
+file or in its sub-folders, referenced by paths relative to the file, are added
+as well. Images outside that folder are not added. To include them, embed them
+as data: URLs or move them into the folder.
 
 %prog notes remove FIELD ITEM
 
