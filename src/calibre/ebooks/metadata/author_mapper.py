@@ -89,7 +89,7 @@ def apply_rules(author: str, rules: Iterable[tuple[Rule, Matcher]]) -> list[str]
             ac = rule['action']
             if matches(lauthor):
                 if ac == 'replace':
-                    if 'matches' in rule['match_type']:
+                    if rule['match_type'] == 'matches':
                         author = compile_pat(rule['query']).sub(rule['replace'], author)
                     else:
                         author = rule['replace']
@@ -180,6 +180,7 @@ def find_tests() -> unittest.TestSuite:
             run(rule('replace', 't1', 't2'), 't1&x1', 't2&x1')
             run(rule('replace', '(.)1', r'\g<1>2', 'matches'), 't1&x1', 't2&x2')
             run(rule('replace', '(.)1', r'\g<1>2&3', 'matches'), 't1&x1', 't2&3&x2')
+            run(rule('replace', '^Blue$', 'Other', 'not_matches'), 'Blue&Yellow', 'Blue&Other')
             run(rule('replace', 't1', 't2 & t3'), 't1&x1', 't2&t3&x1')
             run(rule('replace', 't1', 't1'), 't1&x1', 't1&x1')
             run([rule('replace', 't1', 't2'), rule('replace', 't2', 't1')], 't1&t2', 't1&t2')

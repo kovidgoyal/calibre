@@ -117,9 +117,10 @@ class RuleEdit(QWidget):
         ' will split on the word "and" but not on "and" inside other words.'
     )
     REPLACE_TOOLTIP = _(
-        'What to replace the tag with. Note that if you use a pattern to match'
+        'What to replace the tag with. Note that if you use "matches pattern" to match'
         ' tags, you can replace with parts of the matched pattern. See '
         ' the User Manual on how to use regular expressions for details.'
+        ' With "does not match pattern" the whole tag is replaced with the text as is.'
     )
     REGEXP_HELP_TEXT = _('For help with regex pattern matching, see the <a href="%s">User Manual</a>')
     SINGLE_EDIT_FIELD_NAME = 'tags'

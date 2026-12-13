@@ -82,7 +82,7 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                     ans.append(tag)
                     break
                 if ac == 'replace':
-                    if 'matches' in rule['match_type']:
+                    if rule['match_type'] == 'matches':
                         tag = compile_pat(rule['query']).sub(rule['replace'], tag)
                     else:
                         tag = rule['replace']
@@ -191,6 +191,8 @@ def find_tests() -> unittest.TestSuite:
             run(rule('replace', 'a', 'A'), 'a,b', 'A,b')
             run(rule('replace', 'a,b', 'A,B'), 'a,b', 'A,B')
             run(rule('replace', 'L', 'T', 'has'), 'L', 'T')
+            run(rule('replace', '^Blue$', 'Other', 'not_matches'), 'Blue,Yellow', 'Blue,Other')
+            run(rule('replace', 'Blue', 'Other', 'not_matches'), 'Light Blue', 'Other')
             run(rule('split', '/', '/', 'has'), 'a/b/c,d', 'a,b,c,d')
             run(rule('split', '/', '/', 'has'), '/,d', 'd')
             run(rule('split', '/', '/', 'has'), '/a/', 'a')
