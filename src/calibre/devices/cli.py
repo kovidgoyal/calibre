@@ -420,7 +420,8 @@ def main() -> int:
                 usage='usage: %prog touch path\nCreate an empty file on the device\n\npath should point to a file on the device.\n'
                 + PATH_HELP
                 + '\n\n'
-                + "Unfortunately, I can't figure out how to update file times on the device, so if path already exists, touch does nothing"
+                + 'On USB mass storage devices, touch creates an empty file if it does not exist. '
+                + 'For an existing regular file, it updates the access and modification times without changing the contents.'
             )
             options, args = parser.parse_args(args)
             if len(args) != 1:
