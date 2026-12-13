@@ -269,7 +269,8 @@ file_words_counts: dict[str, int] | None = None
 
 
 def words_data(container: Container, book_locale: DictionaryLocale, *args: object) -> tuple[int, tuple[Word, ...]]:
-    count, words = get_all_words(container, book_locale, get_word_count=True, file_words_counts=file_words_counts)
+    # Reports must count all words in the book, so files permanently excluded from spell check are included
+    count, words = get_all_words(container, book_locale, get_word_count=True, file_words_counts=file_words_counts, honor_no_spell_check=False)
     return (count, tuple(Word(i, word, locale, v) for i, ((word, locale), v) in enumerate(words.items())))
 
 

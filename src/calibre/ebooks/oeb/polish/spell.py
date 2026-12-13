@@ -338,6 +338,7 @@ def get_all_words(
     get_word_count: Literal[False] = False,
     excluded_files: Collection[str] = (),
     file_words_counts: dict[str, int] | None = None,
+    honor_no_spell_check: bool = True,
 ) -> dict[tuple[str, DictionaryLocale], list[Location]]: ...
 @overload
 def get_all_words(
@@ -346,6 +347,7 @@ def get_all_words(
     get_word_count: Literal[True],
     excluded_files: Collection[str] = (),
     file_words_counts: dict[str, int] | None = None,
+    honor_no_spell_check: bool = True,
 ) -> tuple[int, dict[tuple[str, DictionaryLocale], list[Location]]]: ...
 def get_all_words(
     container: Container,
@@ -353,6 +355,7 @@ def get_all_words(
     get_word_count: bool = False,
     excluded_files: Collection[str] = (),
     file_words_counts: dict[str, int] | None = None,
+    honor_no_spell_check: bool = True,
 ) -> dict[tuple[str, DictionaryLocale], list[Location]] | tuple[int, dict[tuple[str, DictionaryLocale], list[Location]]]:
     global file_word_count
     if file_words_counts is None:
@@ -366,7 +369,7 @@ def get_all_words(
         root = container.parsed(file_name)
         # Non XML spine items (parsed into bytes or stylesheets) contain no words
         is_xml = isinstance(root, etree._Element)
-        if is_xml and root_is_excluded_from_spell_check(root):
+        if is_xml and honor_no_spell_check and root_is_excluded_from_spell_check(root):
             continue
         file_word_count = 0
         if not is_xml:

@@ -257,6 +257,18 @@ class PolishActionsTest(BaseTest):
         self.assertIn('A river and another river.', self.raw(c, 'a.html'))
         self.assertIn('One river.', self.raw(c, 'b.html'))
 
+    def test_report_words_include_no_spell_check_files(self) -> None:
+        from calibre.ebooks.oeb.polish.report import words_data
+        from calibre.ebooks.oeb.polish.spell import get_all_words
+        from calibre.spell.dictionary import parse_lang_code
+
+        c = self.create_epub([cmi('a.html', '<html xmlns="http://www.w3.org/1999/xhtml"><!-- calibre-no-spell-check --><body><p>Zebra</p></body></html>')])
+        locale = parse_lang_code('en')
+        self.assertNotIn(('Zebra', locale), get_all_words(c, locale))
+        count, words = words_data(c, locale)
+        self.assertEqual(count, 1)
+        self.assertEqual([w.word for w in words], ['Zebra'])
+
     def test_spell_replace_word_in_escaped_html(self) -> None:
         from calibre.ebooks.oeb.polish.container import OPF_NAMESPACES
         from calibre.ebooks.oeb.polish.spell import get_all_words, replace_word
