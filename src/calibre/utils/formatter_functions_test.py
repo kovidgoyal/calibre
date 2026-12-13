@@ -170,6 +170,26 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         self.ae(t("program: myname = 'First'; eval('[[myName]]')"), 'First')
         self.ae(t("program: x = 4; eval('program: add($x, 2)')"), '6.0')
 
+    def test_lookup_and_extra_file_names_argument_errors(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+        mi.publisher = 'Pub'
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        for args in ("'x', 'x', 'title', 'y', 'publisher'", "'x'", ''):
+            self.assertIn('fallback key', t(f'program: lookup({args})'), args)
+        self.ae(t("program: lookup('x', 'x', 'title', 'y', 'publisher', 'authors')"), 'Test book')
+        self.ae(t("program: lookup('y', 'x', 'title', 'y', 'publisher', 'authors')"), 'Pub')
+        self.ae(t("program: lookup('x', 'authors')"), 'Author')
+        self.ae(t("program: lookup('', 'title', 'publisher')"), 'Pub')
+        for args in ("',', 'txt', 'extra'", ''):
+            r = t(f'program: extra_file_names({args})')
+            self.assertIn('extra_file_names() requires a separator', r, args)
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFormatterFunctionDocs)

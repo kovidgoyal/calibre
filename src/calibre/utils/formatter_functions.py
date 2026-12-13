@@ -969,19 +969,28 @@ class BuiltinLookup(BuiltinFormatterFunction):
 ``lookup(value, [ pattern, key, ]* else_key)`` -- The patterns will be checked against
 the ``value`` in order.[/] If a ``pattern`` matches then the value of the field named by
 ``key`` is returned. If no pattern matches then the value of the field named by
-``else_key`` is returned. See also the :ref:`switch` function.
+``else_key`` is returned. For compatibility, the three argument form
+``lookup(value, if_not_empty_key, if_empty_key)`` is also supported: it returns
+the value of the field named by ``if_not_empty_key`` if ``value`` is not empty,
+otherwise the value of the field named by ``if_empty_key``. See also the
+:ref:`switch` function.
 '''
         )
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *all_args: str) -> Result:
+        if len(all_args) != 3 and (len(all_args) < 2 or len(all_args) % 2 != 0):
+            raise ValueError(
+                _(
+                    'lookup() requires a value followed by zero or more pattern and key pairs and then a fallback key. '
+                    'The three argument form lookup(value, if_not_empty_key, if_empty_key) is also supported.'
+                )
+            )
         val, *args = all_args
         if len(args) == 2:  # here for backwards compatibility
             if val:
                 return formatter.vformat('{' + args[0].strip() + '}', [], kwargs)  # ty: ignore[no-matching-overload]
             else:
                 return formatter.vformat('{' + args[1].strip() + '}', [], kwargs)  # ty: ignore[no-matching-overload]
-        if (len(args) % 2) != 1:
-            raise ValueError(_('lookup requires either 2 or an odd number of arguments'))
         i = 0
         while i < len(args):
             if i + 1 >= len(args):
@@ -3738,9 +3747,9 @@ content server.
         )
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *all_args: str) -> Result:
+        if not 1 <= len(all_args) <= 2:
+            raise ValueError(_('{0}() requires a separator and accepts one optional pattern').format('extra_file_names'))
         sep, *args = all_args
-        if len(args) > 1:
-            raise ValueError(_('Incorrect number of arguments for function {0}').format('has_extra_files'))
         pattern = args[0] if len(args) == 1 else None
         db = self.get_database(mi, formatter=formatter).new_api
         try:
