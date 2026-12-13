@@ -269,6 +269,15 @@ class PolishActionsTest(BaseTest):
         self.assertEqual(count, 1)
         self.assertEqual([w.word for w in words], ['Zebra'])
 
+    def test_report_links_to_non_html(self) -> None:
+        from calibre.ebooks.oeb.polish.report import links_data
+
+        c = self.create_epub([
+            cmi('a.html', html('<p id="h"><a href="i.png">i</a><a href="#h">h</a><a href="m.png">m</a><a href="i.png#x">x</a></p>')),
+            cmi('i.png', b''),
+        ])
+        self.assertEqual([link.ok for link in links_data(c)], [True, True, False, False])
+
     def test_spell_replace_word_in_escaped_html(self) -> None:
         from calibre.ebooks.oeb.polish.container import OPF_NAMESPACES
         from calibre.ebooks.oeb.polish.spell import get_all_words, replace_word

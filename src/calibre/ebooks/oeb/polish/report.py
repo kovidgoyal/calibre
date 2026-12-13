@@ -243,7 +243,7 @@ def links_data(container: Container, *args: object) -> Iterator[LinkItem]:
     for base, frag, dest, location, text in links:
         if dest is None:
             link = Link(location, text, True, base, True, True, Anchor(frag, None, None))
-        elif dest in anchor_map:
+        elif dest in anchor_map or (not frag and container.exists(dest)):
             loc = LinkLocation(dest, None, None)
             if frag:
                 anchor = anchor_map[dest].get(frag)
