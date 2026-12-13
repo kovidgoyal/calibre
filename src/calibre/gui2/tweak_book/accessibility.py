@@ -394,8 +394,8 @@ class ImagesPanel(QWidget):
 
     def apply_filter(self) -> None:
         only_missing = self.only_missing.isChecked()
-        for row, use in enumerate(self.uses):
-            self.table.setRowHidden(row, only_missing and use.alt is not None)
+        for row in range(len(self.uses)):
+            self.table.setRowHidden(row, only_missing and self.alt_for_row(row) is not None)
 
     def current_changed(self, row: int, *a: int) -> None:
         use = self.uses[row] if 0 <= row < len(self.uses) else None
