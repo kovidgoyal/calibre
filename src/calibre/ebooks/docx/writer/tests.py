@@ -623,6 +623,87 @@ class TestNotes(BaseTest):
             self.assertFalse([p for p in body if '\u2190' in p])
 
 
+class TestNoteNumbering(unittest.TestCase):
+    W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+
+    def footnote_pr(self, restart: str | None, start: int | None = None) -> str:
+        if restart is None and start is None:
+            return ''
+        ans = '' if restart is None else f'<w:numRestart w:val="{restart}"/>'
+        ans += '' if start is None else f'<w:numStart w:val="{start}"/>'
+        return f'<w:footnotePr>{ans}</w:footnotePr>'
+
+    def convert(self, sections: tuple[tuple[int, str | None], ...], doc_restart: str | None = None, doc_start: int | None = None) -> list[str]:
+        """Convert a DOCX file with the specified sections, each having the
+        specified number of footnotes and footnote numbering restart value, and
+        return the numbers displayed for the note references."""
+        from calibre.ebooks.docx.to_html import Convert
+
+        ns = f'xmlns:w="{self.W}" xmlns:r="{self.R}"'
+        body, notes, fid = [], [], 0
+        for i, (count, restart) in enumerate(sections):
+            for _ in range(count):
+                fid += 1
+                body.append(f'<w:p><w:r><w:t>Text {fid}</w:t></w:r><w:r><w:footnoteReference w:id="{fid}"/></w:r></w:p>')
+                notes.append(f'<w:footnote w:id="{fid}"><w:p><w:r><w:t>Note {fid}</w:t></w:r></w:p></w:footnote>')
+            sect = f'<w:sectPr>{self.footnote_pr(restart)}</w:sectPr>'
+            if i == len(sections) - 1:
+                body.append(sect)
+            else:
+                body.append(f'<w:p><w:pPr>{sect}</w:pPr></w:p>')
+        rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+        files = {
+            '[Content_Types].xml': (
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/></Types>'
+            ),
+            '_rels/.rels': (
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                f'<Relationship Id="rId1" Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>'
+            ),
+            'word/_rels/document.xml.rels': (
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                f'<Relationship Id="rId1" Type="{rel}/footnotes" Target="footnotes.xml"/>'
+                f'<Relationship Id="rId2" Type="{rel}/settings" Target="settings.xml"/></Relationships>'
+            ),
+            'word/document.xml': f'<w:document {ns}><w:body>{"".join(body)}</w:body></w:document>',
+            'word/footnotes.xml': f'<w:footnotes {ns}>{"".join(notes)}</w:footnotes>',
+            'word/settings.xml': f'<w:settings {ns}>{self.footnote_pr(doc_restart, doc_start)}</w:settings>',
+        }
+        with TemporaryDirectory() as tdir:
+            path = Path(tdir) / 'input.docx'
+            with ZipFile(path, 'w') as zf:
+                for name, data in files.items():
+                    zf.writestr(name, data)
+            dest = Path(tdir) / 'output'
+            dest.mkdir()
+            Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            root = parse((dest / 'index.html').read_bytes(), return_root=True)
+        refs = root.xpath('//*[local-name()="a" and @role="doc-noteref"]')
+        anchors = [a.get('href') for a in refs]
+        self.assertEqual(len(set(anchors)), len(anchors), 'Note anchors must be unique')
+        backlinks = [''.join(a.itertext()).lstrip('←') for a in root.xpath('//*[local-name()="dt"]/*[local-name()="a"]')]
+        numbers = [''.join(a.itertext()) for a in refs]
+        self.assertEqual(numbers, backlinks)
+        return numbers
+
+    def test_note_numbering(self) -> None:
+        # Continuous numbering by default
+        self.assertEqual(self.convert(((2, None), (2, None))), ['1', '2', '3', '4'])
+        # Document wide restart in every section
+        self.assertEqual(self.convert(((2, None), (3, None)), doc_restart='eachSect'), ['1', '2', '1', '2', '3'])
+        # Section level properties override document wide ones
+        self.assertEqual(self.convert(((2, 'eachSect'), (2, 'eachSect'), (1, 'continuous'))), ['1', '2', '1', '2', '3'])
+        self.assertEqual(self.convert(((2, None), (2, 'continuous')), doc_restart='eachSect'), ['1', '2', '3', '4'])
+        # Restarting on every page is not possible in reflowable output
+        self.assertEqual(self.convert(((2, None), (2, None)), doc_restart='eachPage'), ['1', '2', '3', '4'])
+        # Numbering starts at numStart, both initially and when restarting
+        self.assertEqual(self.convert(((2, None), (2, None)), doc_start=5), ['5', '6', '7', '8'])
+        self.assertEqual(self.convert(((2, None), (2, None)), doc_restart='eachSect', doc_start=3), ['3', '4', '3', '4'])
+
+
 class TestDocProps(unittest.TestCase):
     def setUp(self) -> None:
         self.namespace = DOCXNamespace()
@@ -674,4 +755,6 @@ class TestDocProps(unittest.TestCase):
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
-    return unittest.TestSuite(loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestDocProps))
+    return unittest.TestSuite(
+        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps)
+    )

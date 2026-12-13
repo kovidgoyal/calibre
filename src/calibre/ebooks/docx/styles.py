@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from calibre.ebooks.docx.block_styles import ParagraphStyle, inherit, twips
 from calibre.ebooks.docx.char_styles import RunStyle
+from calibre.ebooks.docx.footnotes import NoteNumbering
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -30,6 +31,8 @@ class PageProperties:
     def __init__(self, namespace: DOCXNamespace, elems: Iterable[_Element] = ()) -> None:
         self.width, self.height = 595.28, 841.89  # pts, A4
         self.margin_left = self.margin_right = 72  # pts
+        elems = tuple(elems)
+        self.footnote_numbering = NoteNumbering.from_elements(namespace, elems)
 
         def setval(attr: str, val: str | None) -> None:
             pts = twips(val)

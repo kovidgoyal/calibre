@@ -3,6 +3,8 @@
 
 from typing import TYPE_CHECKING
 
+from calibre.ebooks.docx.footnotes import NoteNumbering
+
 if TYPE_CHECKING:
     from lxml.etree import _Element
 
@@ -13,6 +15,7 @@ class Settings:
     def __init__(self, namespace: DOCXNamespace) -> None:
         self.default_tab_stop = 720 / 20
         self.namespace = namespace
+        self.footnote_numbering = NoteNumbering()
 
     def __call__(self, root: _Element) -> None:
         for dts in self.namespace.XPath('//w:defaultTabStop[@w:val]')(root):
@@ -20,3 +23,4 @@ class Settings:
                 self.default_tab_stop = int(self.namespace.get(dts, 'w:val', '')) / 20
             except ValueError, TypeError, AttributeError:
                 pass
+        self.footnote_numbering = NoteNumbering.from_elements(self.namespace, (root,))

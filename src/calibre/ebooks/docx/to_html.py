@@ -142,7 +142,13 @@ class Convert:
 
         self.read_page_properties(doc)
         self.current_rels = relationships_by_id
+        section: PageProperties | None = None
         for wp, page_properties in self.page_map.items():
+            if page_properties is not section:
+                # Every section has its own PageProperties object
+                numbering = page_properties.footnote_numbering.layered_over(self.settings.footnote_numbering)
+                self.footnotes.start_section(numbering, section is None)
+                section = page_properties
             self.current_page = page_properties
             wp_tag = wp.tag
             assert isinstance(wp_tag, str)  # page_map keys are w:p and w:tbl elements
