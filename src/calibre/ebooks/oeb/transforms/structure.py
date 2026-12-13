@@ -51,6 +51,9 @@ def at_start(elem: etree._Element) -> bool:
 
 
 class DetectStructure:
+    def __init__(self) -> None:
+        self.used_ids: dict[str, set[str]] = {}
+
     def __call__(self, oeb: OEBBook, opts: Values | OptionValues) -> None:
         self.log = oeb.log
         self.oeb = oeb
@@ -249,8 +252,17 @@ class DetectStructure:
             text = elem.get('alt', '')
         text = re.sub(r'\s+', ' ', text.strip())
         text = text[:1000].strip()
-        id = elem.get('id', f'calibre_toc_{counter}')
-        elem.set('id', id)
+        id = elem.get('id')
+        if id is None:
+            used_ids = self.used_ids.get(item.href)
+            if used_ids is None:
+                used_ids = self.used_ids[item.href] = set(elem.getroottree().xpath('//@id'))
+            id = f'calibre_toc_{counter}'
+            while id in used_ids:
+                counter += 1
+                id = f'calibre_toc_{counter}'
+            used_ids.add(id)
+            elem.set('id', id)
         href = f'{item.href}#{id}'
         return text, href
 
@@ -373,6 +385,18 @@ def find_tests() -> unittest.TestSuite:
                 self.leveled_toc('<h1>A</h1><h2>B</h2><h3>C</h3>', level3=None),
                 [(0, 'A', 'd0.html'), (1, 'B', 'd0.html')],
             )
+
+        def test_toc_ids_do_not_collide(self) -> None:
+            oeb = make_book('<p id="calibre_toc_1">X</p><h1>A</h1><h1 id="b">B</h1><h1>C</h1>')
+            ds = DetectStructure()
+            ds.oeb, ds.log = oeb, default_log
+            ds.opts = Values({'level1_toc': '//h:h1', 'level2_toc': None, 'level3_toc': None})
+            ds.add_leveled_toc_items()
+            root = oeb.spine[0].data
+            assert isinstance(root, etree._Element)
+            for node in oeb.toc:
+                frag = (node.href or '').partition('#')[2]
+                self.assertEqual([xml2text(x) for x in root.xpath('//*[@id=$id]', id=frag)], [node.title])
 
         def test_rationalize_play_orders(self) -> None:
             root = TOC()
