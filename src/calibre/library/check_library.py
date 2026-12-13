@@ -187,21 +187,20 @@ class CheckLibrary:
 
     def process_book(self, lib: str, book_info: tuple[str, str, str]) -> None:
         db_path, title_dir, book_id = book_info
-        # The cover file is managed by calibre, so it is never ignored,
-        # otherwise an existing cover would be reported as missing
-        filenames = frozenset(
-            f
-            for f in os.listdir(os.path.join(lib, db_path))
-            if f == COVER_FILE_NAME or (not self.ignore_name(f) and os.path.splitext(f)[1] not in self.ignore_ext)
-        )
+        # Registered files are checked against all files present, the ignore
+        # filters only apply when looking for extra files. The cover file is
+        # managed by calibre, so it is never ignored.
+        all_filenames = frozenset(os.listdir(os.path.join(lib, db_path)))
+        filenames = frozenset(f for f in all_filenames if f == COVER_FILE_NAME or (not self.ignore_name(f) and os.path.splitext(f)[1] not in self.ignore_ext))
         book_id = int(book_id)
         formats = frozenset(filter(self.is_ebook_file, filenames))
-        formats_lower = frozenset(map(str.lower, filenames))
+        all_formats = frozenset(filter(self.is_ebook_file, all_filenames))
+        formats_lower = frozenset(map(str.lower, all_filenames))
         book_formats = frozenset(x[0] + '.' + x[1].lower() for x in self.db.format_files(book_id, index_is_id=True))
 
         if self.is_case_sensitive:
             unknowns = frozenset(filenames - formats - NORMALS)
-            missing = book_formats - formats
+            missing = book_formats - all_formats
             missing_lower = frozenset(map(str.lower, missing))
 
             # Check: any books that aren't formats or normally there?
@@ -212,7 +211,7 @@ class CheckLibrary:
 
             # Check: any book formats that should be there?
             for fn in missing:
-                if fn in unknowns:  # An unknown format correctly registered
+                if fn in all_filenames:  # An unknown format correctly registered
                     continue
                 if fn.lower() in formats_lower:  # An known format that is malformed
                     pass
@@ -240,7 +239,7 @@ class CheckLibrary:
             formats_lc = frozenset(f.lower() for f in formats)
             unknowns = frozenset(filenames_lc - formats_lc - NORMALS)
             book_formats_lc = frozenset(f.lower() for f in book_formats)
-            missing = book_formats_lc - formats_lc
+            missing = book_formats_lc - frozenset(f.lower() for f in all_formats)
 
             # Check: any books that aren't formats or normally there?
             for lcfn, ccfn in lc_map(filenames, unknowns).items():
@@ -250,7 +249,7 @@ class CheckLibrary:
 
             # Check: any book formats that should be there?
             for lcfn, ccfn in lc_map(book_formats, missing).items():
-                if lcfn in unknowns:  # An unknown format correctly registered
+                if lcfn in formats_lower:  # An unknown format correctly registered
                     continue
                 self.missing_formats.append((title_dir, os.path.join(db_path, ccfn), book_id))
 

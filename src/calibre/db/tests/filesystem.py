@@ -188,6 +188,31 @@ class FilesystemTest(BaseTest):
         checker.scan_library(('*.jpg',), ())
         self.assertEqual([x[2] for x in checker.missing_covers], [1])
 
+    def test_check_library_ignores_do_not_hide_formats(self) -> None:
+        from calibre.library.check_library import CheckLibrary
+
+        db = self.init_legacy(self.cloned_library)
+        book_dir = os.path.join(db.library_path, db.path(1, index_is_id=True))
+        fname = db.new_api.format_metadata(1, 'FMT1')['path']
+        os.rename(fname, os.path.splitext(fname)[0] + '.epub')
+        db.new_api.backend.execute('UPDATE data SET format="EPUB" WHERE book=1 AND format="FMT1"')
+        db.new_api.reload_from_db()
+        open(os.path.join(book_dir, 'extra.epub'), 'wb').close()
+        for is_case_sensitive in (True, False):
+            for names, exts in ((('*.epub',), ()), ((), ('epub',))):
+                checker = CheckLibrary(db.library_path, db)
+                checker.is_case_sensitive = is_case_sensitive
+                checker.scan_library(names, exts)
+                self.assertFalse(checker.missing_formats, f'{names} {exts}')
+                self.assertFalse(checker.extra_formats, f'{names} {exts}')
+        checker = CheckLibrary(db.library_path, db)
+        checker.scan_library((), ())
+        self.assertEqual([os.path.basename(x[1]) for x in checker.extra_formats], ['extra.epub'])
+        os.remove(os.path.splitext(fname)[0] + '.epub')
+        checker = CheckLibrary(db.library_path, db)
+        checker.scan_library(('*.epub',), ())
+        self.assertEqual([x[2] for x in checker.missing_formats], [1])
+
     def test_extra_file_paths_are_confined_to_book_dir(self) -> None:
         cl = self.cloned_library
         cache = self.init_cache(cl)
