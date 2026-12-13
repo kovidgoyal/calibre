@@ -174,7 +174,9 @@ language, which is the language of the book unless specified in the text with th
 lang attribute. Text in some tags, such as pre and code, is not hyphenated.</p>
 '''),
     'remove_soft_hyphens': _('''\
-<p>Remove soft hyphens from all text in the book.</p>
+<p>Remove soft hyphens from all text in the HTML files of the book.
+Attribute values, such as the alt text of images, and text in other files,
+such as SVG images, metadata and the NCX Table of Contents, are not changed.</p>
 '''),
     'download_external_resources': _('''\
 <p>Download external resources such as images, stylesheets, etc. that point to URLs instead of files in the book.
