@@ -27,7 +27,7 @@ from calibre.utils.config import prefs, tweaks
 from calibre.utils.icu import numeric_sort_key, sort_key
 from calibre.utils.localization import _, get_lang, lang_code_for_user_manual, lang_map_for_ui, locale_fallbacks, localize_website_link
 from calibre.utils.resources import get_path as P
-from calibre.utils.search_query_parser import ParseException, escape_search_value
+from calibre.utils.search_query_parser import ParseException, escape_search_value, exact_match_search
 from calibre.utils.serialize import json_dumps
 
 if TYPE_CHECKING:
@@ -387,7 +387,7 @@ def category_browse_search_expression(field: str, item: dict) -> str:
         return f'{field}:"=.{escape_search_value(search_name)}"'
     # Use exact (=) match to avoid a CONTAINS match where one series/tag name
     # is a prefix of another (e.g. "Awakening" matching "Awakening Lands").
-    return f'{field}:"={escape_search_value(search_name)}"'
+    return exact_match_search(field, search_name)
 
 
 def category_browse_items(ctx: Context, rd: RequestData, db: Cache, field: str, vl: str) -> tuple[dict[str, object], ...]:

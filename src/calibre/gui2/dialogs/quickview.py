@@ -30,7 +30,7 @@ from calibre.utils.date import timestampfromdt
 from calibre.utils.icu import sort_key
 from calibre.utils.iso8601 import UNDEFINED_DATE
 from calibre.utils.localization import _
-from calibre.utils.search_query_parser import escape_search_value, exact_match_search
+from calibre.utils.search_query_parser import exact_match_search
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -702,12 +702,12 @@ class Quickview(QDialog, Ui_Quickview):
         the books that contain that data.
         """
         # Do a bit of fix-up on the items so that the search works.
-        if selected_item.startswith('.'):
+        if selected_item.startswith('.') and not selected_item.startswith('..'):
             sv = '.' + selected_item
         else:
             sv = selected_item
         assert self.current_key is not None
-        sv = self.current_key + ':"=' + escape_search_value(sv) + '"'
+        sv = exact_match_search(self.current_key, sv)
         db = self.db
         assert db is not None
         if self.apply_vls.isChecked():

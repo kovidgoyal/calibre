@@ -38,7 +38,7 @@ from calibre.gui2.viewer.widgets import ResultsDelegate, SearchBox
 from calibre.gui2.widgets import BusyCursor
 from calibre.gui2.widgets2 import Dialog, FlowLayout
 from calibre.utils.localization import _, ngettext
-from calibre.utils.search_query_parser import escape_search_value
+from calibre.utils.search_query_parser import exact_match_search
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -540,8 +540,7 @@ class NotesBrowser(Dialog):
         terms = []
         for r in self.results_list.selected_results():
             # The selected notes can be for items in different fields
-            ival = escape_search_value(r['text'].split('\n', 1)[0])
-            terms.append(f'{r["field"]}:"={ival}"')
+            terms.append(exact_match_search(r['field'], r['text'].split('\n', 1)[0]))
         if terms:
             search_expression = ' OR '.join(terms)
             from calibre.gui2.ui import get_gui
