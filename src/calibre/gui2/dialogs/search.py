@@ -40,6 +40,7 @@ from calibre.utils.config import tweaks
 from calibre.utils.date import now
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, localize_user_manual_link
+from calibre.utils.search_query_parser import escape_search_value
 
 box_values = {}
 last_matchkind = CONTAINS_MATCH
@@ -612,21 +613,21 @@ class SearchDialog(QDialog):
         title = str(self.title_box.text()).strip()
         self.box_last_values['title_box'] = title
         if title:
-            ans.append('title:"' + self.mc + title + '"')
+            ans.append('title:"' + self.mc + escape_search_value(title) + '"')
         author = str(self.authors_box.text()).strip()
         self.box_last_values['authors_box'] = author
         if author:
-            ans.append('author:"' + self.mc + author + '"')
+            ans.append('author:"' + self.mc + escape_search_value(author) + '"')
         series = str(self.series_box.text()).strip()
         self.box_last_values['series_box'] = series
         if series:
-            ans.append('series:"' + self.mc + series + '"')
+            ans.append('series:"' + self.mc + escape_search_value(series) + '"')
 
         tags = str(self.tags_box.text())
         self.box_last_values['tags_box'] = tags
         tags = [t.strip() for t in tags.split(',') if t.strip()]
         if tags:
-            tags = ['tags:"' + self.mc + t + '"' for t in tags]
+            tags = ['tags:"' + self.mc + escape_search_value(t) + '"' for t in tags]
             ans.append('(' + ' or '.join(tags) + ')')
         general = str(self.general_box.text())
         self.box_last_values['general_box'] = general
@@ -637,7 +638,7 @@ class SearchDialog(QDialog):
         box_values = copy.deepcopy(self.box_last_values)
         last_matchkind = mk
         if general:
-            ans.append(str(self.general_combo.currentText()) + ':"' + self.mc + general + '"')
+            ans.append(str(self.general_combo.currentText()) + ':"' + self.mc + escape_search_value(general) + '"')
         if ans:
             return ' and '.join(ans)
         return ''
