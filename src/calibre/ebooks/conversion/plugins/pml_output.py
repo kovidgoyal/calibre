@@ -78,6 +78,9 @@ class PMLOutput(OutputFormatPlugin):
                 assert isinstance(raw, bytes)
                 if opts.full_image_depth:
                     im = Image.open(io.BytesIO(raw))
+                    if im.mode not in ('1', 'L', 'LA', 'I', 'I;16', 'P', 'RGB', 'RGBA'):
+                        # Modes such as CMYK cannot be saved as PNG
+                        im = im.convert('RGB')
                 else:
                     im = Image.open(io.BytesIO(raw)).convert('P')
                     im.thumbnail((300, 300), Image.Resampling.LANCZOS)
