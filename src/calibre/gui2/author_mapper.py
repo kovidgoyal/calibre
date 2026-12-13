@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPL v3 Copyright: 2018, Kovid Goyal <kovid at kovidgoyal.net>
 
+import textwrap
 from collections import OrderedDict
 from typing import TYPE_CHECKING
 
@@ -40,7 +41,7 @@ class RuleEdit(RuleEditBase):
         ('not_matches', _('does not match regex pattern')),
     ))
 
-    MSG = _('Create the rule below, the rule can be used to add or ignore authors')
+    MSG = _('Create the rule below, the rule can be used to change author names or their case')
     SUBJECT = _('the author, if the author name')
     VALUE_ERROR = _('You must provide a value for the author name to match')
     REPLACE_TEXT = _('with the name:')
@@ -57,6 +58,18 @@ class RuleEdit(RuleEditBase):
         m = self.match_type.currentData()
         is_match = 'matches' in m
         self.regex_help.setVisible(is_match)
+        if is_match:
+            tt = _('A regular expression')
+        elif m == 'has':
+            tt = _('Authors whose names contain this text will match')
+        else:
+            tt = _('An & separated list of author names. Commas can be part of a name.')
+        self.query.setToolTip(tt)
+        if m == 'matches':
+            rt = _('What to replace the matched part of the author name with. You can use parts of the matched pattern. Use & to separate multiple names.')
+        else:
+            rt = _('What to replace the author with. Use & to separate multiple names. Leave it empty to remove the author.')
+        self.replace.setToolTip(textwrap.fill(rt))
 
     @property
     def rule(self) -> dict[str, str]:
