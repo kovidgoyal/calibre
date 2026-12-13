@@ -63,7 +63,11 @@ command. Note that for rating columns, the value is a number from 0 to 10,
 in units of half stars, so to set a rating of three stars use 6. This is
 different from the set_metadata command, which uses a number of stars from
 0 to 5. For columns that store multiple values, separate the values with
-commas, or with & for columns that store names, like authors.
+commas, or with & for columns that store names, like authors. For series
+columns, you can specify the series index in square brackets after the series
+name, for example: "Series name [5]". If you do not, the index is calculated
+using the preferences for series numbering, which means that setting the same
+series again can change it.
     '''
         )
     )
