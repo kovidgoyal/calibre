@@ -207,7 +207,7 @@ def get_bulk_rename_settings(
     prefix = prefix or previous.get(category, default_prefix)
     p.setText(prefix)
     p.selectAll()
-    la = QLabel(msg or _('All selected files will be renamed to the form prefix-number'))
+    la = QLabel(msg or _('All selected files will be renamed to the prefix followed by a number'))
     l.addRow(la)
     l.addRow(_('&Prefix:'), p)
     spinbox = QSpinBox(d)
@@ -217,7 +217,7 @@ def get_bulk_rename_settings(
     if allow_spine_order:
         spine_order_cb = QCheckBox(_('Rename files according to their book order'))
         spine_order_cb.setToolTip(
-            textwrap.fill(_('Rename the selected files according to the order they appear in the book, instead of the order they were selected in.'))
+            textwrap.fill(_('Rename the selected files according to the order they appear in the book, instead of the order they appear in the File browser.'))
         )
         l.addRow(spine_order_cb)
     bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
