@@ -48,7 +48,11 @@ of metadata. You can use the special value 'all' for book_id to update metadata
 in all books. You can also specify many book ids separated by spaces and id ranges
 separated by hyphens. When specifying a range, the last number in the range is
 not included. For example: %prog embed_metadata 1 2 10-15 23 processes the ids
-1, 2, 10 through 14 and 23. Use 10-16 to include id 15.'''
+1, 2, 10 through 14 and 23. Use 10-16 to include id 15.
+
+The "Processed" message is printed for every book, even if none of its files
+could be updated, for example, because calibre cannot write metadata to any
+of its formats.'''
         )
     )
     parser.add_option(
@@ -56,7 +60,11 @@ not included. For example: %prog embed_metadata 1 2 10-15 23 processes the ids
         '--only-formats',
         action='append',
         default=[],
-        help=_('Only update metadata in files of the specified format. Specify it multiple times for multiple formats. By default, all formats are updated.'),
+        help=_(
+            'Only update metadata in files of the specified format. Specify it multiple times for multiple formats.'
+            ' By default, all formats are updated. Note that only formats for which calibre has a metadata writer'
+            ' are updated, other formats are silently left unchanged.'
+        ),
     )
     return parser
 
