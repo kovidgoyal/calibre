@@ -436,11 +436,11 @@ def read_sr_patterns(path: str, log: Log | None = None) -> str:
 
     pats = []
     with open(path, 'rb') as f:
-        lines = f.read().decode('utf-8').splitlines()
+        lines = f.read().decode('utf-8-sig').splitlines()
     pat = None
     for line in lines:
         if pat is None:
-            if not line.strip():
+            if not line:
                 continue
             line = line.replace('\ue123', '\n')
             try:
@@ -456,6 +456,8 @@ def read_sr_patterns(path: str, log: Log | None = None) -> str:
         else:
             pats.append((pat, line))
             pat = None
+    if pat is not None and log is not None:
+        log.warn(f'Ignoring regular expression with no replacement: {pat!r} from file: {path!r}')
     return json.dumps(pats)
 
 
