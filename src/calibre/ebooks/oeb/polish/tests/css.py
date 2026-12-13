@@ -143,7 +143,7 @@ class PolishCSS(BaseTest):
             self.assertEqual(sheet.css_text, f'.a {{\n  display: {expected};\n}}')
 
     def test_filter_and_rename(self) -> None:
-        from calibre.ebooks.oeb.polish.css import filter_css, rename_class, rename_class_in_sheet, rename_ids_in_css, sort_sheet
+        from calibre.ebooks.oeb.polish.css import filter_css, filter_declaration, rename_class, rename_class_in_sheet, rename_ids_in_css, sort_sheet
 
         c = self.container({
             'a.html': html(
@@ -168,6 +168,20 @@ class PolishCSS(BaseTest):
         self.assertTrue(filter_css(bg, {'color', 'background-color'}))
         rules = [r.css_text for r in bg.parsed_stylesheet('s.css').iter_rules(RuleType.STYLE)]
         self.assertEqual(rules, ['.b {\n  background: url(x.png) no-repeat !important;\n}', '.c {\n  background: url(x.png), url(y.png) 0 0 / cover;\n}'])
+
+        def fd(css: str, *props: str) -> str:
+            style = c.parse_style(css)
+            filter_declaration(style, set(props))
+            return style.to_css(single_line=True)
+
+        # The last or most important declaration of a property wins
+        self.assertEqual(fd('margin-right: 1em; margin: 2em', 'margin-top'), 'margin-right: 2em; margin-bottom: 2em; margin-left: 2em')
+        self.assertEqual(fd('margin: 2em; margin-right: 1em', 'margin-top'), 'margin-bottom: 2em; margin-left: 2em; margin-right: 1em')
+        self.assertEqual(fd('margin-right: 1em !important; margin: 2em', 'margin-top'), 'margin-right: 1em !important; margin-bottom: 2em; margin-left: 2em')
+        self.assertEqual(
+            fd('margin: 2em !important; margin-right: 1em', 'margin-top'),
+            'margin-right: 2em !important; margin-bottom: 2em !important; margin-left: 2em !important',
+        )
 
         self.assertTrue(rename_class(c, 'old', '1new'))
         # Whole class names only, escaped as needed

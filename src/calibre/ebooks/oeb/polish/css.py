@@ -10,6 +10,7 @@ from kgcss import (
     DeclarationBlock,
     FontFaceRule,
     GroupingRule,
+    Property,
     RuleContainer,
     RuleType,
     Select,
@@ -449,17 +450,29 @@ def filter_declaration(style: DeclarationBlock, properties: set[str] | frozenset
                         style.set(prop.name, nval, prop.priority)
                     else:
                         style.remove(prop.name)
-    all_props = set(style.keys())
     for prop in tuple(style):
         normalized = normalize_shorthand(prop.name, prop.value_to_css())
-        if normalized is not None:
-            removed = properties.intersection(normalized)
-            if removed:
-                changed = True
-                style.remove(prop.name)
-                for name, value in normalized.items():
-                    if name not in removed and name not in all_props:
-                        style.set(name, value, prop.priority)
+        if normalized is None:
+            continue
+        removed = properties.intersection(normalized)
+        if not removed:
+            continue
+        changed = True
+        decls = tuple(style)
+        pos = next(i for i, x in enumerate(decls) if x is prop)
+        replacements: list[Property] = []
+        for name, value in normalized.items():
+            if name in removed:
+                continue
+            others = [(i, x) for i, x in enumerate(decls) if x is not prop and x.name.lower() == name]
+            # A declaration wins over the shorthand if it is more important or
+            # equally important and comes later
+            if any(bool(x.priority) > bool(prop.priority) or (bool(x.priority) == bool(prop.priority) and i > pos) for i, x in others):
+                continue
+            for i, x in others:
+                style.remove_declaration(x)
+            replacements.append(Property(name, value, prop.priority))
+        style.replace_declaration(prop, replacements)
     return changed
 
 
