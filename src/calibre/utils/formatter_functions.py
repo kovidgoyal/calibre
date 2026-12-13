@@ -3338,7 +3338,10 @@ Single Function Mode the ``separator`` can be omitted, as in
 ``{title:swap_around_articles()}``. In General Program Mode both arguments are
 required, so use an empty string as the ``separator`` for a single value, as in
 ``swap_around_articles($title, '')``. The `articles` are those used by calibre
-to generate the ``title_sort``.
+to generate the ``title_sort``. All commas in the resulting values are replaced
+with semicolons, including commas present in the original text. If the
+``value`` is a list then the resulting items are sorted before being joined
+using the ``separator``.
 '''
         )
 
