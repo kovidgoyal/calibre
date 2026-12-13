@@ -276,7 +276,7 @@ the existing file can be replaced even when the author lists differ.</string>
        <item row="19" column="1">
         <widget class="QPushButton" name="add_filter_rules_button">
          <property name="toolTip">
-          <string>&lt;p&gt;You can specify rules to add/ignore files here. These will be used when recursively adding books from folders.</string>
+          <string>&lt;p&gt;You can specify rules to add/ignore files here. These will be used when recursively adding books from folders and when automatically adding books.</string>
          </property>
          <property name="text">
           <string>Rules to filter added &amp;files</string>
@@ -310,9 +310,15 @@ the existing file can be replaced even when the author lists differ.</string>
        <item row="5" column="0">
         <widget class="QCheckBox" name="opt_auto_add_everything">
          <property name="toolTip">
-          <string>By default, calibre will automatically add only known e-book files. 
+          <string>By default, calibre will automatically add only known e-book files.
 This option tells calibre to add all file types, except those
-that have been explicitly ignored below.</string>
+that have been explicitly ignored below.
+
+Note that if any of the "Rules to filter added files" in the
+"Adding actions" tab match a file, the first matching rule decides
+whether the file is added, even if its extension is ignored below.
+This option and the list of ignored extensions are used only
+for files that match no rule.</string>
          </property>
          <property name="text">
           <string>Automatically add files of &amp;all types (not just e-books)</string>

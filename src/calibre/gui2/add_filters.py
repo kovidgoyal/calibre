@@ -114,7 +114,9 @@ class Rules(RulesBase):
         ' when auto-adding. Click the "Add Rule" button'
         ' below to get started. The rules will be processed in order for every file until either an'
         ' "add" or an "ignore" rule matches. If no rules match, the file will be added only'
-        ' if its file extension is of a known e-book type.'
+        ' if its file extension is of a known e-book type. When automatically adding, a matching rule'
+        ' takes precedence over the list of extensions to ignore, and if no rules match, the settings for'
+        ' automatic adding decide whether the file is added.'
     )
 
 
