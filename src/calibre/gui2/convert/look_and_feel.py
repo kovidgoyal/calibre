@@ -32,7 +32,8 @@ class LookAndFeelWidget(Widget, Ui_Form):
         'margins': {'margin', 'margin-left', 'margin-right', 'margin-top', 'margin-bottom'},
         'padding': {'padding', 'padding-left', 'padding-right', 'padding-top', 'padding-bottom'},
         'floats': {'float'},
-        'colors': {'color', 'background', 'background-color'},
+        # Removing background-color also removes the color from the background shorthand, keeping images
+        'colors': {'color', 'background-color'},
     }
 
     def __init__(self, parent: QWidget | None, get_option: GetOption, get_help: GetHelp, db: LibraryDatabase | None = None, book_id: int | None = None) -> None:
@@ -96,6 +97,10 @@ class LookAndFeelWidget(Widget, Ui_Form):
                     w.setChecked(True)
                 else:
                     w.setChecked(False)
+            if self.filter_css_colors.isChecked():
+                # Previously the colors preset also included background, which
+                # removed background images as well
+                items = items - {'background'}
             self.filter_css_others.setText(', '.join(items))
             return True
         if g is self.opt_transform_css_rules or g is self.opt_transform_html_rules:

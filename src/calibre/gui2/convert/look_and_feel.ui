@@ -430,7 +430,7 @@
             <item>
              <widget class="QCheckBox" name="filter_css_colors">
               <property name="toolTip">
-               <string>Removes foreground and background colors</string>
+               <string>Removes foreground and background colors. Background images are not removed.</string>
               </property>
               <property name="text">
                <string>&amp;Colors</string>

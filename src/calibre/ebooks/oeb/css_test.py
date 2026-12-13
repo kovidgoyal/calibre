@@ -224,6 +224,15 @@ class HelpersTest(unittest.TestCase):
         }.items():
             self.assertEqual(html_attribute_color(raw), expected, raw)
 
+    def test_remove_color_from_background(self) -> None:
+        from calibre.ebooks.oeb.transforms.flatcss import remove_color_from_background as r
+
+        self.assertEqual(r('url(a.jpg) no-repeat center'), 'url(a.jpg) no-repeat center')
+        self.assertEqual(r('red url(a.jpg) no-repeat center / cover'), 'url(a.jpg) no-repeat center / cover')
+        self.assertEqual(r('url(red.png), url(b.png) rgb( 1, 2, 3 )'), 'url(red.png), url(b.png)')
+        self.assertEqual(r('#fff'), '')
+        self.assertEqual(r('inherit'), 'inherit')
+
     def test_single_class_name(self) -> None:
         from kgcss import parse_selectors
 

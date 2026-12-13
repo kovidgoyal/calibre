@@ -160,6 +160,37 @@ class EmbedFontsCSSRules:
         return self.href
 
 
+def remove_color_from_background(val: str) -> str:
+    """Return the value of a background shorthand property with any color
+    component removed, keeping all other components, such as images."""
+    from kgcss.tokenizer import TokenType, tokenize
+
+    # Find the top level components of the value as (start, end) offsets
+    components: list[tuple[int, int]] = []
+    depth = start = 0
+    for tok in tokenize(val, comments=False):
+        if tok.type in (TokenType.FUNCTION, TokenType.LEFT_PAREN):
+            if not depth:
+                start = tok.pos
+            depth += 1
+        elif depth:
+            if tok.type == TokenType.RIGHT_PAREN:
+                depth -= 1
+                if not depth:
+                    components.append((start, tok.end))
+        elif tok.type not in (TokenType.WHITESPACE, TokenType.COMMA):
+            components.append((tok.pos, tok.end))
+    if depth:  # unclosed function
+        components.append((start, len(val)))
+    for start, end in reversed(components):
+        if is_color(val[start:end]):
+            # Also remove the whitespace following the color
+            while end < len(val) and val[end].isspace():
+                end += 1
+            val = val[:start] + val[end:]
+    return val.strip()
+
+
 class CSSFlattener:
     def __init__(
         self,
@@ -609,6 +640,12 @@ class CSSFlattener:
                 popval = cssdict.pop(x, None)
                 if self.body_font_family and popval and x == 'font-family' and popval.partition(',')[0][1:-1] == self.body_font_family.partition(',')[0][1:-1]:
                     cssdict[x] = popval
+            if 'background-color' in self.filter_css and 'background' not in self.filter_css and (bg := cssdict.get('background')):
+                # Remove only the color from the background shorthand, keeping images, etc.
+                if bg := remove_color_from_background(bg):
+                    cssdict['background'] = bg
+                else:
+                    del cssdict['background']
 
         if cssdict:
             if self.lineh and self.fbase and tag not in ('body', 'html'):
