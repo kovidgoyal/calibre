@@ -162,13 +162,27 @@ class FilenamePattern(QWidget, Ui_Form):  # {{{
         from calibre.ebooks.metadata import authors_to_string
         from calibre.ebooks.metadata.meta import metadata_from_filename
 
+        # Clear the results of any previous test so they are not mistaken for
+        # the results of this one
+        for w in (self.title, self.authors, self.series, self.series_index, self.publisher, self.pubdate, self.isbn, self.comments):
+            w.setText('')
         fname = str(self.filename.text())
         ext = os.path.splitext(fname)[1][1:].lower()
-        if ext not in BOOK_EXTENSIONS:
+        if not ext:
             return warning_dialog(
                 self,
                 _('Test file name invalid'),
                 _('The file name <b>%s</b> does not appear to end with a file extension. It must end with a file  extension like .epub or .mobi') % fname,
+                show=True,
+            )
+        if ext not in BOOK_EXTENSIONS:
+            return warning_dialog(
+                self,
+                _('Test file name invalid'),
+                _(
+                    'The file extension <b>.{0}</b> of the file name <b>{1}</b> is not a recognized e-book file extension.'
+                    ' Use a file extension like .epub or .mobi'
+                ).format(ext, fname),
                 show=True,
             )
 
