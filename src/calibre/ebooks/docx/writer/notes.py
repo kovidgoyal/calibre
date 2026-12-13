@@ -350,7 +350,7 @@ class NotesManager:
                 continue
             for a in root.iter(f'{{{XHTML_NS}}}a'):
                 href = a.get('href')
-                if not href or 'doc-link' in tokens(a, 'role'):
+                if not href or 'doc-link' in tokens(a, 'role') or is_semantic_backlink(a):
                     continue
                 r = self.resolve(item, href)
                 if r is None:

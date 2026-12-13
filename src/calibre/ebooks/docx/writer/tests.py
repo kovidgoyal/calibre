@@ -600,6 +600,17 @@ class TestNotes(BaseTest):
         with tdir:
             self.assertEqual(self.notes(self.parts(docx)['word/footnotes.xml']), {'1': [' .75 mm at the centre.']})
 
+    def test_superscript_backlink(self) -> None:
+        docx, tdir = self.convert(
+            '<html><body><p>Main story<sup><a role="doc-noteref" id="r1" href="#n1">1</a></sup> continues.</p>'
+            '<p role="doc-footnote" id="n1"><sup><a role="doc-backlink" href="#r1">1</a></sup> Note text.</p></body></html>',
+            suffix='html',
+        )
+        with tdir:
+            parts = self.parts(docx)
+            self.assertEqual(self.notes(parts['word/footnotes.xml']), {'1': [' Note text.']})
+            self.assertIn('Main story continues.', self.paragraphs(parts['word/document.xml']))
+
     def test_docx_html_docx_roundtrip(self) -> None:
         from calibre.ebooks.conversion.plumber import Plumber
 
