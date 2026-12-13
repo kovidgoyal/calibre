@@ -3,6 +3,7 @@
 
 import os
 import posixpath
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
 from functools import partial
@@ -463,15 +464,24 @@ class DataFilesManager(Dialog):
             return
 
         m = {f'{DATA_DIR_NAME}/{os.path.basename(x)}': x for x in files}
+        if len(m) < len(files):
+            dups = (k for k, v in Counter(map(os.path.basename, files)).items() if v > 1)
+            error_dialog(
+                self,
+                _('Cannot add'),
+                _('Cannot add multiple files with the same name:') + '\n' + '\n'.join(sorted(dups)),
+                show=True,
+            )
+            return
         added = self.db.add_extra_files(self.book_id, m, replace=False, auto_rename=False)
-        collisions = set(m) - set(added)
+        collisions = [k for k, v in added.items() if not v]
         if collisions:
             if question_dialog(
                 self,
                 _('Replace existing files?'),
                 _('The following files already exist as data files in the book. Replace them?') + '\n' + '\n'.join(x.partition('/')[2] for x in collisions),
             ):
-                self.db.add_extra_files(self.book_id, m, replace=True, auto_rename=False)
+                self.db.add_extra_files(self.book_id, {k: m[k] for k in collisions}, replace=True, auto_rename=False)
         with self.preserve_state():
             self.files.refresh()
 
