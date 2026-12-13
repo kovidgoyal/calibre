@@ -776,8 +776,9 @@ class CreateCustomColumn(QDialog):
                     self.format_box.setToolTip(
                         '<p>'
                         + _(
-                            'Examples: The format <code>{0:0>4d}</code> '
-                            'gives a 4-digit number with leading zeros. The format '
+                            'Examples: The format <code>{0:04d}</code> '
+                            'pads the number with leading zeros to a width of 4 characters, '
+                            'including any minus sign, so 12 becomes 0012 and -12 becomes -012. The format '
                             '<code>{0:d}&nbsp;days</code> prints the number then the word "days"'
                         )
                         + '</p>'
