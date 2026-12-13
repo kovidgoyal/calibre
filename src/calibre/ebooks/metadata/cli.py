@@ -145,6 +145,12 @@ def do_set_metadata(opts: Values, mi: Metadata, stream: IO[bytes], stream_type: 
         with open(from_opf, 'rb') as f:
             opf_mi = OPF(f).to_book_metadata()
         mi.smart_update(opf_mi)
+        # Generate the sort values for a title or authors from the OPF that have
+        # no sort value, so that the sort values for the old title or authors are not kept
+        if not opf_mi.is_null('title') and opf_mi.is_null('title_sort'):
+            mi.title_sort = title_sort(mi.title)
+        if not opf_mi.is_null('authors') and opf_mi.is_null('author_sort'):
+            mi.author_sort = authors_to_sort_string(mi.authors)
 
     for pref in config().option_set.preferences:
         if pref.name in (
