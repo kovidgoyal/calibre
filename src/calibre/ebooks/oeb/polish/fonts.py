@@ -28,27 +28,29 @@ def font_family_data_from_declaration(style: DeclarationBlock, families: dict[st
         families[f] = families.get(f, False)
 
 
-def font_family_data_from_sheet(sheet: Stylesheet, families: dict[str, bool]) -> None:
+def font_family_data_from_sheet(container: Container, sheet: Stylesheet, base: str, families: dict[str, bool]) -> None:
     for rule in sheet.iter_rules(RuleType.STYLE, RuleType.FONT_FACE):
         if isinstance(rule, StyleRule):
             font_family_data_from_declaration(rule.style, families)
         elif isinstance(rule, FontFaceRule):
             ff = rule.style.get_property('font-family')
             if ff is not None:
+                # local() fonts and missing files are not embedded
+                embedded = any(container.has_name(container.href_to_name(href, base)) for href in iter_urls(rule))
                 for f in parse_font_family(ff.value):
-                    families[f] = True
+                    families[f] = families.get(f, False) or embedded
 
 
 def font_family_data(container: Container) -> dict[str, bool]:
     families: dict[str, bool] = {}
     for name, mt in container.mime_map.items():
         if mt in OEB_STYLES:
-            font_family_data_from_sheet(container.parsed_stylesheet(name), families)
+            font_family_data_from_sheet(container, container.parsed_stylesheet(name), name, families)
         elif mt in OEB_DOCS:
             root = cast('_Element', container.parsed(name))  # HTML files are parsed into lxml trees
             for style in root.xpath('//*[local-name() = "style"]'):
                 if style.text and style.get('type', 'text/css').lower() == 'text/css':
-                    font_family_data_from_sheet(container.parse_stylesheet(style.text), families)
+                    font_family_data_from_sheet(container, container.parse_stylesheet(style.text), name, families)
             for style in root.xpath('//*/@style'):
                 if style:
                     font_family_data_from_declaration(container.parse_style(style), families)

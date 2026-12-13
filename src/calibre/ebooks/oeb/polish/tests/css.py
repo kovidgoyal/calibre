@@ -228,6 +228,10 @@ class PolishCSS(BaseTest):
         assert isinstance(rule, StyleRule)
         self.assertEqual(rule.style['font'], 'bold 2em "New One", Other')
 
+        # Fonts with only local() or missing sources are not embedded
+        c = self.container({'s.css': '@font-face { font-family: L; src: local(x) } @font-face { font-family: M; src: url(m.ttf) }'})
+        self.assertEqual(font_family_data(c), {'L': False, 'M': False})
+
     def test_jump_to_class(self) -> None:
         from calibre.gui2.tweak_book.jump_to_class import NoMatchingRuleFound, RuleLocation, find_first_matching_rule
 
