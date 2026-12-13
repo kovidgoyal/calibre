@@ -12,6 +12,7 @@ from calibre.gui2.widgets2 import HistoryComboBox
 from calibre.startup import connect_lambda
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import exact_match_search
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -201,7 +202,7 @@ class MarkBooksAction(InterfaceActionWithLibraryDrop):
         self.gui.search.set_search_string('marked:true')
 
     def show_marked_text(self, txt: str | None = None) -> None:
-        self.gui.search.set_search_string(f'marked:"={txt}"')
+        self.gui.search.set_search_string(exact_match_search('marked', str(txt)))
 
     def clear_all_marked(self) -> None:
         self.gui.current_db.data.set_marked_ids(())

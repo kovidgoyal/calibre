@@ -36,6 +36,7 @@ from calibre.utils.icu import upper as icu_upper
 from calibre.utils.localization import _, get_lang, lang_as_iso639_1, ngettext
 from calibre.utils.resources import get_image_path as I
 from calibre.utils.resources import get_path as P
+from calibre.utils.search_query_parser import exact_match_search
 from calibre.utils.xml_parse import safe_xml_fromstring
 from calibre.utils.zipfile import ZipFile
 
@@ -1057,7 +1058,7 @@ class CatalogBuilder:
         if self.excluded_tags:
             search_terms = []
             for tag in self.excluded_tags:
-                search_terms.append(f'tags:"={tag}"')
+                search_terms.append(exact_match_search('tags', tag))
             search_phrase = 'not ({})'.format(' or '.join(search_terms))
 
         # If a list of ids are provided, don't use search_text
