@@ -14,6 +14,7 @@ from calibre.utils.localization import _
 from calibre.utils.resources import get_path as P
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from lxml.etree import _Element
@@ -24,6 +25,13 @@ if TYPE_CHECKING:
 
 def relpath(*args: str) -> str:
     return _relpath(*args).replace(os.sep, '/')
+
+
+def strip_outer_tag(markup: str, tag: str) -> str:
+    # Remove only the opening and closing tags of the serialized element,
+    # leaving its text, children and their tails, even when everything is
+    # serialized on a single line
+    return re.sub(rf'^\s*<{tag}\b[^>]*>|</{tag}>\s*$', '', markup)
 
 
 class HTMLOutput(OutputFormatPlugin):
@@ -204,14 +212,14 @@ class HTMLOutput(OutputFormatPlugin):
                 # get & clean HTML <HEAD>-data
                 head = root.xpath('//h:head', namespaces={'h': 'http://www.w3.org/1999/xhtml'})[0]
                 head_content = etree.tostring(head, pretty_print=True, encoding='unicode')
-                head_content = re.sub(r'\<\/?head.*\>', '', head_content)
+                head_content = strip_outer_tag(head_content, 'head')
                 head_content = re.sub(re.compile(r'\<style.*\/style\>', re.MULTILINE | re.DOTALL), '', head_content)
                 head_content = re.sub(r'<(title)([^>]*)/>', r'<\1\2></\1>', head_content)
 
                 # get & clean HTML <BODY>-data
                 body = root.xpath('//h:body', namespaces={'h': 'http://www.w3.org/1999/xhtml'})[0]
                 ebook_content = etree.tostring(body, pretty_print=True, encoding='unicode')
-                ebook_content = re.sub(r'\<\/?body.*\>', '', ebook_content)
+                ebook_content = strip_outer_tag(ebook_content, 'body')
                 ebook_content = re.sub(r'<(div|a|span)([^>]*)/>', r'<\1\2></\1>', ebook_content)
 
                 # generate link to next page
@@ -269,3 +277,29 @@ class HTMLOutput(OutputFormatPlugin):
 
         # cleanup temp dir
         shutil.rmtree(tempdir)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from lxml import etree
+
+    from calibre.utils.xml_parse import safe_xml_fromstring
+
+    def body_content(html: str) -> str:
+        root = safe_xml_fromstring(f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>{html}</body></html>')
+        body = root.xpath('//h:body', namespaces={'h': 'http://www.w3.org/1999/xhtml'})[0]
+        return strip_outer_tag(etree.tostring(body, pretty_print=True, encoding='unicode'), 'body')
+
+    class HTMLOutputTest(unittest.TestCase):
+        def test_strip_body(self) -> None:
+            # text directly in the body is serialized on a single line
+            ans = body_content('First marker <b>middle</b> last marker.')
+            self.assertEqual(ans.strip(), 'First marker <b>middle</b> last marker.')
+            ans = body_content('<h1>H one</h1><p>Para one</p><h2>H two</h2><p>Para two</p>')
+            for x in ('<h1>H one</h1>', '<p>Para one</p>', '<h2>H two</h2>', '<p>Para two</p>'):
+                self.assertIn(x, ans)
+            self.assertNotIn('body', ans)
+            self.assertEqual(body_content('').strip(), '')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(HTMLOutputTest)

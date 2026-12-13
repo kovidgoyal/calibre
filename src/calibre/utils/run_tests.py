@@ -944,6 +944,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.conversion.plugins.fb2_input import find_tests
 
         a(find_tests())
+        from calibre.ebooks.conversion.plugins.html_output import find_tests
+
+        a(find_tests())
         from calibre.ebooks.txt.txtml import find_tests
 
         a(find_tests())
