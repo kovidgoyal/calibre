@@ -30,7 +30,7 @@ class RescaleImages:
     def rescale(self, max_size: str = 'profile') -> None:
         from io import BytesIO
 
-        from PIL import Image
+        from PIL import Image, ImageOps
 
         is_image_collection = getattr(self.opts, 'is_image_collection', False)
 
@@ -69,11 +69,19 @@ class RescaleImages:
                     img = Image.open(BytesIO(raw))
                 except Exception:
                     continue
-                width, height = img.size
                 # Save the rescaled image in the same format, so that it
                 # matches the media type and filename of the item and keeps
                 # any transparency
                 fmt = img.format
+                try:
+                    # Apply the EXIF orientation so that the image is fitted
+                    # and saved as displayed, as the orientation tag is not
+                    # preserved when saving
+                    if not getattr(img, 'is_animated', False) and img.getexif().get(0x0112, 1) != 1:
+                        img = ImageOps.exif_transpose(img)
+                except Exception:
+                    self.log.exception(f'Failed to apply the EXIF orientation of image: {item.href}')
+                width, height = img.size
                 converted = False
 
                 try:
@@ -186,5 +194,27 @@ def find_tests() -> unittest.TestSuite:
             assert isinstance(data, bytes)
             out = Image.open(BytesIO(data))
             self.assertEqual((out.format, out.size, out.mode), ('JPEG', (40, 20), 'RGB'))
+
+        def test_rescaled_images_keep_exif_orientation(self) -> None:
+            oeb = OEBBook(Log(level=Log.ERROR))
+            img = Image.new('RGB', (240, 120), 'white')
+            img.paste((0, 0, 255), (0, 0, 120, 120))
+            exif = Image.Exif()
+            exif[0x0112] = 6
+            buf = BytesIO()
+            img.save(buf, 'JPEG', exif=exif)
+            oeb.manifest.add('rot', 'rot.jpg', 'image/jpeg', data=buf.getvalue())
+            dest = Values({'width': 600, 'height': 800, 'dpi': 72})
+            opts = Values({'is_image_collection': False, 'dest': dest, 'margin_left': 0, 'margin_right': 0, 'margin_top': 0, 'margin_bottom': 0})
+            RescaleImages()(oeb, opts, max_size='100x100')
+            data = oeb.manifest.hrefs['rot.jpg'].data
+            assert isinstance(data, bytes)
+            out = Image.open(BytesIO(data))
+            self.assertEqual(out.size, (50, 100))
+            self.assertEqual(out.getexif().get(0x0112, 1), 1)
+            px = out.convert('RGB').getpixel((25, 10))
+            assert isinstance(px, tuple)
+            self.assertGreater(px[2], 200)
+            self.assertLess(px[0], 50)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RescaleImagesTest)
