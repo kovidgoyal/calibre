@@ -116,7 +116,7 @@ class AddFromISBN(QDialog):
                 continue
             if ':' in parts[0]:
                 prefix, val = parts[0].partition(':')[::2]
-                prefix, val = prefix.strip(), val.strip()
+                prefix, val = prefix.strip().lower(), val.strip()
             else:
                 prefix, val = 'isbn', parts[0]
             path = None
@@ -124,7 +124,7 @@ class AddFromISBN(QDialog):
                 path = parts[1]
 
             if prefix == 'isbn':
-                isbn = check_isbn(parts[0])
+                isbn = check_isbn(val)
                 if isbn is not None:
                     if gprefs['convert_isbn_10_to_13']:
                         isbn = normalize_isbn(isbn)
