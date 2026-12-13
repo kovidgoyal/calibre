@@ -998,6 +998,10 @@ footers, documented below:
   * ``_WIDTH_PIXELS_`` - the width of the header/footer area in pixels
   * ``_HEIGHT_PIXELS_`` - the height of the header/footer area in pixels
 
+The cover page, if any, has no header or footer and is not counted when
+numbering pages, so the first page after the cover is page one, an odd page,
+and ``_TOTAL_PAGES_`` does not include the cover.
+
 .. note:: When adding headers and footers make sure you set the page top and
     bottom margins to large enough values, under the :guilabel:`PDF Output`
     section of the conversion dialog.

@@ -126,7 +126,7 @@ class PDFOutput(OutputFormatPlugin):
             name='pdf_page_numbers',
             recommended_value=False,
             help=_(
-                'Add page numbers to the bottom of every page in the generated PDF file. If you '
+                'Add page numbers to the bottom of every page in the generated PDF file, except the cover. If you '
                 'specify a footer template, it will take precedence '
                 'over this option.'
             ),
@@ -137,6 +137,7 @@ class PDFOutput(OutputFormatPlugin):
             help=_(
                 'An HTML template used to generate %s on every page.'
                 ' The strings _PAGENUM_, _TITLE_, _AUTHOR_ and _SECTION_ will be replaced by their current values.'
+                ' The cover page, if any, is skipped and not counted, so the first page after it is page 1.'
             )
             % _('footers'),
         ),
@@ -146,6 +147,7 @@ class PDFOutput(OutputFormatPlugin):
             help=_(
                 'An HTML template used to generate %s on every page.'
                 ' The strings _PAGENUM_, _TITLE_, _AUTHOR_ and _SECTION_ will be replaced by their current values.'
+                ' The cover page, if any, is skipped and not counted, so the first page after it is page 1.'
             )
             % _('headers'),
         ),
