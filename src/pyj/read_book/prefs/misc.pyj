@@ -58,7 +58,11 @@ def create_misc_panel(container, apply_func, cancel_func):
     container.lastChild.append(
         create_button(_('Customize toolbar'), action=ui_operations.customize_toolbar))
     container.append(cb('show_actions_toolbar_in_fullscreen', _('Keep the toolbar in full screen mode (needs restart)')))
-    container.append(cb('remember_last_read', _('Remember current page when quitting')))
+    container.append(cb('remember_last_read', _('Resume reading at the last read position when opening a book')))
+    container.lastChild.title = _(
+        'The last read position is always recorded, this setting only controls whether'
+        ' the book is opened at that position. The position is also saved in the e-book file'
+        ' if keeping a copy of annotations in the e-book file is enabled.')
     container.append(cb('restore_docks', _('Restore open panels such as Table of Contents, Search, etc. on restart')))
     container.append(cb('save_annotations_in_ebook', _('Keep a copy of annotations/bookmarks in the e-book file, for easy sharing')))
     container.append(sync_annots)
