@@ -394,6 +394,10 @@ The ``with`` expression:
 The ``with`` expression returns the result of the last ``top_expression`` in the evaluated
 ``expression_list``, or the empty string if no expression list was evaluated.
 
+The ``with`` expression does not check that a book with the id exists. If it doesn't, the ``expression_list`` is still
+evaluated and the fields have default values, for example the title is ``Unknown``. If the id might refer to a
+deleted book, check that it exists first, for example with ``book_count('id:' & id, 0)``.
+
 For example, this template returns a list of the titles of each book selected in the GUI::
 
   program:
