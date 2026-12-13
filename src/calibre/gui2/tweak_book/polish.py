@@ -331,7 +331,7 @@ class CompressImages(Dialog):
                 ' WEBP Lossless produces smaller files than GIF with no quality loss.'
                 ' PNG is a lossless format; if PNG conversion is also enabled above,'
                 ' GIFs will be converted directly to that target format instead.'
-                ' Note: animated GIFs will not be converted to JPEG.'
+                ' Note: animated GIFs are not converted, as the animation would be lost.'
                 ' When enabled, conversion is performed before all other image optimisation.'
             )
         )

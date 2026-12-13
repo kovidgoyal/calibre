@@ -188,7 +188,7 @@ def convert_gif_to_format(
 ) -> tuple[str, int, int]:
     """Convert a GIF image in the container to JPEG, WEBP, or PNG format.
 
-    Animated GIFs are skipped when converting to JPEG.
+    Animated GIFs are skipped as conversion would lose the animation.
 
     :param fmt: ``'jpeg'``, ``'webp'`` (lossy), ``'webp-lossless'``, or ``'png'``
     :returns: ``(new_name, before, after)`` where *before* and *after* are the
@@ -223,17 +223,17 @@ def convert_gif_to_format(
 
     path = container.get_file_path_for_processing(name)
 
-    if fmt == 'jpeg':
-        from qt.core import QImageReader
+    # Conversion only preserves the first frame of an animated GIF, so skip them
+    from qt.core import QImageReader
 
-        reader = QImageReader(path)
-        is_animated = reader.imageCount() > 1
-        if d := reader.device():
-            d.close()
-        if is_animated:
-            if report:
-                report(_('Skipping animated GIF {0}: animated GIFs cannot be converted to JPEG').format(name))
-            return name, 0, 0
+    reader = QImageReader(path)
+    is_animated = reader.imageCount() > 1
+    if d := reader.device():
+        d.close()
+    if is_animated:
+        if report:
+            report(_('Skipping animated GIF {0}: converting it to {1} would lose the animation').format(name, img_fmt))
+        return name, 0, 0
 
     base = name.rsplit('.', 1)[0] if '.' in name else name
     new_name = f'{base}.{new_ext}'
