@@ -3659,7 +3659,12 @@ calibre search syntax[/URL]. This function can be used only in the GUI and the c
             # The size field is named book_size in the metadata object
             key = 'book_size' if column == 'size' else column
             for id_ in ids:
-                f = db.new_api.get_proxy_metadata(id_).get(key, None)
+                if column == 'cover':
+                    # The metadata object has no raw value for cover, so read
+                    # the has cover flag from the database
+                    f = db.new_api.field_for('cover', id_)
+                else:
+                    f = db.new_api.get_proxy_metadata(id_).get(key, None)
                 if isinstance(f, (tuple, list)):
                     s.update(f)
                 elif f is not None:

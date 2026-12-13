@@ -1814,6 +1814,12 @@ class ReadingTest(BaseTest):
         self.assertEqual(v, str(db.field_for('size', 1)))
         self.assertNotEqual(v, '0')
 
+        # test getting cover, which is not a raw value in the metadata object
+        v = formatter.safe_format('program: book_values("cover", "id:1", ",", 0)', {}, 'TEMPLATE ERROR', mi)
+        self.assertEqual(v, '1')
+        v = formatter.safe_format('program: book_values("cover", "cover:false", ",", 0)', {}, 'TEMPLATE ERROR', mi)
+        self.assertEqual(v, '0')
+
     # }}}
 
     def test_template_language(self) -> None:  # {{{
