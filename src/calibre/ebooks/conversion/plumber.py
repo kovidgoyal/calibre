@@ -826,7 +826,11 @@ class Plumber:
                 name='enable_heuristics',
                 recommended_value=False,
                 level=OptionRecommendation.LOW,
-                help=_('Enable heuristic processing. This option must be set for any heuristic processing to take place.'),
+                help=_(
+                    'Enable heuristic processing. This option must be set for any heuristic processing to take place.'
+                    ' Note that each HTML file in the book is checked separately and heuristic processing is skipped'
+                    ' for files with fewer than 50 words, even in a longer book.'
+                ),
             ),
             OptionRecommendation(
                 name='markup_chapter_headings',

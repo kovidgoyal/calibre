@@ -309,7 +309,9 @@ remove all non-breaking-space entities, or may include false positive matches re
 
 :guilabel:`Enable heuristic processing`
     This option activates calibre's :guilabel:`Heuristic processing` stage of the conversion pipeline.
-    This must be enabled in order for various sub-functions to be applied
+    This must be enabled in order for various sub-functions to be applied. Note that each HTML file
+    in the book is checked separately and heuristic processing is skipped for files with fewer than
+    50 words, even in a longer book.
 
 :guilabel:`Unwrap lines`
     Enabling this option will cause calibre to attempt to detect and correct hard line breaks that exist
