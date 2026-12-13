@@ -390,7 +390,7 @@ def compress_images(
             if report:
                 if before != after:
                     report(
-                        _('{0} compressed from {1} to {2} bytes [{3:.1%} reduction]').format(
+                        _('{0} compressed from {1} to {2} [{3:.1%} reduction]').format(
                             name, human_readable(before), human_readable(after), (before - after) / before
                         )
                     )
