@@ -220,7 +220,7 @@ class OEB2HTMLNoCSSizer(OEB2HTML):
 
         # Ignore anything that is set to not be displayed.
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
-            return ['']
+            return [self.prepare_string_for_html(elem.tail)] if elem.tail else ['']
 
         # Remove attributes we won't want.
         if 'class' in attribs:
@@ -489,5 +489,26 @@ def find_tests() -> unittest.TestSuite:
             )
             self.assertEqual(c.rewrite_style_urls('src: url(fonts/f.ttf)'), 'src: url(fonts/000000.ttf)')
             self.assertEqual(c.rewrite_style_urls('background-image: url(missing.png)'), 'background-image: url(missing.png)')
+
+        def test_no_css_hidden_element_tail(self) -> None:
+            from typing import cast
+
+            from lxml import etree
+
+            root = etree.fromstring(
+                f'<p xmlns="{XHTML_NS}">Please <span style="display:none">HIDDEN</span>do <span style="visibility:hidden">X</span>not &amp; leave.</p>'
+            )
+
+            class FakeStylizer:
+                def style(self, elem: _Element) -> dict[str, str]:
+                    ans = dict.fromkeys(('display', 'visibility', 'font-weight', 'font-style', 'text-decoration'), '')
+                    for decl in elem.get('style', '').split(';'):
+                        if decl:
+                            k, v = decl.split(':')
+                            ans[k] = v
+                    return ans
+
+            text = ''.join(OEB2HTMLNoCSSizer().dump_text(root, cast('Stylizer', FakeStylizer()), cast('Manifest.Item', None)))
+            self.assertEqual(text, '<p>Please do not &amp; leave.</p>')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(OEB2HTMLTest)
