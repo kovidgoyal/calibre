@@ -56,7 +56,10 @@ class MOBIOutput(OutputFormatPlugin):
             name='prefer_author_sort',
             recommended_value=False,
             level=OptionRecommendation.LOW,
-            help=_('When present, use author sort field as author.'),
+            help=_(
+                'When present, generate a sort name from the name of each author, such as Doe, Jane'
+                ' for Jane Doe, and use it as the author. The value of the author sort field is not used.'
+            ),
         ),
         OptionRecommendation(
             name='no_inline_toc',
@@ -321,7 +324,10 @@ class AZW3Output(OutputFormatPlugin):
             name='prefer_author_sort',
             recommended_value=False,
             level=OptionRecommendation.LOW,
-            help=_('When present, use author sort field as author.'),
+            help=_(
+                'When present, generate a sort name from the name of each author, such as Doe, Jane'
+                ' for Jane Doe, and use it as the author. The value of the author sort field is not used.'
+            ),
         ),
         OptionRecommendation(
             name='no_inline_toc',
