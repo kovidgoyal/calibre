@@ -1055,6 +1055,10 @@ def field_from_string(field: str, raw: str, field_metadata: FieldMetadataDict) -
             val = False
         else:
             raise ValueError(f'Unknown value for {field}: {raw}')
+    elif dt == 'enumeration':
+        allowed = field_metadata['display']['enum_values']
+        if raw and raw not in allowed:
+            raise ValueError(f'Unknown value for {field}: {raw}. Valid values: {", ".join(allowed)}')
     elif dt == 'text':
         ism = field_metadata['is_multiple']
         if ism:

@@ -31,6 +31,8 @@ def implementation(db: Cache, notify_changes: Callable[[ChangeEvent], None] | No
             fm = db.field_metadata[field]
         except KeyError:
             return False, _('No column with name {} exists').format(col)
+        if fm['datatype'] == 'enumeration' and val and val not in fm['display']['enum_values']:
+            return False, _('{0} is not a valid value for the column {1}. Valid values: {2}').format(val, col, ', '.join(fm['display']['enum_values']))
         if fm['datatype'] == 'series':
             val, s_index = _get_series_values(val)
             if s_index is None:

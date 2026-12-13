@@ -235,6 +235,19 @@ class SetCustomTest(BaseTest):
                     self.assertTrue(ok, msg)
                     self.assertEqual(db.field_for(field, 1), expected)
 
+    def test_set_custom_invalid_enumeration_value(self) -> None:
+        from calibre.db.cli.cmd_set_custom import implementation
+
+        db = self.init_cache()
+        self.assertTrue(implementation(db, None, 'enum', 1, 'Two', False)[0])
+        for value in ('two', 'Unknown'):
+            ok, msg = implementation(db, None, 'enum', 1, value, False)
+            self.assertFalse(ok)
+            self.assertIn(value, msg)
+        self.assertEqual(db.field_for('#enum', 1), 'Two')
+        self.assertTrue(implementation(db, None, 'enum', 1, '', False)[0])
+        self.assertIsNone(db.field_for('#enum', 1))
+
 
 class SetMetadataTest(BaseTest):
     def run_set_metadata(self, db: Cache, *args: str) -> None:
@@ -267,6 +280,15 @@ class SetMetadataTest(BaseTest):
         self.assertEqual(db.field_for('title', 1), 'Field title')
         self.assertEqual(db.field_for('authors', 1), ('OPF author',))
         self.assertEqual(db.field_for('tags', 1), ('x',))
+
+    def test_set_metadata_invalid_enumeration_value(self) -> None:
+        db = self.init_cache()
+        title = db.field_for('title', 1)
+        with self.assertRaisesRegex(SystemExit, 'Unknown value for #enum: Invalid'):
+            self.run_set_metadata(db, '1', '--field', '#enum:Invalid', '--field', 'title:Changed')
+        self.assertEqual(db.field_for('title', 1), title)
+        self.run_set_metadata(db, '1', '--field', '#enum:Two')
+        self.assertEqual(db.field_for('#enum', 1), 'Two')
 
 
 class FTSSearchTest(BaseTest):
