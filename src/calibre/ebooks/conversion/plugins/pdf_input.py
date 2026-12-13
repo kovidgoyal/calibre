@@ -146,7 +146,8 @@ class PDFInput(InputFormatPlugin):
             name='pdf_header_skip',
             recommended_value=-1,
             help=_(
-                'Skip everything to the specified number of pixels at the top of a page.'
+                'Skip text whose top edge is above the specified position, in pixels, measured from the top of a page.'
+                ' Images are not removed.'
                 ' Negative numbers mean auto-detect and remove headers, zero means do not remove headers and positive numbers'
                 ' mean remove headers that appear above that many pixels from the top of the page. Works only'
                 ' with the new PDF engine.'
@@ -156,7 +157,8 @@ class PDFInput(InputFormatPlugin):
             name='pdf_footer_skip',
             recommended_value=-1,
             help=_(
-                'Skip everything below the specified vertical position, in pixels, measured from the top of a page.'
+                'Skip text whose top edge is below the specified vertical position, in pixels, measured from the top of a page.'
+                ' Images are not removed.'
                 ' Negative numbers mean auto-detect and remove footers, zero means do not remove footers and positive numbers'
                 ' mean remove footers that start below that many pixels from the top of the page. Works only'
                 ' with the calibre PDF engine.'
