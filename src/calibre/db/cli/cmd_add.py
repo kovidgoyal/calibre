@@ -448,7 +448,16 @@ To set metadata, specify the individual files instead.
             ' present are also added to the existing book record.'
         ),
     )
-    parser.add_option('-e', '--empty', action='store_true', default=False, help=_('Add an empty book (a book with no formats)'))
+    parser.add_option(
+        '-e',
+        '--empty',
+        action='store_true',
+        default=False,
+        help=_(
+            'Add an empty book (a book with no formats). This always creates a new book record, even if a book'
+            ' with the same title and authors already exists. The {0} and {1} options have no effect with {2}.'
+        ).format('--duplicates', '--automerge', '--empty'),
+    )
     parser.add_option('-t', '--title', default=None, help=_('Set the title of the added book(s)'))
     parser.add_option('-a', '--authors', default=None, help=_('Set the authors of the added book(s)'))
     parser.add_option('-i', '--isbn', default=None, help=_('Set the ISBN of the added book(s)'))
