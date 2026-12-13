@@ -83,6 +83,12 @@ class PolishCSS(BaseTest):
         style = root.xpath('//*[local-name()="style"]')[0]
         self.assertNotIn('nothing', style.text)
 
+        # Classes used in attribute selectors are kept
+        for css, expected in (('[class~=Lead] { x: y }', ['lead']), ('[class^=lead] { x: y }', ['lead unused'])):
+            c = self.container({'a.html': html('<p class="lead unused">x</p>'), 's.css': css})
+            remove_unused_css(c, remove_unused_classes=True)
+            self.assertEqual(c.parsed('a.html').xpath('//*[local-name()="p"]/@class'), expected)
+
         c = self.container({'a.html': html('<p>x</p>'), 's.css': 'p { x: 1 } p { y: 2 } @media print { p { x: 1 } p { y: 2 } } a { z: 3 } b { z: 3 }'})
         self.assertTrue(remove_unused_css(c, merge_rules=True, merge_rules_with_identical_properties=True))
         sheet = c.parsed_stylesheet('s.css')

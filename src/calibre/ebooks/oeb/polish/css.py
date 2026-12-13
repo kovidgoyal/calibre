@@ -337,7 +337,7 @@ def remove_unused_css(
                 if remove_unused_classes:
                     used_classes |= class_map[iname]
 
-        if remove_unused_classes and not is_svg:
+        if remove_unused_classes and not is_svg and ALL_CLASSES not in used_classes:
             for elem in root.xpath('//*[@class]'):
                 original_classes: list[str] = elem.get('class', '').split()
                 classes: list[str] = []
@@ -556,13 +556,25 @@ def filter_css(container: Container, properties: Iterable[str], names: Collectio
     )
 
 
+# Not a valid class name, as class names cannot contain whitespace. Present in
+# the result of classes_in_sheet() when a selector depends on the class
+# attribute as a whole, as in [class^=x], so that all classes must be kept.
+ALL_CLASSES = ' '
+
+
 def classes_in_sheet(sheet: Stylesheet) -> set[str]:
-    "The class names used in the selectors of the style rules of sheet, at any depth"
+    "The class names used in the selectors of the style rules of sheet, at any depth, including [class~=name]"
     classes: set[str] = set()
     for rule in sheet.iter_rules(RuleType.STYLE):
         for selector in rule.selectors:
             try:
                 classes |= selector.class_names()
+                for n in selector.walk():
+                    if isinstance(n, AttributeSelector) and n.name.lower() == 'class':
+                        if n.operator == '~=':
+                            classes.add(n.value or '')
+                        else:
+                            classes.add(ALL_CLASSES)
             except SelectorError:
                 continue  # an invalid selector, which browsers ignore, has no classes
     return classes
