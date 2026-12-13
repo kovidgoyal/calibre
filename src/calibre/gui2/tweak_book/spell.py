@@ -1244,6 +1244,9 @@ class SpellCheck(Dialog):
         self.work_finished.connect(self.work_done, type=Qt.ConnectionType.QueuedConnection)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.undo_cache: UndoCache = {}
+        # The data of the files changed by the last replacement, used to
+        # detect edits made after the replacement
+        self.undo_file_data: dict[str, bytes] = {}
 
     def setup_ui(self) -> None:
         self.state_name = 'spell-check-table-state-' + QT_VERSION_STR.partition('.')[0]
@@ -1273,7 +1276,13 @@ class SpellCheck(Dialog):
         b.setIcon(QIcon.ic('view-refresh.png'))
         connect_lambda(b.clicked, self, lambda self: self.refresh(change_request=None))
         b = action_button(_('&Undo last change'))
-        b.setToolTip('<p>' + _('Undo the last spell check word replacement, if any'))
+        b.setToolTip(
+            '<p>'
+            + _(
+                'Undo the last spell check word replacement, if any. If the affected files have been edited since'
+                ' the replacement, use undo in the editor instead.'
+            )
+        )
         b.setIcon(QIcon.ic('edit-undo.png'))
         b.clicked.connect(self.undo_last_change)
         b = self.exclude_button = action_button('')
@@ -1613,7 +1622,9 @@ class SpellCheck(Dialog):
     def do_change_word(self, w: WordKey, new_word: str) -> None:
         current_row = self.words_view.currentIndex().row()
         self.undo_cache.clear()
-        changed_files = replace_word(current_container(), new_word, self.words_model.words[w], w[1], undo_cache=self.undo_cache)
+        container = current_container()
+        changed_files = replace_word(container, new_word, self.words_model.words[w], w[1], undo_cache=self.undo_cache)
+        self.undo_file_data = {name: container.raw_data(name, decode=False) for name in changed_files}
         if changed_files:
             self.word_replaced.emit(changed_files)
             w = self.words_model.replace_word(w, new_word)
@@ -1628,8 +1639,20 @@ class SpellCheck(Dialog):
     def undo_last_change(self) -> int | MessageBox | None:
         if not self.undo_cache:
             return error_dialog(self, _('No changed word'), _('There is no spelling replacement to undo'), show=True)
-        changed_files = undo_replace_word(current_container(), self.undo_cache)
+        # Changes made in the editors since the replacement must not be lost
+        self.refresh_requested.emit()
+        container = current_container()
+        for name, data in self.undo_file_data.items():
+            if not container.exists(name) or container.raw_data(name, decode=False) != data:
+                return error_dialog(
+                    self,
+                    _('Cannot undo'),
+                    _('{} has been edited since the word was replaced, use undo in the editor instead.').format(name),
+                    show=True,
+                )
+        changed_files = undo_replace_word(container, self.undo_cache)
         self.undo_cache.clear()
+        self.undo_file_data = {}
         if changed_files:
             self.word_replaced.emit(changed_files)
             self.refresh()
@@ -1784,6 +1807,7 @@ class SpellCheck(Dialog):
     def show(self) -> None:
         Dialog.show(self)
         self.undo_cache.clear()
+        self.undo_file_data = {}
         QTimer.singleShot(0, self.refresh)
 
     def accept(self) -> None:
