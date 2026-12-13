@@ -1115,8 +1115,11 @@ class CreateNewCustomColumn:
     list might be incorrect. As said above, the best way to get current values
     is to create a similar column and look at the values in 'display'.
       all types:
-        'default_value': a string representation of the default value for the
-                         column. Permitted values are type specific
+        'default_value': the default value for the column. The type is column
+                         type specific: True or False for bool columns, an
+                         int from 0 to 10 (twice the number of stars) for
+                         rating columns, a number for int and float columns
+                         and a string otherwise
         'description': a string containing the column's description
       comments columns:
         'heading_position': a string specifying where a comment heading goes:
@@ -1129,14 +1132,16 @@ class CreateNewCustomColumn:
         'make_category': True or False -- whether the column is shown in the tag browser
         'contains_html': True or False -- whether the column is interpreted as HTML
         'use_decorations': True or False -- should check marks be displayed
-        'search_template': a template used to construct a search URL for book details
+        'web_search_template': a template used to construct a search URL for book details
       datetime columns:
         'date_format': a string specifying the display format
       enumerated columns
-        'enum_values': a string containing comma-separated valid values for an enumeration
-        'enum_colors': a string containing comma-separated colors for an enumeration
+        'enum_values': a list of strings containing the valid values for an
+                       enumeration, for example ['one', 'two', 'three']
+        'enum_colors': a list of strings containing the colors for the values,
+                       for example ['blue', 'orange', 'pink']
         'use_decorations': True or False -- should check marks be displayed
-        'search_template': a template used to construct a search URL for book details
+        'web_search_template': a template used to construct a search URL for book details
       float columns:
         'decimals': the number of decimal digits to allow when editing (int). Range: 1 - 9
       float and int columns:
@@ -1144,11 +1149,11 @@ class CreateNewCustomColumn:
       rating columns:
         'allow_half_stars': True or False -- are half-stars allowed
       series columns:
-        'search_template': a template used to construct a search URL for book details
+        'web_search_template': a template used to construct a search URL for book details
       text columns:
         'is_names': True or False -- whether the items are comma or ampersand separated
         'use_decorations': True or False -- should check marks be displayed
-        'search_template': a template used to construct a search URL for book details
+        'web_search_template': a template used to construct a search URL for book details
 
     This method returns a tuple (Result.enum_value, message). If tuple[0] is
     Result.COLUMN_ADDED then the message is the lookup name including the '#'.
