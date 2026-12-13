@@ -162,7 +162,10 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
             if field not in fields:
                 raise SystemExit(_('{} is not a known field').format(field))
             if field == 'cover':
-                val = dbctx.path(os.path.abspath(os.path.expanduser(val)))
+                path = os.path.abspath(os.path.expanduser(val))
+                if not os.path.isfile(path):
+                    raise SystemExit(_('The cover file %s does not exist') % path)
+                val = dbctx.path(path)
             else:
                 try:
                     val = field_from_string(field, val, fields[field])

@@ -290,6 +290,14 @@ class SetMetadataTest(BaseTest):
         self.run_set_metadata(db, '1', '--field', '#enum:Two')
         self.assertEqual(db.field_for('#enum', 1), 'Two')
 
+    def test_set_metadata_missing_cover(self) -> None:
+        db = self.init_cache()
+        title = db.field_for('title', 1)
+        missing = os.path.join(self.mkdtemp(), 'missing.jpg')
+        with self.assertRaisesRegex(SystemExit, 'missing.jpg'):
+            self.run_set_metadata(db, '1', '--field', f'cover:{missing}', '--field', 'title:Changed')
+        self.assertEqual(db.field_for('title', 1), title)
+
 
 class FTSSearchTest(BaseTest):
     def run_fts_search(self, db: Cache, *args: str) -> str:
