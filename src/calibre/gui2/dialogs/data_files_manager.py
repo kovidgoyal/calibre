@@ -137,13 +137,15 @@ class Files(QAbstractListModel):
         super().__init__(parent=parent)
         self.fi = file_icon_provider()
         self.files: list[ExtraFile] = []
+        self.sort_key: Callable[[ExtraFile], SupportsRichComparison] = self.file_sort_key
+        self.sort_reverse = False
 
-    def refresh(self, key: Callable[[ExtraFile], SupportsRichComparison] | None = None, reverse: bool = False) -> None:
+    def refresh(self) -> None:
         self.modelAboutToBeReset.emit()
         self.files = sorted(
             self.db.list_extra_files(self.book_id, pattern=DATA_FILE_PATTERN),
-            key=key or self.file_sort_key,
-            reverse=reverse,
+            key=self.sort_key,
+            reverse=self.sort_reverse,
         )
         self.modelReset.emit()
 
@@ -162,7 +164,8 @@ class Files(QAbstractListModel):
             k, reverse = self.date_sort_key, True
         elif which == 2:
             k, reverse = self.size_sort_key, True
-        self.refresh(key=k, reverse=reverse)
+        self.sort_key, self.sort_reverse = k, reverse
+        self.refresh()
 
     def rowCount(self, parent: QModelIndex | None = None) -> int:
         return len(self.files)
