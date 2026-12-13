@@ -44,6 +44,8 @@ def create_misc_panel(container, apply_func, cancel_func):
 
     sai = E.input(name='sync_annots_user', type='text', title=_(
         'The username of a Content server user that you want all annotations synced with.'
+        ' For books in your calibre library, this syncs bookmarks, highlights, the last read position'
+        ' and any data saved by scripts in the book.'
         ' Use the special value * to sync with anonymous users'
     ))
     sai.value = settings.sync_annots_user if jstype(settings.sync_annots_user) is 'string' else DEFAULTS.sync_annots_user

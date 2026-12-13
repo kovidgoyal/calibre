@@ -194,7 +194,8 @@ multiple devices and it will remember your last read position. If it does not
 you can force a sync by tapping in the top quarter and choosing
 :guilabel:`Sync`.
 
-You can also sync your highlights, bookmarks and last read position between the
+You can also sync your highlights, bookmarks, last read position and any data
+saved by scripts in interactive books between the
 browser viewer and the calibre desktop :ref:`E-book viewer <viewer>`. In the
 desktop viewer, go to :guilabel:`Preferences->Miscellaneous` and enter the
 username of the Content server user you use in the browser in the
