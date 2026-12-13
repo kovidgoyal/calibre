@@ -60,7 +60,11 @@ class SNBOutput(OutputFormatPlugin):
             name='snb_full_screen',
             recommended_value=False,
             level=OptionRecommendation.LOW,
-            help=_('Resize all the images for full screen mode. '),
+            help=_(
+                'Use the full screen size of the output profile instead of the comic screen size as the'
+                ' maximum size of images. Only images larger than the maximum size are shrunk, so depending'
+                ' on the output profile, this can result in smaller images.'
+            ),
         ),
     }
 
