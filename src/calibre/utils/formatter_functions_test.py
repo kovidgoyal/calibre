@@ -165,6 +165,19 @@ class TestFormatterFunctionDocs(unittest.TestCase):
         for fmt in ('yyyy-MM-dd', 'iso', 'to_number', 'from_number:iso'):
             self.ae(SafeFormat().safe_format(f"program: format_date_field('pubdate', '{fmt}')", mi, 'TEMPLATE ERROR', mi), '', fmt)
 
+    def test_range_non_integer_arguments(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('Test book', ['Author'])
+
+        def t(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'TEMPLATE ERROR', mi)
+
+        for arg in ('add(1, 2)', '3.5', '1+2'):
+            self.ae(t(f'program: range({arg})'), '0, 1, 2', arg)
+            self.ae(t(f'program: for i in range({arg}): i rof'), '2', arg)
+
     def test_eval_variable_case(self) -> None:
         from calibre.ebooks.metadata.book.base import Metadata
         from calibre.ebooks.metadata.book.formatter import SafeFormat

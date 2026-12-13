@@ -2458,6 +2458,8 @@ positive. The ``limit`` sets the maximum length of the list and has a default of
 ``range()`` with one argument specifies ``stop``. Two arguments specify
 ``start`` and ``stop``. Three arguments specify ``start``, ``stop``, and
 ``step``. Four arguments specify ``start``, ``stop``, ``step`` and ``limit``.
+Arguments that are not whole numbers, such as ``3.5``, are truncated to whole
+numbers, as in the ``for`` statement.
 
 Examples:
 [CODE]
@@ -2468,25 +2470,30 @@ range(1, 5) -> '1, 2, 3, 4'
 range(1, 5, 2) -> '1, 3'
 range(1, 5, 2, 5) -> '1, 3'
 range(1, 5, 2, 1) -> error(limit exceeded)
+range(add(1, 2)) -> '0, 1, 2'
 [/CODE]
 '''
         )
 
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
+        def to_int(v: str) -> int:
+            # Use the same conversion as the for statement, truncating non-integer values
+            return int(float(v if v and v != 'None' else 0))
+
         limit_val = 1000
         start_val = 0
         step_val = 1
         if len(args) == 1:
-            stop_val = int(args[0] if args[0] and args[0] != 'None' else 0)
+            stop_val = to_int(args[0])
         elif len(args) == 2:
-            start_val = int(args[0] if args[0] and args[0] != 'None' else 0)
-            stop_val = int(args[1] if args[1] and args[1] != 'None' else 0)
+            start_val = to_int(args[0])
+            stop_val = to_int(args[1])
         elif len(args) >= 3:
-            start_val = int(args[0] if args[0] and args[0] != 'None' else 0)
-            stop_val = int(args[1] if args[1] and args[1] != 'None' else 0)
-            step_val = int(args[2] if args[2] and args[2] != 'None' else 0)
+            start_val = to_int(args[0])
+            stop_val = to_int(args[1])
+            step_val = to_int(args[2])
             if len(args) > 3:
-                limit_val = int(args[3] if args[3] and args[3] != 'None' else 0)
+                limit_val = to_int(args[3])
         r = range(start_val, stop_val, step_val)
         if len(r) > limit_val:
             raise ValueError(_('{0}: length ({1}) longer than limit ({2})').format('range', len(r), str(limit_val)))
