@@ -360,8 +360,10 @@ class Rules(QWidget):
     ACTION_KEY = 'action'
     MSG = _(
         'You can specify rules to filter/transform tags here. Click the "Add rule" button'
-        ' below to get started. The rules will be processed in order for every tag until either a'
-        ' "remove" or a "keep" rule matches.'
+        ' below to get started. The rules are checked in order, from the top, for every tag and'
+        ' the first matching rule acts on the tag. The "keep", "remove" and case change rules finish'
+        ' processing of that tag. New tags produced by "replace" or "split" rules are'
+        ' checked again from the top.'
     )
 
     def __init__(self, parent: QWidget | None = None) -> None:
