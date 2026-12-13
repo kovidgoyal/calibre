@@ -55,7 +55,7 @@ Add books
 
     #. **Add from ISBN**: Allows you to add one or more books by entering their ISBNs.
 
-    #. **Add files to selected book records**: Allows you to add or update the files associated with an existing book in your library.
+    #. **Add files to selected book records**: Allows you to add or update the files associated with an existing book in your library. A book record stores only one file per format. If you select several files with the same extension at once, only one of them is added. An archive containing a single e-book file, such as a ZIP file, may be unpacked and the e-book inside it will replace an existing file of the same format without asking for confirmation. To store several files of the same type with a book, use :guilabel:`Add data files to selected book records` instead.
 
     #. **Add files to selected book records from clipboard**: Allows you to add or update the files associated with an existing book in your library from the current contents of the clipboard. If the clipboard contains image files, the first image is used as the cover, replacing the existing cover of the selected book without asking (when several books are selected, you are asked before the same cover is set for all of them). To add an image as an extra file instead, use :guilabel:`Add data files to selected book records`.
 
@@ -70,7 +70,7 @@ To add an additional format for an existing book you can do any of three things:
 
     1. Drag and drop the file onto the Book details panel on the right side of the main window
 
-    2. Right click the :guilabel:`Add books` button and choose :guilabel:`Add files to selected books`.
+    2. Right click the :guilabel:`Add books` button and choose :guilabel:`Add files to selected book records`.
 
     3. Click the :guilabel:`Add books` button in the top right area of the :guilabel:`Edit metadata` dialog, accessed by the :ref:`edit_meta_information` action.
 
