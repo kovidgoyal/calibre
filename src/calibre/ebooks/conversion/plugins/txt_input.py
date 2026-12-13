@@ -445,6 +445,13 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(decode_txt(text.encode('utf-8'), 'utf-8'), 'Hello world.')
             self.assertEqual(decode_txt(text.encode('utf-8'), 'cp1252'), 'Hello world.')
 
+        def test_preserve_spaces(self) -> None:
+            from calibre.ebooks.txt.processor import preserve_spaces
+
+            nbsp = '&nbsp;'
+            self.assertEqual(preserve_spaces('a b  c'), f'a b {nbsp}c')
+            self.assertEqual(preserve_spaces('  A  B\n   C   D\n E'), f'{nbsp * 2}A {nbsp}B\n{nbsp * 3}C {nbsp * 2}D\n E')
+
         def test_markdown_toc_ids(self) -> None:
             import re
 

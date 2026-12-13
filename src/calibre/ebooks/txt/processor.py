@@ -262,6 +262,9 @@ def preserve_spaces(txt: str) -> str:
     """
     Replaces spaces multiple spaces with &nbsp; entities.
     """
+    # At the start of a line a leading normal space would be collapsed, so
+    # replace the entire run there
+    txt = re.sub(r'(?m)^[ ]{2,}', lambda mo: '&nbsp;' * len(mo.group()), txt)
     txt = re.sub(r'(?P<space>[ ]{2,})', lambda mo: ' ' + ('&nbsp;' * (len(mo.group('space')) - 1)), txt)
     txt = txt.replace('\t', '&nbsp;&nbsp;&nbsp;&nbsp;')
     return txt
