@@ -141,6 +141,9 @@ def option_recommendation_to_cli_option(add_option: Callable[[Option], object], 
         ).format(example='--recipe-specific-option=date:2030-11-30', list='--recipe-specific-option=list')
     if opt.name in DEFAULT_TRUE_OPTIONS and rec.recommended_value is True:
         switches = ['--disable-' + opt.long_switch]
+        if opt.help:
+            # The help describes the action that this switch turns off
+            attrs['help'] = _('Disable the following action:') + ' ' + opt.help
     # attrs holds heterogeneous keyword arguments for Option
     add_option(Option(*switches, **attrs))  # ty: ignore[invalid-argument-type]
 
