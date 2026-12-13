@@ -232,6 +232,19 @@ class PolishCSS(BaseTest):
         c = self.container({'s.css': '@font-face { font-family: L; src: local(x) } @font-face { font-family: M; src: url(m.ttf) }'})
         self.assertEqual(font_family_data(c), {'L': False, 'M': False})
 
+        # Font files used by other families are not removed
+        c = self.container({
+            's.css': '@font-face { font-family: A; src: url(f.ttf) } @font-face { font-family: B; src: url(f.ttf) }'
+            ' @font-face { font-family: C; src: url(g.ttf) }',
+            'f.ttf': b'font',
+            'g.ttf': b'font',
+        })
+        self.assertTrue(change_font(c, 'A'))
+        self.assertTrue(c.has_name('f.ttf'))
+        self.assertTrue(change_font(c, 'C'))
+        self.assertFalse(c.has_name('g.ttf'))
+        self.assertEqual(font_family_data(c), {'B': True})
+
     def test_jump_to_class(self) -> None:
         from calibre.gui2.tweak_book.jump_to_class import NoMatchingRuleFound, RuleLocation, find_first_matching_rule
 
