@@ -3,7 +3,7 @@
 
 import unittest
 
-from calibre.utils.localization import bcp47_locale_name, locale_fallbacks, sanitize_lang
+from calibre.utils.localization import bcp47_locale_name, canonicalize_lang, locale_fallbacks, sanitize_lang
 
 
 class TestLocaleNames(unittest.TestCase):
@@ -44,6 +44,20 @@ class TestLocaleNames(unittest.TestCase):
             'ca@valencia': 'ca',
         }.items():
             self.ae(bcp47_locale_name(raw), expected, f'Failed for: {raw!r}')
+
+    def test_canonicalize_lang(self) -> None:
+        for raw, expected in {
+            'de': 'deu',
+            'deu': 'deu',
+            # ISO 639-2/B bibliographic codes
+            'ger': 'deu',
+            'FRE': 'fra',
+            'chi': 'zho',
+            'english': 'eng',
+            'xyz': None,
+            '': None,
+        }.items():
+            self.ae(canonicalize_lang(raw), expected, f'Failed for: {raw!r}')
 
     def test_qt_understands_script_variants(self) -> None:
         # Qt truncates a locale name at the @, so it must be given the script

@@ -94,7 +94,7 @@ is no need to specify an OPF file.
             '{0} tags:tag1,tag2. Use {1} to get a list of all field names. You '
             'can specify this option multiple times to set multiple fields. '
             'Note: For languages you must use the ISO639 language codes (e.g. '
-            'en for English, fr for French and so on). For identifiers, the '
+            'en or eng for English, fr or fra for French and so on). For identifiers, the '
             'syntax is {0} {2}. For boolean (yes/no) fields use true and false '
             'or yes and no. For rating fields use a number of stars from 0 to 5, '
             'note that this is different from the set_custom command.'
@@ -171,7 +171,10 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
             if field == 'cover':
                 val = dbctx.path(os.path.abspath(os.path.expanduser(val)))
             else:
-                val = field_from_string(field, val, fields[field])
+                try:
+                    val = field_from_string(field, val, fields[field])
+                except ValueError as err:
+                    raise SystemExit(str(err))
             vals[field] = val
         fvals = []
         for field, val in sorted(  # ensure series_index fields are set last

@@ -583,6 +583,32 @@ def countrycode_to_name(cc: str, localize: bool = True) -> str:
         return name
 
 
+# ISO 639-2/B (bibliographic) codes that differ from the ISO 639-2/T and
+# ISO 639-3 codes used by calibre. This list is frozen by the standard.
+bibliographic_lang_codes = {
+    'alb': 'sqi',
+    'arm': 'hye',
+    'baq': 'eus',
+    'bur': 'mya',
+    'chi': 'zho',
+    'cze': 'ces',
+    'dut': 'nld',
+    'fre': 'fra',
+    'geo': 'kat',
+    'ger': 'deu',
+    'gre': 'ell',
+    'ice': 'isl',
+    'mac': 'mkd',
+    'mao': 'mri',
+    'may': 'msa',
+    'per': 'fas',
+    'rum': 'ron',
+    'slo': 'slk',
+    'tib': 'bod',
+    'wel': 'cym',
+}
+
+
 def canonicalize_lang(raw: str | bytes | None) -> str | None:
     if not raw:
         return None
@@ -604,6 +630,8 @@ def canonicalize_lang(raw: str | bytes | None) -> str | None:
     elif len(raw) == 3:
         if raw in iso639['by_3']:
             return raw
+        if raw in bibliographic_lang_codes:
+            return bibliographic_lang_codes[raw]
 
     return iso639['name_map'].get(raw, None)
 
