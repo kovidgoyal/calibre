@@ -191,12 +191,12 @@ def do_set_metadata(opts: Values, mi: Metadata, stream: IO[bytes], stream_type: 
     if getattr(opts, 'pubdate', None) is not None:
         mi.pubdate = parse_date(opts.pubdate, assume_utc=False, as_utc=False)
     if getattr(opts, 'identifiers', None):
-        val = {k.strip(): v.strip() for k, v in (x.partition(':')[0::2] for x in opts.identifiers)}
-        if val:
-            orig = mi.get_identifiers()
-            orig.update(val)
-            val = {k: v for k, v in orig.items() if k and v}
-            mi.set_identifiers(val)
+        # Work on a copy so the identifiers of the metadata passed in are not changed
+        mi.set_identifiers(mi.get_identifiers())
+        for x in opts.identifiers:
+            typ, val = x.partition(':')[0::2]
+            # set_identifier() normalizes the type and removes the identifier if the value is empty
+            mi.set_identifier(typ, val.strip())
 
     if getattr(opts, 'cover', None) is not None:
         ext = os.path.splitext(opts.cover)[1].replace('.', '').upper()
