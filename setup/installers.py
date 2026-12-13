@@ -201,8 +201,8 @@ class ExportPackages(Command):
     def run(self, opts):
         base, bypy = get_paths()
         exe = get_exe()
-        for which in ('linux', 'macos', 'windows'):
-            cmd = [exe, bypy, 'export'] + ['download.calibre-ebook.com:/srv/download/ci/calibre7'] + [which]
+        for which, arch in (('linux', '64'), ('macos', '64'), ('windows', '64'), ('windows', 'arm64')):
+            cmd = [exe, bypy, 'export', 'download.calibre-ebook.com:/srv/download/ci/calibre7', which, '--arch', arch]
             ret = subprocess.Popen(cmd).wait()
             if ret != 0:
                 raise SystemExit(ret)

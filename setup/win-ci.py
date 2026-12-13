@@ -4,6 +4,7 @@
 
 import io
 import os
+import platform
 import subprocess
 import sys
 import tarfile
@@ -36,7 +37,8 @@ def download_with_retry(url: str | Request, count: int = 5) -> bytes:
 def sw():
     sw = os.environ['SW']
     os.chdir(sw)
-    url = 'https://download.calibre-ebook.com/ci/calibre7/windows-64.tar.xz'
+    arch = 'arm64' if platform.machine().lower() == 'arm64' else '64'
+    url = f'https://download.calibre-ebook.com/ci/calibre7/windows-{arch}.tar.xz'
     tarball = download_with_retry(url)
     with tarfile.open(fileobj=io.BytesIO(tarball)) as tf:
         tf.extractall()
