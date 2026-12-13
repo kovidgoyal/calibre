@@ -556,7 +556,13 @@ class SearchDialog(QDialog):
             return ans
         if self.sel_daysago.isChecked():
             val = self.date_daysago.value()
-            val *= {0: 1, 1: 7, 2: 30, 3: 365}[self.date_ago_type.currentIndex()]
+            # Months and years use calendar months and years, like the Last month and Last year choices
+            idx = self.date_ago_type.currentIndex()
+            if idx == 2:
+                return f'{prefix}{val}monthsago'
+            if idx == 3:
+                return f'{prefix}{val}yearsago'
+            val *= 7 if idx == 1 else 1
             return f'{prefix}{val}daysago'
         return '{}{}'.format(prefix, str(self.date_human.itemData(self.date_human.currentIndex()) or ''))
 
