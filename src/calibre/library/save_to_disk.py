@@ -66,7 +66,10 @@ FORMAT_ARG_DESCS = {
     'author_sort': _('The author sort string. To use only the first letter of the name use {author_sort[0]}'),
     'tags': _('The tags'),
     'series': _('The series'),
-    'series_index': _('The series number. To get leading zeros use {series_index:0>3s} or {series_index:>3s} for leading spaces'),
+    'series_index': _(
+        'The series number. To get leading zeros use {series_index:0>3s}. Padding with spaces is not useful,'
+        ' as consecutive spaces are collapsed and leading spaces are removed in file names.'
+    ),
     'rating': _('The rating'),
     'isbn': _('The ISBN'),
     'publisher': _('The publisher'),
