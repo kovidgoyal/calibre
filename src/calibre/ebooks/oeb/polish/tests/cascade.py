@@ -260,6 +260,9 @@ class CascadeTest(BaseTest):
             dict([fu('abc', 'X'), fu('def', 'X', weight='bold'), fu('ghi', 'X', style='italic'), fu('u', 'U')]),
         )
 
+        # A bold font is used for weight 600 when no closer weight is available
+        s = get_stats('<p style="font-family: X; font-weight: 600">abc</p><p style="font-family: X; font-weight: 300">d</p>')
+        self.assertEqual(s.font_stats, {'XB.otf': set('abc'), 'X.otf': set('d')})
         s = get_stats('<p style="font-family: X; text-transform:uppercase">abc</p><b style="font-family: X; font-variant: small-caps">d\nef</b>')
         self.assertEqual(s.font_stats, {'XB.otf': set('defDEF'), 'X.otf': set('ABC')})
         # Rules in @supports and the like are used, values with var() are

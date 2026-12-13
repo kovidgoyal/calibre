@@ -127,9 +127,9 @@ def get_matching_rules(rules: Sequence[FontFaceRule], font: FontDict) -> list[Fo
     elif fw == 500:
         q = [500, 400, 300, 200, 100, 600, 700, 800, 900]
     elif fw < 400:
-        q = [fw] + list(range(fw - 100, -100, -100)) + list(range(fw + 100, 100, 1000))
+        q = [fw] + list(range(fw - 100, -100, -100)) + list(range(fw + 100, 1000, 100))
     else:
-        q = [fw] + list(range(fw + 100, 100, 1000)) + list(range(fw - 100, -100, -100))
+        q = [fw] + list(range(fw + 100, 1000, 100)) + list(range(fw - 100, -100, -100))
     for wt in q:
         m = [f for f in matches if f['weight'] == wt]
         if m:
