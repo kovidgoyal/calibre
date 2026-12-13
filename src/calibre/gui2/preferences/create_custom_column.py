@@ -606,7 +606,8 @@ class CreateCustomColumn(QDialog):
                 'library. For Date columns enter the word "Now", or the date as '
                 'yyyy-mm-dd. For Yes/No columns enter "Yes" or "No". For Text with '
                 'a fixed set of values enter one of the permitted values. For '
-                'Rating columns enter a number between 0 and 5.'
+                'Rating columns enter a whole number from 0 to 5. If "Allow half stars" '
+                'is selected, you can also enter half steps such as 3.5.'
             )
             + '</p>'
         )
@@ -996,17 +997,18 @@ class CreateCustomColumn(QDialog):
             display_dict['allow_half_stars'] = half_stars
             if default_val:
                 try:
-                    tv = int((float(default_val) if half_stars else int(default_val)) * 2)
-                except Exception:
-                    tv = -1
-                if tv < 0 or tv > 10:
+                    doubled = float(default_val) * 2
+                except ValueError:
+                    doubled = -1.0
+                # Ratings are stored as twice the number of stars
+                step = 1 if half_stars else 2
+                if not (0 <= doubled <= 10) or doubled != int(doubled) or int(doubled) % step:
                     if half_stars:
-                        self.simple_error(_('Invalid default value'), _('The default value must be a real number between 0 and 5.0'))
-                        return
+                        self.simple_error(_('Invalid default value'), _('The default value must be a whole number or a half step, such as 3.5, from 0 to 5'))
                     else:
-                        self.simple_error(_('Invalid default value'), _('The default value must be an integer between 0 and 5'))
-                        return
-                display_dict['default_value'] = tv
+                        self.simple_error(_('Invalid default value'), _('The default value must be a whole number from 0 to 5'))
+                    return
+                display_dict['default_value'] = int(doubled)
         elif col_type == 'bool':
             if default_val:
                 tv = {_('Yes'): True, _('No'): False}.get(default_val, None)
