@@ -236,6 +236,39 @@ class SetCustomTest(BaseTest):
                     self.assertEqual(db.field_for(field, 1), expected)
 
 
+class SetMetadataTest(BaseTest):
+    def run_set_metadata(self, db: Cache, *args: str) -> None:
+        from calibre.db.cli.cmd_set_metadata import implementation, main, option_parser
+        from calibre.db.cli.main import get_parser
+
+        class DBCtx(StubDBCtx):
+            def run(self, name: str, *args: object) -> object:
+                return implementation(db, None, *args)  # ty: ignore[invalid-argument-type]
+
+        opts, cmd_args = option_parser(get_parser, []).parse_args(list(args))
+        with redirect_stdout(StringIO()):
+            main(opts, cmd_args, DBCtx())
+
+    def test_set_metadata_validates_fields_first(self) -> None:
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.opf2 import metadata_to_opf
+
+        db = self.init_cache()
+        title = db.field_for('title', 1)
+        opf = os.path.join(self.mkdtemp(), 'test.opf')
+        with open(opf, 'wb') as f:
+            f.write(metadata_to_opf(Metadata('OPF title', ['OPF author'])))
+        # An invalid field must not leave the OPF metadata applied
+        with self.assertRaisesRegex(SystemExit, 'not a known field'):
+            self.run_set_metadata(db, '1', opf, '--field', 'tag:x')
+        self.assertEqual(db.field_for('title', 1), title)
+        # The fields override the OPF metadata
+        self.run_set_metadata(db, '1', opf, '--field', 'tags:x', '--field', 'title:Field title')
+        self.assertEqual(db.field_for('title', 1), 'Field title')
+        self.assertEqual(db.field_for('authors', 1), ('OPF author',))
+        self.assertEqual(db.field_for('tags', 1), ('x',))
+
+
 class FTSSearchTest(BaseTest):
     def run_fts_search(self, db: Cache, *args: str) -> str:
         from calibre.db.cli.cmd_fts_search import implementation, main, option_parser
@@ -1720,6 +1753,7 @@ def find_tests() -> unittest.TestSuite:
         loader.loadTestsFromTestCase(ListCategoriesRatingTest),
         loader.loadTestsFromTestCase(ListTest),
         loader.loadTestsFromTestCase(SetCustomTest),
+        loader.loadTestsFromTestCase(SetMetadataTest),
         loader.loadTestsFromTestCase(FTSSearchTest),
         loader.loadTestsFromTestCase(NotesTest),
         loader.loadTestsFromTestCase(RestoreDatabaseTest),

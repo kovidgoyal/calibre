@@ -80,7 +80,8 @@ book_id from the OPF file metadata.opf. book_id is a book id number from the
 search command. You can get a quick feel for the OPF format by using the
 --as-opf switch to the show_metadata command. You can also set the metadata of
 individual fields with the --field option. If you use the --field option, there
-is no need to specify an OPF file.
+is no need to specify an OPF file. If you specify both, the metadata from the
+OPF file is applied first and then the specified fields override it.
 '''
         )
     )
@@ -146,18 +147,10 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
     if len(args) < 2 and not opts.field:
         raise SystemExit(_('You must specify either a field or an OPF file'))
     book_id = int(args[0])
+    fvals: list[tuple[str, object]] = []
 
-    if len(args) > 1:
-        opf = os.path.abspath(args[1])
-        if not os.path.exists(opf):
-            raise SystemExit(_('The OPF file %s does not exist') % opf)
-        with open(opf, 'rb') as stream:
-            mi = get_metadata(stream)[0]
-        mi.cover = opf_cover_path(mi, opf)
-        final_mi = cast('Metadata | None', dbctx.run('set_metadata', 'opf', book_id, read_cover(mi)))
-        if not final_mi:
-            raise SystemExit(_('No book with id: %s in the database') % book_id)
-
+    # Validate and parse all fields before changing anything, so that an
+    # invalid field does not leave the book partially updated
     if opts.field:
         fields = dict(get_fields(dbctx))
         fields['title_sort'] = fields['sort']
@@ -176,7 +169,6 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
                 except ValueError as err:
                     raise SystemExit(str(err))
             vals[field] = val
-        fvals = []
         for field, val in sorted(  # ensure series_index fields are set last
             vals.items(), key=lambda k: 1 if k[0].endswith('_index') else 0
         ):
@@ -187,6 +179,18 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
                     raise SystemExit(_('The value {!r} is not a valid series index').format(val))
             fvals.append((field, val))
 
+    if len(args) > 1:
+        opf = os.path.abspath(args[1])
+        if not os.path.exists(opf):
+            raise SystemExit(_('The OPF file %s does not exist') % opf)
+        with open(opf, 'rb') as stream:
+            mi = get_metadata(stream)[0]
+        mi.cover = opf_cover_path(mi, opf)
+        final_mi = cast('Metadata | None', dbctx.run('set_metadata', 'opf', book_id, read_cover(mi)))
+        if not final_mi:
+            raise SystemExit(_('No book with id: %s in the database') % book_id)
+
+    if fvals:
         final_mi = cast('Metadata | None', dbctx.run('set_metadata', 'fields', book_id, fvals))
         if not final_mi:
             raise SystemExit(_('No book with id: %s in the database') % book_id)
