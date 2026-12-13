@@ -225,9 +225,10 @@ the annotation data and excerpts.
 
 %prog annotations export
 
-Export the annotations as plain text, Markdown or JSON, grouped by book. The
-JSON is the same calibre annotation collection as created by the Export
-button in the Browse annotations tool.
+Export the annotations as plain text or Markdown, grouped by book, or as JSON.
+The JSON is the same calibre annotation collection as created by the Export
+button in the Browse annotations tool. In it, the annotations of a book are not
+necessarily consecutive, use their book_id to group them.
 
 %prog annotations import BOOK_ID FORMAT FILE
 
