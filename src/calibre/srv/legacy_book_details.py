@@ -25,7 +25,7 @@ def safe_date(dt: datetime | None, fmt: str = '%d %b %Y') -> str:
 def exact_match_query(field: str, value: str) -> str:
     # Same quoting rules as the tag browser, see search_expression_for_item() in search.pyj
     value = escape_search_value(value)
-    if value.startswith('.'):
+    if value.startswith('.') and not value.startswith('..'):
         value = '.' + value
     return f'{field}:"={value}"'
 

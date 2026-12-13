@@ -702,7 +702,7 @@ class Quickview(QDialog, Ui_Quickview):
         the books that contain that data.
         """
         # Do a bit of fix-up on the items so that the search works.
-        if selected_item.startswith('.'):
+        if selected_item.startswith('.') and not selected_item.startswith('..'):
             sv = '.' + selected_item
         else:
             sv = selected_item
