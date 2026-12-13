@@ -150,7 +150,8 @@ when single quotes at the start of contractions are involved.</p>
 <p>Remove all unused CSS rules from stylesheets and &lt;style&gt; tags. Some books
 created from production templates can have a large number of extra CSS rules
 that don't match any actual content. These extra rules can slow down readers
-that need to parse them all.</p>
+that need to parse them all. Stylesheets that are not referenced by any file in
+the book are removed entirely.</p>
 '''),
     'compress_images': _('''\
 <p>Losslessly compress images in the book, to reduce the filesize, without
