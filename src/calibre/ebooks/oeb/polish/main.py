@@ -345,9 +345,6 @@ def polish_one(ebook: Container, opts: Opts, report: Report, customization: dict
         has_subsettable_fonts = True
         break
 
-    if (opts.subset and has_subsettable_fonts) or opts.embed:
-        stats = StatsCollector(ebook, do_embed=opts.embed)
-
     if opts.opf:
         changed = True
         rt(_('Updating metadata'))
@@ -390,6 +387,11 @@ def polish_one(ebook: Container, opts: Opts, report: Report, customization: dict
         if smarten_punctuation(ebook, report):
             changed = True
         report('')
+
+    # Collect font usage only after all actions that change the text, such as
+    # smartening punctuation, so that subset fonts contain all used characters
+    if (opts.subset and has_subsettable_fonts) or opts.embed:
+        stats = StatsCollector(ebook, do_embed=opts.embed)
 
     if opts.embed:
         rt(_('Embedding referenced fonts'))

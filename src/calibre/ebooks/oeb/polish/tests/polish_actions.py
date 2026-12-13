@@ -90,6 +90,25 @@ class PolishActionsTest(BaseTest):
         self.assertNotIn('<manifest><item', self.raw(c, c.opf_name))
         self.assertTrue(any(x.startswith('Fixed') for x in report), report)
 
+    def test_subset_after_smarten_punctuation(self) -> None:
+        # Characters added by smartening punctuation must be in the subset font
+        c = self.create_epub([
+            cmi(
+                'a.html',
+                '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title>'
+                '<style>@font-face { font-family: X; src: url(X.otf) }</style></head>'
+                '<body><p style="font-family: X">"Hi..." -- she said</p></body></html>',
+            ),
+            cmi('X.otf', b'xxx'),
+        ])
+        font_stats: dict[str, set[str]] = {}
+        with (
+            patch('calibre.ebooks.oeb.polish.main.iter_subsettable_fonts', return_value=iter(['X.otf'])),
+            patch('calibre.ebooks.oeb.polish.main.subset_all_fonts', side_effect=lambda ebook, stats, report: font_stats.update(stats)),
+        ):
+            polish_one(c, Opts(smarten_punctuation=True, subset=True), lambda x: None)
+        self.assertTrue({'“', '…', '—'}.issubset(font_stats['X.otf']))
+
     def test_remove_unused_images(self) -> None:
         from calibre.ebooks.oeb.polish.images import remove_unused_images
 
