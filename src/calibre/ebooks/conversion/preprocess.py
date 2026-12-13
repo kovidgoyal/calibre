@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     type Rule = tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]
 
 XMLDECL_RE = re.compile(r'^\s*<[?]xml.*?[?]>')
+TAG_RE = re.compile(r'(<[^>]*>)')
 SVG_NS = 'http://www.w3.org/2000/svg'
 XLINK_NS = 'http://www.w3.org/1999/xlink'
 
@@ -771,8 +772,13 @@ class HTMLPreProcessor:
 
             unihandecoder = get_udc()
             mr = MReplace(data={'«': '&lt;' * 3, '»': '&gt;' * 3})
-            html = mr.mreplace(html)
-            html = unihandecoder.decode(html)
+            # Only transliterate text outside of tags so that link targets,
+            # ids and other attribute values are not changed, which could make
+            # distinct values identical
+            parts = TAG_RE.split(html)
+            for i in range(0, len(parts), 2):
+                parts[i] = unihandecoder.decode(mr.mreplace(parts[i]))
+            html = ''.join(parts)
 
         if getattr(self.extra_opts, 'enable_heuristics', False):
             from calibre.ebooks.conversion.utils import HeuristicProcessor
