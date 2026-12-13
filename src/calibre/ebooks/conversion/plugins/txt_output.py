@@ -119,7 +119,11 @@ class TXTOutput(OutputFormatPlugin):
             name='use_alt_text_for_images',
             recommended_value=False,
             level=OptionRecommendation.LOW,
-            help=_('Replace images with the text from the alt attribute, if any. Ignored if the option to keep image references is specified.'),
+            help=_(
+                'Replace images with the text from the alt attribute, if any. With Markdown or Textile output,'
+                ' this is ignored if the option to keep image references is specified. With plain text output,'
+                ' which does not support image references, it always applies.'
+            ),
         ),
         OptionRecommendation(
             name='keep_color',
