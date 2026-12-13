@@ -135,6 +135,8 @@ class CreateCustomColumn(QDialog):
             self.column_type_box.addItem(str(self.column_types[t]['text']))
         self.column_type_box.currentIndexChanged.connect(self.datatype_changed)
         self.composite_in_comments_box.stateChanged.connect(self.composite_show_in_comments_clicked)
+        self.composite_in_comments_box.stateChanged.connect(self.update_web_search_template_state)
+        self.composite_contains_html.stateChanged.connect(self.update_web_search_template_state)
 
         if not self.editing_col:
             self.datatype_changed()
@@ -636,7 +638,8 @@ class CreateCustomColumn(QDialog):
                 "automatically escaped for use in URLs. In '{1}', spaces are replaced by plus signs. In '{2}' "
                 "spaces are replaced by '%20'.</p><p> The template functions '{3}' (the easiest to use), "
                 "'{4}', '{5}', and '{6}' are useful for constructing the desired URL. There are examples in "
-                "the template function documentation."
+                "the template function documentation.</p><p>The search template is not used for "
+                "columns built from other columns that are shown as HTML or with comments in book details."
             ).format(
                 'item_value',
                 'item_value_quoted',
@@ -725,6 +728,15 @@ class CreateCustomColumn(QDialog):
             self.composite_heading_position.setEnabled(False)
             self.composite_heading_position_label.setEnabled(False)
             self.composite_heading_position.setCurrentIndex(0)
+
+    def update_web_search_template_state(self, *args: object) -> None:
+        try:
+            col_type = self.column_types[self.column_type_box.currentIndex()]['datatype']
+        except Exception:
+            col_type = None
+        enabled = col_type not in ('composite', '*composite') or not (self.composite_contains_html.isChecked() or self.composite_in_comments_box.isChecked())
+        for w in (self.web_search_label, self.web_search_template, self.web_search_toolbutton):
+            w.setEnabled(enabled)
 
     def datatype_changed(self, *args: object) -> None:
         try:
@@ -842,6 +854,7 @@ class CreateCustomColumn(QDialog):
         self.web_search_label.setVisible(has_url_template)
         self.web_search_template.setVisible(has_url_template)
         self.web_search_toolbutton.setVisible(has_url_template)
+        self.update_web_search_template_state()
 
         self.allow_half_stars.setVisible(col_type == 'rating')
 
