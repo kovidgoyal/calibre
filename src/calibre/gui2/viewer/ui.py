@@ -349,12 +349,14 @@ class EbookViewer(MainWindow):
     def message_from_other_instance(self, msg: str) -> None:
         try:
             msg = json.loads(msg)
-            path, open_at = msg
+            # Messages from older versions do not have the force_reload field
+            path, open_at = msg[:2]
+            reload_book = bool(msg[2]) if len(msg) > 2 else False
         except Exception as err:
             print('Invalid message from other instance', file=sys.stderr)
             print(err, file=sys.stderr)
             return
-        self.load_ebook(path, open_at=open_at)
+        self.load_ebook(path, open_at=open_at, reload_book=reload_book)
         self.raise_and_focus()
         self.activateWindow()
 
