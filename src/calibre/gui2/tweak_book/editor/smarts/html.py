@@ -581,7 +581,7 @@ class Smarts(NullSmarts):
         sa = find_containing_attribute(block, start_pos)
         ea = find_containing_attribute(block, end_pos)
 
-        if sa == ea and sa in highlighter.spell_attributes:
+        if sa == ea and sa in highlighter.spell_attributes and highlighter.tag_attributes_ok_for_spell(start_tag):
             return True
 
         return False

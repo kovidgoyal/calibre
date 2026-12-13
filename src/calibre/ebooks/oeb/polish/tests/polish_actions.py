@@ -279,6 +279,23 @@ class PolishActionsTest(BaseTest):
         self.assertIn('A river and another river.', self.raw(c, 'a.html'))
         self.assertIn('One river.', self.raw(c, 'b.html'))
 
+    def test_spell_check_skips_stylesheet_titles(self) -> None:
+        from calibre.ebooks.oeb.polish.spell import get_all_words
+        from calibre.spell.dictionary import parse_lang_code
+
+        c = self.create_epub([
+            cmi(
+                'a.html',
+                '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Headtitle</title>'
+                '<style type="text/css" title="Styletitle">p {}</style><link rel="stylesheet" href="s.css" title="Linktitle"/></head>'
+                '<body><p title="Tooltip">Text<img src="i.png" alt="Alttext"/></p>'
+                '<svg xmlns="http://www.w3.org/2000/svg"><title>Svgtitle</title><desc>Svgdesc</desc><text>Svgtext</text></svg></body></html>',
+            )
+        ])
+        locale = parse_lang_code('en')
+        found = {w for w, l in get_all_words(c, locale)}
+        self.assertEqual(found, {'Headtitle', 'Tooltip', 'Text', 'Alttext', 'Svgtitle', 'Svgdesc', 'Svgtext'})
+
     def test_report_words_include_no_spell_check_files(self) -> None:
         from calibre.ebooks.oeb.polish.report import words_data
         from calibre.ebooks.oeb.polish.spell import get_all_words

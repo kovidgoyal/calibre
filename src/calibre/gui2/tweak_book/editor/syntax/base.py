@@ -94,6 +94,9 @@ class SyntaxHighlighter:
     def tag_ok_for_spell(x, name: str | None = None) -> bool:
         return False
 
+    def tag_attributes_ok_for_spell(x, name: str | None = None) -> bool:
+        return True
+
     user_data_factory: Callable[[], UserData] = SimpleUserData
     state_map: Mapping[int, StateFunction]
 

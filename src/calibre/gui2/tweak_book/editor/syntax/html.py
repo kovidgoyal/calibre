@@ -534,6 +534,9 @@ class Highlighter(SyntaxHighlighter):
     def tag_ok_for_spell(x, name: str | None = None) -> bool:
         return HTMLUserData.tag_ok_for_spell(name)
 
+    def tag_attributes_ok_for_spell(x, name: str | None = None) -> bool:
+        return name is not None and HTMLUserData.tag_ok_for_spell(name.split(':')[-1])
+
 
 class XMLHighlighter(Highlighter):
     state_map = xml_state_map
@@ -546,6 +549,10 @@ class XMLHighlighter(Highlighter):
 
     def tag_ok_for_spell(x, name: str | None = None) -> bool:
         return XMLUserData.tag_ok_for_spell(name)
+
+    def tag_attributes_ok_for_spell(x, name: str | None = None) -> bool:
+        # opf:file-as is checked on every tag, as in get_all_words()
+        return True
 
 
 def profile() -> None:
