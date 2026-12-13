@@ -376,11 +376,9 @@ class TextileMLizer(OEB2HTML):
                 tags.append('!')
             elif self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
-                    txt = '!' + self.check_halign(style)
-                    txt += self.check_valign(style)
-                    txt += '(' + alt + ')'
-                    text.append(txt)
-                    tags.append('!')
+                    remove_space = self.remove_space_after_newline
+                    text.append(self.prepare_string_for_textile(self.remove_newlines(alt)))
+                    self.remove_space_after_newline = remove_space
         elif tag in ('ol', 'ul'):
             self.list.append({'name': tag, 'num': 0})
             text.append('')

@@ -351,4 +351,12 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('use_alt_text_for_images', True, 3))
             self.assertIn(r' B R \]', text)
 
+        def test_textile_image_alt(self) -> None:
+            html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))
+            self.assertIn('Before red square after.', text)
+            self.assertNotIn('!', text)
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('keep_image_references', True, 3))
+            self.assertIn('!x.png(red square)!', text)
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(TXTOutputTest)
