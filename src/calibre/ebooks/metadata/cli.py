@@ -88,7 +88,14 @@ def config() -> StringConfig:
     c.add_opt('language', ['-l', '--language'], help=_('Set the language.'))
     c.add_opt('pubdate', ['-d', '--date'], help=_('Set the published date.'))
 
-    c.add_opt('get_cover', ['--get-cover'], help=_('Get the cover from the e-book and save it at as the specified file.'))
+    c.add_opt(
+        'get_cover',
+        ['--get-cover'],
+        help=_(
+            'Get the cover from the e-book and save it as the specified file.'
+            ' If the e-book has no cover, a message is printed and the specified file is not created or modified.'
+        ),
+    )
     c.add_opt(
         'disallow_rendered_cover',
         ['--disallow-rendered-cover'],
