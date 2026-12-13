@@ -39,6 +39,9 @@ def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]
 %prog check_library [options]
 
 Perform some checks on the filesystem representing a library. Reports are {0}
+
+Before checking, the library and notes databases are vacuumed, which can take
+some time for large libraries.
 '''
         ).format(', '.join([c[0] for c in CHECKS]))
     )
