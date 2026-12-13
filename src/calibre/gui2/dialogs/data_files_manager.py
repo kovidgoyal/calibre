@@ -519,12 +519,14 @@ class DataFilesManager(Dialog):
             error_dialog(self, _('Invalid name'), _('"{}" is not a valid file name').format(new_name), show=True)
             return
         if e.relpath not in self.db.rename_extra_files(self.book_id, {e.relpath: newrelpath}, replace=False):
-            if question_dialog(
+            if not question_dialog(
                 self,
                 _('Replace existing file?'),
                 _('Another data file with the name "{}" already exists. Replace it?').format(new_name),
             ):
-                self.db.rename_extra_files(self.book_id, {e.relpath: newrelpath}, replace=True)
+                return
+            if e.relpath not in self.db.rename_extra_files(self.book_id, {e.relpath: newrelpath}, replace=True):
+                return
         with self.preserve_state():
             self.files.refresh()
         row = self.files.rownum_for_relpath(newrelpath)
