@@ -212,6 +212,14 @@ class BasicNewsRecipe(Recipe):
     #:                     will keep all divs with id="article-image" and spans
     #:                     with class="important"
     #:
+    #: Note that a matching element can still be lost if the cleanup algorithm
+    #: removes one of its ancestors. In that case, match the ancestor instead,
+    #: for example, to keep a section that contains the image div as a direct child::
+    #:
+    #:   auto_cleanup_keep = '//section[div[@id="article-image"]]'
+    #:
+    #: For more complex layouts, use :attr:`keep_only_tags` and
+    #: :attr:`remove_tags` instead of automatic cleanup.
     auto_cleanup_keep = None
 
     #: Specify any extra :term:`CSS` that should be added to downloaded :term:`HTML` files.
