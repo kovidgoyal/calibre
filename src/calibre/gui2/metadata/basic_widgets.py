@@ -1937,7 +1937,8 @@ class IdentifiersEdit(QLineEdit, ToMetadataMixinLineEdit, LineEditIndicators):
                 if v is not None:
                     val[k] = v
         ids = sorted(val.items(), key=keygen)
-        txt = ', '.join([f'{k.lower()}:{vl}' for k, vl in ids])
+        # Commas separate identifiers, so represent commas inside a value with |
+        txt = ', '.join([f'{k.lower()}:{vl.replace(",", "|")}' for k, vl in ids])
         if self.allow_undo:
             self.selectAll(), self.insert(txt.strip())
         else:
