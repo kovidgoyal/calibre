@@ -660,14 +660,17 @@ class Accessibility(Dialog):
         self.images_panel = ImagesPanel(c, t)
         t.addTab(self.images_panel, QIcon.ic('view-image.png'), _('&Image descriptions'))
         self.metadata_panel: MetadataPanel | None = None
-        if c.book_type == 'epub' and c.opf_version_parsed.major > 2:
+        is_epub = c.book_type in ('epub', 'kepub')
+        if is_epub and c.opf_version_parsed.major > 2:
             self.metadata_panel = MetadataPanel(c, t)
             t.addTab(self.metadata_panel, QIcon.ic('metadata.png'), _('Accessibility &metadata'))
         else:
-            la = QLabel(
-                _('Accessibility metadata is only supported for EPUB 3 books. You can convert this book to EPUB 3 using Tools->Upgrade book internals.'),
-                t,
-            )
+            msg = _('Accessibility metadata is only supported for EPUB 3 books.') + ' '
+            if is_epub:
+                msg += _('You can convert this book to EPUB 3 using Tools->Upgrade book internals.')
+            else:
+                msg += _('Convert this book to EPUB with the EPUB version set to 3 and edit the resulting EPUB instead.')
+            la = QLabel(msg, t)
             la.setWordWrap(True)
             la.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
             la.setContentsMargins(10, 10, 10, 10)
