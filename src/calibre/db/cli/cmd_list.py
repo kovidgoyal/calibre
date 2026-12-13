@@ -53,7 +53,12 @@ FIELDS = {
     'identifiers',
     'languages',
     'template',
+    'title_sort',
 }
+# Alternate names accepted for fields
+FIELD_ALIASES = {'sort': 'title_sort'}
+# Fields whose name in the database differs from the name used by this command
+DB_FIELD_NAMES = {'title_sort': 'sort'}
 # Fields that are computed for display and cannot be used for sorting
 SORT_FIELDS = FIELDS - {'isbn', 'template'}
 
@@ -94,13 +99,14 @@ def implementation(
             afields.add('*' + k[1:])
         if 'all' in fields:
             fields = sorted(afields if template else (afields - {'template'}))
+        fields = [FIELD_ALIASES.get(f, f) for f in fields]
         sort_by = sort_by or 'id'
-        sort_fields = sort_by.split(',')
+        sort_fields = [FIELD_ALIASES.get(sf, sf) for sf in sort_by.split(',')]
         sfields = (afields - FIELDS) | SORT_FIELDS
         for sf in sort_fields:
             if sf not in sfields:
                 return f'Unknown sort field: {sf}'
-        sort_spec = [((sf if not sf.startswith('*') else '#' + sf[1:]), ascending) for sf in sort_fields]
+        sort_spec = [((DB_FIELD_NAMES.get(sf, sf) if not sf.startswith('*') else '#' + sf[1:]), ascending) for sf in sort_fields]
         if not set(fields).issubset(afields):
             return 'Unknown fields: {}'.format(', '.join(set(fields) - afields))
         if search_text:
@@ -144,7 +150,7 @@ def implementation(
                 if field == 'cover':
                     data[field] = {k: cover(db, k) for k in book_ids}
                     continue
-            data[field] = db.all_field_for(field, book_ids)
+            data[field] = db.all_field_for(DB_FIELD_NAMES.get(field, field), book_ids)
     return {'book_ids': book_ids, 'data': data, 'metadata': metadata, 'fields': fields}  # ty: ignore[invalid-argument-type, invalid-explicit-return]
 
 

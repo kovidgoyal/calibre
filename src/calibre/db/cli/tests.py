@@ -174,6 +174,25 @@ class ListCategoriesRatingTest(BaseTest):
         self.assertEqual(sorted((r[1], r[3]) for r in rows), [('3.5', '3.5'), ('4', '4')])
 
 
+class ListTest(BaseTest):
+    def test_list_title_sort(self) -> None:
+        from calibre.db.cli.cmd_list import implementation
+
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+        cache.set_field('sort', {1: 'Zzz', 2: 'Aaa', 3: 'Mmm'})
+        for name in ('title_sort', 'sort'):
+            with self.subTest(name=name):
+                ans = implementation(cache, None, ['title', name], name, True, None, -1)
+                assert not isinstance(ans, str), ans
+                self.assertEqual(ans['book_ids'], [2, 3, 1])
+                self.assertEqual(ans['data']['title_sort'], {1: 'Zzz', 2: 'Aaa', 3: 'Mmm'})
+                self.assertIn('title_sort', ans['fields'])
+        ans = implementation(cache, None, ['all'], None, True, None, -1)
+        assert not isinstance(ans, str), ans
+        self.assertIn('title_sort', ans['fields'])
+
+
 class SetCustomTest(BaseTest):
     def test_set_custom_append_multiple_values(self) -> None:
         from calibre.db.cli.cmd_set_custom import implementation
@@ -1680,6 +1699,7 @@ def find_tests() -> unittest.TestSuite:
         loader.loadTestsFromTestCase(PrintCheckLibraryResultsTest),
         loader.loadTestsFromTestCase(ListCategoriesTest),
         loader.loadTestsFromTestCase(ListCategoriesRatingTest),
+        loader.loadTestsFromTestCase(ListTest),
         loader.loadTestsFromTestCase(SetCustomTest),
         loader.loadTestsFromTestCase(FTSSearchTest),
         loader.loadTestsFromTestCase(NotesTest),
