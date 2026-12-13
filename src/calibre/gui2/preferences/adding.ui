@@ -150,7 +150,7 @@
         <widget class="QCheckBox" name="opt_add_formats_to_existing">
          <property name="toolTip">
           <string>&lt;p&gt;Auto-merge: If books with similar titles and authors are found, merge the incoming formats automatically into existing book records. The box to the right controls what happens when an existing record already has the incoming format. Note that this option also affects the Copy to library action.&lt;/p&gt;
-&lt;p&gt;Title match ignores leading indefinite articles (&quot;the&quot;, &quot;a&quot;, &quot;an&quot;), punctuation, case, etc. Author match is exact.&lt;/p&gt;</string>
+&lt;p&gt;Title match ignores leading indefinite articles (&quot;the&quot;, &quot;a&quot;, &quot;an&quot;), punctuation, case, etc. Every author of the incoming book must also be an author of the existing book, ignoring case and order. The existing book may have additional authors. If you choose to overwrite duplicate formats, the existing file can be replaced even when the author lists differ.&lt;/p&gt;</string>
          </property>
          <property name="text">
           <string>&amp;Auto-merge added books if they already exist:</string>
@@ -169,7 +169,9 @@ Overwrite existing duplicate formats - means that existing formats in your calib
 Create new record for each duplicate formats - means that a new book entry will be created for each duplicate formats
 
 Title matching ignores leading indefinite articles (&quot;the&quot;, &quot;a&quot;, &quot;an&quot;), punctuation, case, etc.
-Author matching is exact.</string>
+Every author of the incoming book must also be an author of the existing book, ignoring case and order.
+The existing book may have additional authors. If you choose to overwrite duplicate formats,
+the existing file can be replaced even when the author lists differ.</string>
          </property>
         </widget>
        </item>
