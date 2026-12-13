@@ -47,7 +47,6 @@ from calibre.gui2.widgets2 import Dialog
 from calibre.utils.date import local_tz
 from calibre.utils.icu import primary_sort_key
 from calibre.utils.localization import _
-from calibre.utils.recycle_bin import delete_file
 from calibre_extensions.progress_indicator import set_no_activate_on_click
 
 if TYPE_CHECKING:
@@ -491,10 +490,17 @@ class DataFilesManager(Dialog):
             msg = _('Send the {} selected files to the Recycle Bin?').format(len(files))
         if not confirm(msg, 'manage-data-files-confirm-delete'):
             return
-        for f in files:
-            delete_file(f.file_path, permanent=False)
+        errors = self.db.remove_extra_files(self.book_id, (f.relpath for f in files), permanent=False)
         with self.preserve_state():
             self.files.refresh()
+        if errors:
+            error_dialog(
+                self,
+                _('Failed to remove'),
+                _('Could not send the following files to the Recycle Bin:') + '\n' + '\n'.join(x.partition('/')[2] for x in errors),
+                det_msg='\n'.join(f'{k}: {v}' for k, v in errors.items()),
+                show=True,
+            )
 
     def rename_requested(self, idx: int, new_name: str) -> None:
         e = self.files.item_at(idx)
