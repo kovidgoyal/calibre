@@ -108,9 +108,9 @@ class HTMLInput(InputFormatPlugin):
         if file_ext != 'opf':
             if opts.dont_package:
                 raise ValueError('The --dont-package option is not supported for an HTML input file')
-            from calibre.ebooks.metadata.html import get_metadata
+            from calibre.ebooks.metadata.html import get_metadata_
 
-            mi = get_metadata(stream)
+            mi = get_metadata_(stream.read(), encoding=opts.input_encoding)
             if fname:
                 from calibre.ebooks.metadata.meta import metadata_from_filename
 
