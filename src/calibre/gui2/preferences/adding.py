@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from qt.core import QDialog, QFormLayout, QInputDialog, Qt, QVBoxLayout
 
 from calibre.gui2 import choose_dir, error_dialog, gprefs, question_dialog
-from calibre.gui2.auto_add import AUTO_ADDED
+from calibre.gui2.auto_add import AUTO_ADDED, blocked_auto_formats, normalize_extension
 from calibre.gui2.preferences import AbortCommit, CommaSeparatedList, ConfigWidgetBase, test_widget
 from calibre.gui2.preferences.adding_ui import Ui_Form
 from calibre.gui2.widgets import FilenamePattern
@@ -122,7 +122,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
             fmts = gprefs.defaults['blocked_auto_formats']
         else:
             fmts = gprefs['blocked_auto_formats']
-        self.set_blocked_auto_formats(set(fmts))
+        self.set_blocked_auto_formats(blocked_auto_formats(fmts))
 
     def set_blocked_auto_formats(self, fmts: Collection[str]) -> None:
         exts = set(AUTO_ADDED) | set(fmts)
@@ -138,9 +138,12 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         viewer.blockSignals(False)
 
     def add_another_ignored_format(self) -> None:
-        fmt, ok = QInputDialog.getText(self, _('Add a file extension to ignore'), _('The file extension to ignore:'))
+        fmt, ok = QInputDialog.getText(self, _('Add a file extension to ignore'), _('The file extension to ignore (for example: abc or .abc):'))
         if ok:
-            fmt = fmt.lower()
+            fmt = normalize_extension(fmt)
+            if not fmt:
+                error_dialog(self, _('No file extension'), _('You must specify a file extension to ignore.'), show=True)
+                return
             viewer = self.opt_blocked_auto_formats
             existing = set(self.current_blocked_auto_formats)
             existing.add(fmt)

@@ -21,7 +21,7 @@ from calibre.utils.localization import _
 from calibre.utils.tdir_in_cache import tdir_in_cache
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from unittest import TestSuite
 
     AddedData = list[tuple[str, str]]  # (file name, temp dir with metadata)
@@ -114,9 +114,21 @@ class Observation(NamedTuple):
     complete: bool | None = None  # None means not yet checked
 
 
+def normalize_extension(ext: str) -> str:
+    "Normalize a user entered file extension, for example, ' .ABC' to 'abc'"
+    return ext.strip().lstrip('.').strip().lower()
+
+
+def blocked_auto_formats(fmts: Iterable[str] | None = None) -> frozenset[str]:
+    "Return the normalized set of extensions to ignore when auto-adding"
+    if fmts is None:
+        fmts = gprefs['blocked_auto_formats']
+    return frozenset(filter(None, map(normalize_extension, fmts)))
+
+
 class AllAllowed:
     def __init__(self) -> None:
-        self.disallowed = frozenset(gprefs['blocked_auto_formats'])
+        self.disallowed = blocked_auto_formats()
 
     def __contains__(self, x: object) -> bool:
         return x not in self.disallowed
@@ -127,7 +139,7 @@ def allowed_formats() -> AllAllowed | frozenset[str]:
     if gprefs['auto_add_everything']:
         allowed = AllAllowed()
     else:
-        allowed = AUTO_ADDED - frozenset(gprefs['blocked_auto_formats'])
+        allowed = AUTO_ADDED - blocked_auto_formats()
     return allowed
 
 
@@ -493,6 +505,9 @@ def find_tests() -> TestSuite:
 
         def ready(self, now: float) -> set[str]:
             return {x[0] for x in self.worker.files_ready_to_add(now)}
+
+        def test_blocked_auto_formats(self) -> None:
+            self.assertEqual(blocked_auto_formats(['.ABC', ' txt ', '. pdf', '.', '', 'epub']), {'abc', 'txt', 'pdf', 'epub'})
 
         def test_partial_download_names(self) -> None:
             names = frozenset(('a.epub', 'a.epub.part', 'b.epub', 'b.epub.aria2', 'c.epub'))
