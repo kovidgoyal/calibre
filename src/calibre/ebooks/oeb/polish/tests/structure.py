@@ -938,6 +938,23 @@ class Structure(BaseTest):
             [('Read', 'one'), ('Two', 'two')],
         )
 
+    def test_toc_from_files(self) -> None:
+        from calibre.ebooks.oeb.polish.toc import from_files
+
+        bodies = (
+            '<!-- note --><h1>Opening chapter</h1><p>First line</p>',
+            '<style>p{color:red}</style><h1>Second</h1>',
+            '<div><h1>Third</h1><p>one</p><p>two</p></div>',
+            '<div>Fourth <b>one</b></div>',
+            '<div><!-- note --><script>x()</script></div>',
+        )
+        names = [f'{i}.xhtml' for i in range(len(bodies))]
+        c = self.create_epub(
+            [cmi(n, f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>{b}</body></html>') for n, b in zip(names, bodies)],
+            spine=names,
+        )
+        self.assertEqual([x.title for x in from_files(c)], ['Opening chapter', 'Second', 'Third', 'Fourth one', '4.xhtml'])
+
     def test_check_link_fragments(self) -> None:
         from calibre.ebooks.oeb.polish.check.links import BadDestinationFragment, check_link_destinations
 

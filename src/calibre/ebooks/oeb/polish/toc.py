@@ -13,7 +13,7 @@ from lxml import etree
 from lxml.builder import ElementMaker
 
 from calibre import __version__
-from calibre.ebooks.oeb.base import EPUB_NS, NCX, NCX_NS, OEB_DOCS, XHTML, XHTML_NS, XML, XML_NS, XPath, serialize, uuid_id, xml2text
+from calibre.ebooks.oeb.base import EPUB_NS, NCX, NCX_NS, OEB_DOCS, XHTML, XHTML_NS, XML, XML_NS, XPath, barename, serialize, uuid_id, xml2text
 from calibre.ebooks.oeb.polish.accessibility import role_for
 from calibre.ebooks.oeb.polish.container import OPF_NAMESPACES
 from calibre.ebooks.oeb.polish.errors import MalformedMarkup
@@ -634,11 +634,29 @@ def from_links(container: Container) -> TOC:
     return toc
 
 
+# Tags whose contents are not displayed as text
+_invisible_tags = frozenset({'script', 'style', 'noscript', 'template', 'head', 'title', 'meta', 'link'})
+# Tags that group blocks, whose first block should be used instead of all their text
+_container_tags = frozenset({'div', 'section', 'article', 'header', 'footer', 'main', 'aside', 'nav', 'figure', 'blockquote', 'hgroup'})
+
+
+def has_direct_text(node: _Element) -> bool:
+    return bool((node.text or '').strip()) or any((child.tail or '').strip() for child in node)
+
+
 def find_text(node: _Element) -> str | None:
     LIMIT = 200
     pat = re.compile(r'\s+')
     for child in node:
-        if isinstance(child, etree._Element):
+        # Comments and processing instructions are also instances of _Element, but their tag is not a string
+        if isinstance(child, etree._Element) and isinstance(child.tag, str):
+            tag = barename(child.tag).lower()
+            if tag in _invisible_tags:
+                continue
+            if tag in _container_tags and not has_direct_text(child):
+                if text := find_text(child):
+                    return text
+                continue
             text = xml2text(child).strip()
             text = pat.sub(' ', text)
             if len(text) < 1:
