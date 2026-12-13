@@ -29,9 +29,49 @@ if TYPE_CHECKING:
     from calibre.gui2.ui import Main
 
 
+IMAGE_FILE_MACHINE_ARM64 = 0xAA64
+
+
+def is_windows_arm64() -> bool:
+    """
+    Return True if the machine is ARM64. This checks the native machine
+    architecture, so it works even when an x64 build of calibre is running
+    under emulation on ARM64, where platform.machine() reports AMD64.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    try:
+        IsWow64Process2 = k32.IsWow64Process2
+    except AttributeError:
+        # Windows older than 10 version 1709, which has no ARM64 support
+        return False
+    IsWow64Process2.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.USHORT), ctypes.POINTER(wintypes.USHORT))
+    IsWow64Process2.restype = wintypes.BOOL
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    process_machine, native_machine = wintypes.USHORT(0), wintypes.USHORT(0)
+    if not IsWow64Process2(k32.GetCurrentProcess(), ctypes.byref(process_machine), ctypes.byref(native_machine)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return native_machine.value == IMAGE_FILE_MACHINE_ARM64
+
+
+def windows_download_arch() -> str:
+    try:
+        return 'arm64' if is_windows_arm64() else 'amd64'
+    except OSError as err:
+        import platform
+
+        prints('Failed to detect native machine architecture, falling back to platform.machine():', as_unicode(err))
+        return 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'amd64'
+
+
 def get_download_url() -> str:
     which = 'portable' if isportable else 'windows' if iswindows else 'osx' if ismacos else 'linux'
-    return localize_website_link('https://calibre-ebook.com/download_' + which)
+    url = localize_website_link('https://calibre-ebook.com/download_' + which)
+    if which == 'windows':
+        url += '?arch=' + windows_download_arch()
+    return url
 
 
 def get_newest_version() -> tuple[int, ...]:
