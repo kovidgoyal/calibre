@@ -10,6 +10,7 @@ from itertools import chain
 from typing import TYPE_CHECKING, NamedTuple
 
 from kgcss import Select, SelectorError, parse_selectors
+from kgcss.selectors import Combinator
 from lxml import etree
 
 from calibre import prepare_string_for_xml
@@ -429,6 +430,8 @@ def css_data(container: Container, book_locale: DictionaryLocale, result_data: d
             matches = tuple(select(selectors))
             # Classes match case-insensitively, see the Select below
             classes = {c.lower() for s in selectors for c in s.class_names()}
+            # With sibling combinators, as in .a + p, classes on preceding siblings can be used as well
+            has_sibling_combinator = any(c in (Combinator.NEXT_SIBLING, Combinator.SUBSEQUENT_SIBLING) for s in selectors for c, _ in s.parsed.parts)
         except SelectorError:
             return ()
         seen: set[_Element] = set()
@@ -439,6 +442,11 @@ def css_data(container: Container, book_locale: DictionaryLocale, result_data: d
                 if p not in seen:
                     yield p
                     seen.add(p)
+                if has_sibling_combinator:
+                    for sibling in p.itersiblings(etree.Element, preceding=True):
+                        if sibling not in seen:
+                            yield sibling
+                            seen.add(sibling)
                 p = p.getparent()
 
         for e in matches:

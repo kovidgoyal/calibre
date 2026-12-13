@@ -1078,6 +1078,17 @@ class Structure(BaseTest):
         assert isinstance(classes, list)
         self.assertEqual({e.cls: e.num_of_matches for e in classes if isinstance(e, ClassEntry)}, {'A': 1, 'b': 2})
 
+        # Classes on preceding siblings used by sibling combinators are counted
+        html = (
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><style>.lead + p { x: y }</style></head>'
+            '<body><p class="other">a</p><p class="lead">b</p><p>c</p></body></html>'
+        )
+        c = self.create_epub([cmi('a.html', html)])
+        css_data(c, parse_lang_code('en'), result_data)
+        classes = result_data['classes']
+        assert isinstance(classes, list)
+        self.assertEqual({e.cls: e.num_of_matches for e in classes if isinstance(e, ClassEntry)}, {'lead': 1, 'other': 0})
+
     def test_batch_fixes(self) -> None:
         "Test that fixing errors in batches gives the same result as fixing them one by one"
         from calibre.ebooks.oeb.polish.check.links import CaseMismatch, DanglingLink, check_link_destinations, check_links
