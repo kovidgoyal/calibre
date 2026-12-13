@@ -559,10 +559,18 @@ class HeuristicProcessor:
             html = add_markup.sub(r'</p>\n<p>', html)
         return html
 
-    def arrange_htm_line_endings(self, html: str) -> str:
+    def arrange_htm_line_endings(self, html: str, keep_leading_nbsp: bool = False) -> str:
         html = re.sub(r'\s*</(?P<tag>p|div)>', r'</\g<tag>' + '>\n', html)
-        html = re.sub(r'\s*<(?P<tag>p|div)(?P<style>[^>]*)>\s*', r'\n<\g<tag>\g<style>' + '>', html)
+        # Optionally keep non-breaking spaces at the start of paragraphs so that
+        # fix_nbsp_indents() can convert them to indents
+        trailing_space = r'[^\S\u00a0]*' if keep_leading_nbsp else r'\s*'
+        html = re.sub(r'\s*<(?P<tag>p|div)(?P<style>[^>]*)>' + trailing_space, r'\n<\g<tag>\g<style>' + '>', html)
         return html
+
+    def strip_leading_paragraph_space(self, html: str) -> str:
+        # Remove any spaces at the start of paragraphs that were kept by
+        # arrange_htm_line_endings() but not converted to indents
+        return re.sub(r'<(?P<tag>p|div)(?P<style>[^>]*)>\s+', r'<\g<tag>\g<style>' + '>', html)
 
     def fix_nbsp_indents(self, html: str) -> str:
         txtindent = re.compile(r'<(?P<tagtype>p|div)(?P<formatting>(?:\s[^>]*)?)>\s*(?P<span>(<span[^>]*>\s*)+)?\s*(\u00a0){2,}', re.IGNORECASE)
@@ -936,7 +944,8 @@ class HeuristicProcessor:
             html = self.abbyy_processor(html)
 
         # Arrange line feeds and </p> tags so the line_length and no_markup functions work correctly
-        html = self.arrange_htm_line_endings(html)
+        fix_indents = bool(getattr(self.extra_opts, 'fix_indents', False))
+        html = self.arrange_htm_line_endings(html, keep_leading_nbsp=fix_indents)
         # self.dump(html, 'after_arrange_line_endings')
         if self.cleanup_required():
             # ##### Check Markup ######
@@ -950,8 +959,9 @@ class HeuristicProcessor:
                 html = self.markup_pre(html)
 
         # Replace series of non-breaking spaces with text-indent
-        if getattr(self.extra_opts, 'fix_indents', False):
+        if fix_indents:
             html = self.fix_nbsp_indents(html)
+            html = self.strip_leading_paragraph_space(html)
 
         if self.cleanup_required():
             # fix indents must run before this step, as it removes non-breaking spaces
