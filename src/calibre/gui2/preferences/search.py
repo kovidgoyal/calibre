@@ -183,7 +183,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         else:
             orig_name = ''
         if name != orig_name:
-            if name in self.db.field_metadata.get_search_terms() and name not in self.orig_gst_keys:
+            if (orig_name and name in self.gst) or (name in self.db.field_metadata.get_search_terms() and name not in self.orig_gst_keys):
                 return error_dialog(
                     self.gui,
                     _('Grouped search terms'),
