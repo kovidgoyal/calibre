@@ -210,6 +210,7 @@ class DetectStructure:
 
     def create_toc_from_links(self) -> None:
         num = 0
+        seen_texts = {x.title.lower() for x in self.oeb.toc.iter() if x.title}
         for item in self.oeb.spine:
             root = item.data
             assert isinstance(root, etree._Element)  # spine items are always (X)HTML documents
@@ -226,12 +227,12 @@ class DetectStructure:
                     if frag:
                         href = f'{href}#{frag}'
                     if not self.oeb.toc.has_href(href):
-                        text = xml2text(a)
-                        text = text[:100].strip()
-                        if not self.opts.duplicate_links_in_toc and self.oeb.toc.has_text(text):
+                        text = xml2text(a).strip()
+                        if not self.opts.duplicate_links_in_toc and text.lower() in seen_texts:
                             continue
                         try:
-                            self.oeb.toc.add(text, href, play_order=self.oeb.toc.next_play_order())
+                            self.oeb.toc.add(text[:100].strip(), href, play_order=self.oeb.toc.next_play_order())
+                            seen_texts.add(text.lower())
                             num += 1
                         except ValueError:
                             self.oeb.log.exception(f'Failed to process link: {href!r}')
@@ -397,6 +398,15 @@ def find_tests() -> unittest.TestSuite:
             for node in oeb.toc:
                 frag = (node.href or '').partition('#')[2]
                 self.assertEqual([xml2text(x) for x in root.xpath('//*[@id=$id]', id=frag)], [node.title])
+
+        def test_toc_from_links(self) -> None:
+            x = 'x' * 100
+            oeb = make_book(f'<a href="#a">{x}1</a><a href="#b">{x}2</a><a href="#c">{x}1</a><p id="a"/><p id="b"/><p id="c"/>')
+            ds = DetectStructure()
+            ds.oeb, ds.log = oeb, default_log
+            ds.opts = Values({'duplicate_links_in_toc': False, 'max_toc_links': 0})
+            ds.create_toc_from_links()
+            self.assertEqual([n.href for n in oeb.toc], ['d0.html#a', 'd0.html#b'])
 
         def test_rationalize_play_orders(self) -> None:
             root = TOC()
