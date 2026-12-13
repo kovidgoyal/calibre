@@ -1394,6 +1394,8 @@ def convert(
             tocdoc = data_as_pdf_doc(data)
             page_margins_map.extend(repeat(resolve_margins(None, page_layout), tocdoc.page_count()))
             pdf_doc.append(tocdoc)
+            if pdf_doc.page_count() > len(page_number_display_map):
+                page_number_display_map = get_page_number_display_map(manager, opts, pdf_doc.page_count(), log)
 
     report_progress(0.7, _('Rendered all HTML as PDF'))
 
