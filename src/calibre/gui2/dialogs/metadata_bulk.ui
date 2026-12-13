@@ -875,12 +875,12 @@ as that of the first selected book.</string>
            </widget>
           </item>
           <item>
-           <widget class="QPushButton" name="remove_button">
+           <widget class="QPushButton" name="more_button">
             <property name="toolTip">
-             <string>Delete saved search/replace</string>
+             <string>Delete the loaded search/replace or run a sequence of saved search/replaces</string>
             </property>
             <property name="text">
-             <string>Delete</string>
+             <string>More</string>
             </property>
            </widget>
           </item>
@@ -1628,7 +1628,7 @@ is completed. This can be slow on large libraries.</string>
   <tabstop>comments_button</tabstop>
   <tabstop>query_field</tabstop>
   <tabstop>save_button</tabstop>
-  <tabstop>remove_button</tabstop>
+  <tabstop>more_button</tabstop>
   <tabstop>search_mode</tabstop>
   <tabstop>search_field</tabstop>
   <tabstop>s_r_src_ident</tabstop>

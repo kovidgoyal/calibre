@@ -1,13 +1,11 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2008, Kovid Goyal <kovid at kovidgoyal.net>
 
-import numbers
 from collections import defaultdict
 from io import BytesIO
 from threading import Thread
 from typing import TYPE_CHECKING, NamedTuple, cast
 
-import regex
 from qt.core import (
     QComboBox,
     QCompleter,
@@ -20,6 +18,7 @@ from qt.core import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QMenu,
     QProgressBar,
     QSize,
     QStyle,
@@ -32,10 +31,24 @@ from calibre import human_readable, prints
 from calibre.constants import DEBUG
 from calibre.db import _get_next_series_num_for_list
 from calibre.ebooks.metadata import authors_to_string, string_to_authors, title_sort
-from calibre.ebooks.metadata.book.formatter import SafeFormat
 from calibre.ebooks.metadata.opf2 import OPF
 from calibre.gui2 import UNDEFINED_QDATETIME, FunctionDispatcher, error_dialog, gprefs, info_dialog, question_dialog
 from calibre.gui2.custom_column_widgets import populate_metadata_page
+from calibre.gui2.dialogs.bulk_search_replace import (
+    InvalidIdentifierString,
+    ReplaceMode,
+    SearchMode,
+    SearchReplace,
+    SearchReplaceSpec,
+    SequenceDialog,
+    TextReplacer,
+    case_changers,
+    field_values,
+    match_mode_names,
+    replace_mode_names,
+    run_search_replaces,
+    search_replace_fields,
+)
 from calibre.gui2.dialogs.metadata_bulk_ui import Ui_MetadataBulkDialog
 from calibre.gui2.dialogs.tag_editor import TagEditor
 from calibre.gui2.dialogs.template_dialog import TemplateDialog
@@ -43,11 +56,8 @@ from calibre.gui2.widgets import LineEditECM, LineEditIndicatorsProtocol, setup_
 from calibre.startup import connect_lambda
 from calibre.utils.config import JSONConfig, dynamic, prefs, tweaks
 from calibre.utils.date import internal_iso_format_string, qt_to_dt
-from calibre.utils.icu import capitalize, sort_key
-from calibre.utils.icu import lower as icu_lower
-from calibre.utils.icu import upper as icu_upper
+from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, ngettext
-from calibre.utils.titlecase import titlecase
 from polyglot.builtins import error_message
 
 if TYPE_CHECKING:
@@ -58,13 +68,11 @@ if TYPE_CHECKING:
 
     from calibre.db.legacy import LibraryDatabase
     from calibre.ebooks.metadata.author_mapper import CompiledRules
-    from calibre.ebooks.metadata.book.base import FieldMetadataDict, Metadata
     from calibre.ebooks.metadata.tag_mapper import Rule
     from calibre.gui2.custom_column_widgets import BulkBase
     from calibre.gui2.library.models import BooksModel
     from calibre.gui2.tag_mapper import RulesDialog as RulesDialogBase
     from calibre.gui2.widgets import HistoryLineEdit
-    from calibre.type_hints import RegexMatch
 
 
 null = object()
@@ -685,24 +693,9 @@ class MyBlockingBusy(QDialog):  # {{{
 class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
     book_1_text: QLineEdit
 
-    s_r_functions = {
-        '': lambda x: x,
-        _('Lower Case'): icu_lower,
-        _('Upper Case'): icu_upper,
-        _('Title Case'): titlecase,
-        _('Capitalize'): capitalize,
-    }
-
-    s_r_match_modes = [
-        _('Character match'),
-        _('Regular expression'),
-    ]
-
-    s_r_replace_modes = [
-        _('Replace field'),
-        _('Prepend to field'),
-        _('Append to field'),
-    ]
+    s_r_functions = case_changers()
+    s_r_match_modes = match_mode_names()
+    s_r_replace_modes = replace_mode_names()
 
     def __init__(self, window: QWidget | None, rows: list[int], model: BooksModel, starting_tab: int, refresh_books: set[int]) -> None:
         QDialog.__init__(self, window)
@@ -959,26 +952,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         self.s_r_edit_template_button.setIcon(QIcon.ic('edit_input.png'))
         self.s_r_edit_template_button.clicked.connect(self.s_r_edit_template_button_clicked)
         self.test_text.initialize('bulk_edit_test_test')
-        self.all_fields = ['']
-        self.writable_fields = ['']
-        fm = self.db.field_metadata
-        for f in fm:
-            if (
-                f == 'author_sort'
-                or (
-                    fm[f]['datatype'] in ['text', 'series', 'enumeration', 'comments', 'rating']
-                    and fm[f].get('search_terms', None)
-                    and f not in ['formats', 'ondevice', 'series_sort', 'in_tag_browser']
-                )
-                or (fm[f]['datatype'] in ['int', 'float', 'bool', 'datetime'] and f not in ['id', 'timestamp'])
-            ):
-                self.all_fields.append(f)
-                self.writable_fields.append(f)
-            if fm[f]['datatype'] == 'composite':
-                self.all_fields.append(f)
-        self.all_fields.sort()
-        self.all_fields.insert(1, '{template}')
-        self.writable_fields.sort()
+        self.all_fields, self.writable_fields = search_replace_fields(self.db.field_metadata)
         self.search_field.setMaxVisibleItems(25)
         self.destination_field.setMaxVisibleItems(25)
         self.testgrid.setColumnStretch(1, 1)
@@ -1052,8 +1026,9 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         self.replace_mode.setCurrentIndex(0)
 
         self.s_r_search_mode = 0
-        self.s_r_error = None
-        self.s_r_obj = None
+        self.s_r_error: Exception | None = None
+        self.s_r_op: SearchReplace | None = None
+        self.s_r_sequence: list[SearchReplace] = []
 
         self.replace_func.addItems(sorted(self.s_r_functions.keys()))
         self.search_mode.currentIndexChanged.connect(self.s_r_search_mode_changed)
@@ -1089,7 +1064,14 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         self.starting_from.valueChanged[int].connect(self.s_r_display_bounds_changed)
 
         self.save_button.clicked.connect(self.s_r_save_query)
-        self.remove_button.clicked.connect(self.s_r_remove_query)
+        self.s_r_more_menu = m = QMenu(self.more_button)
+        ac = m.addAction(QIcon.ic('trash.png'), _('&Delete the loaded search/replace'))
+        assert ac is not None
+        ac.triggered.connect(self.s_r_remove_query)
+        ac = m.addAction(QIcon.ic('format-list-ordered.png'), _('&Run a sequence of saved search/replaces...'))
+        assert ac is not None
+        ac.triggered.connect(self.s_r_run_sequence)
+        self.more_button.setMenu(m)
 
         self.queries = JSONConfig('search_replace_queries')
         self.saved_search_name = ''
@@ -1110,55 +1092,6 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         if idx is None:
             idx = self.destination_field.currentIndex()
         return str(self.destination_field.itemData(idx) or '')
-
-    def metadata_for_field(self, field: str) -> FieldMetadataDict:
-        fm = self.db.metadata_for_field(field)
-        assert fm is not None
-        return fm
-
-    def s_r_get_field(self, mi: Metadata, field: str) -> Sequence[str]:
-        val: object
-        ans: Sequence[str]
-        if field:
-            if field == '{template}':
-                v = SafeFormat().safe_format(str(self.s_r_template.text()), mi, _('S/R TEMPLATE ERROR'), mi)
-                return [v]
-            fm = self.metadata_for_field(field)
-            if field == 'sort':
-                val = mi.get('title_sort', None)
-            elif fm['datatype'] == 'datetime':
-                val = mi.format_field(field)[1]
-            else:
-                val = mi.get(field, None)
-            if isinstance(val, (numbers.Number, bool)):
-                val = str(val)
-            elif fm['is_csp']:
-                # convert the csp dict into a list
-                assert isinstance(val, dict)
-                id_type = str(self.s_r_src_ident.currentText())
-                if id_type:
-                    val = [val.get(id_type, '')]
-                else:
-                    val = [f'{t[0]}:{t[1]}' for t in val.items()]
-            if val is None:
-                ans = [] if fm['is_multiple'] else ['']
-            elif not fm['is_multiple']:
-                assert isinstance(val, str)
-                ans = [val]
-            elif fm['datatype'] == 'composite':
-                assert isinstance(val, str)
-                ans = [v2.strip() for v2 in val.split(fm['is_multiple']['ui_to_list'])]
-            elif field == 'authors':
-                assert isinstance(val, (list, tuple))
-                ans = [v2.replace('|', ',') for v2 in val]
-            else:
-                assert isinstance(val, (list, tuple))
-                ans = val
-        else:
-            ans = []
-        if not ans:
-            ans = ['']
-        return ans
 
     def s_r_display_bounds_changed(self, i: int) -> None:
         self.s_r_search_field_changed(self.search_field.currentIndex())
@@ -1200,7 +1133,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
             w = getattr(self, f'book_{i + 1}_text')
             mi = self.db.get_metadata(self.ids[i], index_is_id=True)
             src = self.s_r_sf_itemdata(idx)
-            t = self.s_r_get_field(mi, src)
+            t = field_values(mi, src, self.db.field_metadata, self.s_r_template.text(), self.s_r_src_ident.currentText())
             if len(t) > 1:
                 t = t[self.starting_from.value() - 1 : self.starting_from.value() - 1 + self.results_count.value()]
             w.setText(str(self.multiple_separator.text()).join(t))
@@ -1217,11 +1150,9 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         txt = self.s_r_df_itemdata(idx)
         if not txt:
             txt = self.s_r_sf_itemdata(None)
-        if txt and txt in self.writable_fields:
-            if txt == 'identifiers':
-                self.s_r_dst_ident_label.setVisible(True)
-                self.s_r_dst_ident.setVisible(True)
-            self.destination_field_fm = self.metadata_for_field(txt)
+        if txt == 'identifiers':
+            self.s_r_dst_ident_label.setVisible(True)
+            self.s_r_dst_ident.setVisible(True)
         self.s_r_paint_results(None)
 
     def s_r_search_mode_changed(self, val: int) -> None:
@@ -1268,218 +1199,102 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         for i in range(self.s_r_number_of_books):
             getattr(self, f'book_{i + 1}_result').setText('')
 
-    def s_r_func(self, match: RegexMatch) -> str:
-        rfunc = self.s_r_functions[str(self.replace_func.currentText())]
-        rtext = str(self.replace_with.text())
-        if self.search_mode.currentIndex() != 0:
-            # In character match mode the replacement text is literal
-            rtext = match.expand(rtext)
-        return rfunc(rtext)
-
-    def s_r_do_regexp(self, mi: Metadata) -> list[str]:
-        src_field = self.s_r_sf_itemdata(None)
-        src = self.s_r_get_field(mi, src_field)
-        result = []
-        rfunc = self.s_r_functions[str(self.replace_func.currentText())]
-        assert self.s_r_obj is not None
-        for s in src:
-            t = self.s_r_obj.sub(self.s_r_func, s)
-            if self.search_mode.currentIndex() == 0:
-                t = rfunc(t)
-            result.append(t)
-        return result
-
-    def s_r_do_destination(self, mi: Metadata, val: list[str]) -> list[str] | str:
-        src = self.s_r_sf_itemdata(None)
-        if src == '':
-            return ''
-        dest = self.s_r_df_itemdata(None)
-        if dest == '':
-            if src == '{template}' or self.metadata_for_field(src)['datatype'] == 'composite':
-                raise Exception(_('You must specify a destination when source is a composite field or a template'))
-            dest = src
-
-        if self.destination_field_fm['datatype'] == 'rating' and val[0]:
-            ok, v = True, 0
-            try:
-                v = int(val[0])
-                if v < 0 or v > 10:
-                    ok = False
-            except Exception:
-                ok = False
-            if not ok:
-                raise Exception(_('The replacement value for a rating column must be empty or an integer between 0 and 10'))
-            if dest == 'rating' and v % 2:
-                raise Exception(
-                    _(
-                        'The replacement value for the rating column must be empty or an even integer between 0 and 10.'
-                        ' Each star is two units, so use 2, 4, 6, 8 or 10 for one to five stars'
-                    )
-                )
-        dest_mode = self.replace_mode.currentIndex()
-
-        if self.destination_field_fm['is_csp']:
-            dest_ident = str(self.s_r_dst_ident.text())
-            if not dest_ident or (src == 'identifiers' and dest_ident == '*'):
-                raise Exception(_('You must specify a destination identifier type'))
-
-        if self.destination_field_fm['is_multiple']:
-            if self.s_r_split_result():
-                splitter = self.destination_field_fm['is_multiple']['ui_to_list']
-                res = []
-                for v in val:
-                    res.extend([x.strip() for x in v.split(splitter) if x.strip()])
-                val = res
-            else:
-                val = [v.replace(',', '') for v in val]
-
-        if dest_mode != 0:
-            dest_val = mi.get(dest, '')
-            if self.metadata_for_field(dest)['is_csp']:
-                assert isinstance(dest_val, dict)
-                dst_id_type = str(self.s_r_dst_ident.text())
-                if dst_id_type:
-                    dest_val = [dest_val.get(dst_id_type, '')]
-                else:
-                    # convert the csp dict into a list
-                    dest_val = [f'{t[0]}:{t[1]}' for t in dest_val.items()]
-            if dest_val is None:
-                dest_val = []
-            elif not isinstance(dest_val, list):
-                # values of writable fields are strings
-                dest_val = [cast('str', dest_val)]
-        else:
-            dest_val = []
-
-        if dest_mode == 1:
-            val.extend(dest_val)
-        elif dest_mode == 2:
-            val[0:0] = dest_val
-        return val
-
-    def s_r_split_result(self) -> bool:
-        # The Split result checkbox is hidden in character match mode, so
-        # ignore its state there
-        return self.search_mode.currentIndex() == 0 or self.comma_separated.isChecked()
-
-    def s_r_replace_mode_separator(self) -> str:
-        if self.s_r_split_result():
-            return ','
-        return ''
+    def s_r_current_spec(self) -> SearchReplaceSpec:
+        return SearchReplaceSpec(
+            search_field=self.s_r_sf_itemdata(None),
+            search_for=self.search_for.text(),
+            search_mode=SearchMode(max(0, self.search_mode.currentIndex())),
+            template=self.s_r_template.text(),
+            src_ident=self.s_r_src_ident.currentText(),
+            case_sensitive=self.case_sensitive.isChecked(),
+            replace_with=self.replace_with.text(),
+            replace_func=self.replace_func.currentText(),
+            destination_field=self.s_r_df_itemdata(None),
+            dst_ident=self.s_r_dst_ident.text(),
+            replace_mode=ReplaceMode(max(0, self.replace_mode.currentIndex())),
+            split_result=self.comma_separated.isChecked(),
+        )
 
     def s_r_paint_results(self, txt: object) -> None:
         self.s_r_error = None
+        self.s_r_op = None
         self.s_r_set_colors()
-        flags = regex.FULLCASE | regex.UNICODE
-
-        if not self.case_sensitive.isChecked():
-            flags |= regex.IGNORECASE
-
+        spec = self.s_r_current_spec()
         try:
-            stext = str(self.search_for.text())
-            if not stext:
-                raise Exception(_('You must specify a search expression in the "Search for" field'))
-            if self.search_mode.currentIndex() == 0:
-                self.s_r_obj = regex.compile(regex.escape(stext), flags | regex.V1)
-            else:
-                try:
-                    self.s_r_obj = regex.compile(stext, flags | regex.V1)
-                except regex.error:
-                    self.s_r_obj = regex.compile(stext, flags)
+            self.test_result.setText(TextReplacer(spec)(self.test_text.text()))
+            if spec.search_field:
+                self.s_r_op = SearchReplace(spec, self.db.field_metadata)
         except Exception as e:
-            self.s_r_obj = None
             self.s_r_error = e
             self.s_r_set_colors()
             return
-
-        try:
-            test_result = self.s_r_obj.sub(self.s_r_func, self.test_text.text())
-            if self.search_mode.currentIndex() == 0:
-                rfunc = self.s_r_functions[self.replace_func.currentText()]
-                test_result = rfunc(test_result)
-            self.test_result.setText(test_result)
-        except Exception as e:
-            self.s_r_error = e
-            self.s_r_set_colors()
+        op = self.s_r_op
+        if op is None:
             return
 
         for i in range(self.s_r_number_of_books):
             mi = self.db.get_metadata(self.ids[i], index_is_id=True)
             wr = getattr(self, f'book_{i + 1}_result')
             try:
-                result = self.s_r_do_regexp(mi)
-                t = self.s_r_do_destination(mi, result)
-                if len(t) > 1 and self.destination_field_fm['is_multiple']:
+                t = op(mi)
+                if len(t) > 1 and op.dest_fm['is_multiple']:
                     t = t[self.starting_from.value() - 1 : self.starting_from.value() - 1 + self.results_count.value()]
                     t = str(self.multiple_separator.text()).join(t)
                 else:
-                    t = self.s_r_replace_mode_separator().join(t)
+                    t = spec.result_separator.join(t)
                 wr.setText(t)
             except Exception as e:
                 self.s_r_error = e
                 self.s_r_set_colors()
                 break
 
-    def do_search_replace(self, book_id: int) -> bool | None:
-        source = self.s_r_sf_itemdata(None)
-        if not source or not self.s_r_obj:
+    def do_search_replace(self, book_id: int) -> bool:
+        """Run the search/replace operations for a single book. Returns False if processing of books should stop."""
+        fm = self.db.field_metadata
+        cache = self.db.new_api
+        try:
+            if self.s_r_sequence:
+                changes = run_search_replaces(self.s_r_sequence, cache.get_metadata(book_id), fm)
+            elif self.s_r_op is not None:
+                op = self.s_r_op
+                changes = {op.dest: op.field_value(cache.get_proxy_metadata(book_id))}
+            else:
+                return True
+        except Exception as e:
+            import traceback
+
+            title = cache.field_for('title', book_id)
+            if isinstance(e, InvalidIdentifierString):
+                msg = _(
+                    'The identifier string for book "{0}" (id {1}) is '
+                    'invalid. It must be a comma-separated list of '
+                    'pairs of strings separated by a colon.\n\n'
+                    'Do you want to continue processing books?'
+                ).format(title, book_id)
+                det_msg = '\n'.join([_('Result identifier string: '), ', '.join(e.values), '-----', traceback.format_exc()])
+                return question_dialog(self, _('Invalid identifier string'), msg, det_msg=det_msg, show_copy_button=True)
+            msg = _('Search/replace failed for the book "{0}" (id {1}) with error: {2}\n\nDo you want to continue processing books?').format(
+                title, book_id, error_message(e)
+            )
+            return question_dialog(self, _('Search/replace failed'), msg, det_msg=traceback.format_exc(), show_copy_button=True)
+        for field, val in changes.items():
+            self.set_field_calls[field][book_id] = val
+        return True
+
+    def s_r_run_sequence(self) -> None:
+        if not self.queries:
+            error_dialog(self, _('No saved search/replaces'), _('You must first save some search/replaces to run them as a sequence.'), show=True)
             return
-        dest = self.s_r_df_itemdata(None)
-        if not dest:
-            dest = source
-        dfm = self.db.field_metadata[dest]
-        mi = self.db.new_api.get_proxy_metadata(book_id)
-        val = self.s_r_do_regexp(mi)
-        val = self.s_r_do_destination(mi, val)
-        if dfm['is_multiple']:
-            if dfm['is_csp']:
-                # convert the colon-separated pair strings back into a dict,
-                # which is what set_identifiers wants
-                dst_id_type = str(self.s_r_dst_ident.text())
-                if dst_id_type and dst_id_type != '*':
-                    v = ''.join(val)
-                    ids = mi.get(dest)
-                    assert isinstance(ids, dict)
-                    ids[dst_id_type] = v
-                    val = ids
-                else:
-                    try:
-                        val = dict([(t.split(':', maxsplit=1)) for t in val])
-                    except Exception:
-                        import traceback
-
-                        ans = question_dialog(
-                            self,
-                            _('Invalid identifier string'),
-                            _(
-                                'The identifier string for book "{0}" (id {1}) is '
-                                'invalid. It must be a comma-separated list of '
-                                'pairs of strings separated by a colon.\n\n'
-                                'Do you want to continue processing books?'
-                            ).format(mi.title, mi.id),
-                            det_msg='\n'.join([
-                                _('Result identifier string: '),
-                                ', '.join(val),
-                                '-----',
-                                traceback.format_exc(),
-                            ]),
-                            show_copy_button=True,
-                        )
-                        return ans
-        else:
-            val = self.s_r_replace_mode_separator().join(val)
-            if dest == 'title' and len(val) == 0:
-                val = _('Unknown')
-
-        if not val and dfm['datatype'] == 'datetime':
-            val = None
-        if dfm['datatype'] == 'rating':
-            assert isinstance(val, str)
-            if not val or int(val) == 0:
-                val = None
-            if dest == 'rating' and val:
-                val = (int(val) // 2) * 2
-        self.set_field_calls[dest][book_id] = val
+        d = SequenceDialog(self.queries, self.db.new_api, self.ids, parent=self)
+        if d.exec() != QDialog.DialogCode.Accepted:
+            return
+        self.s_r_sequence = d.operations
+        try:
+            # Behave like the Apply button so the user can see the results
+            self.do_again = True
+            self.accept()
+        finally:
+            self.s_r_sequence = []
 
     # }}}
 
@@ -1556,13 +1371,12 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         self.save_state()
         if len(self.ids) < 1:
             return QDialog.accept(self)
-        try:
-            source = self.s_r_sf_itemdata(None)
-        except Exception:
-            source = ''
-        do_sr = source and self.s_r_obj
-
-        if self.s_r_error is not None and do_sr:
+        if self.s_r_sequence:
+            # The search/replace in the form is not run when running a sequence
+            do_sr = True
+        else:
+            do_sr = bool(self.s_r_sf_itemdata(None) and self.search_for.text())
+        if do_sr and not self.s_r_sequence and self.s_r_error is not None:
             error_dialog(
                 self,
                 _('Search/replace invalid'),
