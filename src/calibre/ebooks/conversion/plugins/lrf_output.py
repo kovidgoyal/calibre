@@ -131,7 +131,7 @@ class LRFOutput(OutputFormatPlugin):
             name='wordspace',
             recommended_value=2.5,
             level=OptionRecommendation.LOW,
-            help=_('Set the space between words in pts. Default is %default'),
+            help=_('Set the space between words in pts. For text larger than 12pt, one quarter of the font size is used instead. Default is %default'),
         ),
         OptionRecommendation(name='header', recommended_value=False, help=_('Add a header to all the pages with title and author.')),
         OptionRecommendation(
