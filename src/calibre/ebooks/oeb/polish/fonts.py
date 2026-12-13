@@ -3,7 +3,7 @@
 
 from typing import TYPE_CHECKING, cast
 
-from kgcss import FontFaceRule, RuleType, StyleRule, iter_urls, parse_font, parse_font_family, serialize_font, serialize_font_family
+from kgcss import FontFaceRule, Property, RuleType, StyleRule, expand_shorthand, iter_urls, parse_font, parse_font_family, serialize_font, serialize_font_family
 
 from calibre.ebooks.oeb.polish.container import OEB_DOCS, OEB_STYLES
 from calibre.ebooks.oeb.polish.css import delete_rule
@@ -78,8 +78,12 @@ def change_font_in_declaration(style: DeclarationBlock, old_name: str, new_name:
             props['font-family'] = nfams
             if nfams:
                 ff.value = serialize_font(props)
-            else:
+            elif (longhands := expand_shorthand('font', ff.value)) is None:
                 style.remove(ff.name)
+            else:
+                # Keep the other properties set by the shorthand
+                del longhands['font-family']
+                style.replace_declaration(ff, [Property(k, v, ff.priority) for k, v in longhands.items()])
             changed = True
     return changed
 

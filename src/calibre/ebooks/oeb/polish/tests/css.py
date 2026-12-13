@@ -245,6 +245,17 @@ class PolishCSS(BaseTest):
         self.assertFalse(c.has_name('g.ttf'))
         self.assertEqual(font_family_data(c), {'B': True})
 
+        # Removing the only family in a font shorthand keeps the other properties
+        c = self.container({'s.css': 'p { font: italic bold 24px/1.5 A !important; color: blue }'})
+        self.assertTrue(change_font(c, 'A'))
+        rule = c.parsed_stylesheet('s.css').rules[0]
+        assert isinstance(rule, StyleRule)
+        self.assertEqual(
+            rule.style.to_css(single_line=True),
+            'font-style: italic !important; font-variant: normal !important; font-weight: bold !important; font-stretch: normal !important;'
+            ' font-size: 24px !important; line-height: 1.5 !important; color: blue',
+        )
+
     def test_jump_to_class(self) -> None:
         from calibre.gui2.tweak_book.jump_to_class import NoMatchingRuleFound, RuleLocation, find_first_matching_rule
 
