@@ -515,14 +515,14 @@ class FB2MLizer:
                 self.create_flat_toc(item.nodes, level + 1)
                 continue
             href, mid, id = item.href.partition('#')
+            entry = self.toc.get(href, None)
+            if not entry:
+                entry = self.toc[href] = {}
             if not id:
-                self.toc[href] = {None: 'page'}
+                entry[None] = 'page'
             else:
-                entry = self.toc.get(href, None)
-                if not entry:
-                    entry = self.toc[href] = {}
                 entry[id] = level
-                self.create_flat_toc(item.nodes, level + 1)
+            self.create_flat_toc(item.nodes, level + 1)
 
     def ensure_p(self) -> tuple[list[str], list[str]]:
         if self.in_p or self.in_table_cell:
@@ -752,7 +752,7 @@ class FB2MLizer:
                     if None in toc_entry:
                         if tag != 'body' and hasattr(elem_tree, 'text') and elem_tree.text:
                             newlevel = 1
-                            self.toc[page.href] = None
+                            del toc_entry[None]
                     if not newlevel and elem_tree.attrib.get('id', None) is not None:
                         # only the None key maps to a str
                         newlevel = cast('int | None', toc_entry.get(elem_tree.attrib.get('id', None), None))
@@ -986,6 +986,10 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(sections(root), [('One', 'a b'), ('Two', 'c')])
             files = {'a.html': '<body><h1 id="ch1">One</h1><p>a</p><h1 id="ch2">Two</h1><p>c</p></body>'}
             root = convert(files, {'a.html#ch1': 'One', 'a.html#ch2': 'Two'}, ('sectionize', 'toc', 3))
+            self.assertEqual(sections(root), [('One', 'a'), ('Two', 'c')])
+            # A ToC entry for the whole page must not prevent sections for other entries in it
+            files = {'a.html': '<body><h1>One</h1><p>a</p><h1 id="ch2">Two</h1><p>c</p></body>'}
+            root = convert(files, {'a.html': 'One', 'a.html#ch2': 'Two'}, ('sectionize', 'toc', 3))
             self.assertEqual(sections(root), [('One', 'a'), ('Two', 'c')])
 
         def test_series_with_quotes(self) -> None:
