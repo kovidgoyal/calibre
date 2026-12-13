@@ -52,6 +52,7 @@ class AddFromISBN(QDialog):
                 '<p>You can also specify a file that will be added with each ISBN. To do this enter the full'
                 ' path to the file after a <code>&gt;&gt;</code>. For example:</p>\n'
                 '<p><code>9788842915232 &gt;&gt; %s</code></p>'
+                '<p>Repeated ISBNs create only a single book entry, using the first file specified for them.</p>\n'
                 '<p>To use identifiers other than ISBN use key:value syntax, For example:</p>\n'
                 '<p><code>amazon:B001JK9C72</code></p>'
             ),
@@ -132,6 +133,11 @@ class AddFromISBN(QDialog):
                     if isbn not in isbns:
                         isbns.append(isbn)
                         books.append({'isbn': isbn, 'path': path, '': 'isbn'})
+                    elif path:
+                        # Repeated ISBN, use its file if the earlier entry has none
+                        for book in books:
+                            if book.get('isbn') == isbn and not book['path']:
+                                book['path'] = path
                 else:
                     bad.add(parts[0])
             elif prefix != 'path':
