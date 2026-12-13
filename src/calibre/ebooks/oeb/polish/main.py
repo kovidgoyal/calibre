@@ -159,7 +159,10 @@ affecting image quality.</p>
 '''),
     'upgrade_book': _('''\
 <p>Upgrade the internal structures of the book, if possible. For instance,
-upgrades EPUB 2 books to EPUB 3 books.</p>
+upgrades EPUB 2 books to EPUB 3 books. When upgrading to EPUB 3, the legacy
+NCX Table of Contents is removed, as it is replaced by an EPUB 3 navigation
+document. To keep the NCX for older readers, use the Upgrade book internals
+tool in the calibre book editor instead.</p>
 '''),
     'add_soft_hyphens': _('''\
 <p>Add soft hyphens to all words in the book. This allows the book to be rendered
