@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2014, Kovid Goyal <kovid at kovidgoyal.net>
 
+import re
 import sys
 from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, Literal, cast, overload
@@ -62,7 +63,7 @@ class CharCounter:
 
 
 class Location:
-    __slots__ = ('elided_prefix', 'file_name', 'location_node', 'node_item', 'original_word', 'sourceline')
+    __slots__ = ('elided_prefix', 'file_name', 'in_escaped_html', 'location_node', 'node_item', 'original_word', 'sourceline')
 
     def __init__(
         self,
@@ -75,6 +76,8 @@ class Location:
         self.file_name, self.elided_prefix, self.original_word = file_name, elided_prefix, original_word
         assert location_node is not None
         self.location_node, self.node_item, self.sourceline = location_node, node_item, location_node.sourceline
+        # True if the word is in HTML markup escaped as text, such as in the OPF description
+        self.in_escaped_html = False
 
     def __repr__(self) -> str:
         return f'{self.original_word} @ {self.file_name}:{self.sourceline}'
@@ -163,6 +166,7 @@ def add_words_from_escaped_html(text: str, words: WordsMap, file_name: str, node
     for k, locs in cast('dict[tuple[str, DictionaryLocale], list[Location]]', ewords).items():
         for loc in locs:
             loc.location_node, loc.node_item = node, (False, attr)
+            loc.in_escaped_html = True
         cast('list[Location]', words[k]).extend(locs)
 
 
@@ -421,6 +425,35 @@ def replace(text: str | None, original_word: str | None, new_word: str, lang: st
     return text, bool(indices)
 
 
+_escaped_html_markup_pat = re.compile(r'(<[^>]*>|&[#a-zA-Z0-9]+;)')
+# Must match the attributes read by read_words_from_html()
+_escaped_html_spell_attr_pat = re.compile(r'''(\s(?:alt|title)\s*=\s*(["']))(.*?)(\2)''', re.IGNORECASE | re.DOTALL)
+
+
+def replace_in_escaped_html(text: str | None, original_word: str | None, new_word: str, lang: str) -> tuple[str, bool]:
+    """Replace words in HTML markup that is escaped as text, only in the
+    places that are spell checked, leaving tag names, other attributes and
+    entities unchanged."""
+    replaced = False
+
+    def in_text(x: str) -> str:
+        nonlocal replaced
+        x, r = replace(x, original_word, new_word, lang)
+        replaced = replaced or r
+        return x
+
+    def in_attr(m: re.Match[str]) -> str:
+        return m.group(1) + in_text(m.group(3)) + m.group(4)
+
+    parts = _escaped_html_markup_pat.split(text or '')
+    for i, part in enumerate(parts):
+        if i % 2 == 0:
+            parts[i] = in_text(part)
+        elif part.startswith('<'):
+            parts[i] = _escaped_html_spell_attr_pat.sub(in_attr, part)
+    return ''.join(parts), replaced
+
+
 def replace_word(container: Container, new_word: str, locations: Iterable[Location], locale: DictionaryLocale, undo_cache: UndoCache | None = None) -> set[str]:
     changed: set[str] = set()
     seen: set[tuple[str, _Element, bool, str, str | None, str]] = set()
@@ -441,7 +474,8 @@ def replace_word(container: Container, new_word: str, locations: Iterable[Locati
         else:
             text = getattr(node, attr)
         replacement = loc.elided_prefix + new_word
-        rtext, replaced = replace(text, loc.original_word, replacement, locale.langcode)
+        replacer = replace_in_escaped_html if loc.in_escaped_html else replace
+        rtext, replaced = replacer(text, loc.original_word, replacement, locale.langcode)
         if replaced:
             if undo_cache is not None:
                 # Keep the original text if the node was already changed

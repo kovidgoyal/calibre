@@ -257,6 +257,23 @@ class PolishActionsTest(BaseTest):
         self.assertIn('A river and another river.', self.raw(c, 'a.html'))
         self.assertIn('One river.', self.raw(c, 'b.html'))
 
+    def test_spell_replace_word_in_escaped_html(self) -> None:
+        from calibre.ebooks.oeb.polish.container import OPF_NAMESPACES
+        from calibre.ebooks.oeb.polish.spell import get_all_words, replace_word
+        from calibre.spell.dictionary import parse_lang_code
+
+        c = self.create_epub([cmi('a.html', html('<p>x</p>'))])
+        metadata = c.opf_xpath('//opf:metadata')[0]
+        desc = metadata.makeelement('{{{}}}description'.format(OPF_NAMESPACES['dc']))
+        desc.text = '<p>About <a href="https://x.org/teh/" title="teh">teh</a> <strong>strong</strong> tea<img src="teh.png" alt="teh"/></p>'
+        metadata.append(desc)
+        c.dirty(c.opf_name)
+        locale = parse_lang_code('en')
+        words = get_all_words(c, locale)
+        replace_word(c, 'the', words['teh', locale], locale)
+        replace_word(c, 'weak', words['strong', locale], locale)
+        self.assertEqual(desc.text, '<p>About <a href="https://x.org/teh/" title="the">the</a> <strong>weak</strong> tea<img src="teh.png" alt="the"/></p>')
+
 
 def find_tests() -> unittest.TestSuite:
     import unittest
