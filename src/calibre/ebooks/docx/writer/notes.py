@@ -125,7 +125,11 @@ def strip_leading_junk(container: etree._Element) -> None:
             break
         val = getattr(x, attr)
         if val:
-            val = val.lstrip(LEADING_JUNK)
+            stripped = val.lstrip(LEADING_JUNK)
+            # Keep the decimal separator of a number such as .75
+            if stripped[:1].isdigit() and len(stripped) < len(val) and val[-len(stripped) - 1] in '.,':
+                stripped = val[-len(stripped) - 1 :]
+            val = stripped
             setattr(x, attr, val or None)
             if val:
                 break

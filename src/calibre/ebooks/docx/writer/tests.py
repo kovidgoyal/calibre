@@ -591,6 +591,15 @@ class TestNotes(BaseTest):
                 self.assertTrue([p for p in body if text in p], text)
             self.assertTrue([p for p in body if 'First note in shared paragraph' in p and 'Second note' in p])
 
+    def test_leading_decimal_in_note(self) -> None:
+        docx, tdir = self.convert(
+            '<html><body><p>Measurement <a role="doc-noteref" id="r1" href="#n1">1</a></p>'
+            '<p role="doc-footnote" id="n1"><a role="doc-backlink" href="#r1">1</a> .75 mm at the centre.</p></body></html>',
+            suffix='html',
+        )
+        with tdir:
+            self.assertEqual(self.notes(self.parts(docx)['word/footnotes.xml']), {'1': [' .75 mm at the centre.']})
+
     def test_docx_html_docx_roundtrip(self) -> None:
         from calibre.ebooks.conversion.plumber import Plumber
 
