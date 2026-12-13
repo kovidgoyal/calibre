@@ -278,6 +278,12 @@ class PolishActionsTest(BaseTest):
         ])
         self.assertEqual([link.ok for link in links_data(c)], [True, True, False, False])
 
+    def test_report_image_usage_count(self) -> None:
+        from calibre.ebooks.oeb.polish.report import images_data
+
+        c = self.create_epub([cmi('a.html', html('<p><img src="i.png" alt="a"/><img src="i.png" alt="b"/></p>')), cmi('i.png', b'')])
+        self.assertEqual([len(i.usage) for i in images_data(c)], [2])
+
     def test_spell_replace_word_in_escaped_html(self) -> None:
         from calibre.ebooks.oeb.polish.container import OPF_NAMESPACES
         from calibre.ebooks.oeb.polish.spell import get_all_words, replace_word

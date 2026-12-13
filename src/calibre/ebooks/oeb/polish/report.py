@@ -127,7 +127,7 @@ def safe_href_to_name(container: Container, href: str | None, base: str) -> str 
 
 
 def images_data(container: Container, *args: object) -> tuple[Image, ...]:
-    image_usage: defaultdict[str, set[LinkLocation]] = defaultdict(set)
+    image_usage: defaultdict[str, list[LinkLocation]] = defaultdict(list)
     link_sources = OEB_STYLES | OEB_DOCS | {SVG_MIME}
     for name, mt in container.mime_map.items():
         if mt in link_sources:
@@ -136,7 +136,7 @@ def images_data(container: Container, *args: object) -> tuple[Image, ...]:
                 if target and container.exists(target):
                     mt = container.mime_map.get(target)
                     if mt and mt.startswith('image/'):
-                        image_usage[target].add(LinkLocation(name, line_number, href))
+                        image_usage[target].append(LinkLocation(name, line_number, href))
 
     image_data: list[Image] = []
     for name, mt in container.mime_map.items():
@@ -145,7 +145,7 @@ def images_data(container: Container, *args: object) -> tuple[Image, ...]:
                 Image(
                     name,
                     mt,
-                    sort_locations(container, image_usage.get(name, set())),
+                    sort_locations(container, image_usage.get(name, ())),
                     safe_size(container, name),
                     posixpath.basename(name),
                     len(image_data),
