@@ -291,10 +291,16 @@
                <bool>false</bool>
               </property>
               <property name="toolTip">
-               <string>If not checked, the series number for the books will be set to 1.
-If checked, selected books will be automatically numbered, in the order
-you selected them. So if you selected Book A and then Book B,
-Book A will have series number 1 and Book B series number 2.</string>
+               <string>If checked, selected books will be automatically numbered, in the order
+you selected them, using the series_index_auto_increment tweak. By default,
+numbering continues after the highest number already in the series. So if you
+selected Book A and then Book B, and the series already has books numbered
+up to 5, Book A will have series number 6 and Book B series number 7.
+To number the books starting from a specific value, use the
+"Force numbers to start with" option.
+If not checked, the series number for the books will be set to 1, unless
+the series_index_auto_increment tweak is set to no_change, in which case
+the existing series numbers are left unchanged.</string>
               </property>
               <property name="text">
                <string>&amp;Automatically number books in this series</string>
