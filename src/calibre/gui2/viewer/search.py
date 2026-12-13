@@ -567,35 +567,26 @@ def near_match_spans(raw: str, word_pats: tuple[RegexPattern, ...], full_pat: Re
             pos = start + 1
 
 
-def search_in_name(name: str, search_query: Search, ctx_size: int = 75) -> Iterator[tuple[str, str, str, int]]:
-    raw = searchable_text_for_name(name)[0]
-
+def match_spans(raw: str, search_query: Search) -> Iterator[tuple[int, int]]:
     if search_query.mode == 'near':
         word_pats, full_pat = search_query.near_search_data
-
-        def miter() -> Iterable[tuple[int, int]]:
-            return near_match_spans(raw, word_pats, full_pat)
-
+        yield from near_match_spans(raw, word_pats, full_pat)
     elif search_query.mode == 'regex' or search_query.case_sensitive:
-
-        def miter() -> Iterable[tuple[int, int]]:
-            for match in search_query.regex.finditer(raw):
-                yield match.span()
-
-    else:
+        for match in search_query.regex.finditer(raw):
+            yield match.span()
+    elif raw:
         spans: list[tuple[int, int]] = []
 
-        def miter() -> Iterable[tuple[int, int]]:
-            return spans
+        def a(s: int, l: int) -> None:
+            return spans.append((s, s + l))
 
-        if raw:
+        primary_collator_without_punctuation().find_all(search_query.text, raw, a, search_query.mode == 'word')
+        yield from spans
 
-            def a(s: int, l: int) -> None:
-                return spans.append((s, s + l))
 
-            primary_collator_without_punctuation().find_all(search_query.text, raw, a, search_query.mode == 'word')
-
-    for start, end in miter():
+def search_in_name(name: str, search_query: Search, ctx_size: int = 75) -> Iterator[tuple[str, str, str, int]]:
+    raw = searchable_text_for_name(name)[0]
+    for start, end in match_spans(raw, search_query):
         before = raw[max(0, start - ctx_size) : start]
         after = raw[end : end + ctx_size]
         yield before, raw[start:end], after, start

@@ -54,7 +54,7 @@ from calibre.gui2.library.annotations import ChapterGroup, Details, render_notes
 from calibre.gui2.library.annotations import Export as ExportBase
 from calibre.gui2.viewer import get_boss, link_prefix_for_location_links
 from calibre.gui2.viewer.config import get_session_pref, vprefs
-from calibre.gui2.viewer.search import SearchInput
+from calibre.gui2.viewer.search import SearchInput, match_spans
 from calibre.gui2.viewer.shortcuts import get_shortcut_for
 from calibre.gui2.widgets2 import Dialog
 from calibre.utils.localization import _, ngettext
@@ -621,7 +621,6 @@ class Highlights(QTreeWidget):
         return self.num_of_items
 
     def find_query(self, query: Search) -> bool:
-        pat = query.regex
         items = tuple(self.iteritems())
         count = len(items)
         cr = -1
@@ -642,7 +641,7 @@ class Highlights(QTreeWidget):
             indices = chain(range(cr + 1, count), range(cr + 1))
         for i in indices:
             h = items[i].data(0, highlight_role)
-            if pat.search(h['highlighted_text']) is not None or pat.search(h.get('notes') or '') is not None:
+            if any(next(match_spans(text, query), None) is not None for text in (h['highlighted_text'], h.get('notes') or '')):
                 self.set_current_row(*self.uuid_map[h['uuid']])
                 return True
         return False
