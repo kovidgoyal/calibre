@@ -321,7 +321,9 @@ class Plumber:
                     'layout of text on the page. When converted these documents '
                     'often have text that runs off the page and other artifacts. '
                     'This option will extract the content from the tables and '
-                    'present it in a linear fashion.'
+                    'present it in a linear fashion. Note that for MOBI output, this '
+                    'only affects the old MOBI 6 part of the file, tables are kept '
+                    'in the newer KF8 part. Use AZW3 output to linearize tables in KF8 books.'
                 ),
             ),
             OptionRecommendation(
