@@ -585,7 +585,7 @@ class SearchDialog(QDialog):
         none = ' and not '.join(none)
         ans = ''
         if phrase:
-            ans += f'"{phrase}"'
+            ans += f'"{self.mc}{escape_search_value(phrase)}"'
         if all:
             ans += (' and ' if ans else '') + all
         if none:
