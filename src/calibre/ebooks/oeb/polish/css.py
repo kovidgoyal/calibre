@@ -267,13 +267,15 @@ def remove_unused_css(
                 num_rules_merged += num
     import_map = {name: get_imported_sheets(name, container, sheets) for name in sheets}
     unreferenced_sheets = set(sheets)
-    if remove_unused_classes:
-        class_map = {name: {icu_lower(x) for x in classes_in_sheet(sheet)} for name, sheet in sheets.items()}
     style_rules = {name: tuple(sheet.iter_rules(RuleType.STYLE)) for name, sheet in sheets.items()}
 
     removal_stats = {'rules': 0, 'selectors': 0}
     used: UsedSelectors = {}
     num_of_removed_classes = 0
+    # The class names from embedded stylesheets and the names of the
+    # stylesheets used by each HTML file, to remove unused classes once
+    # unused rules have been removed from all stylesheets
+    class_usage: list[tuple[str, _Element, set[str], set[str]]] = []
 
     for name, mt in container.mime_map.items():
         # SVG images can use stylesheets via their <style> elements
@@ -291,6 +293,7 @@ def remove_unused_css(
         # selector engine used before kgcss did
         select = Select(root, ignore_inappropriate_pseudo_classes=True, quirks_mode=True)
         used_classes: set[str] = set()
+        used_sheets: set[str] = set()
         for style in root.xpath('//*[local-name()="style"]'):
             if style.get('type', 'text/css') == 'text/css' and style.text:
                 sheet = container.parse_stylesheet(style.text)
@@ -305,18 +308,17 @@ def remove_unused_css(
                     if num:
                         num_rules_merged += num
                         changed = True
-                if remove_unused_classes:
-                    used_classes |= {icu_lower(x) for x in classes_in_sheet(sheet)}
                 imports = get_imported_sheets(name, container, sheets, sheet=sheet)
                 for imported_sheet in imports:
                     unreferenced_sheets.discard(imported_sheet)
                     mark_used_selectors(style_rules[imported_sheet], container.log, select, used)
-                    if remove_unused_classes:
-                        used_classes |= class_map[imported_sheet]
+                    used_sheets.add(imported_sheet)
                 rules = tuple(sheet.iter_rules(RuleType.STYLE))
                 if mark_used_selectors(rules, container.log, select, used).any_unused:
                     remove_unused_selectors_and_rules(rules, removal_stats, used)
                     changed = True
+                if remove_unused_classes:
+                    used_classes |= {icu_lower(x) for x in classes_in_sheet(sheet)}
                 if changed:
                     style.text = container.stylesheet_text(sheet)
                     pretty_script_or_style(container, style)
@@ -327,17 +329,31 @@ def remove_unused_css(
             if sname not in sheets:
                 continue
             mark_used_selectors(style_rules[sname], container.log, select, used)
-            if remove_unused_classes:
-                used_classes |= class_map[sname]
+            used_sheets.add(sname)
             unreferenced_sheets.discard(sname)
 
             for iname in import_map[sname]:
                 unreferenced_sheets.discard(iname)
                 mark_used_selectors(style_rules[iname], container.log, select, used)
-                if remove_unused_classes:
-                    used_classes |= class_map[iname]
+                used_sheets.add(iname)
 
-        if remove_unused_classes and not is_svg and ALL_CLASSES not in used_classes:
+        if remove_unused_classes and not is_svg:
+            class_usage.append((name, root, used_classes, used_sheets))
+
+    for name, sheet in sheets.items():
+        if name in unreferenced_sheets:
+            continue
+        q = remove_unused_selectors_and_rules(style_rules[name], removal_stats, used)
+        if q.any_unused:
+            container.dirty(name)
+
+    if class_usage:
+        class_map = {name: {icu_lower(x) for x in classes_in_sheet(sheet)} for name, sheet in sheets.items()}
+        for name, root, used_classes, used_sheets in class_usage:
+            for sname in used_sheets:
+                used_classes |= class_map[sname]
+            if ALL_CLASSES in used_classes:
+                continue
             for elem in root.xpath('//*[@class]'):
                 original_classes: list[str] = elem.get('class', '').split()
                 classes: list[str] = []
@@ -351,13 +367,6 @@ def remove_unused_css(
                         del elem.attrib['class']
                     num_of_removed_classes += len(original_classes) - len(classes)
                     container.dirty(name)
-
-    for name, sheet in sheets.items():
-        if name in unreferenced_sheets:
-            continue
-        q = remove_unused_selectors_and_rules(style_rules[name], removal_stats, used)
-        if q.any_unused:
-            container.dirty(name)
     num_sheets_removed = 0
     if remove_unreferenced_sheets and unreferenced_sheets:
         num_sheets_removed += len(unreferenced_sheets)

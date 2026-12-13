@@ -84,10 +84,16 @@ class PolishCSS(BaseTest):
         self.assertNotIn('nothing', style.text)
 
         # Classes used in attribute selectors are kept
-        for css, expected in (('[class~=Lead] { x: y }', ['lead']), ('[class^=lead] { x: y }', ['lead unused'])):
+        for css, expected in (('[class~=lead] { x: y }', ['lead']), ('[class^=lead] { x: y }', ['lead unused'])):
             c = self.container({'a.html': html('<p class="lead unused">x</p>'), 's.css': css})
             remove_unused_css(c, remove_unused_classes=True)
             self.assertEqual(c.parsed('a.html').xpath('//*[local-name()="p"]/@class'), expected)
+
+        # Classes only used by removed rules are removed in the same run
+        c = self.container({'a.html': html('<p class="a b c">x</p>', '<style>div.a { x: y }</style>'), 's.css': 'div.b { x: y } .c { x: y }'})
+        self.assertTrue(remove_unused_css(c, remove_unused_classes=True))
+        self.assertEqual(c.parsed('a.html').xpath('//*[local-name()="p"]/@class'), ['c'])
+        self.assertFalse(remove_unused_css(c, remove_unused_classes=True))
 
         c = self.container({'a.html': html('<p>x</p>'), 's.css': 'p { x: 1 } p { y: 2 } @media print { p { x: 1 } p { y: 2 } } a { z: 3 } b { z: 3 }'})
         self.assertTrue(remove_unused_css(c, merge_rules=True, merge_rules_with_identical_properties=True))
