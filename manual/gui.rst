@@ -610,7 +610,7 @@ Examples:
   * ``template:"program: select(formats_sizes(), 'EPUB')#@#:n:>1000000"`` -- finds books with EPUB files larger than 1,000,000 bytes.
   * ``template:"program: select(formats_modtimes('iso'), 'EPUB')#@#:d:>10daysago"`` -- finds books with EPUB files newer than 10 days ago.
   * ``template:"""program: book_count('tags:^"' & $series & '"', 0) != 0#@#:n:1"""`` -- finds all books whose series name is contained in a tag of any book in the library. Note that :ref:`ff_book_count` searches the whole library, so a book can match even if only another book has a tag containing its series name. This example uses super-quoting because the template uses both single quotes (``'``) and double quotes (``"``) when constructing the search expression.
-  * ``template:"program: str_in_list($tags, ',', $series, '1', '0')#@#:n:1"`` -- finds all books that have their own series name as one of their tags.
+  * ``template:"program: for tag in $tags: if tag == $series then return '1' fi rof; '0'#@#:n:1"`` -- finds all books that have their own series name as one of their tags. The comparison is exact, so it works even if the series name contains a comma.
 
 You can build template search queries easily using the :guilabel:`Advanced search dialog` accessed by clicking the button |sbi|. You can test templates on specific books using the calibre :guilabel:`Template tester`, which can be added to the toolbars or menus via :guilabel:`Preferences->Toolbars & menus`. It can also be assigned a keyboard shortcut via :guilabel:`Preferences->Shortcuts`.
 
