@@ -1,8 +1,11 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2013, Kovid Goyal <kovid at kovidgoyal.net>
 
+import string
 from collections import OrderedDict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
+
+from calibre.ebooks.metadata import roman
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -13,33 +16,68 @@ if TYPE_CHECKING:
     from calibre.ebooks.docx.names import DOCXNamespace
 
 
+NoteType = Literal['footnote', 'endnote']
+# The default number formats used by Word when none is specified
+DEFAULT_NUMBER_FORMATS: dict[NoteType, str] = {'footnote': 'decimal', 'endnote': 'lowerRoman'}
+CHICAGO_SYMBOLS = '*\u2020\u2021\u00a7'
+
+
+def format_note_number(num: int, fmt: str) -> str:
+    """Format a note number the way Word does for the specified number format.
+    Unsupported formats fall back to decimal."""
+    if num > 0:
+        if fmt == 'lowerRoman':
+            return roman(num).lower()
+        if fmt == 'upperRoman':
+            return roman(num)
+        if fmt in ('lowerLetter', 'upperLetter'):
+            # Word goes a, b, ... z, aa, bb, ... zz, aaa, ...
+            q, r = divmod(num - 1, 26)
+            letters = string.ascii_lowercase if fmt == 'lowerLetter' else string.ascii_uppercase
+            return letters[r] * (q + 1)
+        if fmt == 'chicago':
+            q, r = divmod(num - 1, len(CHICAGO_SYMBOLS))
+            return CHICAGO_SYMBOLS[r] * (q + 1)
+    if fmt == 'decimalZero' and 0 <= num < 10:
+        return f'0{num}'
+    return str(num)
+
+
 class NoteNumbering:
     """
-    The numbering properties for footnotes, read from a w:footnotePr element.
-    Properties that are not specified are None, so that section level
-    properties can be layered over the document wide ones.
+    The numbering properties for footnotes or endnotes, read from a
+    w:footnotePr or w:endnotePr element. Properties that are not specified
+    are None, so that section level properties can be layered over the
+    document wide ones.
     """
 
-    def __init__(self, restart: str | None = None, start: int | None = None) -> None:
+    def __init__(self, restart: str | None = None, start: int | None = None, fmt: str | None = None) -> None:
         self.restart = restart
         self.start = start
+        self.fmt = fmt
 
     @classmethod
-    def from_elements(cls, namespace: DOCXNamespace, parents: Iterable[_Element]) -> NoteNumbering:
+    def from_elements(cls, namespace: DOCXNamespace, parents: Iterable[_Element], note_type: NoteType = 'footnote') -> NoteNumbering:
         ans = cls()
         for parent in parents:
-            for footnotePr in namespace.XPath('./w:footnotePr')(parent):
-                for x in namespace.XPath('./w:numRestart[@w:val]')(footnotePr):
+            for props in namespace.XPath(f'./w:{note_type}Pr')(parent):
+                for x in namespace.XPath('./w:numRestart[@w:val]')(props):
                     ans.restart = namespace.get(x, 'w:val')
-                for x in namespace.XPath('./w:numStart[@w:val]')(footnotePr):
+                for x in namespace.XPath('./w:numStart[@w:val]')(props):
                     try:
                         ans.start = max(0, int(namespace.get(x, 'w:val', '')))
                     except ValueError:
                         pass
+                for x in namespace.XPath('./w:numFmt[@w:val]')(props):
+                    ans.fmt = namespace.get(x, 'w:val')
         return ans
 
     def layered_over(self, base: NoteNumbering) -> NoteNumbering:
-        return NoteNumbering(base.restart if self.restart is None else self.restart, base.start if self.start is None else self.start)
+        return NoteNumbering(
+            base.restart if self.restart is None else self.restart,
+            base.start if self.start is None else self.start,
+            base.fmt if self.fmt is None else self.fmt,
+        )
 
 
 class Note:
@@ -58,10 +96,13 @@ class Footnotes:
         self.namespace = namespace
         self.footnotes: dict[str, Note] = {}
         self.endnotes: dict[str, Note] = {}
-        # counter is used to create unique anchors, number is the number
-        # displayed for the note, which can restart in every section
-        self.counter = self.number = 0
-        self.notes: OrderedDict[str, tuple[str, Note]] = OrderedDict()
+        # counter is used to create unique anchors. Footnotes and endnotes are
+        # numbered independently, as in Word, and their numbering can restart
+        # in every section.
+        self.counter = 0
+        self.numbers: dict[NoteType, int] = {'footnote': 0, 'endnote': 0}
+        self.formats: dict[NoteType, str] = DEFAULT_NUMBER_FORMATS.copy()
+        self.notes: dict[NoteType, OrderedDict[str, tuple[str, Note]]] = {'footnote': OrderedDict(), 'endnote': OrderedDict()}
 
     def __call__(self, footnotes: _Element | None, footnotes_rels: Relationships, endnotes: _Element | None, endnotes_rels: Relationships) -> None:
         XPath, get = self.namespace.XPath, self.namespace.get
@@ -77,30 +118,35 @@ class Footnotes:
                 if fid:
                     self.endnotes[fid] = Note(self.namespace, endnote, endnotes_rels)
 
-    def start_section(self, numbering: NoteNumbering, is_first: bool) -> None:
-        # Restarting on every page is not possible in a reflowable document,
-        # so eachPage is treated as continuous.
-        if is_first or numbering.restart == 'eachSect':
-            self.number = (1 if numbering.start is None else numbering.start) - 1
+    def start_section(self, footnote_numbering: NoteNumbering, endnote_numbering: NoteNumbering, is_first: bool) -> None:
+        for note_type, numbering in (('footnote', footnote_numbering), ('endnote', endnote_numbering)):
+            # Restarting on every page is not possible in a reflowable
+            # document, so eachPage is treated as continuous.
+            if is_first or numbering.restart == 'eachSect':
+                self.numbers[note_type] = (1 if numbering.start is None else numbering.start) - 1
+            self.formats[note_type] = numbering.fmt or DEFAULT_NUMBER_FORMATS[note_type]
 
     def get_ref(self, ref: _Element) -> tuple[str, str] | tuple[None, None]:
         fid = self.namespace.get(ref, 'w:id')
         tag = ref.tag
         assert isinstance(tag, str)  # ref is a w:footnoteReference or w:endnoteReference element
-        notes = self.footnotes if tag.endswith('}footnoteReference') else self.endnotes
-        note = notes.get(fid, None)
+        note_type: NoteType = 'footnote' if tag.endswith('}footnoteReference') else 'endnote'
+        note = (self.footnotes if note_type == 'footnote' else self.endnotes).get(fid, None)
         if note is not None and note.type == 'normal':
             self.counter += 1
-            self.number += 1
+            self.numbers[note_type] += 1
             anchor = f'note_{self.counter}'
-            self.notes[anchor] = (str(self.number), note)
-            return anchor, str(self.number)
+            text = format_note_number(self.numbers[note_type], self.formats[note_type])
+            self.notes[note_type][anchor] = (text, note)
+            return anchor, text
         return None, None
 
     def __iter__(self) -> Iterator[tuple[str, str, Note]]:
-        for anchor, (counter, note) in self.notes.items():
-            yield anchor, counter, note
+        # Footnotes come before endnotes, since they are numbered independently
+        for notes in self.notes.values():
+            for anchor, (text, note) in notes.items():
+                yield anchor, text, note
 
     @property
     def has_notes(self) -> bool:
-        return bool(self.notes)
+        return any(self.notes.values())

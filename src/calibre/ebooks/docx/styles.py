@@ -32,7 +32,8 @@ class PageProperties:
         self.width, self.height = 595.28, 841.89  # pts, A4
         self.margin_left = self.margin_right = 72  # pts
         elems = tuple(elems)
-        self.footnote_numbering = NoteNumbering.from_elements(namespace, elems)
+        self.footnote_numbering = NoteNumbering.from_elements(namespace, elems, 'footnote')
+        self.endnote_numbering = NoteNumbering.from_elements(namespace, elems, 'endnote')
 
         def setval(attr: str, val: str | None) -> None:
             pts = twips(val)

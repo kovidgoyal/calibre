@@ -16,6 +16,7 @@ class Settings:
         self.default_tab_stop = 720 / 20
         self.namespace = namespace
         self.footnote_numbering = NoteNumbering()
+        self.endnote_numbering = NoteNumbering()
 
     def __call__(self, root: _Element) -> None:
         for dts in self.namespace.XPath('//w:defaultTabStop[@w:val]')(root):
@@ -23,4 +24,5 @@ class Settings:
                 self.default_tab_stop = int(self.namespace.get(dts, 'w:val', '')) / 20
             except ValueError, TypeError, AttributeError:
                 pass
-        self.footnote_numbering = NoteNumbering.from_elements(self.namespace, (root,))
+        self.footnote_numbering = NoteNumbering.from_elements(self.namespace, (root,), 'footnote')
+        self.endnote_numbering = NoteNumbering.from_elements(self.namespace, (root,), 'endnote')
