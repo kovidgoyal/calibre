@@ -314,7 +314,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
             history.set('lineedit_history_' + key, [])
         from calibre.gui2.viewer.config import vprefs
 
-        for k in ('search', 'highlights'):
+        for k in ('search', 'highlights-search'):
             vprefs.set(f'saved-{k}-settings', {})
         from calibre.gui2.ui import get_gui
 
