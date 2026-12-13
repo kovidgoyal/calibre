@@ -111,6 +111,25 @@ class PolishActionsTest(BaseTest):
         self.assertEqual(sorted(n for n in c.mime_map if n.endswith('.png')), ['cover.png', 'imported.png', 'nav.png', 'used.png'])
         self.assertFalse(remove_unused_images(c))
 
+    def test_compress_images_totals(self) -> None:
+        from io import BytesIO
+
+        from PIL import Image
+
+        from calibre import human_readable
+        from calibre.ebooks.oeb.polish.images import compress_images
+
+        buf = BytesIO()
+        Image.new('P', (140, 200), 3).save(buf, 'GIF')
+        gif = buf.getvalue()
+        c = self.create_epub([cmi('a.xhtml', html('<img src="i.gif" alt="i"/>')), cmi('i.gif', gif)], spine=['a.xhtml'])
+        msgs: list[str] = []
+        self.assertTrue(compress_images(c, msgs.append, gif_to_format='png')[0])
+        self.assertIn('i.png', c.mime_map)
+        final_size = len(c.raw_data('i.png', decode=False))
+        self.assertIn(f'Total image filesize reduced from {human_readable(len(gif))} to {human_readable(final_size)}', msgs[-1])
+        self.assertIn('1 images changed', msgs[-1])
+
     def test_remove_unused_images_svg(self) -> None:
         from calibre.ebooks.oeb.polish.images import remove_unused_images
 

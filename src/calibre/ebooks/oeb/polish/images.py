@@ -300,6 +300,20 @@ def compress_images(
     if names is not None:
         images &= set(names)
 
+    # Map of current image name to its (original size, current size), used to
+    # compute overall totals that count each image only once, even when it is
+    # both converted and compressed.
+    overall_sizes: dict[str, tuple[int, int]] = {}
+    overall_changed: set[str] = set()
+
+    def record_size_change(old_name: str, new_name: str, before: int, after: int, changed: bool) -> None:
+        original_size = overall_sizes.pop(old_name, (before, before))[0]
+        overall_sizes[new_name] = original_size, after
+        was_changed = old_name in overall_changed
+        overall_changed.discard(old_name)
+        if changed or was_changed:
+            overall_changed.add(new_name)
+
     # Convert PNG images to the target format before any other compression
     conv_before_total = conv_after_total = conv_num = 0
     if png_to_format:
@@ -315,6 +329,7 @@ def compress_images(
                 conv_num += 1
                 conv_before_total += before
                 conv_after_total += after
+                record_size_change(name, new_name, before, after, True)
 
     gif_conv_before_total = gif_conv_after_total = gif_conv_num = 0
     if gif_to_format:
@@ -336,6 +351,7 @@ def compress_images(
                 gif_conv_num += 1
                 gif_conv_before_total += before
                 gif_conv_after_total += after
+                record_size_change(name, new_name, before, after, True)
 
     # Remove any remaining GIFs — no lossless compression tool is available for them
     images = {name for name in images if container.mime_map.get(name) != 'image/gif'}
@@ -363,8 +379,6 @@ def compress_images(
     progress_callback(0, num_to_process, '')
     [Worker(abort, f'CompressImage{i}', queue, results, jpeg_quality, webp_quality, pc) for i in range(min(detect_ncpus(), num_to_process))]
     queue.join()
-    before_total = after_total = 0
-    processed_num = 0
     changed = conv_num > 0 or gif_conv_num > 0
     for name, (ok, res) in results.items():
         name = force_unicode(name, filesystem_encoding)
@@ -372,9 +386,7 @@ def compress_images(
             before, after = cast('tuple[int, int]', res)  # ok is True so res is (size_before, size_after)
             if before != after:
                 changed = True
-                processed_num += 1
-            before_total += before
-            after_total += after
+            record_size_change(name, name, before, after, before != after)
             if report:
                 if before != after:
                     report(
@@ -434,19 +446,29 @@ def compress_images(
                         gif_conv_num,
                     ).format(gif_conv_num)
                 )
-        grand_before = before_total + conv_before_total + gif_conv_before_total
-        grand_after = after_total + conv_after_total + gif_conv_after_total
-        grand_changed = processed_num + conv_num + gif_conv_num
+        grand_before = sum(x[0] for x in overall_sizes.values())
+        grand_after = sum(x[1] for x in overall_sizes.values())
+        grand_changed = len(overall_changed)
         if grand_before and grand_changed:
             report('')
-            report(
-                _('Total image filesize reduced from {0} to {1} [{2:.1%} reduction, {3} images changed]').format(
-                    human_readable(grand_before),
-                    human_readable(grand_after),
-                    (grand_before - grand_after) / grand_before,
-                    grand_changed,
+            if grand_after > grand_before:
+                report(
+                    _('Total image filesize increased from {0} to {1} [{2:.1%} increase, {3} images changed]').format(
+                        human_readable(grand_before),
+                        human_readable(grand_after),
+                        (grand_after - grand_before) / grand_before,
+                        grand_changed,
+                    )
                 )
-            )
+            else:
+                report(
+                    _('Total image filesize reduced from {0} to {1} [{2:.1%} reduction, {3} images changed]').format(
+                        human_readable(grand_before),
+                        human_readable(grand_after),
+                        (grand_before - grand_after) / grand_before,
+                        grand_changed,
+                    )
+                )
         elif not grand_changed:
             report(_('Images are already fully optimized'))
     return changed, results
