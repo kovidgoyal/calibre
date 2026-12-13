@@ -65,7 +65,12 @@ class HTMLZInput(InputFormatPlugin):
         # HTMLZ archive probably won't turn out as the user expects. With
         # Multiple HTML files ZIP input should be used in place of HTMLZ.
         if multiple_html:
-            log.warn(_('Multiple HTML files found in the archive {0}. Only {1} will be used.').format(', '.join(multiple_html), index))
+            log.warn(
+                _(
+                    'Multiple HTML files found in the archive {0}. Using {1} as the starting document.'
+                    ' Linked HTML files may also be included. For a multi-file book, use ZIP input.'
+                ).format(', '.join(multiple_html), index)
+            )
 
         if index:
             with open(index, 'rb') as tf:
