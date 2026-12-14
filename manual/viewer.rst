@@ -157,6 +157,8 @@ available reading modes, navigation features and hazards such as flashing
 content. If the book supplies no information about hazards, the viewer reports
 that separately from an explicit declaration of no hazards.
 
+.. _viewer_read_aloud:
+
 Read aloud
 ------------
 
@@ -174,6 +176,13 @@ bed, click the moon icon in the :guilabel:`Read aloud` bar and choose how long
 to read for. When the time is up, reading pauses and you can continue from
 the same place by clicking :guilabel:`Resume reading`. Click the moon icon
 again to see when reading will pause, change the time or turn the timer off.
+
+While reading is paused, you can select text to look it up, highlight it and
+so on, by dragging over it with the mouse or by long pressing on a word. The
+selection bar is shown for the selected text, press :kbd:`L` to look it up.
+Press :kbd:`Esc` to clear the selection, then continue reading from where you
+paused by clicking :guilabel:`Resume reading`. Clicking or tapping on a word
+still continues reading from that word.
 
 You can also read aloud highlighted passages by adding the :guilabel:`Read aloud` button to
 the selection bar in the viewer preferences under :guilabel:`Selection
@@ -285,6 +294,11 @@ Dictionary lookup
 You can look up the meaning of words in the current book by double clicking
 or long tapping the word you want to lookup and then clicking the lookup button
 that looks like a library.
+
+You can also look up words while :guilabel:`Read aloud` is paused, without
+losing your place. Drag over the text or long press on the word, then click the
+lookup button or press :kbd:`L`. See :ref:`Read aloud <viewer_read_aloud>` for
+details.
 
 Custom lookup sources
 ^^^^^^^^^^^^^^^^^^^^^^

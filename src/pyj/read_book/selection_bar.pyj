@@ -350,6 +350,10 @@ class SelectionBar:
         sd = get_session_data()
         for acname in sd.get('selection_bar_actions'):
             ac = actions[acname]
+            if (acname is 'speak' or acname is 'search') and self.view.read_aloud.is_visible:
+                # Speaking the selection would stop Read aloud and the search
+                # would move it, losing its place
+                continue
             if ac and (not ac.needs_highlight or v'!!annot_id'):
                 bar.appendChild(cb(ac, self[ac.function_name]))
         selection_bar_quick_highlights = sd.get('selection_bar_quick_highlights')
@@ -502,6 +506,11 @@ class SelectionBar:
         self.position_in_handle.y = Math.round(ev.clientY - r.top)
 
     def container_context_menu_requested(self, ev):
+        if self.view.read_aloud.is_visible:
+            # As on Read aloud itself, which is below
+            ev.preventDefault()
+            self.view.read_aloud.toggle()
+            return
         pos = {'x': ev.clientX, 'y': ev.clientY}
         map_to_iframe_coords(pos, get_margins())
         self.send_message('extend-to-point', pos=pos)
@@ -592,7 +601,8 @@ class SelectionBar:
 
     def on_wheel(self, ev):
         ev.stopPropagation(), ev.preventDefault()
-        if self.state is not EDITING:
+        # Read aloud must stay in its place in the book
+        if self.state is not EDITING and not self.view.read_aloud.is_visible:
             self.view.send_wheel_event_to_iframe(ev, 'selection-mode')
 
     def on_keydown(self, ev):
@@ -615,7 +625,8 @@ class SelectionBar:
                 self.create_highlight()
                 return
             if k is 'f':
-                self.book_search()
+                if not self.view.read_aloud.is_visible:
+                    self.book_search()
                 return
             if k is 's':
                 self.internet_search()
@@ -642,8 +653,16 @@ class SelectionBar:
                     if hs:
                         self.quick_highlight_with_style(hs)
                 return
+        read_aloud = self.view.read_aloud
+        if read_aloud.is_visible and ev.key is ' ' and self.state is not EDITING:
+            # As on Read aloud itself, which is below
+            read_aloud.toggle()
+            return
         sc_name = shortcut_for_key_event(ev, self.view.keyboard_shortcut_map)
         if not sc_name:
+            return
+        if read_aloud.is_visible and sc_name in ('up', 'down', 'pageup', 'pagedown', 'left', 'right', 'start_search'):
+            # Read aloud must stay in its place in the book
             return
         forwarded = {
             'toggle_highlights': True,
@@ -740,6 +759,7 @@ class SelectionBar:
         was_shown = self.state is not HIDDEN
         self.state = HIDDEN
         self.container.style.display = 'none'
+        self.view.read_aloud.selection_bar_visibility_changed(False)
         self.view.focus_iframe()
         if not was_shown and self.spoken_aloud_at_least_once:
             ui_operations.speak_simple_text('')  # cancel any on-going speech
@@ -750,6 +770,7 @@ class SelectionBar:
         if self.state is HIDDEN:
             if sd.get('show_selection_bar'):
                 self.container.style.display = 'block'
+                self.view.read_aloud.selection_bar_visibility_changed(True)
                 self.state = WAITING
                 self.focus()
 
@@ -1067,6 +1088,9 @@ class SelectionBar:
         self.hide()
 
     def speak_aloud(self):
+        if self.view.read_aloud.is_visible:
+            # Speaking the selection would stop Read aloud, losing its place
+            return
         text = self.view.currently_showing.selection.text
         if text:
             ui_operations.speak_simple_text(text)

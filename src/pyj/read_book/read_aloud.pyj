@@ -21,6 +21,12 @@ PAUSED = 2
 PLAYING = 3
 STOPPED = 4
 SLEEP_TIMER_CHOICES = (15, 30, 45, 60, 90)  # minutes
+# How far, in pixels, the mouse must move with the button held down to start
+# selecting text rather than clicking on a word
+DRAG_THRESHOLD = 4
+# How far, in pixels, a finger may move during a long press
+LONG_PRESS_SLOP = 10
+LONG_PRESS_DELAY = 500  # milliseconds
 
 
 def format_time(timestamp):
@@ -55,11 +61,25 @@ class ReadAloud:
         # so it must not start or continue again until the user asks, for
         # example into the next section or after speech settings are changed
         self.sleep_timer_expired = False
+        # The last speech mark, so that it can be marked again once text the
+        # user selected while reading was paused is cleared
+        self.last_mark = None
+        # The selection in the book is text the user selected, not a speech mark
+        self.has_user_selection = False
+        # A press of the mouse button or a finger on the book, while reading
+        # is not in progress, that may become a selection by dragging or by
+        # long pressing
+        self.press = None
+        # The click that ends a press that selected text must not start reading
+        self.suppress_next_click = False
+        self.selection_bar_visible = False
         self.bar_id = unique_id('bar')
         container = self.container
         container.setAttribute('tabindex', '0')
         container.style.overflow = 'hidden'
-        container.appendChild(E.div(id=self.bar_id))
+        # The bar must keep getting clicks when the rest of the overlay lets
+        # them through to the selection bar
+        container.appendChild(E.div(id=self.bar_id, style='pointer-events: auto'))
         container.appendChild(E.style(
             f'#{self.bar_id}.floating' + '{ border: var(--calibre-border-style-strong); border-radius: 5px; display: flex;' +
             ' flex-direction: column; margin: 1rem; }\n\n',
@@ -71,8 +91,13 @@ class ReadAloud:
             f'#{self.bar_id} button:focus-visible' + '{ outline: 2px solid ' + get_color('link-foreground') + '; outline-offset: 2px }\n\n',
         ))
         container.addEventListener('keydown', self.on_keydown, {'passive': False})
+        container.addEventListener('pointerdown', self.pointer_down)
+        container.addEventListener('pointermove', self.pointer_move)
+        container.addEventListener('pointerup', self.pointer_up)
+        container.addEventListener('pointercancel', self.pointer_cancel)
+        container.addEventListener('lostpointercapture', self.pointer_cancel)
         container.addEventListener('click', self.container_clicked, {'passive': False})
-        container.addEventListener('contextmenu', self.toggle, {'passive': False})
+        container.addEventListener('contextmenu', self.context_menu_requested, {'passive': False})
 
     @property
     def container(self):
@@ -99,6 +124,10 @@ class ReadAloud:
     def hide(self):
         if self.state is not HIDDEN:
             self.cancel_sleep_timer()
+            self.cancel_press(True)
+            self.suppress_next_click = self.has_user_selection = False
+            self.last_mark = None
+            self.container.style.pointerEvents = ''
             ui_operations.tts('stop')
             self.state = HIDDEN
             self.container.style.display = 'none'
@@ -216,11 +245,11 @@ class ReadAloud:
             notes_container.style.display = notes_container.previousSibling.style.display = 'block'
             notes_container = notes_container.lastChild
             if self.state is STOPPED:
-                notes_container.textContent = _('Tap/click on a word to start from there')
+                notes_container.textContent = _('Tap/click on a word to start from there, long press or drag to select text')
             elif self.state is PLAYING:
                 notes_container.textContent = _('Tap/click on a word to skip to it')
             else:
-                notes_container.textContent = _('Tap/click on a word to continue from there')
+                notes_container.textContent = _('Tap/click on a word to continue from there, long press or drag to select text')
 
     def cancel_sleep_timer(self):
         if self.sleep_timer_id is not None:
@@ -305,11 +334,15 @@ class ReadAloud:
 
     def play(self):
         self.sleep_timer_expired = False
+        self.cancel_press(False)
         if self.state is PAUSED:
+            self.replace_user_selection()
             ui_operations.tts('resume_after_configure' if self.waiting_for_configure else 'resume')
             self.waiting_for_configure = False
             self.state = PLAYING
         elif self.state is STOPPED:
+            # Starting to read replaces any selection with the speech marks
+            self.has_user_selection = False
             self.send_message('play')
             self.state = WAITING_FOR_PLAY_TO_START
 
@@ -328,6 +361,7 @@ class ReadAloud:
     def stop(self):
         if self.state is PLAYING or self.state is PAUSED:
             ui_operations.tts('stop')
+            self.last_mark = None
             self.state = STOPPED
 
     def toggle(self):
@@ -336,10 +370,151 @@ class ReadAloud:
         elif self.state is PAUSED or self.state is STOPPED:
             self.play()
 
+    @property
+    def can_select(self):
+        # Text can be selected, for example to look it up, only while not
+        # reading, as speech marks replace the selection
+        return self.state is PAUSED or self.state is STOPPED
+
+    def cancel_press(self, finish_selection):
+        # End the press, a drag in progress selecting up to the last position
+        # if finish_selection is True
+        p = self.press
+        if p:
+            self.press = None
+            window.clearTimeout(p.timer)
+            if p.dragging:
+                # Let the book know the drag is over
+                if finish_selection:
+                    self.select_text(p.last, p.start, False)
+                else:
+                    self.send_message('select', pos=None, start=None, dragging=False)
+            self.update_pointer_events()
+
+    def pointer_down(self, ev):
+        self.cancel_press(True)
+        self.suppress_next_click = False
+        if ev.target is not self.container or not ev.isPrimary or ev.button is not 0 or not self.can_select:
+            return
+        pos = {'x': ev.clientX, 'y': ev.clientY}
+        self.press = {
+            'id': ev.pointerId, 'is_mouse': ev.pointerType is 'mouse', 'dragging': False, 'selected': False,
+            'start': pos, 'last': pos, 'timer': window.setTimeout(self.long_pressed, LONG_PRESS_DELAY),
+        }
+        if self.press.is_mouse:
+            # Keep getting the moves when the mouse leaves the book while dragging
+            self.container.setPointerCapture(ev.pointerId)
+
+    def pointer_move(self, ev):
+        p = self.press
+        if not p or ev.pointerId is not p.id or p.selected:
+            return
+        if not self.can_select:
+            self.cancel_press(False)
+            return
+        pos = {'x': ev.clientX, 'y': ev.clientY}
+        if not p.dragging:
+            distance = Math.hypot(pos.x - p.start.x, pos.y - p.start.y)
+            if p.is_mouse:
+                if distance < DRAG_THRESHOLD:
+                    return
+                window.clearTimeout(p.timer)
+                p.dragging = True
+            else:
+                # Moving a finger is not a long press, nor a selection
+                if distance > LONG_PRESS_SLOP:
+                    self.cancel_press(False)
+                return
+        p.last = pos
+        self.select_text(pos, p.start, True)
+
+    def pointer_up(self, ev):
+        p = self.press
+        if not p or ev.pointerId is not p.id:
+            return
+        if p.dragging:
+            p.last = {'x': ev.clientX, 'y': ev.clientY}
+        if p.dragging or p.selected:
+            self.suppress_next_click = True
+        self.cancel_press(True)
+
+    def pointer_cancel(self, ev):
+        # Also used when the pointer capture is lost, for example when the
+        # window loses focus during a drag, so the pointerup never comes
+        p = self.press
+        if p and ev.pointerId is p.id:
+            self.cancel_press(True)
+
+    def long_pressed(self):
+        p = self.press
+        if not p or p.dragging or p.selected:
+            return
+        window.clearTimeout(p.timer)
+        if self.can_select:
+            # Keep the press until it ends, so that the click or context menu
+            # that may follow is not acted on
+            p.selected = True
+            self.select_text(p.start, None, False)
+        else:
+            self.cancel_press(False)
+
+    def select_text(self, pos, start, dragging):
+        # Select the word at pos, or from start to pos, positions being
+        # relative to the viewport
+        margins = get_margins()
+        pos = map_to_iframe_coords({'x': pos.x, 'y': pos.y}, margins)
+        if start:
+            start = map_to_iframe_coords({'x': start.x, 'y': start.y}, margins)
+        self.send_message('select', pos=pos, start=start, dragging=dragging)
+
+    def context_menu_requested(self, ev):
+        if self.press:
+            # A long press on a touch screen, which selects the word pressed
+            ev.preventDefault()
+            self.long_pressed()
+            return
+        self.toggle()
+
+    def replace_user_selection(self):
+        # Put the mark on the word being spoken back in place of text the
+        # user selected
+        if self.has_user_selection:
+            self.has_user_selection = False
+            if self.last_mark is None:
+                self.view.on_handle_shortcut({'name': 'clear_selection'})
+            else:
+                self.send_message('mark', num=self.last_mark)
+
+    def selection_changed(self, empty, caused_by_speech):
+        # Called when the selection in the book changes
+        if self.state is HIDDEN:
+            return
+        if empty:
+            if self.has_user_selection:
+                self.has_user_selection = False
+                if self.state is PAUSED and self.last_mark is not None:
+                    self.send_message('mark', num=self.last_mark)
+        elif not caused_by_speech and self.can_select:
+            self.has_user_selection = True
+
+    def selection_bar_visibility_changed(self, visible):
+        self.selection_bar_visible = visible
+        self.update_pointer_events()
+
+    def update_pointer_events(self):
+        # Let clicks reach the selection bar below, except on the Read aloud
+        # bar, while it is shown. Not until a press that selected text is
+        # over, so that the click ending it does not clear the selection.
+        passthrough = self.selection_bar_visible and self.state is not HIDDEN and not self.press
+        self.container.style.pointerEvents = 'none' if passthrough else ''
+
     def container_clicked(self, ev):
         if ev.button is not 0:
             return
         ev.stopPropagation(), ev.preventDefault()
+        if self.suppress_next_click:
+            self.suppress_next_click = False
+            return
         self.sleep_timer_expired = False
         margins = get_margins()
         pos = {'x': ev.clientX, 'y': ev.clientY}
@@ -347,6 +522,12 @@ class ReadAloud:
         self.send_message('play', pos=pos)
 
     def on_keydown(self, ev):
+        if self.view.overlay.is_visible:
+            # A panel, such as for looking up a word, is shown above Read
+            # aloud, which kept the focus
+            ev.stopPropagation()
+            self.view.handle_keypress(ev)
+            return
         if ev.key is 'Tab' and not ev.ctrlKey and not ev.altKey and not ev.metaKey:
             # Move between the controls, wrapping around, so that focus stays
             # in Read aloud, which covers the book
@@ -358,6 +539,14 @@ class ReadAloud:
             ev.stopPropagation()
             return
         ev.stopPropagation(), ev.preventDefault()
+        if self.has_user_selection and not ev.ctrlKey and not ev.altKey and not ev.metaKey:
+            # Used when the selection bar is not shown
+            if ev.key is 'Escape':
+                self.replace_user_selection()
+                return
+            if ev.key is 'l' or ev.key is 'L':
+                self.view.selection_bar.lookup()
+                return
         if ev.key is 'Escape':
             self.hide()
             return
@@ -378,12 +567,15 @@ class ReadAloud:
             return
         if sc_name is 'show_chrome':
             self.hide()
+        elif sc_name is 'toggle_lookup' and ui_operations.toggle_lookup:
+            ui_operations.toggle_lookup()
         elif sc_name is 'quit':
             self.hide()
             ui_operations.quit()
 
     def handle_tts_event(self, which, data):
         if which is 'mark':
+            self.last_mark = data
             self.send_message('mark', num=data)
             self.check_sleep_timer()
         elif which is 'begin' or which is 'resume':
@@ -402,6 +594,7 @@ class ReadAloud:
             self.state = PAUSED
             self.sleep_timer_expired = False
         elif which is 'end':
+            self.last_mark = None
             self.state = STOPPED
             self.view.show_next_spine_item()
         elif which is 'configured':
@@ -416,6 +609,7 @@ class ReadAloud:
 
     def handle_message(self, msg):
         if msg.type is 'text-extracted':
+            self.last_mark = None
             if msg.pos:
                 # The user clicked on a word to read from there
                 self.sleep_timer_expired = False

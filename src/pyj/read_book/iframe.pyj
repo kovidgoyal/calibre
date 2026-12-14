@@ -97,7 +97,7 @@ from read_book.toc import find_anchor_before_range, toc_anchor_map_is_current, u
 from read_book.touch import create_handlers as create_touch_handlers
 from read_book.touch import reset_handlers as reset_touch_handlers
 from read_book.viewport import scroll_viewport
-from select import first_visible_word, is_start_closer_to_point, move_end_of_selection, selection_extents, word_at_point
+from select import caret_position_from_point, first_visible_word, is_start_closer_to_point, move_end_of_selection, selection_extents, word_at_point
 from utils import debounce, is_ios
 
 FORCE_FLOW_MODE = False
@@ -157,6 +157,8 @@ class IframeBoss:
         self.last_cfi = None
         self.last_toc_position = None
         self.last_search_at = -1001
+        # Text was selected for Read aloud during the current press or drag
+        self.read_aloud_selected = False
         self.reference_mode_enabled = False
         self.replace_history_on_next_cfi_update = True
         self.blob_url_map = {}
@@ -1133,6 +1135,8 @@ class IframeBoss:
     def tts_msg_received(self, data):
         if data.type is 'mark':
             self.mark_word_being_spoken(data.num)
+        elif data.type is 'select':
+            self.select_for_read_aloud(data)
         elif data.type is 'play':
             if data.pos:
                 r = word_at_point(data.pos.x, data.pos.y)
@@ -1151,6 +1155,41 @@ class IframeBoss:
             sel = window.getSelection()
             sel.removeAllRanges()
             self.send_message('tts', type='text-extracted', marked_text=marked_text, pos=data.pos)
+
+    def select_for_read_aloud(self, data):
+        # Read aloud covers the book, so it reports where the user pressed or
+        # dragged while reading is paused, to select text there. With no
+        # position, a drag was abandoned.
+        if data.pos:
+            sel = window.getSelection()
+            if data.start:
+                a = caret_position_from_point(data.start.x, data.start.y)
+                b = caret_position_from_point(data.pos.x, data.pos.y)
+                if a and b:
+                    sel.setBaseAndExtent(a.offsetNode, a.offset, b.offsetNode, b.offset)
+                    self.read_aloud_selected = True
+            else:
+                r = word_at_point(data.pos.x, data.pos.y)
+                if r:
+                    sel.removeAllRanges()
+                    sel.addRange(r)
+                    self.read_aloud_selected = True
+            if self.read_aloud_selected:
+                # The selection is not a speech mark, so the selection bar must show
+                self.last_search_at = -1001
+        if data.dragging:
+            # Hides the selection bar until the drag is over, like a drag in
+            # the book itself
+            drag_mouse_position.x, drag_mouse_position.y = data.pos.x, data.pos.y
+            return
+        drag_mouse_position.x = drag_mouse_position.y = None
+        selected, self.read_aloud_selected = self.read_aloud_selected, False
+        if selected and data.pos:
+            # The selection may not have changed, so make sure the selection
+            # bar is updated, as is done when a drag in the book ends. When
+            # nothing was selected, the speech mark is left alone. An
+            # abandoned drag is replaced by Read aloud with the speech mark.
+            self.onselectionchange()
 
     def mark_word_being_spoken(self, x):
         if jstype(x) is 'number':

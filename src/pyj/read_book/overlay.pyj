@@ -827,6 +827,8 @@ class GotoOverlay:  # {{{
 
 
 class WordActionsOverlay:  # {{{
+    keeps_read_aloud = True
+
     def __init__(self, word, overlay):
         self.word = word
         self.overlay = overlay

@@ -30,7 +30,7 @@ def read_aloud_bar_controls_are_buttons_usable_from_the_keyboard():
         ui_operations.tts = def (which):
             calls.push(which)
         ui_operations.read_aloud_state_changed = None
-        view = {'focus_iframe': def (): iframe_focused.push(True);, 'keyboard_shortcut_map': {}}
+        view = {'focus_iframe': def (): iframe_focused.push(True);, 'keyboard_shortcut_map': {}, 'overlay': {'is_visible': False}}
 
         def controls():
             return container.querySelectorAll('button')
@@ -148,7 +148,10 @@ def with_sleep_timer(proceed):
         ui_operations.read_aloud_state_changed = None
         window.setTimeout, window.clearTimeout = set_timeout, clear_timeout
         Date.now = def (): return env.now
-        view = {'focus_iframe': def (): ra.focus();, 'keyboard_shortcut_map': {}, 'show_next_spine_item': show_next_spine_item}
+        view = {
+            'focus_iframe': def (): ra.focus();, 'keyboard_shortcut_map': {}, 'show_next_spine_item': show_next_spine_item,
+            'overlay': {'is_visible': False},
+        }
         try:
             ra = ReadAloud(view)
             ra.send_message = def (which):
@@ -367,3 +370,242 @@ def read_aloud_sleep_timer_is_chosen_in_a_dialog_that_returns_focus():
         assert_equal(document.activeElement, document.getElementById('book-read-aloud-overlay'))
 
     with_sleep_timer(run)
+
+
+def with_selection(proceed):
+    # Run proceed with a Read aloud bar that records the messages it sends
+    # to the book, with their data, in a layout that maps mouse positions
+    # to the book unchanged
+    def run(ra, env):
+        margins = [E.div(id='book-top-margin'), E.div(id='book-left-margin')]
+        for m in margins:
+            document.body.appendChild(m)
+        env.sent = []
+        env.lookups = 0
+        ra.send_message = def (which, **kw):
+            env.calls.push('send:' + which)
+            env.sent.push(Object.assign({'type': which}, kw))
+        ra.view.on_handle_shortcut = def (data):
+            env.calls.push('shortcut:' + data.name)
+        ra.view.selection_bar = {'lookup': def (): env.lookups += 1;}
+        # Synthetic pointers cannot be captured
+        ra.container.setPointerCapture = def (): pass
+        try:
+            proceed(ra, env)
+        finally:
+            for m in margins:
+                m.remove()
+
+    with_sleep_timer(run)
+
+
+def pointer(ra, which, x, y, kw):
+    ev = new window.PointerEvent(which, Object.assign({
+        'pointerId': 1, 'pointerType': 'mouse', 'isPrimary': True, 'button': 0,
+        'clientX': x, 'clientY': y, 'bubbles': True, 'cancelable': True}, kw))
+    ra.container.dispatchEvent(ev)
+    return ev
+
+
+def click(ra, x, y, kw):
+    ev = new MouseEvent('click', Object.assign({'button': 0, 'clientX': x, 'clientY': y, 'bubbles': True, 'cancelable': True}, kw))
+    ra.container.dispatchEvent(ev)
+    return ev
+
+
+def pause_after_a_mark(ra, env):
+    ra.play()
+    ra.handle_tts_event('begin')
+    ra.handle_tts_event('mark', 7)
+    ra.pause()
+    env.calls.length = env.sent.length = 0
+
+
+@test
+def read_aloud_drag_selects_text_only_while_paused():
+    def run(ra, env):
+        ra.play()
+        ra.handle_tts_event('begin')
+        env.calls.length = env.sent.length = 0
+        # While reading, a drag is not a selection, the click skips to a word
+        pointer(ra, 'pointerdown', 10, 10)
+        pointer(ra, 'pointermove', 60, 10)
+        pointer(ra, 'pointerup', 60, 10)
+        click(ra, 60, 10)
+        assert_equal(env.calls, ['send:play'])
+
+        ra.handle_tts_event('mark', 7)
+        ra.pause()
+        env.calls.length = env.sent.length = 0
+        pointer(ra, 'pointerdown', 10, 10)
+        # Small movements are part of a click
+        pointer(ra, 'pointermove', 12, 11)
+        assert_equal(env.sent, [])
+        pointer(ra, 'pointermove', 40, 10)
+        pointer(ra, 'pointerup', 60, 20)
+        assert_equal(env.sent, [
+            {'type': 'select', 'pos': {'x': 40, 'y': 10}, 'start': {'x': 10, 'y': 10}, 'dragging': True},
+            {'type': 'select', 'pos': {'x': 60, 'y': 20}, 'start': {'x': 10, 'y': 10}, 'dragging': False},
+        ])
+        # The click that ends the drag does not start reading
+        click(ra, 60, 20)
+        assert_equal(env.calls, ['send:select', 'send:select'])
+        assert_equal(ra.state, PAUSED)
+        # No long press after the drag
+        env.run_timers(Number.MAX_VALUE)
+        assert_equal(env.calls, ['send:select', 'send:select'])
+
+        # The selection bar gets the clicks while it is shown, except on
+        # the Read aloud bar
+        ra.selection_changed(False, False)
+        ra.selection_bar_visibility_changed(True)
+        assert_equal(ra.container.style.pointerEvents, 'none')
+        assert_equal(ra.bar.style.pointerEvents, 'auto')
+        ra.selection_bar_visibility_changed(False)
+        assert_equal(ra.container.style.pointerEvents, '')
+
+        # Clearing the selection marks the spoken word again
+        env.sent.length = 0
+        ra.selection_changed(True, False)
+        assert_equal(env.sent, [{'type': 'mark', 'num': 7}])
+        env.sent.length = 0
+        ra.selection_changed(True, False)
+        assert_equal(env.sent, [])
+
+        # Resuming replaces the selection with the spoken word
+        ra.selection_changed(False, False)
+        env.calls.length = 0
+        ra.play()
+        assert_equal(env.calls, ['send:mark', 'resume'])
+        assert_equal(ra.state, PLAYING)
+        # Speech marks are not selections of the user
+        ra.selection_changed(False, True)
+        assert_false(ra.has_user_selection)
+
+    with_selection(run)
+
+
+@test
+def read_aloud_long_press_selects_a_word_while_paused():
+    def run(ra, env):
+        pause_after_a_mark(ra, env)
+        touch = {'pointerType': 'touch'}
+        pointer(ra, 'pointerdown', 30, 15, touch)
+        env.run_timers(Number.MAX_VALUE)
+        assert_equal(env.sent, [{'type': 'select', 'pos': {'x': 30, 'y': 15}, 'start': None, 'dragging': False}])
+        # The context menu of the long press does not resume reading
+        ev = new MouseEvent('contextmenu', {'bubbles': True, 'cancelable': True})
+        ra.container.dispatchEvent(ev)
+        assert_true(ev.defaultPrevented)
+        pointer(ra, 'pointerup', 30, 15, touch)
+        click(ra, 30, 15)
+        assert_equal(env.calls, ['send:select'])
+        assert_equal(ra.state, PAUSED)
+
+        # Moving the finger is not a long press
+        env.calls.length = env.sent.length = 0
+        pointer(ra, 'pointerdown', 30, 15, touch)
+        pointer(ra, 'pointermove', 30, 40, touch)
+        env.run_timers(Number.MAX_VALUE)
+        pointer(ra, 'pointerup', 30, 40, touch)
+        assert_equal(env.calls, [])
+
+        # A context menu that comes first, as on Android, selects the word
+        pointer(ra, 'pointerdown', 30, 15, touch)
+        ra.container.dispatchEvent(new MouseEvent('contextmenu', {'bubbles': True, 'cancelable': True}))
+        env.run_timers(Number.MAX_VALUE)
+        pointer(ra, 'pointerup', 30, 15, touch)
+        assert_equal(env.calls, ['send:select'])
+
+        # A tap continues reading from the word
+        env.calls.length = 0
+        pointer(ra, 'pointerdown', 30, 15, touch)
+        pointer(ra, 'pointerup', 30, 15, touch)
+        click(ra, 30, 15)
+        assert_equal(env.calls, ['send:play'])
+        # The right mouse button still toggles reading
+        ra.state = PAUSED
+        env.calls.length = 0
+        pointer(ra, 'pointerdown', 30, 15, {'button': 2})
+        ra.container.dispatchEvent(new MouseEvent('contextmenu', {'bubbles': True, 'cancelable': True}))
+        assert_equal(env.calls, ['resume'])
+
+    with_selection(run)
+
+
+@test
+def read_aloud_keys_act_on_the_selection_without_the_selection_bar():
+    def run(ra, env):
+        pause_after_a_mark(ra, env)
+        ra.selection_changed(False, False)
+        press(ra.container, 'l')
+        assert_equal(env.lookups, 1)
+        # Escape clears the selection rather than closing Read aloud
+        press(ra.container, 'Escape')
+        assert_equal(env.calls, ['send:mark'])
+        assert_true(ra.is_visible)
+        press(ra.container, 'Escape')
+        assert_false(ra.is_visible)
+
+        # With no word spoken yet, the selection is cleared
+        ra.show()
+        ra.selection_changed(False, False)
+        env.calls.length = 0
+        press(ra.container, 'Escape')
+        assert_equal(env.calls, ['shortcut:clear_selection'])
+        assert_true(ra.is_visible)
+
+    with_selection(run)
+
+
+@test
+def read_aloud_selection_survives_interruptions():
+    def run(ra, env):
+        pause_after_a_mark(ra, env)
+        # Resuming during a drag abandons it, without selecting
+        pointer(ra, 'pointerdown', 10, 10)
+        pointer(ra, 'pointermove', 40, 10)
+        ra.selection_changed(False, False)
+        env.sent.length = env.calls.length = 0
+        ra.play()
+        assert_equal(env.sent, [
+            {'type': 'select', 'pos': None, 'start': None, 'dragging': False}, {'type': 'mark', 'num': 7}])
+        assert_equal(ra.press, None)
+        # Late reports of the drag are not selections of the user
+        ra.selection_changed(False, False)
+        assert_false(ra.has_user_selection)
+
+        # Losing the pointer capture ends the drag
+        ra.pause()
+        pointer(ra, 'pointerdown', 10, 10)
+        pointer(ra, 'pointermove', 40, 10)
+        env.sent.length = 0
+        pointer(ra, 'lostpointercapture', 40, 10)
+        assert_equal(env.sent, [{'type': 'select', 'pos': {'x': 40, 'y': 10}, 'start': {'x': 10, 'y': 10}, 'dragging': False}])
+        assert_equal(ra.press, None)
+
+        # Clicks reach the selection bar only once the press that selected
+        # text is over
+        pointer(ra, 'pointerdown', 30, 15, {'pointerType': 'touch'})
+        env.run_timers(Number.MAX_VALUE)
+        ra.selection_bar_visibility_changed(True)
+        assert_equal(ra.container.style.pointerEvents, '')
+        pointer(ra, 'pointerup', 30, 15, {'pointerType': 'touch'})
+        assert_equal(ra.container.style.pointerEvents, 'none')
+        ra.selection_bar_visibility_changed(False)
+
+        # Clicking where there is no word leaves the selection in place, so
+        # Escape still clears it
+        ra.selection_changed(False, False)
+        click(ra, 30, 15)
+        assert_true(ra.has_user_selection)
+
+        # Keys go to a panel shown above Read aloud, such as word lookup
+        escapes = []
+        ra.view.overlay.is_visible = True
+        ra.view.handle_keypress = def (ev): escapes.push(ev.key)
+        press(ra.container, 'Escape')
+        assert_equal(escapes, ['Escape'])
+        assert_true(ra.is_visible)
+
+    with_selection(run)

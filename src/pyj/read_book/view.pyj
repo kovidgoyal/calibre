@@ -497,8 +497,13 @@ class View:
         if ui_operations.overlay_visibility_changed:
             ui_operations.overlay_visibility_changed(visible)
         if visible:
+            # Looking up a word selected while Read aloud is paused must not
+            # stop it, so that reading can continue from the same place
+            panel = self.overlay.panels[-1] if self.overlay.panels.length else None
+            keep_read_aloud = panel is not None and panel.keeps_read_aloud is True
             for x in self.modal_overlays:
-                x.hide()
+                if not keep_read_aloud or x is not self.read_aloud:
+                    x.hide()
         else:
             self.selection_bar.update_position()
 
@@ -639,6 +644,7 @@ class View:
         }
         if ui_operations.selection_changed:
             ui_operations.selection_changed(self.currently_showing.selection.text, self.currently_showing.selection.annot_id)
+        self.read_aloud.selection_changed(data.empty, data.selection_change_caused_by_search)
         self.selection_bar.update_position()
 
     def new_bookmark(self):
