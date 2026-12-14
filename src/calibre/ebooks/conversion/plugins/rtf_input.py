@@ -453,6 +453,16 @@ def find_tests() -> unittest.TestSuite:
         def test_input_encoding(self) -> None:
             self.assertEqual(convert(rtf('', hex_escapes('日本語', 'cp932')), input_encoding='shift_jis'), '日本語')
 
+        def test_footnotes_without_pard(self) -> None:
+            # the text of a footnote that does not start with \pard must stay in
+            # the footnote and not move the text that follows it
+            body = 'Alpha{\\up6 \\chftn}{\\footnote Note A.}after one.\\par\n\\pard Beta{\\up6 \\chftn}{\\footnote Note B.}after two.'
+            root = safe_xml_fromstring(convert_xml(rtf('1252', body)))
+            outside_notes = 'not(ancestor::*[local-name()="footnote"])'
+            paras = root.xpath(f'//*[local-name()="para"][{outside_notes}]')
+            self.assertEqual([''.join(p.xpath(f'.//text()[{outside_notes}]')) for p in paras], ['Alpha1after one.', 'Beta2after two.'])
+            self.assertEqual([''.join(n.itertext()) for n in root.xpath('//*[local-name()="footnote"]')], ['Note A.', 'Note B.'])
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFInputTest)
 
 
