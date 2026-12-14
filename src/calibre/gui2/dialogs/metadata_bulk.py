@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2008, Kovid Goyal <kovid at kovidgoyal.net>
 
-from collections import defaultdict
 from io import BytesIO
 from threading import Thread
 from typing import TYPE_CHECKING, NamedTuple
@@ -19,7 +18,7 @@ from calibre.gui2.dialogs.metadata_bulk_ui import Ui_MetadataBulkDialog
 from calibre.gui2.dialogs.tag_editor import TagEditor
 from calibre.gui2.widgets import LineEditECM
 from calibre.startup import connect_lambda
-from calibre.utils.config import dynamic, prefs, tweaks
+from calibre.utils.config import prefs, tweaks
 from calibre.utils.date import internal_iso_format_string, qt_to_dt
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, ngettext
@@ -976,11 +975,8 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
         self.save_state()
         if len(self.ids) < 1:
             return QDialog.accept(self)
-        if self.s_r_w.sequence:
-            # The search/replace in the form is not run when running a sequence
-            do_sr = True
-        else:
-            do_sr = bool(self.s_r_w.sf_itemdata(None) and self.s_r_w.search_for.text())
+        do_sr = self.s_r_w.is_active()
+        # The search/replace in the form is not run when running a sequence
         if do_sr and not self.s_r_w.sequence and self.s_r_w.error is not None:
             error_dialog(
                 self,
@@ -1089,7 +1085,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
             print('Running bulk metadata operation with settings:')
             print(args)
 
-        self.s_r_w.set_field_calls = defaultdict(dict)
+        set_field_calls = self.s_r_w.reset()
         bb = MyBlockingBusy(
             args,
             self.ids,
@@ -1098,7 +1094,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
             getattr(self, 'custom_column_widgets', []),
             self.s_r_w.do_search_replace,
             do_sr,
-            self.s_r_w.set_field_calls,
+            set_field_calls,
             parent=self,
         )
 
@@ -1117,7 +1113,7 @@ class MetadataBulkDialog(QDialog, Ui_MetadataBulkDialog):
             error_dialog(self, _('Failed'), str(bb.error[0]), det_msg=bb.error[1], show=True)
             return
 
-        dynamic['s_r_search_mode'] = self.s_r_w.search_mode.currentIndex()
+        self.s_r_w.save_state()
         gprefs.set('bulk-mde-casing-algorithm', args.casing_algorithm)
         self.db.clean()
         if args.do_compress_cover:

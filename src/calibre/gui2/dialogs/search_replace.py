@@ -5,9 +5,10 @@
 The search and replace widget used by the bulk metadata edit dialog.
 """
 
+from collections import defaultdict
 from typing import TYPE_CHECKING, cast
 
-from qt.core import QComboBox, QCompleter, QDialog, QIcon, QInputDialog, QLabel, QLineEdit, QMenu, QScrollArea, Qt
+from qt.core import QComboBox, QCompleter, QDialog, QIcon, QInputDialog, QLabel, QLineEdit, QMenu, QScrollArea, Qt, QWidget
 
 from calibre import prints
 from calibre.gui2 import error_dialog, question_dialog
@@ -53,15 +54,16 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
     match_modes = match_mode_names()
     replace_modes = replace_mode_names()
 
-    def __init__(self) -> None:
-        QScrollArea.__init__(self)
+    def __init__(self, parent: QWidget | None = None) -> None:
+        QScrollArea.__init__(self, parent)
         self.setupUi(self)
         setup_status_actions(cast('LineEditIndicatorsProtocol', self.test_result))
 
         self.error: Exception | None = None
         self.op: SearchReplace | None = None
         self.sequence: list[SearchReplace] = []
-        self.set_field_calls: dict[str, dict[int, object]] = {}
+        self.set_field_calls: defaultdict[str, dict[int, object]] = defaultdict(dict)
+        self.prepared = False
 
         self.main_heading = _(
             '<b>You can destroy your library using this feature.</b> '
@@ -104,9 +106,17 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
 
     def prepare_search_and_replace(self, db: LibraryDatabase, ids: list[int], run_sequence: Callable[[], None] | None) -> None:
         """
-        Setup the SearchReplaceWidget.
-        run_sequence is the function to call once the 'Run a sequence' dialog is validated. If run_sequence is None, the 'Run a sequence' action is disable.
+        Setup the widget to operate on the books with the specified ids. Must be called exactly once.
+
+        run_sequence is called after the user has chosen a sequence of saved
+        search/replaces to run. While it runs, :attr:`sequence` contains the
+        chosen operations, so calling :meth:`do_search_replace` from it will
+        apply the sequence rather than the search/replace in the form. If
+        run_sequence is None, the action to run a sequence is not available.
         """
+        if self.prepared:
+            raise RuntimeError('prepare_search_and_replace() must be called only once')
+        self.prepared = True
         self.db = db
         self.ids = ids
         self.run_sequence = run_sequence
@@ -133,13 +143,13 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
             w.setReadOnly(True)
             name = f'book_{i}_text'
             setattr(self, name, w)
-            self.book_1_text.setObjectName(name)
+            w.setObjectName(name)
             self.testgrid.addWidget(w, i + offset, 1, 1, 1)
             w = QLineEdit(self.main_widget)
             w.setReadOnly(True)
             name = f'book_{i}_result'
             setattr(self, name, w)
-            self.book_1_text.setObjectName(name)
+            w.setObjectName(name)
             self.testgrid.addWidget(w, i + offset, 2, 1, 1)
 
         ident_types = sorted(self.db.get_all_identifier_types(), key=sort_key)
@@ -207,6 +217,20 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
         self.query_field.setCurrentIndex(0)
         self.search_field.setCurrentIndex(0)
         self.search_field_changed(0)
+
+    def is_active(self) -> bool:
+        "Return True if there is a search/replace (or sequence) to run"
+        if self.sequence:
+            return True
+        return bool(self.sf_itemdata(None) and self.search_for.text())
+
+    def reset(self) -> defaultdict[str, dict[int, object]]:
+        "Clear the changes accumulated by previous calls to do_search_replace() and return the new, empty, changes map"
+        self.set_field_calls = defaultdict(dict)
+        return self.set_field_calls
+
+    def save_state(self) -> None:
+        dynamic['s_r_search_mode'] = self.search_mode.currentIndex()
 
     def sf_itemdata(self, idx: int | None) -> str:
         if idx is None:
@@ -373,7 +397,11 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
                 break
 
     def do_search_replace(self, book_id: int) -> bool:
-        """Run the search/replace operations for a single book. Returns False if processing of books should stop."""
+        """
+        Run the search/replace operations for a single book, storing the
+        results in :attr:`set_field_calls`. Returns False if processing of
+        books should stop.
+        """
         fm = self.db.field_metadata
         cache = self.db.new_api
         try:
