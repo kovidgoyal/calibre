@@ -11,6 +11,7 @@
 #                                                                       #
 #########################################################################
 import os
+import re
 
 from calibre.ebooks.rtf2xml import copy
 from calibre.ptempfile import better_mktemp
@@ -43,6 +44,15 @@ class FixLineEndings:
         # calibre go from win and mac to unix
         input_file = input_file.replace(b'\r\n', b'\n')
         input_file = input_file.replace(b'\r', b'\n')
+        # Characters above 0x7f should be written as hex escapes, but some
+        # writers put raw bytes in the code page of the document into the
+        # file. Escape them so that they are decoded with that code page.
+        # Files that are mostly valid UTF-8 are left alone as some writers
+        # use raw UTF-8.
+        text = input_file.decode('utf-8', 'replace')
+        invalid = text.count('\ufffd') - input_file.count(b'\xef\xbf\xbd')
+        if invalid and invalid > len(re.findall(r'[^\x00-\x7f]', text)) - invalid:
+            input_file = re.sub(rb'[\x80-\xff]', lambda m: b"\\'%02x" % ord(m.group()), input_file)
         # remove ASCII invalid chars : 0 to 8 and 11-14 to 24-26-27
         if self.__replace_illegals:
             input_file = clean_ascii_chars(input_file)
