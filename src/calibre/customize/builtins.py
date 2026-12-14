@@ -8,6 +8,7 @@ from calibre.ai.anthropic import AnthropicAI
 from calibre.ai.google import GoogleAI
 from calibre.ai.grok import GrokAI
 from calibre.ai.lm_studio import LMStudioAI
+from calibre.ai.nvidia import NvidiaAI
 from calibre.ai.ollama import OllamaAI
 from calibre.ai.open_router import OpenRouterAI
 from calibre.ai.openai import OpenAI
@@ -2165,7 +2166,7 @@ plugins += [
 
 # }}}
 
-plugins.extend((OpenRouterAI, GoogleAI, AnthropicAI, OllamaAI, LMStudioAI, OpenAI, OpenAICompatible, GrokAI, VeniceAI))
+plugins.extend((OpenRouterAI, GoogleAI, AnthropicAI, OllamaAI, LMStudioAI, OpenAI, OpenAICompatible, GrokAI, VeniceAI, NvidiaAI))
 
 if __name__ == '__main__':
     # Test load speed

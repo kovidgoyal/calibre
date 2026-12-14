@@ -631,6 +631,116 @@ def find_tests() -> TestSuite:
             d = chat_data((ChatMessage('q'),), model)
             self.assertEqual(d['stream_options'], {'include_usage': True}, 'streamed responses must request usage so cost and model are reported')
 
+        def test_ai_nvidia_model_choice(self) -> None:
+            from calibre.ai.nvidia.backend import Model, choose_models_by_strategy, is_text_model, parse_models_list
+
+            ids = (
+                'nvidia/nemotron-3-ultra-550b-a55b',
+                'nvidia/nemotron-3.5-super-vl-120b-a12b',
+                'nvidia/nemotron-3.5-lightning-30b-a3b',
+                'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+                'nvidia/nemotron-3.5-bolt-e4b',
+                'nvidia/nemotron-3.5-embed-8b',
+                'nvidia/nemotron-3.5-content-safety',
+                'nvidia/llama-3.1-nemoguard-8b-topic-control',
+                'nvidia/riva-translate-4b-instruct-v2',
+                'fastino/gliner2-pii',
+                'snowflake/arctic-embed-l',
+                'bigcode/starcoder2-15b',
+                'mistralai/mistral-large-4-1t-a52b',
+                'moonshotai/kimi-k3.1-pro',
+            )
+            models = parse_models_list({'data': [{'id': x, 'owned_by': x.partition('/')[0]} for x in ids] + [{}]})
+            self.assertEqual(len(models), len(ids))
+            m = models['nvidia/nemotron-3.5-lightning-30b-a3b']
+            self.assertEqual((m.owner, m.name, m.size, m.version), ('nvidia', 'nemotron-3.5-lightning-30b-a3b', 30, 3.5))
+            self.assertEqual(models['mistralai/mistral-large-4-1t-a52b'].size, 1000)
+            self.assertEqual(models['nvidia/nemotron-3.5-bolt-e4b'].size, 4)
+            self.assertEqual(models['moonshotai/kimi-k3.1-pro'].size, 0)
+            text = {m.id for m in models.values() if is_text_model(m)}
+            self.assertEqual(
+                text,
+                {
+                    'nvidia/nemotron-3-ultra-550b-a55b',
+                    'nvidia/nemotron-3.5-super-vl-120b-a12b',
+                    'nvidia/nemotron-3.5-lightning-30b-a3b',
+                    'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+                    'nvidia/nemotron-3.5-bolt-e4b',
+                    'mistralai/mistral-large-4-1t-a52b',
+                    'moonshotai/kimi-k3.1-pro',
+                },
+            )
+            s = {k: v.id for k, v in choose_models_by_strategy(models.values()).items()}
+            # Nemotron models are preferred over larger models from others,
+            # and the newer of equally sized models is chosen
+            self.assertEqual(
+                s,
+                {
+                    'high': 'nvidia/nemotron-3-ultra-550b-a55b',
+                    'medium': 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+                    'low': 'nvidia/nemotron-3.5-lightning-30b-a3b',
+                },
+            )
+
+            def choice(*ids: str) -> dict[str, str]:
+                return {k: v.id for k, v in choose_models_by_strategy(Model.from_dict({'id': x}) for x in ids).items()}
+
+            # without Nemotron models other models of known size are used, and
+            # the smallest model is used when none is small enough
+            self.assertEqual(choice('a/x-200b', 'a/y-300b', 'a/z'), {'high': 'a/y-300b', 'medium': 'a/x-200b', 'low': 'a/x-200b'})
+            self.assertEqual(choice('a/x', 'a/b-embed'), {'high': 'a/x', 'medium': 'a/x', 'low': 'a/x'})
+            self.assertRaises(ValueError, choice, 'a/b-embed')
+
+        def test_ai_nvidia_chat(self) -> None:
+            from email.message import Message
+            from unittest.mock import patch
+
+            from calibre.ai import ResultBlocked, ResultBlockReason
+            from calibre.ai.nvidia import backend as b
+            from calibre.ai.structured import ExampleBookInfo
+
+            model = b.Model.from_dict({'id': 'nvidia/nemotron-3.5-lightning-30b-a3b'})
+
+            def p(d: dict[str, Any]) -> list[ChatResponse]:
+                return list(b.as_chat_responses(d, model))
+
+            r = p({'id': 'c1', 'choices': [{'delta': {'role': 'assistant', 'content': 'Hello', 'reasoning_content': 'Think'}, 'finish_reason': None}]})[0]
+            self.assertEqual((r.content, r.reasoning, r.id, r.model), ('Hello', 'Think', 'c1', model.id))
+            r = p({'model': 'm2', 'choices': [{'delta': {}, 'finish_reason': 'stop'}], 'usage': {'total_tokens': 3}})[-1]
+            self.assertTrue(r.has_metadata)
+            self.assertEqual((r.model, r.cost, r.currency, r.provider), ('m2', 0, '', 'NVIDIA'))
+            for reason, expected in (('content_filter', ResultBlockReason.safety), ('length', ResultBlockReason.max_tokens)):
+                r = p({'choices': [{'delta': {}, 'finish_reason': reason}]})[-1]
+                exc = r.exception
+                assert isinstance(exc, ResultBlocked)
+                self.assertIs(exc.reason, expected)
+
+            self.assertEqual(b.for_assistant(ChatMessage(type=ChatMessageType.developer, query='q')), {'role': 'system', 'content': 'q'})
+            self.assertRaises(ValueError, b.for_assistant, ChatMessage(type=ChatMessageType.tool, query='q'))
+            d = b.structured_output_data('q', ExampleBookInfo, 'be brief', model)
+            self.assertEqual(d['guided_json']['type'], 'object')
+            self.assertIn('be brief', d['messages'][0]['content'])
+            self.assertIn('interface ExampleBookInfo', d['messages'][0]['content'])
+            self.assertNotIn('guided_json', b.structured_output_data('q', ExampleBookInfo, '', model, use_guided_json=False))
+
+            # models that reject guided decoding are queried again without it
+            calls = []
+            output = '{"title": "T", "authors": ["A"], "publication_year": null}'
+
+            def stream_chat(data: dict[str, Any], model: b.Model) -> Iterator[ChatResponse]:
+                calls.append('guided_json' in data)
+                if data.get('guided_json'):
+                    raise HTTPError(b.CHAT_URL, 400, 'Bad Request', Message(), None)
+                yield ChatResponse(content=output)
+                yield b.metadata_response(model.id)
+
+            with patch.object(b, 'stream_chat', stream_chat), patch.object(b, 'model_for_use_model', lambda use_model: model):
+                res = b.generate_structured_output('q', ExampleBookInfo)
+            self.assertIsNone(res.exception, res.error_details)
+            self.assertEqual(calls, [True, False])
+            self.assertEqual(res.data, ExampleBookInfo(title='T', authors=['A']))
+            self.assertEqual(res.model, model.id)
+
         def test_ai_grok_image_response_parsing(self) -> None:
             from calibre.ai.grok.backend import Model, parse_image_response
 
