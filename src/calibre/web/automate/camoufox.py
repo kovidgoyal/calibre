@@ -87,8 +87,8 @@ CLOSE_TIMEOUT = 20.0  # seconds to wait for the browser to exit before killing i
 # the tab it creates to never become ready, while asking again gets a new tab
 # as usual, see Browser.new_page(). Each normally takes well under a second, so
 # this is a long wait for either, but a short one compared to the time the
-# caller is willing to wait in all. A tab not ready by then is not given up on,
-# since on a slow machine it may just be slow, another is asked for alongside it.
+# caller is willing to wait in all. Neither is given up on by then, since on a
+# slow machine it may just be slow, another tab is asked for alongside it.
 NEW_PAGE_ATTEMPT_TIMEOUT = 15.0  # seconds
 PROFILE_REMOVE_TIMEOUT = 30.0  # seconds to keep trying to delete the profile directory, see remove_profile_dir()
 MAX_TRACKED_REQUESTS = 2048  # per page, bounds the memory used to map URLs to network requests
@@ -3748,7 +3748,7 @@ class Browser:
         self.new_pages: list[Page] = []
         # Tabs asked for by a Browser.newPage that was given up on, which the
         # browser created after all, and which are closed when they attach,
-        # see request_new_page()
+        # see new_page()
         self.abandoned_targets: set[str] = set()
         self.closing_abandoned: set[asyncio.Task[None]] = set()
         # Held for the whole of a mouse gesture, and by which task, see Mouse.gesture()
@@ -3915,41 +3915,66 @@ class Browser:
         than by being focused.
         """
         deadline = time.monotonic() + timeout
-        # A new tab has been seen, on Windows, to never become ready, while
-        # asking for another works, just as for a Browser.newPage that is never
-        # answered, see request_new_page(). But on a slow machine a new tab can
-        # also simply take longer than NEW_PAGE_ATTEMPT_TIMEOUT to become
-        # ready, and any other one asked for is just as slow, so a tab that is
-        # not ready in time is not given up on. Instead another is asked for
-        # alongside it, and whichever is ready first is used.
+        method = 'Browser.newPage'
+        # Browser.newPage has been seen, on Windows, to never be answered, and
+        # the tab it creates to never become ready, while asking for another
+        # works. But on a slow machine either can also simply take longer than
+        # NEW_PAGE_ATTEMPT_TIMEOUT, and anything else asked for is just as
+        # slow, so nothing is given up on before the deadline. Instead another
+        # tab is asked for alongside the ones still pending, and whichever is
+        # ready first is used, the rest being closed. Only one tab is asked for
+        # per NEW_PAGE_ATTEMPT_TIMEOUT, so that a browser that is merely slow is
+        # not flooded with requests, which only makes it slower still.
+        requests: set[asyncio.Future[dict[str, Any]]] = set()
         candidates: set[asyncio.Task[Page]] = set()
         ready: list[Page] = []
         attempt = 0
+        next_attempt = 0.0
         err: TimeoutExceeded | None = None
         try:
             while not ready:
-                if (remaining := deadline - time.monotonic()) <= 0:
-                    raise TimeoutExceeded(f'The new tab was not ready within {timeout} seconds, after {attempt} attempts' + (f': {err}' if err else ''))
-                if attempt:
-                    debug(f'No new tab is ready after {attempt} attempts, asking for another')
-                attempt += 1
-                candidates.add(asyncio.ensure_future(self.new_page_candidate(deadline)))
-                done, _ = await asyncio.wait(candidates, timeout=min(remaining, NEW_PAGE_ATTEMPT_TIMEOUT), return_when=asyncio.FIRST_COMPLETED)
-                candidates -= done
+                if (now := time.monotonic()) >= deadline:
+                    detail = str(err) if err else (f'{method} was not answered' if requests else '')
+                    raise TimeoutExceeded(f'The new tab was not ready within {timeout} seconds, after {attempt} attempts' + (f': {detail}' if detail else ''))
+                if now >= next_attempt or not (requests or candidates):
+                    if attempt:
+                        debug(f'No new tab is ready after {attempt} attempts, asking for another')
+                    attempt += 1
+                    next_attempt = now + NEW_PAGE_ATTEMPT_TIMEOUT
+                    requests.add(self.connection.request(method, {'browserContextId': self.browser_context_id})[1])
+                pending: set[asyncio.Future[Any]] = set(requests) | set(candidates)
+                done, _ = await asyncio.wait(pending, timeout=min(deadline, next_attempt) - now, return_when=asyncio.FIRST_COMPLETED)
                 failure: BaseException | None = None
-                for task in done:
-                    if (e := task.exception()) is None:
-                        ready.append(task.result())
-                    elif isinstance(e, TimeoutExceeded):
-                        err = e
+                for future in done:
+                    if future in requests:
+                        requests.discard(future)
+                        if (e := future.exception()) is not None:
+                            failure = e
+                            continue
+                        try:
+                            target_id = self.connection.result_of(method, future.result())['targetId']
+                        except ProtocolError as e:
+                            failure = e
+                            continue
+                        candidates.add(asyncio.ensure_future(self.new_page_candidate(target_id, deadline)))
                     else:
-                        failure = e
+                        candidates.discard(future)
+                        if (e := future.exception()) is None:
+                            ready.append(future.result())
+                        elif isinstance(e, TimeoutExceeded):
+                            err = e
+                        else:
+                            failure = e
                 if failure is not None:
                     raise failure
             page = ready.pop(0)
         finally:
-            # Each candidate closes its tab when cancelled, as is any other
-            # that became ready but is not wanted
+            # A request still unanswered can be answered later, so the tab it
+            # creates then is closed, rather than being left open for a popup
+            # of some other tab. Each candidate closes its tab when cancelled,
+            # as is any other that became ready but is not wanted.
+            for reply in requests:
+                reply.add_done_callback(self.abandon_new_page)
             for task in candidates:
                 task.cancel()
             if candidates:
@@ -3960,9 +3985,8 @@ class Browser:
             await page.open(url, wait=wait, timeout=timeout)
         return page
 
-    async def new_page_candidate(self, deadline: float) -> Page:
-        """A new tab, ready for use by deadline, closed if it is not."""
-        target_id = (await self.request_new_page(max(0.0, deadline - time.monotonic())))['targetId']
+    async def new_page_candidate(self, target_id: str, deadline: float) -> Page:
+        """The new tab target_id, ready for use by deadline, closed if it is not."""
         try:
             page = await self.attached_page(target_id, max(0.0, deadline - time.monotonic()))
             await page.wait_until_ready(max(0.0, deadline - time.monotonic()))
@@ -3970,39 +3994,6 @@ class Browser:
             self.abandon_target(target_id)
             raise
         return page
-
-    async def request_new_page(self, timeout: float) -> dict[str, Any]:
-        """Ask the browser for a new tab, asking again if it does not answer.
-
-        Browser.newPage has been seen, on Windows, to never be answered, while
-        asking again works. A request that is given up on can still be answered
-        later, so the tab it creates then is closed, rather than being left
-        open for a popup of some other tab, see abandon_new_page().
-        """
-        method = 'Browser.newPage'
-        deadline = time.monotonic() + timeout
-        attempt = 0
-        while True:
-            attempt += 1
-            remaining = max(0.0, deadline - time.monotonic())
-            wait = min(remaining, NEW_PAGE_ATTEMPT_TIMEOUT)
-            _, reply = self.connection.request(method, {'browserContextId': self.browser_context_id})
-            try:
-                async with asyncio.timeout(wait):
-                    # Shielded so that the reply is still received after the
-                    # wait for it ends, see abandon_new_page()
-                    message = await asyncio.shield(reply)
-            except TimeoutError:
-                reply.add_done_callback(self.abandon_new_page)
-                if wait >= remaining:
-                    raise TimeoutExceeded(f'{method} did not complete in {timeout} seconds, after {attempt} attempts')
-                debug(f'{method} did not complete in {wait} seconds, asking again')
-                continue
-            except BaseException:
-                # Cancelled, which does not stop the browser creating the tab
-                reply.add_done_callback(self.abandon_new_page)
-                raise
-            return self.connection.result_of(method, message)
 
     async def attached_page(self, target_id: str, timeout: float) -> Page:
         """The page for the tab target_id, once the browser has attached to it."""

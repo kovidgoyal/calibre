@@ -1582,7 +1582,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
         self.run_shared(check)
 
     def test_new_page_not_answered(self) -> None:
-        "A Browser.newPage that is not answered in time is asked again, and the tab it creates late is closed"
+        "A Browser.newPage that is not answered in time is asked again, and whichever of the tabs created is not used is closed"
 
         async def check(browser: camoufox.Browser) -> None:
             connection = browser.connection
@@ -1681,33 +1681,51 @@ class TestCamoufoxBrowser(unittest.TestCase):
             handle_event = camoufox.Page.handle_event
             loop = asyncio.get_running_loop()
             before = set(browser.open_pages)
-
-            def delay_ready(page: camoufox.Page, method: str, params: dict[str, Any]) -> None:
-                # Every tab is slow, as on an overloaded machine, so asking
-                # for another never gets one that is ready sooner
-                if method == 'Page.ready':
-                    loop.call_later(1, handle_event, page, method, params)
-                    return
-                handle_event(page, method, params)
-
             connection = browser.connection
             real_request = connection.request
             replies: list[asyncio.Future[dict[str, Any]]] = []
+            held: list[tuple[camoufox.Page, str, dict[str, Any]]] = []
+
+            def first_target() -> str:
+                # The first tab becomes ready only once another has been
+                # asked for, and no later one ever does, so the new tab can
+                # only be had by waiting on the first beyond the time an
+                # attempt allows. This depends on the order of events rather
+                # than on how fast the machine is.
+                if len(replies) < 2 or not replies[0].done() or replies[0].cancelled() or replies[0].exception() is not None:
+                    return ''
+                return str((replies[0].result().get('result') or {}).get('targetId') or '')
+
+            def release() -> None:
+                if target := first_target():
+                    for item in [h for h in held if h[0].target_id == target]:
+                        held.remove(item)
+                        loop.call_soon(handle_event, *item)
+
+            def delay_ready(page: camoufox.Page, method: str, params: dict[str, Any]) -> None:
+                if method == 'Page.ready':
+                    held.append((page, method, params))
+                    release()
+                    return
+                handle_event(page, method, params)
 
             def request(method: str, params: Mapping[str, Any] | None = None, session_id: str = '') -> tuple[int, asyncio.Future[dict[str, Any]]]:
                 message_id, reply = real_request(method, params, session_id)
                 if method == 'Browser.newPage':
                     replies.append(reply)
+                    reply.add_done_callback(lambda _: release())
+                    release()
                 return message_id, reply
 
             with (
-                patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.4),
+                patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.2),
                 patch.object(camoufox.Page, 'handle_event', delay_ready),
                 patch.object(connection, 'request', request),
             ):
                 page = await browser.new_page(timeout=30)
             self.assertFalse(page.closed)
             self.assertGreaterEqual(len(replies), 2)
+            self.assertEqual(page.target_id, first_target())
             # Any other tab asked for is closed, one whose request was still
             # unanswered only once the answer arrives
             await asyncio.wait_for(asyncio.gather(*replies), 30)
