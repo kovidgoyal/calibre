@@ -706,9 +706,9 @@ def find_tests() -> TestSuite:
 
             r = p({'id': 'c1', 'choices': [{'delta': {'role': 'assistant', 'content': 'Hello', 'reasoning_content': 'Think'}, 'finish_reason': None}]})[0]
             self.assertEqual((r.content, r.reasoning, r.id, r.model), ('Hello', 'Think', 'c1', model.id))
-            r = p({'model': 'm2', 'choices': [{'delta': {}, 'finish_reason': 'stop'}], 'usage': {'total_tokens': 3}})[-1]
+            r = p({'model': 'private/' + model.id, 'choices': [{'delta': {}, 'finish_reason': 'stop'}], 'usage': {'total_tokens': 3}})[-1]
             self.assertTrue(r.has_metadata)
-            self.assertEqual((r.model, r.cost, r.currency, r.provider), ('m2', 0, '', 'NVIDIA'))
+            self.assertEqual((r.model, r.cost, r.currency, r.provider), (model.id, 0, '', 'NVIDIA'))
             for reason, expected in (('content_filter', ResultBlockReason.safety), ('length', ResultBlockReason.max_tokens)):
                 r = p({'choices': [{'delta': {}, 'finish_reason': reason}]})[-1]
                 exc = r.exception

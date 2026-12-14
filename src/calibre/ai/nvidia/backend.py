@@ -246,7 +246,11 @@ def as_chat_responses(d: dict[str, Any], model: Model) -> Iterator[ChatResponse]
                 yield ChatResponse(exception=ResultBlocked(ResultBlockReason.max_tokens), plugin_name=NvidiaAI.name)
                 return
     if d.get('usage'):
-        yield metadata_response(d.get('model') or model.id, rid)
+        # The model reported in responses can be an internal alias, such as
+        # private/nvidia/nemotron-3.5-super-120b-a12b for
+        # nvidia/nemotron-3.5-super-vl-120b-a12b, so report the requested
+        # model, which is also used for subsequent queries in a conversation.
+        yield metadata_response(model.id, rid)
 
 
 def metadata_response(model_id: str, rid: str = '') -> ChatResponse:
