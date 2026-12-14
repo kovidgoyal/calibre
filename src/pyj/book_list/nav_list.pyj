@@ -4,6 +4,7 @@ from __python__ import hash_literals
 
 from elementmaker import E
 from gettext import gettext as _
+from gettext import ngettext
 
 from ajax import ajax
 from book_list.globals import get_session_data
@@ -757,7 +758,7 @@ def create_nav_list_panel(container_id):
         rating_s = None
         if show_count and count is not None and str(count).strip() != '':
             n = int(count)
-            count_s = _('{} books').format(n)
+            count_s = ngettext('{} book', '{} books', n).format(n)
         if show_rating and avg_rating is not None and str(avg_rating).strip() != '':
             info = parse_rating_from_api(avg_rating)
             if info and info.value > 0:
