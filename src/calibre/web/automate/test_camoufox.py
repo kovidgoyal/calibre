@@ -1674,6 +1674,51 @@ class TestCamoufoxBrowser(unittest.TestCase):
 
         self.run_shared(check)
 
+    def test_new_page_slow_to_be_ready(self) -> None:
+        "A new tab slower to become ready than an attempt allows is still used, rather than given up on"
+
+        async def check(browser: camoufox.Browser) -> None:
+            handle_event = camoufox.Page.handle_event
+            loop = asyncio.get_running_loop()
+            before = set(browser.open_pages)
+
+            def delay_ready(page: camoufox.Page, method: str, params: dict[str, Any]) -> None:
+                # Every tab is slow, as on an overloaded machine, so asking
+                # for another never gets one that is ready sooner
+                if method == 'Page.ready':
+                    loop.call_later(1, handle_event, page, method, params)
+                    return
+                handle_event(page, method, params)
+
+            connection = browser.connection
+            real_request = connection.request
+            replies: list[asyncio.Future[dict[str, Any]]] = []
+
+            def request(method: str, params: Mapping[str, Any] | None = None, session_id: str = '') -> tuple[int, asyncio.Future[dict[str, Any]]]:
+                message_id, reply = real_request(method, params, session_id)
+                if method == 'Browser.newPage':
+                    replies.append(reply)
+                return message_id, reply
+
+            with (
+                patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.4),
+                patch.object(camoufox.Page, 'handle_event', delay_ready),
+                patch.object(connection, 'request', request),
+            ):
+                page = await browser.new_page(timeout=30)
+            self.assertFalse(page.closed)
+            self.assertGreaterEqual(len(replies), 2)
+            # Any other tab asked for is closed, one whose request was still
+            # unanswered only once the answer arrives
+            await asyncio.wait_for(asyncio.gather(*replies), 30)
+            await asyncio.wait_for(asyncio.gather(*browser.closing_abandoned), 30)
+            self.assertEqual(set(browser.open_pages) - before, {page})
+            self.assertEqual(await browser.popup_pages(), ())
+            self.assertEqual(await page.evaluate('1 + 1'), 2)
+            await page.close()
+
+        self.run_shared(check)
+
     def test_javascript_errors(self) -> None:
         async def check(browser: camoufox.Browser) -> None:
             page = browser.page
