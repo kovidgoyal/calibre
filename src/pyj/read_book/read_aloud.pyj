@@ -47,6 +47,8 @@ class ReadAloud:
     def __init__(self, view):
         self.view = view
         self._state = HIDDEN
+        self.pending_click = self.drag_start = self.last_mark = None
+        self.selecting = self.resume_after_selection = False
         self.waiting_for_configure = False
         # When the sleep timer is set, the time (from Date.now()) at which to pause
         self.sleep_timer_deadline = 0
@@ -71,6 +73,11 @@ class ReadAloud:
             f'#{self.bar_id} button:focus-visible' + '{ outline: 2px solid ' + get_color('link-foreground') + '; outline-offset: 2px }\n\n',
         ))
         container.addEventListener('keydown', self.on_keydown, {'passive': False})
+        if ui_operations.toggle_lookup:
+            container.addEventListener('pointerdown', self.pointer_down)
+            container.addEventListener('pointermove', self.pointer_move)
+            container.addEventListener('pointerup', self.pointer_up)
+            container.addEventListener('pointercancel', self.pointer_up)
         container.addEventListener('click', self.container_clicked, {'passive': False})
         container.addEventListener('contextmenu', self.toggle, {'passive': False})
 
@@ -99,6 +106,11 @@ class ReadAloud:
     def hide(self):
         if self.state is not HIDDEN:
             self.cancel_sleep_timer()
+            self.cancel_click()
+            if self.drag_start and self.selecting:
+                self.send_message('select', pos=self.drag_start, start=self.drag_start, dragging=False)
+            self.drag_start = self.last_mark = None
+            self.selecting = self.resume_after_selection = False
             ui_operations.tts('stop')
             self.state = HIDDEN
             self.container.style.display = 'none'
@@ -250,6 +262,8 @@ class ReadAloud:
         self.cancel_sleep_timer()
         # Also needed when playing, as speech may have just ended, with the
         # event to move on to the next section still to arrive
+        self.cancel_click()
+        self.resume_after_selection = False
         self.sleep_timer_expired = True
         self.pause()
         self.build_bar()
@@ -336,17 +350,77 @@ class ReadAloud:
         elif self.state is PAUSED or self.state is STOPPED:
             self.play()
 
+    def cancel_click(self):
+        window.clearTimeout(self.pending_click)
+        self.pending_click = None
+
+    def pointer_down(self, ev):
+        if ev.pointerType is 'mouse' and ev.button is 0 and ev.target is self.container and not self.selecting:
+            self.drag_start = map_to_iframe_coords({'x': ev.clientX, 'y': ev.clientY}, get_margins())
+            self.container.setPointerCapture(ev.pointerId)
+
+    def pointer_move(self, ev):
+        if not self.drag_start:
+            return
+        pos = map_to_iframe_coords({'x': ev.clientX, 'y': ev.clientY}, get_margins())
+        if not self.selecting and Math.hypot(pos.x - self.drag_start.x, pos.y - self.drag_start.y) < 4:
+            return
+        self.select_text(pos, self.drag_start, True)
+
+    def pointer_up(self, ev):
+        if self.drag_start and self.selecting:
+            pos = map_to_iframe_coords({'x': ev.clientX, 'y': ev.clientY}, get_margins())
+            self.select_text(self.drag_start if ev.type is 'pointercancel' else pos, self.drag_start, False)
+        self.drag_start = None
+
+    def select_text(self, pos, start, dragging):
+        self.cancel_click()
+        if not self.selecting:
+            self.selecting = True
+            self.resume_after_selection = self.state is PLAYING
+            self.pause()
+        self.send_message('select', pos=pos, start=start, dragging=dragging)
+
+    def selection_cleared(self):
+        self.selecting = False
+        if self.last_mark is not None:
+            self.send_message('mark', num=self.last_mark)
+        if self.resume_after_selection:
+            self.resume_after_selection = False
+            self.play()
+
     def container_clicked(self, ev):
         if ev.button is not 0:
             return
         ev.stopPropagation(), ev.preventDefault()
-        self.sleep_timer_expired = False
-        margins = get_margins()
-        pos = {'x': ev.clientX, 'y': ev.clientY}
-        pos = map_to_iframe_coords(pos, margins)
-        self.send_message('play', pos=pos)
+        if self.selecting:
+            return
+        pos = map_to_iframe_coords({'x': ev.clientX, 'y': ev.clientY}, get_margins())
+
+        def seek():
+            self.pending_click = None
+            self.sleep_timer_expired = False
+            self.send_message('play', pos=pos)
+
+        if ev.pointerType is 'mouse' and ui_operations.toggle_lookup:
+            # Wait for a possible double click before changing the reading position.
+            if ev.detail is 2 and self.pending_click:
+                self.select_text(pos, None, False)
+            else:
+                self.cancel_click()
+                self.pending_click = window.setTimeout(seek, 400)
+        else:
+            seek()
 
     def on_keydown(self, ev):
+        if self.selecting and not self.view.selection_bar.is_visible:
+            if ev.key is 'Escape' or ev.key.toLowerCase() is 'l':
+                ev.stopPropagation(), ev.preventDefault()
+                if ev.key is 'Escape':
+                    self.view.selection_bar.clear_selection()
+                else:
+                    self.view.selection_bar.lookup()
+                return
         if ev.key is 'Tab' and not ev.ctrlKey and not ev.altKey and not ev.metaKey:
             # Move between the controls, wrapping around, so that focus stays
             # in Read aloud, which covers the book
@@ -384,14 +458,19 @@ class ReadAloud:
 
     def handle_tts_event(self, which, data):
         if which is 'mark':
-            self.send_message('mark', num=data)
+            self.last_mark = data
+            if not self.selecting:
+                self.send_message('mark', num=data)
             self.check_sleep_timer()
         elif which is 'begin' or which is 'resume':
             self.state = PLAYING
             # Speech started, so any configuring is over, the desktop viewer
             # resumes speech by itself after it
             self.waiting_for_configure = False
-            if self.sleep_timer_expired:
+            if self.selecting:
+                self.resume_after_selection = not self.sleep_timer_expired
+                self.pause()
+            elif self.sleep_timer_expired:
                 # The timer went off while speech was starting or while it was
                 # paused to change settings
                 self.sleep_timer_expired = False
@@ -416,6 +495,7 @@ class ReadAloud:
 
     def handle_message(self, msg):
         if msg.type is 'text-extracted':
+            self.last_mark = None
             if msg.pos:
                 # The user clicked on a word to read from there
                 self.sleep_timer_expired = False

@@ -97,7 +97,7 @@ from read_book.toc import find_anchor_before_range, toc_anchor_map_is_current, u
 from read_book.touch import create_handlers as create_touch_handlers
 from read_book.touch import reset_handlers as reset_touch_handlers
 from read_book.viewport import scroll_viewport
-from select import first_visible_word, is_start_closer_to_point, move_end_of_selection, selection_extents, word_at_point
+from select import caret_position_from_point, first_visible_word, is_start_closer_to_point, move_end_of_selection, selection_extents, word_at_point
 from utils import debounce, is_ios
 
 FORCE_FLOW_MODE = False
@@ -156,6 +156,7 @@ class IframeBoss:
         window.navigator.epubReadingSystem = EPUBReadingSystem()
         self.last_cfi = None
         self.last_toc_position = None
+        self.tts_dragging = False
         self.last_search_at = -1001
         self.reference_mode_enabled = False
         self.replace_history_on_next_cfi_update = True
@@ -643,7 +644,7 @@ class IframeBoss:
             self.onresize_stage2()
 
     def onselectionchange(self):
-        if not self.content_ready:
+        if not self.content_ready or self.tts_dragging:
             return
         sel = window.getSelection()
         text = ''
@@ -1131,7 +1132,25 @@ class IframeBoss:
             self.send_message('copy_text_to_clipboard', text=text, html=container.innerHTML)
 
     def tts_msg_received(self, data):
-        if data.type is 'mark':
+        if data.type is 'select':
+            self.tts_dragging = data.dragging
+            # A speech mark is treated as a search result and suppresses the selection bar.
+            self.last_search_at = -1001
+            sel = window.getSelection()
+            sel.removeAllRanges()
+            if data.start:
+                a = caret_position_from_point(data.start.x, data.start.y)
+                b = caret_position_from_point(data.pos.x, data.pos.y)
+                if a and b:
+                    sel.setBaseAndExtent(a.offsetNode, a.offset, b.offsetNode, b.offset)
+            else:
+                r = word_at_point(data.pos.x, data.pos.y)
+                if r:
+                    sel.addRange(r)
+            if not data.dragging and sel.isCollapsed:
+                # There may be no selectionchange if both endpoints missed the text.
+                self.onselectionchange()
+        elif data.type is 'mark':
             self.mark_word_being_spoken(data.num)
         elif data.type is 'play':
             if data.pos:

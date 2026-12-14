@@ -323,10 +323,10 @@ class View:
                         ),
                         right_margin,
                         self.book_scrollbar.create(),
-                        # selection bar overlay
-                        E.div(style='position: absolute; top:0; left:0; width: 100%; height: 100%; display:none;', id='book-selection-bar-overlay'),
                         # read aloud overlay
                         E.div(style='position: absolute; top:0; left:0; width: 100%; height: 100%; display:none;', id='book-read-aloud-overlay'),
+                        # selection bar overlay
+                        E.div(style='position: absolute; top:0; left:0; width: 100%; height: 100%; display:none;', id='book-selection-bar-overlay'),
                         E.div(style='position: absolute; top:0; left:0; width: 100%; height: 100%; display:none;', id='book-hints-overlay'),  # hints overlay
                         # search overlay
                         E.div(style='position: absolute; top:0; left:0; width: 100%; height:100%; display:none', id=SearchOverlay.CONTAINER_ID),
@@ -640,6 +640,8 @@ class View:
         if ui_operations.selection_changed:
             ui_operations.selection_changed(self.currently_showing.selection.text, self.currently_showing.selection.annot_id)
         self.selection_bar.update_position()
+        if data.empty and self.read_aloud.selecting:
+            self.read_aloud.selection_cleared()
 
     def new_bookmark(self):
         if ui_operations.new_bookmark:

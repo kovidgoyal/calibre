@@ -367,3 +367,44 @@ def read_aloud_sleep_timer_is_chosen_in_a_dialog_that_returns_focus():
         assert_equal(document.activeElement, document.getElementById('book-read-aloud-overlay'))
 
     with_sleep_timer(run)
+
+
+@test
+def read_aloud_selection_pauses_once_and_restores_the_speech_mark():
+    def run(ra, env):
+        ra.handle_tts_event('begin')
+        pos = {'x': 20, 'y': 40}
+        ra.select_text(pos, pos, True)
+        ra.handle_tts_event('pause')
+        # A late speech mark must not overwrite the user's selection
+        ra.handle_tts_event('mark', 12)
+        ra.select_text(pos, pos, False)
+        assert_equal(env.calls, ['pause', 'send:select', 'send:select'])
+        env.calls.length = 0
+        ra.selection_cleared()
+        assert_equal(env.calls, ['send:mark', 'resume'])
+        assert_equal(ra.state, PLAYING)
+
+    with_sleep_timer(run)
+
+
+@test
+def read_aloud_selection_respects_manual_pause_and_sleep_timer():
+    def run(ra, env):
+        ra.handle_tts_event('begin')
+        ra.pause()
+        env.calls.length = 0
+        ra.select_text({'x': 20, 'y': 40}, None, False)
+        ra.selection_cleared()
+        assert_equal(env.calls, ['send:select'])
+        assert_equal(ra.state, PAUSED)
+        ra.play()
+        ra.set_sleep_timer(15)
+        env.calls.length = 0
+        ra.select_text({'x': 20, 'y': 40}, None, False)
+        expire(ra, env)
+        ra.selection_cleared()
+        assert_equal(env.calls, ['pause', 'send:select'])
+        assert_equal(ra.state, PAUSED)
+
+    with_sleep_timer(run)

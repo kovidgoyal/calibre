@@ -169,6 +169,12 @@ operating system services for text-to-speech. You can change the backend and
 the voice being used by clicking the gear icon in the bar that is displayed
 while :guilabel:`Read aloud` is active.
 
+In the desktop viewer, double-click a word or drag over text to select it
+while reading aloud. Press :kbd:`L` to look up the selection. Press
+:kbd:`Esc` to clear it and resume reading from where you left off. If you
+had already paused reading, it stays paused. A single click still starts
+reading from the word you click.
+
 To have reading pause by itself after a while, for example when listening in
 bed, click the moon icon in the :guilabel:`Read aloud` bar and choose how long
 to read for. When the time is up, reading pauses and you can continue from
