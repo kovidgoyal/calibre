@@ -19,13 +19,15 @@ import sys
 import tempfile
 import time
 import traceback
-from collections.abc import Callable
 from contextlib import suppress
 from threading import Lock, Thread
-from typing import IO
+from typing import IO, TYPE_CHECKING
 
 from calibre.utils.filenames import atomic_rename
 from calibre.utils.shared_file import share_open
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 MAX_SIZE = 256 * 1024 * 1024
 # The cache is pruned to this fraction of MAX_SIZE, so it is not pruned again
