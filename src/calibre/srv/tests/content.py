@@ -21,6 +21,8 @@ from polyglot.binary import as_base64_bytes, from_hex_unicode
 if TYPE_CHECKING:
     from http.client import HTTPResponse
 
+    from qt.core import QImage
+
 
 def run_generated_cover_checks() -> list[str]:
     # Runs in a worker process, see ContentTest.test_generated_cover()
@@ -105,6 +107,12 @@ class ContentTest(LibraryBaseTest):
             self.ae(r.status, http.client.OK)
             self.ae(r.getheader('Content-Type'), 'image/jpeg')
             self.ae(identify(data)[0], 'jpeg')
+            # Generated covers depend on preferences, so are not immutable
+            conn.request('GET', '/get/thumb/3?sz=100&v=1')
+            r = conn.getresponse()
+            r.read()
+            self.ae(r.status, http.client.OK)
+            self.assertIsNone(r.getheader('Cache-Control'))
 
     def test_get(self) -> None:  # {{{
         "Test /get"
@@ -299,6 +307,123 @@ class ContentTest(LibraryBaseTest):
                 return ans
 
             self.ae(without_pages(zlib.decompress(raw, 16 + zlib.MAX_WBITS)), without_pages(data))
+
+    # }}}
+
+    def test_thumbnail_disk_cache(self) -> None:  # {{{
+        "Test the cache of thumbnails that is kept across server restarts"
+        from unittest.mock import patch
+
+        from calibre.ptempfile import TemporaryDirectory
+        from calibre.srv import content, thumbnail_cache
+        from calibre.srv.content import IMMUTABLE_CACHE_CONTROL
+        from calibre.srv.thumbnail_cache import ThumbnailDiskCache
+        from calibre.utils.config_base import tweaks
+
+        with self.create_server() as server, TemporaryDirectory() as tdir:
+            ctx = server.handler.router.ctx
+            db = ctx.library_broker.get(None)
+            conn = server.connect()
+            errors: list[str] = []
+
+            def use_cache(location: str) -> None:
+                # No automatic pruning, which would run in another thread
+                ctx.thumbnail_cache = ThumbnailDiskCache(location, log=lambda *a: errors.append(' '.join(map(str, a))), auto_prune=False)
+
+            def get(q: str = 'sz=100', what: str = 'thumb') -> tuple[HTTPResponse, bytes]:
+                conn.request('GET', f'/get/{what}/1?{q}')
+                r = conn.getresponse()
+                data = r.read()
+                self.ae(r.status, http.client.OK)
+                return r, data
+
+            scaled: list[bool] = []
+            scale_image = content.scale_image
+
+            def counting_scale_image(data: QImage | bytes, width: float, height: float, compression_quality: int) -> tuple[int, int, bytes]:
+                scaled.append(True)
+                return scale_image(data, width=width, height=height, compression_quality=compression_quality)
+
+            def used_cache(q: str = 'sz=100') -> str | None:
+                del scaled[:]
+                r, data = get(q)
+                self.ae(identify(data)[0], 'jpeg')
+                ans = r.getheader('Used-Cache')
+                self.ae(bool(scaled), ans == 'no')
+                return ans
+
+            with patch.object(content, 'scale_image', counting_scale_image):
+                use_cache(tdir)
+                r, data = get()
+                self.ae(r.getheader('Used-Cache'), 'no')
+                self.ae(identify(data), ('jpeg', 100, 100))
+                path = from_hex_unicode(r.getheader('Tempfile'))
+                self.assertTrue(path.startswith(tdir))
+                self.ae(used_cache(), 'yes')
+                self.assertIsNone(r.getheader('Cache-Control'))
+                # Kept across restarts
+                use_cache(tdir)
+                r, cached = get()
+                self.ae((r.getheader('Used-Cache'), cached), ('yes', data))
+                # A truncated entry, from a power loss before it was flushed, is not used
+                with open(path, 'r+b') as f:
+                    f.truncate(len(data) // 2)
+                self.ae(used_cache(), 'no')
+                self.ae(used_cache(), 'yes')
+                # A failed write leaves nothing behind and the thumbnail is still served
+                with patch.object(thumbnail_cache, 'atomic_rename', side_effect=OSError('test')):
+                    self.ae(used_cache('sz=90'), 'no')
+                self.ae([f for f in os.listdir(os.path.dirname(path)) if f.startswith('_')], [])
+                errors.clear()
+
+                # Entries are not used once their inputs change
+                self.ae(used_cache('sz=100&fill=1'), 'no')
+                q = tweaks['content_server_thumbnail_compression_quality']
+                tweaks['content_server_thumbnail_compression_quality'] = q - 10
+                try:
+                    self.ae(used_cache(), 'no')
+                finally:
+                    tweaks['content_server_thumbnail_compression_quality'] = q
+                self.ae(used_cache(), 'yes')
+                cpath = db.format_abspath(1, '__COVER_INTERNAL__')
+                t = os.path.getmtime(cpath) - 10
+                os.utime(cpath, (t, t))
+                self.ae(used_cache(), 'no')
+                # The cover may change without its mtime changing on filesystems with a coarse mtime resolution
+                db.set_field('title', {1: 'changed title'})
+                self.ae(used_cache(), 'no')
+
+                # Versioned URLs of covers are immutable
+                r, data = get('sz=100&v=1')
+                self.ae(r.getheader('Cache-Control'), IMMUTABLE_CACHE_CONTROL)
+                r, data = get('v=1', what='cover')
+                self.ae(r.getheader('Cache-Control'), IMMUTABLE_CACHE_CONTROL)
+
+                # A cache that cannot be used falls back to the temporary folder
+                # of the server, without scaling the cover for every request
+                self.ae(errors, [])
+                use_cache(os.path.join(path, 'not-a-dir'))
+                self.ae(used_cache('sz=99'), 'no')
+                self.ae(used_cache('sz=98'), 'no')
+                self.ae(used_cache('sz=98'), 'yes')
+                self.ae(len(errors), 1)
+
+            # Pruning removes the least recently used entries and temporary files of killed servers
+            cache = ThumbnailDiskCache(os.path.join(tdir, 'prune'), max_size=100, auto_prune=False)
+            paths = [cache.path_for((i,)) for i in range(4)]
+            for i, p in enumerate(paths):
+                f = cache.put(p, b'x' * 30)
+                assert f is not None
+                f.close()
+                os.utime(p, (i, i))
+            temp = os.path.join(os.path.dirname(paths[0]), '_x.tmp')
+            open(temp, 'wb').close()
+            cache.prune(now=10)
+            # 120 bytes are pruned to at most 80% of max_size, oldest first
+            self.ae([os.path.exists(p) for p in paths], [False, False, True, True])
+            self.assertTrue(os.path.exists(temp))
+            cache.prune(now=time.time() + 2 * 60 * 60)
+            self.assertFalse(os.path.exists(temp))
 
     # }}}
 

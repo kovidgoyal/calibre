@@ -2,15 +2,18 @@
 # License: GPLv3 Copyright: 2015, Kovid Goyal <kovid at kovidgoyal.net>
 
 import json
+import os
 from functools import partial
 from importlib import import_module
 from threading import Lock
 from typing import TYPE_CHECKING, Literal, Protocol, overload
 
+from calibre.constants import cache_dir
 from calibre.srv.auth import AuthController
 from calibre.srv.errors import HTTPForbidden
 from calibre.srv.library_broker import LibraryBroker, path_for_db
 from calibre.srv.routes import Router
+from calibre.srv.thumbnail_cache import ThumbnailDiskCache, log_to_stderr
 from calibre.srv.users import UserManager
 from calibre.utils.date import utcnow
 from calibre.utils.search_query_parser import ParseException
@@ -57,6 +60,16 @@ class Context:
         self.ignored_fields = frozenset(filter(None, (x.strip() for x in (opts.ignored_fields or '').split(','))))
         self.displayed_fields = frozenset(filter(None, (x.strip() for x in (opts.displayed_fields or '').split(','))))
         self._notify_changes = notify_changes
+        # Tests that need it set their own location, so as not to use the cache of the user
+        self.thumbnail_cache: ThumbnailDiskCache | None = None
+        if not testing:
+            self.thumbnail_cache = ThumbnailDiskCache(os.path.join(cache_dir(), 'srv-thumbnails'), log=self.log_error)
+
+    def log_error(self, *args: object) -> None:
+        if self.log is None:
+            log_to_stderr(*args)
+        else:
+            self.log.error(*args)
 
     def notify_changes(self, library_path: str, change_event: ChangeEvent) -> None:
         if self._notify_changes is not None:

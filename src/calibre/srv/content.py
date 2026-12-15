@@ -15,7 +15,7 @@ from typing import IO, TYPE_CHECKING, cast
 from urllib.parse import quote
 
 from calibre import fit_image, guess_type, sanitize_file_name
-from calibre.constants import config_dir, iswindows
+from calibre.constants import __version__, config_dir, iswindows
 from calibre.customize.ui import apply_null_metadata
 from calibre.db.constants import DATA_DIR_NAME, DATA_FILE_PATTERN, RESOURCE_URL_SCHEME
 from calibre.db.errors import NoSuchFormat
@@ -53,7 +53,23 @@ if TYPE_CHECKING:
 plugboard_content_server_value = 'content_server'
 plugboard_content_server_formats = ['epub', 'mobi', 'azw3', 'pdf']
 update_metadata_in_fmts = frozenset(plugboard_content_server_formats)
-lock = Lock()
+# Cached files are created under a lock for their path, so that each is
+# created only once, while unrelated files are created concurrently. A fixed
+# set of locks is used rather than one per path, a collision merely makes
+# unrelated files wait.
+path_locks = tuple(Lock() for i in range(64))
+# Generating covers and setting metadata in files use global state that is not
+# thread safe
+generate_cover_lock = Lock()
+set_metadata_lock = Lock()
+rename_counter_lock = Lock()
+# Versioned URLs change when the cover does, see cover_version() in library_data.pyj
+IMMUTABLE_CACHE_CONTROL = 'private, max-age=31536000, immutable'
+
+
+def lock_for_path(path: str) -> Lock:
+    return path_locks[hash(path) % len(path_locks)]
+
 
 # Get book formats/cover as a cached filesystem file {{{
 
@@ -109,7 +125,7 @@ def create_file_copy(
             return os.path.getmtime(fname)
 
     mt = mtime if isinstance(mtime, (int, float)) else timestampfromdt(mtime)
-    with lock:
+    with lock_for_path(fname):
         previous_mtime = safe_mtime()
         if previous_mtime is None or previous_mtime < mt:
             if previous_mtime is not None:
@@ -119,8 +135,9 @@ def create_file_copy(
                 if iswindows:
                     # On windows in order to re-use bname, we have to rename it
                     # before deleting it
-                    rename_counter += 1
-                    dname = os.path.join(base, f'_{rename_counter:x}')
+                    with rename_counter_lock:
+                        rename_counter += 1
+                        dname = os.path.join(base, f'_{rename_counter:x}')
                     atomic_rename(fname, dname)
                     os.remove(dname)
                 else:
@@ -146,14 +163,15 @@ def create_file_copy(
 
 def write_generated_cover(db: Cache, book_id: int, width: int | None, height: int | None, destf: IO[bytes]) -> None:
     mi = db.get_metadata(book_id)
-    set_use_roman(get_use_roman())
-    if height is None:
-        prefs = cprefs
-    else:
-        ratio = height / float(cprefs['cover_height'])
-        prefs = override_prefs(cprefs)
-        scale_cover(prefs, ratio)
-    cdata = generate_cover(mi, prefs=prefs)
+    with generate_cover_lock:
+        set_use_roman(get_use_roman())
+        if height is None:
+            prefs = cprefs
+        else:
+            ratio = height / float(cprefs['cover_height'])
+            prefs = override_prefs(cprefs)
+            scale_cover(prefs, ratio)
+        cdata = generate_cover(mi, prefs=prefs)
     destf.write(cdata)
 
 
@@ -186,31 +204,54 @@ def cover(
     mtime = db.cover_last_modified(book_id)
     if mtime is None:
         return generated_cover(ctx, rd, library_id, db, book_id, width, height)
+    if rd.query.get('v'):
+        # Generated covers are not immutable as they depend on preferences
+        rd.outheaders['Cache-Control'] = IMMUTABLE_CACHE_CONTROL
     prefix = 'cover'
     if width is None or height is None:  # callers specify either both or neither
+        return create_file_copy(ctx, rd, prefix, library_id, book_id, 'jpg', mtime, partial(db.copy_cover_to, book_id))
 
-        def copy_func(dest: IO[bytes]) -> None:
-            db.copy_cover_to(book_id, dest)
+    prefix += f'-{width}x{height}'
+    if fill:
+        prefix += '-fill'
+    quality = min(99, max(50, tweaks['content_server_thumbnail_compression_quality']))
 
-    else:
-        prefix += f'-{width}x{height}'
+    def thumbnail() -> bytes:
+        buf = BytesIO()
+        db.copy_cover_to(book_id, buf)
+        img, w, h = buf.getvalue(), width, height
         if fill:
-            prefix += '-fill'
+            # Scale so the image covers the box rather than fits inside
+            # it, for clients that display it with object-fit: cover
+            img = image_from_data(img)
+            w, h = fill_box(img.width(), img.height(), width, height)
+        return scale_image(img, width=w, height=h, compression_quality=quality)[-1]
 
-        def copy_func(dest: IO[bytes]) -> None:
-            buf = BytesIO()
-            db.copy_cover_to(book_id, buf)
-            quality = min(99, max(50, tweaks['content_server_thumbnail_compression_quality']))
-            img, w, h = buf.getvalue(), width, height
-            if fill:
-                # Scale so the image covers the box rather than fits inside
-                # it, for clients that display it with object-fit: cover
-                img = image_from_data(img)
-                w, h = fill_box(img.width(), img.height(), width, height)
-            data = scale_image(img, width=w, height=h, compression_quality=quality)[-1]
-            dest.write(data)
-
-    return create_file_copy(ctx, rd, prefix, library_id, book_id, 'jpg', mtime, copy_func)
+    disk_cache = ctx.thumbnail_cache
+    if disk_cache is None or not disk_cache.usable:
+        return create_file_copy(ctx, rd, prefix, library_id, book_id, 'jpg', mtime, lambda dest: dest.write(thumbnail()))
+    mt = timestampfromdt(mtime)
+    # Everything the thumbnail depends on. The calibre version as the scaling
+    # code can change. The last modified time of the book changes with the
+    # cover, unlike the mtime of the cover file on filesystems with a coarse
+    # mtime resolution.
+    last_modified = timestampfromdt(cast('datetime', db.field_for('last_modified', book_id)))
+    path = disk_cache.path_for((__version__, db.library_id, book_id, mt, last_modified, width, height, fill, quality))
+    data = b''
+    used_cache = 'yes'
+    with lock_for_path(path):
+        ans = disk_cache.get(path)
+        if ans is None:
+            used_cache = 'no'
+            data = thumbnail()
+            ans = disk_cache.put(path, data)
+    if ans is None:
+        # Fall back to the cache in the temporary folder of this server
+        return create_file_copy(ctx, rd, prefix, library_id, book_id, 'jpg', mtime, lambda dest: dest.write(data))
+    if ctx.testing:
+        rd.outheaders['Used-Cache'] = used_cache
+        rd.outheaders['Tempfile'] = as_hex_unicode(path)
+    return rd.filesystem_file_with_custom_etag(ans, prefix, library_id, book_id, mt, '')
 
 
 def fname_for_content_disposition(fname: str, as_encoded_unicode: bool = False) -> str:
@@ -307,7 +348,7 @@ def book_fmt(ctx: Context, rd: RequestData, library_id: str, db: Cache, book_id:
                 cdata = db.cover(book_id)
                 if cdata:
                     mi.cover_data = ('jpeg', cdata)
-            with apply_null_metadata:
+            with set_metadata_lock, apply_null_metadata:
                 set_metadata(dest, mi, fmt)
             dest.seek(0)
 
@@ -390,8 +431,8 @@ def icon(ctx: Context, rd: RequestData, which: str) -> IO[bytes]:
             return share_open(path, 'rb')
         except OSError:
             raise HTTPNotFound()
-    with lock:
-        cached = os.path.join(rd.tdir, 'icons', f'{sz}-{which}.png')
+    cached = os.path.join(rd.tdir, 'icons', f'{sz}-{which}.png')
+    with lock_for_path(cached):
         try:
             return share_open(cached, 'rb')
         except OSError:
