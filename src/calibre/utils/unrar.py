@@ -105,16 +105,6 @@ def extract_members(path_or_stream: str | bytes | IO[bytes], callback: Callable[
         extract_members(make_long_path_useable(path), callback)
 
 
-def extract_first_alphabetically(stream: str | bytes | IO[bytes]) -> tuple[str, bytes] | None:
-    from calibre.libunzip import sort_key
-
-    names_ = sorted(
-        (x for x in names(stream) if os.path.splitext(x)[1][1:].lower() in {'png', 'jpg', 'jpeg', 'gif', 'webp'}),
-        key=sort_key,
-    )
-    return extract_member(stream, name=names_[0], match=None)
-
-
 def extract_cover_image(stream: str | bytes | IO[bytes]) -> tuple[str, bytes] | None:
     from calibre.libunzip import name_ok, sort_key
 

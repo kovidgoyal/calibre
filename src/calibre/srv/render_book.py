@@ -62,8 +62,6 @@ if TYPE_CHECKING:
 
 RENDER_VERSION = 1
 
-BLANK_JPEG = b'\xff\xd8\xff\xdb\x00C\x00\x03\x02\x02\x02\x02\x02\x03\x02\x02\x02\x03\x03\x03\x03\x04\x06\x04\x04\x04\x04\x04\x08\x06\x06\x05\x06\t\x08\n\n\t\x08\t\t\n\x0c\x0f\x0c\n\x0b\x0e\x0b\t\t\r\x11\r\x0e\x0f\x10\x10\x11\x10\n\x0c\x12\x13\x12\x10\x13\x0f\x10\x10\x10\xff\xc9\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xcc\x00\x06\x00\x10\x10\x05\xff\xda\x00\x08\x01\x01\x00\x00?\x00\xd2\xcf \xff\xd9'  # ruff: ignore[line-too-long]
-
 
 class Spineless(ValueError):
     pass
@@ -129,14 +127,6 @@ def check_for_maths(root: etree._Element) -> bool:
     for x in root.iterdescendants('{*}math'):
         return True
     return any(s.get('type') == 'text/x-mathjax-config' for s in root.iterdescendants(XHTML('script')))
-
-
-def has_ancestor(elem: etree._Element | None, q: etree._Element) -> bool:
-    while elem is not None:
-        elem = elem.getparent()
-        if elem is q:
-            return True
-    return False
 
 
 def anchor_map(root: etree._Element) -> list[str]:
@@ -234,14 +224,6 @@ def create_cover_page(container: ContainerBase, input_fmt: str, is_comic: bool, 
     body.cover-fill img { object-fit: fill; }
     </style></head><body><img src="%s"/></body></html>
     '''
-
-    def generic_cover() -> bytes:
-        if book_metadata is not None:
-            from calibre.ebooks.covers import create_cover
-
-            mi = book_metadata
-            return create_cover(mi.title, mi.authors, mi.series, mi.series_index)
-        return BLANK_JPEG
 
     if input_fmt == 'epub':
         titlepage_name, raster_cover_name = find_epub_cover(container)

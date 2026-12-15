@@ -42,10 +42,6 @@ if TYPE_CHECKING:
 setattr(optparse, '_', _)
 
 
-def check_config_write_access() -> bool:
-    return os.access(config_dir, os.W_OK) and os.access(config_dir, os.X_OK)
-
-
 class CustomHelpFormatter(optparse.IndentedHelpFormatter):
     def format_usage(self, usage: str) -> str:
         from calibre.utils.terminal import colored
@@ -176,18 +172,6 @@ class OptionParser(optparse.OptionParser):
         for group in groups:
             g = self.add_option_group(group.title)
             merge_options(group.option_list, g)
-
-    def subsume(self, group_name: str, msg: str = '') -> None:
-        """
-        Move all existing options into a subgroup named
-        C{group_name} with description C{msg}.
-        """
-        opts = [opt for opt in self.options_iter() if opt.get_opt_string() not in ('--version', '--help')]
-        self.option_groups = []
-        subgroup = self.add_option_group(group_name, msg)
-        for opt in opts:
-            self.remove_option(opt.get_opt_string())
-            subgroup.add_option(opt)
 
     def options_iter(self) -> Iterator[optparse.Option]:
         for opt in self.option_list:

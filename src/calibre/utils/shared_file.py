@@ -2,11 +2,9 @@
 # License: GPLv3 Copyright: 2015, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
-import sys
 from typing import IO, TYPE_CHECKING, Any
 
 from calibre.constants import iswindows
-from polyglot.builtins import reraise
 
 if TYPE_CHECKING:
     import unittest
@@ -97,9 +95,6 @@ if iswindows:
 
 else:
     share_open = open
-
-    def raise_winerror(x: object) -> None:
-        reraise(NotImplementedError, None, sys.exc_info()[2])
 
 
 def find_tests() -> unittest.TestSuite:

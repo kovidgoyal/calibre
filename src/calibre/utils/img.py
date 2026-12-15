@@ -11,7 +11,7 @@ from io import BytesIO
 from threading import Thread
 from typing import IO, TYPE_CHECKING, Self, TypedDict, Unpack, overload
 
-from qt.core import QBuffer, QByteArray, QColor, QImage, QImageReader, QImageWriter, QIODevice, QPixmap, Qt, QTransform, qRgba
+from qt.core import QBuffer, QByteArray, QColor, QImage, QImageReader, QImageWriter, QIODevice, QPixmap, Qt, QTransform
 
 from calibre import fit_image, force_unicode
 from calibre.constants import iswindows
@@ -795,38 +795,6 @@ def align8to32(bytes: bytes, width: int, mode: str) -> bytes:
     new_data = [bytes[i * bytes_per_line : (i + 1) * bytes_per_line] + b'\x00' * extra_padding for i in range(len(bytes) // bytes_per_line)]
 
     return b''.join(new_data)
-
-
-def convert_PIL_image_to_pixmap(im: PILImage, device_pixel_ratio: float = 1.0) -> QPixmap:
-    data = None
-    colortable = None
-    if im.mode == 'RGBA':
-        fmt = QImage.Format.Format_RGBA8888
-        data = im.tobytes('raw', 'RGBA')
-    elif im.mode == '1':
-        fmt = QImage.Format.Format_Mono
-    elif im.mode == 'L':
-        fmt = QImage.Format.Format_Indexed8
-        colortable = [qRgba(i, i, i, 255) & 0xFFFFFFFF for i in range(256)]
-    elif im.mode == 'P':
-        fmt = QImage.Format.Format_Indexed8
-        palette = im.getpalette() or []
-        colortable = [qRgba(*palette[i : i + 3], 255) & 0xFFFFFFFF for i in range(0, len(palette), 3)]
-    elif im.mode == 'I;16':
-        im = im.point(lambda i: i * 256)
-        fmt = QImage.Format.Format_Grayscale16
-    else:
-        fmt = QImage.Format.Format_RGBX8888
-        data = im.convert('RGBA').tobytes('raw', 'RGBA')
-
-    size = im.size
-    data = data or align8to32(im.tobytes(), size[0], im.mode)
-    qimg = QImage(data, size[0], size[1], fmt)
-    if device_pixel_ratio != 1.0:
-        qimg.setDevicePixelRatio(device_pixel_ratio)
-    if colortable:
-        qimg.setColorTable(colortable)
-    return QPixmap.fromImage(qimg)
 
 
 def read_xmp_from_pil_image(im: PILImage) -> str | bytes:

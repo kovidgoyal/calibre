@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from operator import attrgetter
-from typing import TYPE_CHECKING, Concatenate, Literal, Protocol, Self, cast
+from typing import TYPE_CHECKING, Concatenate, Literal, Self, cast
 from urllib.parse import quote as urlquote
 
 from calibre.srv.errors import HTTPNotFound, HTTPSimpleResponse, RouteError
@@ -63,10 +63,6 @@ def msgpack_or_json(ctx: Context, rd: RequestData, endpoint: RouteFunction, outp
 
 def route_key(route: str) -> str:
     return route.partition('{')[0].rstrip('/')  # ]]]}}))
-
-
-class EndpointFunction(Protocol):
-    def __call__(self, ctx: Context, rd: RequestData, *path_segments: object) -> object: ...
 
 
 # Converts the output of an endpoint, the result is passed to

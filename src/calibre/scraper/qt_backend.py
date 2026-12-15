@@ -37,10 +37,6 @@ def qurl_to_string(url: QUrl | str) -> str:
     return bytes(QUrl(url).toEncoded()).decode()
 
 
-def qurl_to_key(url: QUrl | str) -> str:
-    return qurl_to_string(url).rstrip('/')
-
-
 Headers = list[tuple[str, str]]
 
 

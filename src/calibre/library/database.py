@@ -1537,28 +1537,6 @@ class SearchToken:
         return bool(self.pattern.search(text)) ^ self.negate
 
 
-def text_to_tokens(text: str) -> tuple[list[SearchToken], bool]:
-    OR = False
-    match = re.match(r'\[(.*)\]', text)
-    if match:
-        text = match.group(1)
-        OR = True
-    tokens = []
-    quot = re.search(r'"(.*?)"', text)
-    while quot:
-        tokens.append(quot.group(1))
-        text = text.replace('"' + quot.group(1) + '"', '')
-        quot = re.search(r'"(.*?)"', text)
-    tokens += text.split(' ')
-    ans = []
-    for i in tokens:
-        try:
-            ans.append(SearchToken(i))
-        except re.error:
-            continue
-    return ans, OR
-
-
 if __name__ == '__main__':
     sqlite.enable_callback_tracebacks(True)
     db = LibraryDatabase('/home/kovid/temp/library1.db.orig')

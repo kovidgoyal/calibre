@@ -106,9 +106,5 @@ def set_data(path: str, data: bytes | None = None) -> None:
     return _resolver.set_data(path, data)
 
 
-def get_user_path() -> str | None:
-    return _resolver.user_path
-
-
 builtins.__dict__['P'] = get_path
 builtins.__dict__['I'] = get_image_path

@@ -11,15 +11,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 
-def get_address_of_default_gateway(family: str = 'AF_INET') -> str:
-    import netifaces  # type: ignore
-
-    ip = netifaces.gateways()['default'][getattr(netifaces, family)][0]
-    if isinstance(ip, bytes):
-        ip = ip.decode('ascii')
-    return ip
-
-
 def get_addresses_for_interface(name: str, family: str = 'AF_INET') -> Iterator[str]:
     import netifaces  # type: ignore
 
@@ -33,23 +24,6 @@ def get_addresses_for_interface(name: str, family: str = 'AF_INET') -> Iterator[
 
 
 if iswindows:
-
-    def get_default_route_src_address_external() -> str | None:
-        # Use -6 for IPv6 addresses
-        raw = subprocess.check_output('route -4 print 0.0.0.0'.split(), creationflags=subprocess.DETACHED_PROCESS).decode('utf-8', 'replace')
-        in_table = False
-        default_gateway = get_address_of_default_gateway()
-        for line in raw.splitlines():
-            parts = line.strip().split()
-            if in_table:
-                if len(parts) == 6:
-                    network, destination, netmask, gateway, interface, metric = parts
-                elif len(parts) == 5:
-                    destination, netmask, gateway, interface, metric = parts
-                if gateway == default_gateway:
-                    return interface
-            elif parts == 'Network Destination Netmask Gateway Interface Metric'.split():
-                in_table = True
 
     def get_default_route_src_address_api() -> str | None:
         from calibre.utils.iphlpapi import routes

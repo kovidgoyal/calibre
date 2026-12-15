@@ -28,13 +28,6 @@ if iswindows:
         )
 
 
-def renice(niceness: int) -> None:
-    try:
-        os.nice(niceness)
-    except Exception:
-        pass
-
-
 def macos_viewer_bundle_path() -> str:
     base = os.path.dirname(getattr(sys, 'executables_location'))
     return os.path.join(base, 'ebook-viewer.app/Contents/MacOS/')

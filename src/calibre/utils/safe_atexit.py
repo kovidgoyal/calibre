@@ -6,12 +6,11 @@
 import atexit
 import json
 import os
-import subprocess
 import sys
 import time
 from contextlib import suppress
 from functools import wraps
-from threading import RLock, Thread
+from threading import RLock
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -27,7 +26,6 @@ lock = RLock()
 worker: PipeWorker | None = None
 RMTREE_ACTION = 'rmtree'
 UNLINK_ACTION = 'unlink'
-RUN_PROGRAM_ACTION = 'run_program'
 
 
 def thread_safe[**P, R](f: Callable[P, R]) -> Callable[P, R]:
@@ -50,22 +48,12 @@ def remove_file_atexit(path: str) -> None:
     _send_command(UNLINK_ACTION, os.path.abspath(path))
 
 
-@thread_safe
-def run_program_now(cmdline: list[str]) -> None:
-    _send_command(RUN_PROGRAM_ACTION, cmdline)
-
-
 def unlink(path: str) -> None:
     with suppress(Exception):
         import os as oss
 
         if oss.path.exists(path):
             oss.remove(path)
-
-
-def run_program(cmdline: list[str]) -> None:
-    process = subprocess.Popen(cmdline)
-    Thread(name='WaitProgram', target=process.wait, daemon=True).start()
 
 
 def close_worker(worker: PipeWorker) -> None:
@@ -161,9 +149,7 @@ def main() -> None:
             if line:
                 try:
                     cmd = json.loads(line)
-                    if cmd['action'] == RUN_PROGRAM_ACTION:
-                        run_program(cmd['payload'])
-                    elif cmd['action'] == RMTREE_ACTION:
+                    if cmd['action'] == RMTREE_ACTION:
                         atexit.register(remove_dir, cmd['payload'])
                     elif cmd['action'] == UNLINK_ACTION:
                         atexit.register(unlink, cmd['payload'])

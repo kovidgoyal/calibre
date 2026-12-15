@@ -109,10 +109,6 @@ class Model(NamedTuple):
             version=version,
         )
 
-    @property
-    def is_preview(self) -> bool:
-        return 'preview' in self.id_parts
-
 
 def parse_models_list(entries: list[dict[str, Any]]) -> dict[str, Model]:
     ans = {}

@@ -5,7 +5,6 @@
 Contains the logic for parsing feeds.
 """
 
-import copy
 import re
 import time
 import traceback
@@ -315,54 +314,6 @@ class Feed:
             self.articles.remove(article)
         except ValueError:
             pass
-
-
-class FeedCollection(list):
-    def __init__(self, feeds: Iterable[Feed]) -> None:
-        list.__init__(self, [f for f in feeds if len(f.articles) > 0])
-        found_articles = set()
-        duplicates = set()
-
-        def in_set(s: Iterable[Article], a: Article) -> Article | None:
-            for x in s:
-                if a.is_same_as(x):
-                    return x
-            return None
-
-        print('#feeds', len(self))
-        print(list(map(len, self)))
-        for f in self:
-            dups = []
-            for a in f:
-                first = in_set(found_articles, a)
-                if first is not None:
-                    dups.append(a)
-                    duplicates.add((first, f))
-                else:
-                    found_articles.add(a)
-            for x in dups:
-                f.articles.remove(x)
-
-        self.duplicates = duplicates
-        print(len(duplicates))
-        print(list(map(len, self)))
-        # raise
-
-    def find_article(self, article: Article) -> tuple[int, int] | None:
-        for j, f in enumerate(self):
-            for i, a in enumerate(f):
-                if a is article:
-                    return j, i
-
-    def restore_duplicates(self) -> None:
-        temp = []
-        for article, feed in self.duplicates:
-            art = copy.deepcopy(article)
-            j, i = self.find_article(article)  # ty: ignore[not-iterable]
-            art.url = f'../feed_{j}/article_{i}/index.html'
-            temp.append((feed, art))
-        for feed, art in temp:
-            feed.articles.append(art)
 
 
 def feed_from_xml(

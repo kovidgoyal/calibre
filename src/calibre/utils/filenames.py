@@ -472,19 +472,6 @@ class WindowsAtomicFolderMove:
                     break
                 f.write(raw)
 
-    def release_file(self, path: str) -> None:
-        "Release the lock on the file pointed to by path. Will also release the lock on any hardlinks to path"
-        key = None
-        for p, h in self.handle_map.items():
-            if samefile_windows(path, p):
-                key = (p, h)
-                break
-        if key is not None:
-            key[1].close()
-            remove = [f for f, h in self.handle_map.items() if h is key[1]]
-            for x in remove:
-                self.handle_map.pop(x)
-
     def close_handles(self) -> None:
         for h in self.handle_map.values():
             h.close()

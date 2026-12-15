@@ -71,16 +71,6 @@ class UnixFileCopier:
                 os.unlink(src_path)
 
 
-def windows_lock_path_and_callback(path: str, f: Callable) -> None:
-    is_folder = os.path.isdir(path)
-    flags = winutil.FILE_FLAG_BACKUP_SEMANTICS if is_folder else winutil.FILE_FLAG_SEQUENTIAL_SCAN
-    h = winutil.create_file(make_long_path_useable(path), winutil.GENERIC_READ, 0, winutil.OPEN_EXISTING, flags)
-    try:
-        f()
-    finally:
-        h.close()
-
-
 class WindowsFileCopier:
     """
     Locks all files before starting the copy, ensuring other processes cannot interfere

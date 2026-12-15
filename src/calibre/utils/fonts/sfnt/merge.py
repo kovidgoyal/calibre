@@ -11,10 +11,6 @@ if TYPE_CHECKING:
     from calibre.utils.fonts.sfnt.container import Sfnt
 
 
-class GlyphSizeMismatch(ValueError):
-    pass
-
-
 def merge_truetype_fonts_for_pdf(fonts: Sequence[Sfnt], log: Callable[[str], object] | None = None) -> Sfnt:
     all_glyphs = {}
     ans = fonts[0]

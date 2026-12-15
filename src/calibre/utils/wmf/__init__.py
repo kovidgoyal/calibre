@@ -8,10 +8,6 @@ class Unavailable(Exception):
     pass
 
 
-class NoRaster(Exception):
-    pass
-
-
 class DIBHeader:
     """
     See http://en.wikipedia.org/wiki/BMP_file_format
