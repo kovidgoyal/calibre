@@ -473,6 +473,13 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual([''.join(p.xpath(f'.//text()[{outside_notes}]')) for p in paras], ['Alpha1after one.', 'Beta2after two.'])
             self.assertEqual([''.join(n.itertext()) for n in root.xpath('//*[local-name()="footnote"]')], ['Note A.', 'Note B.'])
 
+        def test_unbalanced_braces(self) -> None:
+            from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
+
+            for body in ('a}} b\\u8364 ? c', 'a}} \\uc1 b', 'a}} {b}'):
+                with self.assertRaises(InvalidRtfException, msg=body):
+                    convert('{\\rtf1\\ansi ' + body + '}')
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFInputTest)
 
 

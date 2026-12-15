@@ -90,7 +90,9 @@ class Tokenize:
             return self.__flush_high_surrogate() + token
         # change scope out
         elif token == r'\}':
-            if self.__uc_value:
+            # keep the value of the outermost group when there are more
+            # closing than opening braces
+            if len(self.__uc_value) > 1:
                 self.__uc_value.pop()
             self.__reini_utf8_counters()
             return self.__flush_high_surrogate() + token
