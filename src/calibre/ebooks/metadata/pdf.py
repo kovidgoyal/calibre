@@ -17,6 +17,8 @@ from calibre.utils.ipc.simple_worker import WorkerError, fork_job
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -271,6 +273,6 @@ get_quick_metadata = partial(get_metadata, cover=False)
 from calibre.utils.podofo import set_metadata as podofo_set_metadata
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, null_fields: Collection[str] = ()) -> None:
     stream.seek(0)
-    return podofo_set_metadata(stream, mi)
+    return podofo_set_metadata(stream, mi, null_fields=null_fields)

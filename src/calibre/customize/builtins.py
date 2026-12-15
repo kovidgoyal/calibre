@@ -563,7 +563,10 @@ class PDFMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.pdf import set_metadata
 
-        set_metadata(stream, mi)
+        # Only null_fields, the XMP packet already replaces all the fields,
+        # and with apply_null the creator of most PDFs would be removed, as
+        # few books have a book producer
+        set_metadata(stream, mi, null_fields=self.null_fields)
 
 
 class RTFMetadataWriter(MetadataWriterPlugin):

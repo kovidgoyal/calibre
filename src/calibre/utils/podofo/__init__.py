@@ -13,7 +13,7 @@ from calibre.utils.ipc.simple_worker import WorkerError, fork_job
 
 if TYPE_CHECKING:
     import unittest
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
     from types import ModuleType
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -39,7 +39,7 @@ def prep(val: str | bytes | None) -> str:
     return val.strip()
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, null_fields: Collection[str] = ()) -> None:
     with TemporaryDirectory('_podofo_set_metadata') as tdir:
         with open(os.path.join(tdir, 'input.pdf'), 'wb') as f:
             shutil.copyfileobj(stream, f)
@@ -51,7 +51,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
             result = fork_job(
                 'calibre.utils.podofo',
                 'set_metadata_',
-                (tdir, mi.title, mi.authors, mi.book_producer, mi.tags, xmp_packet),
+                (tdir, mi.title, mi.authors, mi.book_producer, mi.tags, xmp_packet, sorted(null_fields)),
             )
             touched = result['result']
         except WorkerError as e:
@@ -68,7 +68,20 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
     stream.seek(0)
 
 
-def set_metadata_implementation(pdf_doc: PDFDoc, title: str | None, authors: list[str], bkp: str | None, tags: Iterable[str], xmp_packet: bytes) -> bool:
+def set_metadata_implementation(
+    pdf_doc: PDFDoc,
+    title: str | None,
+    authors: list[str],
+    bkp: str | None,
+    tags: Iterable[str],
+    xmp_packet: bytes,
+    null_fields: Collection[str] = (),
+) -> bool:
+    """
+    Set the metadata in the Info dictionary and the XMP packet of pdf_doc. The
+    XMP packet replaces all the fields calibre writes, but in the Info
+    dictionary only the fields in null_fields are removed if they are null.
+    """
     title = prep(title)
     touched = False
     if title and title != pdf_doc.title:
@@ -87,11 +100,23 @@ def set_metadata_implementation(pdf_doc: PDFDoc, title: str | None, authors: lis
     if bkp and bkp != pdf_doc.producer:
         pdf_doc.producer = bkp
         touched = True
+    if not bkp and 'book_producer' in null_fields and pdf_doc.creator:
+        # The book producer is read from the creator. The producer is usually
+        # the program that wrote the PDF, so remove it only if it is the book
+        # producer, as written above.
+        if pdf_doc.producer == pdf_doc.creator:
+            pdf_doc.producer = ''
+        pdf_doc.creator = ''
+        touched = True
 
     try:
         tags = prep(', '.join(x.strip() for x in tags if x.strip()))
         if tags != pdf_doc.keywords:
             pdf_doc.keywords = tags
+            touched = True
+        # The subject is read as a tag
+        if not tags and 'tags' in null_fields and pdf_doc.subject:
+            pdf_doc.subject = ''
             touched = True
     except Exception:
         pass
@@ -109,13 +134,15 @@ def set_metadata_implementation(pdf_doc: PDFDoc, title: str | None, authors: lis
     return touched
 
 
-def set_metadata_(tdir: str, title: str | None, authors: list[str], bkp: str | None, tags: Iterable[str], xmp_packet: bytes) -> bool:
+def set_metadata_(
+    tdir: str, title: str | None, authors: list[str], bkp: str | None, tags: Iterable[str], xmp_packet: bytes, null_fields: Collection[str] = ()
+) -> bool:
     podofo = get_podofo()
     os.chdir(tdir)
     p = podofo.PDFDoc()
     p.open('input.pdf')
 
-    touched = set_metadata_implementation(p, title, authors, bkp, tags, xmp_packet)
+    touched = set_metadata_implementation(p, title, authors, bkp, tags, xmp_packet, null_fields)
     if touched:
         p.save('output.pdf')
 
@@ -513,6 +540,31 @@ def find_tests() -> unittest.TestSuite:
                 q.open(path)
                 self.assertEqual(q.page_count(), 3)
                 del q  # release file handle before temp dir cleanup (Windows)
+
+        def test_podofo_set_metadata_clear_fields(self) -> None:
+            from calibre.ebooks.metadata.book.base import Metadata
+            from calibre.ebooks.metadata.xmp import metadata_to_xmp_packet
+
+            def doc(producer: str = 'BP') -> PDFDoc:
+                p = load(sample_pdf_data())
+                p.subject, p.keywords, p.creator, p.producer = 'Subj', 'Alpha', 'BP', producer
+                return p
+
+            xmp = metadata_to_xmp_packet(Metadata('T', ['A']))
+            # Null fields keep the values in the Info dictionary
+            q = doc()
+            set_metadata_implementation(q, 'T', ['A'], None, (), xmp)
+            self.assertEqual((q.subject, q.creator, q.producer), ('Subj', 'BP', 'BP'))
+            # unless they are in null_fields
+            set_metadata_implementation(q := doc(), 'T', ['A'], None, (), xmp, ('tags', 'book_producer'))
+            q = roundtrip(q)
+            self.assertEqual((q.subject, q.keywords, q.creator, q.producer), ('', '', '', ''))
+            # A producer that is not the book producer is kept
+            set_metadata_implementation(q := doc('PDF library'), 'T', ['A'], None, (), xmp, ('book_producer',))
+            self.assertEqual((q.creator, q.producer), ('', 'PDF library'))
+            # Fields that are not null are written
+            set_metadata_implementation(q := doc(), 'T', ['A'], 'New BP', ['Beta'], xmp, ('tags', 'book_producer'))
+            self.assertEqual((q.subject, q.keywords, q.creator), ('Subj', 'Beta', 'New BP'))
 
         def test_podofo_pages(self) -> None:
             p = load(multi_page_pdf(num_pages=3))
