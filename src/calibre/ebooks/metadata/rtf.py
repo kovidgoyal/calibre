@@ -18,6 +18,7 @@ from calibre.utils.localization import _
 
 if TYPE_CHECKING:
     import unittest
+    from collections.abc import Iterable
 
     from calibre.ebooks.metadata.book.base import Metadata
 
@@ -29,7 +30,7 @@ header_pat = re.compile(rb'\{\\rtf1?(?:\\(?:ansi|mac|pca?|fbidis|(?:ansicpg|a?de
 group_name_pat = re.compile(r'(?:\\\*)?\\([a-zA-Z]+)')
 # A {\upr} group, which holds the two copies of a value, one in the code page
 # and one in a {\*\ud} group using \u, once the copies are removed from it
-empty_upr_pat = re.compile(r'\{\\upr\s*(?:\{(?:\\\*)?\\ud\s*\}\s*)?\}')
+empty_upr_pat = re.compile(r'\{(?:\\\*)?\\upr\s*(?:\{(?:\\\*)?\\ud\s*\}\s*)?\}')
 # Runs of raw 8-bit characters and of other characters
 raw_bytes_pat = re.compile(r'[\x80-\xff]+|[^\x80-\xff]+')
 CONTROL_WORD_TEXT = {
@@ -387,6 +388,19 @@ def info_codec(stream: IO[bytes], block: bytes, pos: int) -> str:
     return detect_codepage((head[:pos] + head[pos + len(block) :])[:512])
 
 
+def null_if_blank(val: str | bytes | None) -> str | None:
+    # The white space at the ends of a value is not read, so a value of only
+    # white space is null
+    if isinstance(val, bytes):
+        val = force_unicode(val)
+    return val if val and val.strip(' \t\r\n') else None
+
+
+def join_tags(tags: Iterable[str] | None) -> str | None:
+    # Empty tags are not read
+    return null_if_blank(', '.join(t for t in tags or () if t.strip()))
+
+
 def create_metadata(stream: IO[bytes], options: Metadata) -> None:
     md = [r'{\info']
     if options.title:
@@ -399,15 +413,16 @@ def create_metadata(stream: IO[bytes], options: Metadata) -> None:
         author = encode(au)
         md.append(rf'{{\author {author}}}')
     comp = options.comment if hasattr(options, 'comment') else options.comments
+    comp = null_if_blank(comp if isinstance(comp, (str, bytes)) else None)
     if comp:
-        assert isinstance(comp, (str, bytes))
         comment = encode(comp)
         md.append(rf'{{\subject {comment}}}')
-    if options.publisher:
-        publisher = encode(options.publisher)
+    publisher = null_if_blank(options.publisher)
+    if publisher:
+        publisher = encode(publisher)
         md.append(rf'{{\manager {publisher}}}')
-    if options.tags:
-        tags = ', '.join(options.tags)
+    tags = join_tags(options.tags)
+    if tags:
         tags = encode(tags)
         md.append(rf'{{\category {tags}}}')
     if len(md) > 1:
@@ -476,10 +491,9 @@ def set_metadata(stream: IO[bytes], options: Metadata, apply_null: bool = False)
                     spans.append((g.start, g.end))
         return remove_spans(info, spans, 0, len(info))
 
-    def set_field(info: str, name: str, val: str | None) -> str:
-        # The white space at the ends of a value is not read, so a value of
-        # only white space is null
-        if val and val.strip(' \t\r\n'):
+    def set_field(info: str, name: str, val: str | bytes | None) -> str:
+        val = null_if_blank(val)
+        if val:
             return replace_or_create(info, name, val)
         return remove(info, name) if apply_null else info
 
@@ -488,8 +502,7 @@ def set_metadata(stream: IO[bytes], options: Metadata, apply_null: bool = False)
     info = set_field(info, 'subject', options.comments)
     if options.authors is not None:
         info = replace_or_create(info, 'author', authors_to_string(options.authors))
-    # Empty tags are not read
-    info = set_field(info, 'category', ', '.join(t for t in options.tags or () if t.strip()))
+    info = set_field(info, 'category', join_tags(options.tags))
     info = set_field(info, 'manager', options.publisher)
     stream.seek(pos + olen)
     after = stream.read()
@@ -633,5 +646,12 @@ def find_tests() -> unittest.TestSuite:
             # A file without an info block
             o, raw = roundtrip(rb'{\rtf1\ansi text}', mi, apply_null=True)
             self.assertEqual(raw, rb'{\rtf1\ansi {\info{\title New}{\author New Author}}text}')
+            # with values that are not read back
+            mi.comments, mi.publisher, mi.tags = ' \n', ' ', [' ']
+            self.assertEqual(roundtrip(rb'{\rtf1\ansi text}', mi)[1], raw)
+            # A {\*\upr} group is removed as well
+            mi = Metadata('New', ['New Author'])
+            o, raw = roundtrip(rb'{\rtf1\ansi{\info{\*\upr{\manager X}{\*\ud{\manager X}}}{\operator Op}}text}', mi, apply_null=True)
+            self.assertEqual(raw, rb'{\rtf1\ansi{\info{\operator Op}{\title New}{\author New Author}}text}')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
