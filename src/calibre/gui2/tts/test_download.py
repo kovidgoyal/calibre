@@ -375,8 +375,14 @@ def run_download_tests_in_worker() -> None:
             self.run_download('range-always-stall')
             self.assert_downloaded('range-always-stall')
             offsets = [int(r.split('=')[1].split('-')[0]) if r else 0 for _, r, _ in self.server.requests]
-            self.assertEqual(offsets, list(range(0, len(DATA), 1024)))
-            self.assertGreater(len(offsets), download.ProgressBar.MAX_RETRIES)
+            # On loaded machines the short transfer timeout can expire before
+            # a resumed request receives its first chunk, so an offset may be
+            # requested more than once. What matters is that every resume
+            # continues from where the previous one got to.
+            self.assertEqual(offsets, sorted(offsets))
+            distinct = sorted(set(offsets))
+            self.assertEqual(distinct, list(range(0, len(DATA), 1024)))
+            self.assertGreater(len(distinct), download.ProgressBar.MAX_RETRIES)
 
         def test_server_ignores_resume_range(self) -> None:
             self.run_download('range-ignore')
