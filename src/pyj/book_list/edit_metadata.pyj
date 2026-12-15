@@ -16,8 +16,8 @@ from book_list.comments_editor import (
 )
 from book_list.globals import get_current_query, book_whose_metadata_is_being_edited
 from book_list.library_data import (
-    book_metadata, cover_url, current_library_id, field_names_for, library_data,
-    loaded_book_ids, on_library_data_loaded, set_book_metadata
+    book_metadata, cover_url, current_library_id, field_names_for, force_refresh_on_next_load,
+    library_data, loaded_book_ids, on_library_data_loaded, set_book_metadata
 )
 from book_list.router import back, push_state, show_note
 from book_list.theme import get_color
@@ -1417,6 +1417,8 @@ def changes_submitted(container_id, book_id, library_id, end_type, xhr, ev):
     else:
         for bid in dirtied:
             set_book_metadata(bid, dirtied[bid], library_id)
+        # The changes can move books to another page of the book list or out of it
+        force_refresh_on_next_load()
     if not panel_is_shown(container_id):
         return  # the editor was closed, or hidden by the reader, while saving
     # Do not reset has_changes before this, as it could belong to an editor

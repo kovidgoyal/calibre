@@ -220,15 +220,25 @@ def setup_view_mode(mode, book_list_data):
     return mode
 
 
-def apply_view_mode(mode=DEFAULT_MODE):
+def apply_view_mode(mode=DEFAULT_MODE, render=True):
     if book_list_data.mode is not mode:
         setup_view_mode(mode, book_list_data)
         # We are switching the renderer, so the current DOM needs a full re-render.
         # Reset shown ids so render_ids() actually repopulates the new grid/list.
         book_list_data.shown_book_ids = set()
         clear_grid()
-        render_ids()
+        if render:
+            render_ids()
     return mode
+
+
+def page_is_loaded(offset, page_size):
+    # Whether the loaded books are exactly the page at offset
+    sr = library_data.search_result
+    if not sr or not sr.book_ids or library_data.previous_book_ids.length or (sr.offset or 0) is not offset:
+        return False
+    expected = max(0, min(page_size, (sr.total_num or 0) - offset))
+    return sr.book_ids.length is expected
 
 
 # More button {{{
@@ -538,10 +548,22 @@ def create_books_list(container):
     bottom_pager_el.appendChild(bottom_widget.container)
 
     top_widget.set_top_row_visibility(show_top_message(top_widget.top_row))
-    apply_view_mode(get_view_mode())
 
     q = parse_url_params()
     page_size = clamp(parse_int(q.num, library_data.search_result?.num or 50), 10, 200)
+    initial_offset = max(0, parse_int(q.offset, 0))
+    total = library_data.search_result?.total_num or 0
+    if total and initial_offset >= total:
+        # Go to the last page rather than showing an empty one
+        initial_offset = Math.floor((total - 1) / page_size) * page_size
+    # The page in the URL is usually already loaded, by the initial load of
+    # the library data or when coming back from the book details, so fetch it
+    # only when it is not, and in that case do not render the loaded books first
+    fetch_initial_page = bool(q.offset) and not page_is_loaded(initial_offset, page_size)
+    apply_view_mode(get_view_mode(), render=not fetch_initial_page)
+    if fetch_initial_page:
+        # Removed when the page is rendered, see replace_books_page()
+        component('book_list').appendChild(E.div(_('Loading books from the calibre library, please wait...'), style='margin: 1ex 0'))
 
     def go_to_offset(new_offset, on_done):
         new_offset = max(0, new_offset)
@@ -585,22 +607,33 @@ def create_books_list(container):
                 return
         window.scrollTo(0, 0)
 
-    update_pager()
+    if not fetch_initial_page:
+        # Otherwise the pager is updated once the page is loaded
+        update_pager()
     pager.appendChild(top_widget.container)
     populate_book_list_toolbar(top_widget.middle_row, True)
     top_widget.set_middle_row_visibility(top_widget.middle_row.children.length > 0)
 
-    initial_offset = max(0, parse_int(q.offset, 0))
-    if initial_offset:
+    def initial_page_loaded():
+        if document.getElementById(book_list_data.container_id) is not container:
+            return  # the book list was closed before the page loaded
+        if not book_list_data.shown_book_ids.length:
+            # The page failed to load, show the loaded books instead
+            clear_grid()
+            render_ids()
+        scroll_to_book()
+
+    if fetch_initial_page:
         # The book to scroll to is on the page at the offset, so scroll once
         # that page has loaded
         window.scrollTo(0, 0)
-        go_to_offset(initial_offset, scroll_to_book)
+        go_to_offset(initial_offset, initial_page_loaded)
     else:
         scroll_to_book()
     q = loaded_books_query()
     if not q.search and library_data.search_result.total_num < 1:
-        book_list_div.appendChild(E.div(_('No books found'), style='margin: 1ex 0'))
+        # Not book_list_div, which apply_view_mode() replaces
+        component('book_list').appendChild(E.div(_('No books found'), style='margin: 1ex 0'))
 
 
 def check_for_books_loaded():

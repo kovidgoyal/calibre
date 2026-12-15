@@ -15,7 +15,7 @@ from book_list.fts import set_panel_handlers as fts_init
 from book_list.globals import get_db, set_session_data
 from book_list.home import set_panel_handlers as home_init
 from book_list.home import update_recently_read_by_user
-from book_list.library_data import fetch_init_data, update_library_data, url_books_query
+from book_list.library_data import fetch_init_data, update_library_data, url_books_query, url_page_query
 from book_list.local_books import set_panel_handlers as local_books_init
 from book_list.nav_list import set_panel_handlers as nav_list_init
 from book_list.router import update_window_title, set_default_mode_handler, apply_url, set_mode_handler, on_pop_state
@@ -168,6 +168,7 @@ def load_interface_data():
     if not idata.is_default:
         temp = UserSessionData(None, {})  # So that settings for anonymous users are preserved
         query = url_books_query(temp)
+    Object.assign(query, url_page_query())
     ajax(INIT_ENDPOINT, on_data_loaded, on_data_load_progress, query=query).send()
 
 

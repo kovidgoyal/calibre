@@ -3,11 +3,12 @@
 from __python__ import hash_literals
 
 from book_list.library_data import (
-    ThumbnailCache, book_metadata, cover_url, refresh_sidebar_navigation, set_book_metadata,
-    thumbnail_url, update_library_data
+    ThumbnailCache, book_metadata, cover_url, library_data, refresh_sidebar_navigation,
+    set_book_metadata, thumbnail_url, update_library_data, url_page_query
 )
 from book_list.saved_virtual_libraries import save_saved_virtual_library, saved_virtual_library_item
 from book_list.sidebar import create_sidebar
+from book_list.views import page_is_loaded
 from test_book_list_helpers import with_empty_session, with_username
 from testing import assert_equal, assert_false, assert_true, test
 from utils import parse_url_params
@@ -203,3 +204,38 @@ def thumbnail_cache_reuses_loaded_images_and_retries_failed_ones():
     tc.load_finished(evicted, 'error')
     assert_true(tc.get(3, 100, 150, on_load) is replacement)
 
+
+@test
+def the_book_list_page_in_the_url_is_loaded_directly():
+    previous_url = window.location.href
+
+    def page_query(fragment):
+        window.history.replaceState(None, '', fragment)
+        parse_url_params.cache = {}
+        return url_page_query()
+
+    try:
+        assert_equal(page_query('#panel=book_list&offset=100&num=25'), {'offset': '100', 'num': '25'})
+        assert_equal(page_query('#panel=book_list&offset=-5&num=999'), {'offset': '0', 'num': '200'})
+        assert_equal(page_query('#panel=book_list&offset=x'), {})
+        # Other panels, such as the book details, are not paginated
+        assert_equal(page_query('#panel=book_details&offset=100&num=25'), {})
+        assert_equal(page_query('#offset=100'), {})
+    finally:
+        window.history.replaceState(None, '', previous_url)
+        parse_url_params.cache = {}
+
+
+@test
+def a_loaded_book_list_page_is_not_fetched_again():
+    def run(sd):
+        data = empty_library_data()
+        Object.assign(data.search_result, {'offset': 20, 'total_num': 25, 'book_ids': [1, 2, 3, 4, 5]})
+        update_library_data(data)
+        assert_true(page_is_loaded(20, 10))  # the last page is short
+        assert_false(page_is_loaded(0, 10))
+        assert_false(page_is_loaded(20, 4))
+        library_data.search_result.book_ids.pop()  # a book on the page was deleted
+        assert_false(page_is_loaded(20, 10))
+
+    with_empty_session(run)

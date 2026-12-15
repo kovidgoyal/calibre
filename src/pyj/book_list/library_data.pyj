@@ -271,6 +271,26 @@ def on_data_loaded(end_type, xhr, ev):
         bad_load()
 
 
+def url_page_query():
+    # The page of the book list in the URL, if it is shown, so that it is
+    # loaded directly rather than after the first page
+    q = parse_url_params()
+    ans = {}
+    if q.panel is not 'book_list':
+        return ans
+    for key, minimum, maximum in [['offset', 0, None], ['num', 10, 200]]:
+        if q[key]:
+            try:
+                val = int(q[key])
+            except ValueError:
+                continue
+            val = max(minimum, val)
+            if maximum is not None:
+                val = min(maximum, val)
+            ans[key] = str(val)
+    return ans
+
+
 def fetch_init_data():
     if load_status.current_fetch:
         load_status.current_fetch.abort()
@@ -280,7 +300,7 @@ def fetch_init_data():
     load_status.error_html = None
     load_status.http_error_code = 0
     load_status.current_query = query
-    load_status.current_fetch = ajax('interface-data/books-init', on_data_loaded, query=query)
+    load_status.current_fetch = ajax('interface-data/books-init', on_data_loaded, query=Object.assign({}, query, url_page_query()))
     load_status.current_fetch.send()
 
 

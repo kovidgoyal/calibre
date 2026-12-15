@@ -469,13 +469,20 @@ def date_browse_items(ctx: Context, rd: RequestData, db: Cache, field: str, vl: 
     )
 
 
-def get_library_init_data(ctx: Context, rd: RequestData, db: Cache, num: int, sorts: list[str], orders: list[str], vl: str) -> dict:
+def offset_from_query(rd: RequestData) -> int:
+    try:
+        return max(0, int(rd.query.get('offset', 0)))
+    except ValueError:
+        raise HTTPBadRequest('Invalid offset: {!r}'.format(rd.query.get('offset')))
+
+
+def get_library_init_data(ctx: Context, rd: RequestData, db: Cache, num: int, sorts: list[str], orders: list[str], vl: str, offset: int = 0) -> dict:
     ans: dict = {}
     with db.safe_read_lock:
         try:
-            ans['search_result'] = search_result(ctx, rd, db, rd.query.get('search', ''), num, 0, ','.join(sorts), ','.join(orders), vl)
+            ans['search_result'] = search_result(ctx, rd, db, rd.query.get('search', ''), num, offset, ','.join(sorts), ','.join(orders), vl)
         except ParseException:
-            ans['search_result'] = search_result(ctx, rd, db, '', num, 0, ','.join(sorts), ','.join(orders), vl)
+            ans['search_result'] = search_result(ctx, rd, db, '', num, offset, ','.join(sorts), ','.join(orders), vl)
         sf = db.field_metadata.ui_sortable_field_keys()
         sf.pop('ondevice', None)
         ans['sortable_fields'] = sorted(
@@ -515,7 +522,7 @@ def books(ctx: Context, rd: RequestData) -> dict:
     """
     Get data to create list of books
 
-    Optional: ?num=50&sort=timestamp.desc&library_id=<default library>
+    Optional: ?num=50&offset=0&sort=timestamp.desc&library_id=<default library>
               &search=''&extra_books=''&vl=''
     """
     ans = {}
@@ -523,8 +530,9 @@ def books(ctx: Context, rd: RequestData) -> dict:
         num = int(rd.query.get('num', rd.opts.num_per_page))
     except Exception:
         raise HTTPNotFound('Invalid number of books: {!r}'.format(rd.query.get('num')))
+    offset = offset_from_query(rd)
     library_id, db, sorts, orders, vl = get_basic_query_data(ctx, rd)
-    ans = get_library_init_data(ctx, rd, db, num, sorts, orders, vl)
+    ans = get_library_init_data(ctx, rd, db, num, sorts, orders, vl, offset)
     ans['library_id'] = library_id
     return ans
 
@@ -534,7 +542,7 @@ def interface_data(ctx: Context, rd: RequestData) -> dict:
     """
     Return the data needed to create the server UI as well as a list of books.
 
-    Optional: ?num=50&sort=timestamp.desc&library_id=<default library>
+    Optional: ?num=50&offset=0&sort=timestamp.desc&library_id=<default library>
               &search=''&extra_books=''&vl=''
     """
     ans = basic_interface_data(ctx, rd)
@@ -555,7 +563,7 @@ def interface_data(ctx: Context, rd: RequestData) -> dict:
         num = int(rd.query.get('num', rd.opts.num_per_page))
     except Exception:
         raise HTTPNotFound('Invalid number of books: {!r}'.format(rd.query.get('num')))
-    ans.update(get_library_init_data(ctx, rd, db, num, sorts, orders, vl))
+    ans.update(get_library_init_data(ctx, rd, db, num, sorts, orders, vl, offset_from_query(rd)))
     return ans
 
 

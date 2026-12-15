@@ -385,6 +385,24 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_init_data_offset(self) -> None:  # {{{
+        "Test loading a page of books other than the first with the initial data"
+        with self.create_server() as server:
+            conn = server.connect()
+            r, data = make_request(conn, '/interface-data/books-init?sort=id.asc&num=5', prefix='')
+            all_ids = data['search_result']['book_ids']
+            self.assertGreater(len(all_ids), 2)
+            for endpoint in ('books-init', 'init'):
+                r, data = make_request(conn, f'/interface-data/{endpoint}?sort=id.asc&num=1&offset=1', prefix='')
+                self.ae(r.status, OK)
+                self.ae(data['search_result']['offset'], 1)
+                self.ae(data['search_result']['book_ids'], all_ids[1:2])
+                self.ae(set(data['metadata']), {str(all_ids[1])})
+                r, data = make_request(conn, f'/interface-data/{endpoint}?offset=x', prefix='')
+                self.ae(r.status, 400)
+
+    # }}}
+
     def test_tag_browser_value_icon_templates(self) -> None:  # {{{
         "Test that value icon templates get the count and average rating including children"
         from calibre.db.constants import TEMPLATE_ICON_INDICATOR
@@ -465,7 +483,7 @@ class ContentTest(LibraryBaseTest):
                 category_icons = dict(old_category_icons)
                 category_icons['#enum'] = icon_name
                 gprefs['tags_browser_category_icons'] = category_icons
-                srv_metadata._icon_map = None
+                srv_metadata.icon_map.cache_clear()
                 conn = server.connect()
                 request = partial(make_request, conn, prefix='')
                 r, data = request('/interface-data/books-init?num=1')
@@ -526,7 +544,7 @@ class ContentTest(LibraryBaseTest):
                 self.ae(tag_items['Mystery']['search'], 'tags:"=.Fiction.Mystery"')
             finally:
                 gprefs['tags_browser_category_icons'] = old_category_icons
-                srv_metadata._icon_map = None
+                srv_metadata.icon_map.cache_clear()
                 try:
                     os.remove(icon_path)
                 except OSError:
