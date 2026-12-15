@@ -11,14 +11,14 @@ from lxml.builder import ElementMaker
 from calibre import guess_type
 from calibre.constants import __appname__, numeric_version
 from calibre.ebooks.docx.names import KEYWORD_SEPARATORS, DOCXNamespace
-from calibre.ebooks.metadata import authors_to_string
+from calibre.ebooks.metadata import authors_to_string, null_remover
 from calibre.ebooks.pdf.render.common import PAPER_SIZES
 from calibre.utils.date import utcnow
 from calibre.utils.localization import canonicalize_lang, lang_as_iso639_1
 from calibre.utils.zipfile import ZipFile
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from optparse import Values
 
     from calibre.ebooks.conversion.plumber import OptionValues
@@ -107,7 +107,9 @@ def create_skeleton(opts: Values | OptionValues, namespaces: dict[str, str] | No
 keyword_separators_table = str.maketrans(dict.fromkeys(KEYWORD_SEPARATORS, '_'))
 
 
-def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespace, apply_null: bool = False) -> None:
+def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespace, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
+    remove_null = null_remover(apply_null, null_fields)
+
     def tag(name: str, ns: str = 'dc') -> str:
         return f'{{{namespace.namespaces[ns]}}}{name}'
 
@@ -142,18 +144,18 @@ def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespac
             setm('keywords', ', '.join(t.translate(keyword_separators_table) for t in keywords), ns='cp')
         else:
             removem('keywords', ns='cp')
-    elif apply_null:
+    elif remove_null('tags'):
         removem('subject')
         removem('keywords', ns='cp')
     if mi.comments:
         setm('description', mi.comments)
-    elif apply_null:
+    elif remove_null('comments'):
         removem('description')
     # Unrecognized languages and und are null, so as not to write an empty or
     # meaningless language
     if l := (None if mi.is_null('language') else canonicalize_lang(mi.language)):
         setm('language', lang_as_iso639_1(l) or l)
-    elif apply_null:
+    elif remove_null('languages'):
         removem('language')
 
 

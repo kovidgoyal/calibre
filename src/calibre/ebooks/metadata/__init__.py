@@ -19,7 +19,7 @@ from polyglot.builtins import as_unicode
 from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator
+    from collections.abc import Callable, Collection, Iterable, Iterator
 
     from calibre.ebooks.metadata.book.base import Metadata
     from calibre.ebooks.metadata.opf2 import OPF
@@ -414,6 +414,19 @@ def MetaInformation(title: str | Metadata | OPF | None, authors: Collection[str]
         title = mi.title
         authors = mi.authors
     return Metadata(title, authors, other=mi)
+
+
+def null_remover(apply_null: bool, null_fields: Collection[str] = ()) -> Callable[[str], bool]:
+    """
+    Return a function that tells metadata writers if a field that is null in
+    the metadata being written is removed from the file, instead of keeping
+    the value in the file. With apply_null all null fields are removed,
+    otherwise only those in null_fields, which uses the names of the fields
+    in Metadata, such as comments, tags or languages.
+    """
+    if apply_null:
+        return lambda field: True
+    return frozenset(null_fields).__contains__
 
 
 def check_digit_for_isbn10(isbn: str) -> str:

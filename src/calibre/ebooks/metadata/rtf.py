@@ -12,13 +12,13 @@ from functools import lru_cache
 from typing import IO, TYPE_CHECKING, NamedTuple
 
 from calibre import force_unicode
-from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
+from calibre.ebooks.metadata import MetaInformation, authors_to_string, null_remover, string_to_authors
 from calibre.ebooks.rtf2xml.default_encoding import codec_for_code_page
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
     import unittest
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
     from calibre.ebooks.metadata.book.base import Metadata
 
@@ -453,11 +453,12 @@ def remove_spans(text: str, spans: list[tuple[int, int]], start: int, end: int) 
     return ''.join(parts)
 
 
-def set_metadata(stream: IO[bytes], options: Metadata, apply_null: bool = False) -> None:
+def set_metadata(stream: IO[bytes], options: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
     """
     Modify/add RTF metadata in stream
     @param options: Object with metadata attributes title, author, comment, category
     @param apply_null: Remove the fields that are null in options from stream
+    @param null_fields: Remove only these fields from stream if they are null in options
     """
     src, pos = get_document_info(stream)
     if src is None:
@@ -467,6 +468,7 @@ def set_metadata(stream: IO[bytes], options: Metadata, apply_null: bool = False)
     info = src.decode('latin-1')
     olen = len(src)
     codec = info_codec(stream, src, pos)
+    remove_null = null_remover(apply_null, null_fields)
 
     def replace_or_create(info: str, name: str, val: str) -> str:
         group = rf'{{\{name} {encode(val)}}}'
@@ -491,19 +493,19 @@ def set_metadata(stream: IO[bytes], options: Metadata, apply_null: bool = False)
                     spans.append((g.start, g.end))
         return remove_spans(info, spans, 0, len(info))
 
-    def set_field(info: str, name: str, val: str | bytes | None) -> str:
+    def set_field(info: str, name: str, field: str, val: str | bytes | None) -> str:
         val = null_if_blank(val)
         if val:
             return replace_or_create(info, name, val)
-        return remove(info, name) if apply_null else info
+        return remove(info, name) if remove_null(field) else info
 
     if options.title is not None:
         info = replace_or_create(info, 'title', options.title)
-    info = set_field(info, 'subject', options.comments)
+    info = set_field(info, 'subject', 'comments', options.comments)
     if options.authors is not None:
         info = replace_or_create(info, 'author', authors_to_string(options.authors))
-    info = set_field(info, 'category', join_tags(options.tags))
-    info = set_field(info, 'manager', options.publisher)
+    info = set_field(info, 'category', 'tags', join_tags(options.tags))
+    info = set_field(info, 'manager', 'publisher', options.publisher)
     stream.seek(pos + olen)
     after = stream.read()
     stream.seek(pos)
@@ -608,9 +610,9 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual((o.title, o.authors), (m.title, m.authors))
 
         def test_rtf_metadata_clear(self) -> None:
-            def roundtrip(src: bytes, mi: Metadata, apply_null: bool = False) -> tuple[Metadata, bytes]:
+            def roundtrip(src: bytes, mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> tuple[Metadata, bytes]:
                 stream = BytesIO(src)
-                set_metadata(stream, mi, apply_null=apply_null)
+                set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
                 return get_metadata(stream), stream.getvalue()
 
             # A publisher in a {\upr} group, as LibreOffice writes values that are not in the code page
@@ -622,6 +624,9 @@ def find_tests() -> unittest.TestSuite:
             # Null fields are kept, including the tags, which used to be emptied
             o, raw = roundtrip(src, mi)
             self.assertEqual((o.comments, o.publisher, o.tags), ('Old comments', 'Café', ['Alpha', 'Beta']))
+            # unless they are in null_fields
+            o, raw = roundtrip(src, mi, null_fields=('tags', 'publisher'))
+            self.assertEqual((o.comments, o.publisher, o.tags), ('Old comments', None, []))
             # and removed with apply_null
             o, raw = roundtrip(src, mi, apply_null=True)
             self.assertEqual((o.title, o.authors, o.comments, o.publisher, o.tags), ('New', ['New Author'], None, None, []))
@@ -653,5 +658,15 @@ def find_tests() -> unittest.TestSuite:
             mi = Metadata('New', ['New Author'])
             o, raw = roundtrip(rb'{\rtf1\ansi{\info{\*\upr{\manager X}{\*\ud{\manager X}}}{\operator Op}}text}', mi, apply_null=True)
             self.assertEqual(raw, rb'{\rtf1\ansi{\info{\operator Op}{\title New}{\author New Author}}text}')
+
+        def test_ebook_meta_clear_fields(self) -> None:
+            from calibre.ebooks.metadata.cli import do_set_metadata, option_parser
+
+            src = rb'{\rtf1\ansi{\info{\title Old}{\subject Old comments}{\manager Pub}{\category Alpha, Beta}}text}'
+            stream = BytesIO(src)
+            opts = option_parser().parse_args(['x.rtf', '--tags', '', '--publisher', ' ', '--title', 'New'])[0]
+            do_set_metadata(opts, get_metadata(stream), stream, 'rtf')
+            # The fields set to an empty value are removed, the others are kept
+            self.assertEqual(stream.getvalue(), rb'{\rtf1\ansi{\info{\title New}{\subject Old comments}{\author Unknown}}text}')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)

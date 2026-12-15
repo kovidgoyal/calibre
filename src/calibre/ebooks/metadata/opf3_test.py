@@ -690,6 +690,12 @@ class TestOPF3(unittest.TestCase):
         self.assertEqual(mi2.get('#tags'), nmi.get('#tags'))
         self.assertEqual(mi2.get('#commetns'), nmi.get('#commetns'))
         self.assertEqual(0, nmi.get('#number'))
+        # Only the null fields in null_fields are removed
+        self.assertTrue(mi2.get('#tags'))
+        apply_metadata(root, mi3, null_fields=('tags',))
+        nmi = read_metadata(root)
+        self.assertFalse(nmi.tags)
+        self.assertEqual(mi2.get('#tags'), nmi.get('#tags'))
         apply_metadata(root, mi3, apply_null=True)
         nmi = read_metadata(root)
         self.assertFalse(nmi.tags)

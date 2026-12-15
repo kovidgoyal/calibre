@@ -584,6 +584,10 @@ class MetadataWriterPlugin(Plugin):  # {{{
     def __init__(self, plugin_path: str | None) -> None:
         Plugin.__init__(self, plugin_path)
         self.apply_null = False
+        #: The fields to remove from the file if they are null in the metadata
+        #: being written, as with apply_null but only for these fields.
+        #: See :func:`calibre.ebooks.metadata.null_remover`.
+        self.null_fields: frozenset[str] = frozenset()
         self.force_identifiers = False
 
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:

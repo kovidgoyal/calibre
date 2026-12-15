@@ -16,6 +16,7 @@ from calibre.utils.zipfile import ZipFile, safe_replace
 
 if TYPE_CHECKING:
     import unittest
+    from collections.abc import Collection
 
     from calibre.ebooks.metadata.book.base import Metadata
 
@@ -65,7 +66,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
     return mi
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
     replacements = {}
 
     # Get the OPF in the archive.
@@ -96,7 +97,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> N
         mi.cover = cpath
 
     # Update the metadata.
-    opf.smart_update(mi, replace_metadata=True, apply_null=apply_null)
+    opf.smart_update(mi, replace_metadata=True, apply_null=apply_null, null_fields=null_fields)
     newopf = io.BytesIO(opf.render())
     safe_replace(stream, opf_path, newopf, extra_replacements=replacements, add_missing=True)
 
@@ -145,13 +146,19 @@ def find_tests() -> unittest.TestSuite:
 </metadata><manifest/><spine/></package>'''
 
     class Test(unittest.TestCase):
-        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
+        def roundtrip(self, mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> Metadata:
             stream = io.BytesIO()
             with ZipFile(stream, 'w') as zf:
                 zf.writestr('index.txt', 'text')
                 zf.writestr('metadata.opf', opf)
-            set_metadata(stream, mi, apply_null=apply_null)
+            set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
             return get_metadata(stream, extract_cover=False)
+
+        def test_extz_metadata_clear_fields(self) -> None:
+            # Only the null fields in null_fields are removed
+            o = self.roundtrip(Metadata('New title', ['A B']), null_fields=('tags', 'publisher', 'languages'))
+            self.assertEqual((o.tags, o.publisher, o.languages), ([], None, []))
+            self.assertEqual((o.comments, o.isbn, o.series), ('Old comments', '9780261102217', 'Old series'))
 
         def test_extz_metadata_clear(self) -> None:
             mi = Metadata('New title', ['A B'])

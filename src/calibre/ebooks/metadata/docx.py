@@ -8,11 +8,13 @@ from lxml import etree
 
 from calibre.ebooks.docx.container import DOCX
 from calibre.ebooks.docx.writer.container import update_doc_props, xml2str
+from calibre.ebooks.metadata import null_remover
 from calibre.utils.imghdr import identify
 from calibre.utils.xml_parse import safe_xml_fromstring
 
 if TYPE_CHECKING:
     import unittest
+    from collections.abc import Collection
 
     from calibre.ebooks.metadata.book.base import Metadata
 
@@ -85,7 +87,7 @@ def register_core_properties(c: DOCX, dp_name: str, replacements: dict[str, Byte
         replacements['_rels/.rels'] = BytesIO(xml2str(rels))
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
     from calibre.utils.zipfile import safe_replace
 
     c = DOCX(stream, extract=False)
@@ -107,8 +109,8 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> N
             ap_raw = None
     finally:
         c.close()
-    update_doc_props(cp, mi, c.namespace, apply_null=apply_null)
-    if ap_raw is not None and ap_name is not None and (mi.publisher or apply_null):
+    update_doc_props(cp, mi, c.namespace, apply_null=apply_null, null_fields=null_fields)
+    if ap_raw is not None and ap_name is not None and (mi.publisher or null_remover(apply_null, null_fields)('publisher')):
         ap = safe_xml_fromstring(ap_raw)
         comp = ap.makeelement('{{{}}}Company'.format(c.namespace.namespaces['ep']))
         for child in tuple(ap):
@@ -223,7 +225,7 @@ def find_tests() -> unittest.TestSuite:
             stream.seek(0)
             self.assertEqual(get_metadata(stream).title, 'New title')
 
-        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
+        def roundtrip(self, mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> Metadata:
             full_core = core.replace(
                 '<dc:subject>Kept</dc:subject>',
                 '<dc:subject>Subject</dc:subject><cp:keywords>Alpha, Beta</cp:keywords>'
@@ -235,9 +237,15 @@ def find_tests() -> unittest.TestSuite:
                 ' Target="docProps/app.xml"/>'
             )
             stream = make_docx(core_rel + app_rel, core_override.format('/docProps/core.xml'), has_core=True, core=full_core, app=app)
-            set_metadata(stream, mi, apply_null=apply_null)
+            set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
             stream.seek(0)
             return get_metadata(stream)
+
+        def test_docx_metadata_clear_fields(self) -> None:
+            # Only the null fields in null_fields are removed
+            o = self.roundtrip(Metadata('New title', ['Some Author']), null_fields=('tags', 'publisher'))
+            self.assertEqual((o.tags, o.publisher), ([], None))
+            self.assertEqual((o.comments, o.languages), ('Old comments', ['fra']))
 
         def test_docx_metadata_clear(self) -> None:
             mi = Metadata('New title', ['Some Author'])

@@ -7,6 +7,7 @@ import sys
 import threading
 import traceback
 from collections import defaultdict
+from contextlib import contextmanager
 from itertools import chain, repeat
 from typing import IO, TYPE_CHECKING, cast
 
@@ -43,7 +44,7 @@ from calibre.utils.config import Config, ConfigProxy, OptionParser, make_config_
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Generator, Iterable, Iterator
 
     from calibre.customize import FileTypePluginDB
     from calibre.devices.usbms.driver import USBMS
@@ -562,6 +563,28 @@ class ApplyNullMetadata:
 apply_null_metadata = ApplyNullMetadata()
 
 
+class ApplyNullFields:
+    """
+    Remove the given fields from files when they are null in the metadata
+    written, like apply_null_metadata does for all fields. Use as:
+    with apply_null_fields(('tags', 'comments')): ...
+    """
+
+    def __init__(self) -> None:
+        self.fields: frozenset[str] = frozenset()
+
+    @contextmanager
+    def __call__(self, fields: Iterable[str]) -> Generator[None]:
+        self.fields = frozenset(fields)
+        try:
+            yield
+        finally:
+            self.fields = frozenset()
+
+
+apply_null_fields = ApplyNullFields()
+
+
 class ForceIdentifiers:
     force_identifiers: bool = False
 
@@ -612,6 +635,7 @@ def set_file_type_metadata(stream: IO[bytes], mi: Metadata, ftype: str, report_e
                 with plugin:
                     try:
                         plugin.apply_null = apply_null_metadata.apply_null
+                        plugin.null_fields = apply_null_fields.fields
                         plugin.force_identifiers = force_identifiers.force_identifiers
                         plugin.site_customization = customization.get(plugin.name, '')
                         plugin.set_metadata(stream, mi, ftype.lower().strip())

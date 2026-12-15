@@ -8,7 +8,7 @@ from struct import pack, unpack
 from typing import IO, TYPE_CHECKING
 
 from calibre.ebooks import normalize
-from calibre.ebooks.metadata import check_isbn
+from calibre.ebooks.metadata import check_isbn, null_remover
 from calibre.ebooks.mobi import MAX_THUMB_DIMEN, MobiError
 from calibre.ebooks.mobi.langcodes import iana2mobi
 from calibre.ebooks.mobi.utils import rescale_image
@@ -18,7 +18,7 @@ from calibre.utils.localization import _, canonicalize_lang, lang_as_iso639_1
 
 if TYPE_CHECKING:
     import unittest
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
     from calibre.ebooks.metadata.book.base import Metadata
 
@@ -332,8 +332,9 @@ class MetadataUpdater:
             (stop,) = unpack('>I', self.data[offoff + 8 : offoff + 12])
         return StreamSlicer(self.stream, start, stop)
 
-    def update(self, mi: Metadata, asin: str | None = None, apply_null: bool = False) -> None:
+    def update(self, mi: Metadata, asin: str | None = None, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
         mi.title = normalize(mi.title)
+        remove_null = null_remover(apply_null, null_fields)
 
         def update_exth_record(rec: tuple[int, bytes]) -> None:
             recs.append(rec)
@@ -369,7 +370,7 @@ class MetadataUpdater:
                 update_exth_record((100, normalize(author).encode(self.codec, 'replace')))
         if mi.publisher:
             update_exth_record((101, normalize(mi.publisher).encode(self.codec, 'replace')))
-        elif apply_null:
+        elif remove_null('publisher'):
             remove_exth_record(101)
         comments = mi.comments or ''
         # Strip user annotations, comments that are only annotations are null
@@ -378,19 +379,19 @@ class MetadataUpdater:
                 comments = comments[:offset]
         if comments.strip():
             update_exth_record((103, normalize(comments).encode(self.codec, 'replace')))
-        elif apply_null:
+        elif remove_null('comments'):
             remove_exth_record(103)
         # Invalid ISBNs are treated as null as they would be ignored when reading
         isbn = None if mi.is_null('isbn') else check_isbn(mi.isbn)
         if isbn:
             update_exth_record((104, isbn.encode(self.codec, 'replace')))
-        elif apply_null:
+        elif remove_null('isbn'):
             remove_exth_record(104)
         if mi.tags:
             # FIXME: Keep a single subject per EXTH field?
             subjects = '; '.join(mi.tags)
             update_exth_record((105, normalize(subjects).encode(self.codec, 'replace')))
-        elif apply_null:
+        elif remove_null('tags'):
             remove_exth_record(105)
         # * matches all books, including those without tags
         if kindle_pdoc and (kindle_pdoc == '*' or kindle_pdoc in (mi.tags or ())):
@@ -440,7 +441,7 @@ class MetadataUpdater:
         if lang:
             lang = lang_as_iso639_1(lang) or lang
             update_exth_record((524, lang.encode(self.codec, 'replace')))
-        elif apply_null:
+        elif remove_null('languages'):
             remove_exth_record(524)
 
         # Include remaining original EXTH fields
@@ -462,7 +463,7 @@ class MetadataUpdater:
 
         if lang:
             self.record0[92:96] = iana2mobi(mi.language)
-        elif apply_null:
+        elif remove_null('languages'):
             # The language is read from the locale when there is no 524 record
             self.record0[92:96] = iana2mobi(None)
         self.create_exth(exth=exth, new_title=mi.title)
@@ -497,9 +498,9 @@ class MetadataUpdater:
                 return
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
     mu = MetadataUpdater(stream)
-    mu.update(mi, apply_null=apply_null)
+    mu.update(mi, apply_null=apply_null, null_fields=null_fields)
 
 
 def get_metadata(stream: IO[bytes]) -> Metadata:
@@ -596,9 +597,9 @@ def find_tests() -> unittest.TestSuite:
             patcher.start()
             self.addCleanup(patcher.stop)
 
-        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
+        def roundtrip(self, mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> Metadata:
             stream = BytesIO(self.raw)
-            set_metadata(stream, mi, apply_null=apply_null)
+            set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
             return get_metadata(stream)
 
         def test_mobi_metadata_keeps_repeated_records(self) -> None:
@@ -640,6 +641,12 @@ def find_tests() -> unittest.TestSuite:
             mi.isbn = '1234'
             self.assertEqual(self.roundtrip(mi).isbn, '9780261102217')
             self.assertIsNone(self.roundtrip(mi, apply_null=True).isbn)
+
+        def test_mobi_metadata_clear_fields(self) -> None:
+            # Only the null fields in null_fields are removed
+            o = self.roundtrip(Metadata('New title', ['A B']), null_fields=('tags', 'publisher', 'isbn', 'languages'))
+            self.assertEqual((o.tags, o.publisher, o.isbn, o.languages), ([], None, None, []))
+            self.assertEqual(o.comments, 'Old comments')
 
         def test_mobi_metadata_null_edge_cases(self) -> None:
             mi = Metadata('New title', ['A B'])

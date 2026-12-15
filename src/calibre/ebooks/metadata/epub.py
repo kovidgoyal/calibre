@@ -22,7 +22,7 @@ from calibre.utils.zipfile import BadZipfile, ZipFile, safe_replace
 
 if TYPE_CHECKING:
     import unittest
-    from collections.abc import Callable, Generator, Iterator
+    from collections.abc import Callable, Collection, Generator, Iterator
 
     from calibre.ebooks.metadata.book.base import Metadata
 
@@ -309,6 +309,7 @@ def set_metadata(
     force_identifiers: bool = False,
     add_missing_cover: bool = True,
     ftype: str = 'epub',
+    null_fields: Collection[str] = (),
 ) -> None:
     stream.seek(0)
     reader = get_zip_reader(stream, root=os.getcwd())
@@ -335,6 +336,7 @@ def set_metadata(
         force_identifiers=force_identifiers,
         add_missing_cover=add_missing_cover,
         ftype=ftype,
+        null_fields=null_fields,
     )
     cpath = None
     replacements: dict[str, bytes | IO[bytes]] = {}

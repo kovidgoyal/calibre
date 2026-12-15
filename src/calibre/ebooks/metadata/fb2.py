@@ -14,7 +14,7 @@ from lxml import etree
 
 from calibre import force_unicode, guess_all_extensions, guess_type, prints, strftime
 from calibre.ebooks.chardet import xml_to_unicode
-from calibre.ebooks.metadata import MetaInformation, check_isbn
+from calibre.ebooks.metadata import MetaInformation, check_isbn, null_remover
 from calibre.utils.date import parse_only_date
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.imghdr import identify
@@ -24,6 +24,7 @@ from polyglot.binary import as_base64_unicode
 
 if TYPE_CHECKING:
     import unittest
+    from collections.abc import Collection
 
     from lxml.etree import _Element
 
@@ -497,8 +498,9 @@ def _set_cover(title_info: _Element, mi: Metadata, ctx: Context) -> None:
         cim_binary.text = _encode_into_jpeg(mi.cover_data[1])
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, update_timestamp: bool = False) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, update_timestamp: bool = False, null_fields: Collection[str] = ()) -> None:
     stream.seek(0)
+    remove_null = null_remover(apply_null, null_fields)
     raw, zip_file_name = get_fb2_data(stream)
     root = _get_fbroot(raw)
     ctx = Context(root)
@@ -508,15 +510,15 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, upda
 
     indent = ti.text
 
-    _set_comments(ti, mi, ctx, apply_null)
-    _set_series(ti, mi, ctx, apply_null)
-    _set_tags(ti, mi, ctx, apply_null)
+    _set_comments(ti, mi, ctx, remove_null('comments'))
+    _set_series(ti, mi, ctx, remove_null('series'))
+    _set_tags(ti, mi, ctx, remove_null('tags'))
     _set_authors(ti, mi, ctx)
     _set_title(ti, mi, ctx)
     _set_language(ti, mi, ctx)
-    _set_isbn(pi, mi, ctx, apply_null)
-    _set_publisher(pi, mi, ctx, apply_null)
-    _set_pubdate(pi, mi, ctx, apply_null)
+    _set_isbn(pi, mi, ctx, remove_null('isbn'))
+    _set_publisher(pi, mi, ctx, remove_null('publisher'))
+    _set_pubdate(pi, mi, ctx, remove_null('pubdate'))
     _set_cover(ti, mi, ctx)
 
     for child in ti:
@@ -571,11 +573,17 @@ def find_tests() -> unittest.TestSuite:
 </description><body><section><p>x</p></section></body></FictionBook>'''
 
     class Test(unittest.TestCase):
-        def roundtrip(self, mi: Metadata, apply_null: bool = False) -> Metadata:
+        def roundtrip(self, mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> Metadata:
             stream = BytesIO(raw)
-            set_metadata(stream, mi, apply_null=apply_null)
+            set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
             stream.seek(0)
             return get_metadata(stream)
+
+        def test_fb2_metadata_clear_fields(self) -> None:
+            # Only the null fields in null_fields are removed
+            o = self.roundtrip(MetaInformation('New', ['A B']), null_fields=('tags', 'publisher'))
+            self.assertEqual((o.tags, o.publisher), ([], None))
+            self.assertEqual((o.comments, o.series), ('c\n', 'S'))
 
         def test_fb2_metadata_clear(self) -> None:
             mi = get_metadata(BytesIO(raw))

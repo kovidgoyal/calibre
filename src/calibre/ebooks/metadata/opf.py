@@ -11,6 +11,8 @@ from calibre.ebooks.metadata.opf3 import apply_metadata, read_metadata
 from calibre.ebooks.metadata.utils import create_manifest_item, normalize_languages, parse_opf, parse_opf_version
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from _typeshed import SupportsRead
     from lxml.etree import _Element
 
@@ -65,6 +67,7 @@ def set_metadata_opf2(
     force_identifiers: bool = False,
     add_missing_cover: bool = True,
     ftype: str = 'epub',
+    null_fields: Collection[str] = (),
 ) -> tuple[bytes, str | None]:
     mi = MetaInformation(mi)
     for x in ('guide', 'toc', 'manifest', 'spine'):
@@ -73,7 +76,7 @@ def set_metadata_opf2(
     if mi.languages:
         mi.languages = normalize_languages(list(opf.raw_languages) or [], mi.languages)
 
-    opf.smart_update(mi, apply_null=apply_null)
+    opf.smart_update(mi, apply_null=apply_null, null_fields=null_fields)
     if mi.uuid:
         opf.application_id = mi.uuid
     if apply_null or force_identifiers:
@@ -123,6 +126,7 @@ def set_metadata_opf3(
     force_identifiers: bool = False,
     add_missing_cover: bool = True,
     ftype: str = 'epub',
+    null_fields: Collection[str] = (),
 ) -> tuple[bytes, str | None]:
     raster_cover = apply_metadata(
         root,
@@ -133,6 +137,7 @@ def set_metadata_opf3(
         update_timestamp=update_timestamp,
         force_identifiers=force_identifiers,
         add_missing_cover=add_missing_cover,
+        null_fields=null_fields,
     )
     return etree.tostring(root, encoding='utf-8'), raster_cover
 
@@ -147,6 +152,7 @@ def set_metadata(
     force_identifiers: bool = False,
     add_missing_cover: bool = True,
     ftype: str = 'epub',
+    null_fields: Collection[str] = (),
 ) -> tuple[bytes, OPFVersion, str | None]:
     # DummyFile provides the read() method that parse_opf needs
     f = cast('IO[bytes]', DummyFile(stream)) if isinstance(stream, bytes) else stream
@@ -164,5 +170,6 @@ def set_metadata(
         update_timestamp=update_timestamp,
         force_identifiers=force_identifiers,
         add_missing_cover=add_missing_cover,
+        null_fields=null_fields,
     )
     return opfbytes, ver, raster_cover

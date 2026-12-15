@@ -483,6 +483,7 @@ class EPUBMetadataWriter(MetadataWriterPlugin):
             stream,
             mi,
             apply_null=self.apply_null,
+            null_fields=self.null_fields,
             force_identifiers=self.force_identifiers,
             ftype=type,
             add_missing_cover='disable-add-missing-cover' != q or type == 'kepub',
@@ -503,7 +504,7 @@ class FB2MetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.fb2 import set_metadata
 
-        set_metadata(stream, mi, apply_null=self.apply_null)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 class HTMLZMetadataWriter(MetadataWriterPlugin):
@@ -515,7 +516,7 @@ class HTMLZMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.extz import set_metadata
 
-        set_metadata(stream, mi, apply_null=self.apply_null)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 class LRFMetadataWriter(MetadataWriterPlugin):
@@ -538,7 +539,7 @@ class MOBIMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.mobi import set_metadata
 
-        set_metadata(stream, mi, apply_null=self.apply_null)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 class PDBMetadataWriter(MetadataWriterPlugin):
@@ -573,7 +574,7 @@ class RTFMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.rtf import set_metadata
 
-        set_metadata(stream, mi, apply_null=self.apply_null)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 class TOPAZMetadataWriter(MetadataWriterPlugin):
@@ -597,7 +598,7 @@ class TXTZMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.extz import set_metadata
 
-        set_metadata(stream, mi, apply_null=self.apply_null)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 class ODTMetadataWriter(MetadataWriterPlugin):
@@ -608,7 +609,7 @@ class ODTMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.odt import set_metadata
 
-        return set_metadata(stream, mi, apply_null=self.apply_null)
+        return set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 class DocXMetadataWriter(MetadataWriterPlugin):
@@ -619,7 +620,7 @@ class DocXMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.docx import set_metadata
 
-        return set_metadata(stream, mi, apply_null=self.apply_null)
+        return set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 plugins += [x for x in list(locals().values()) if isinstance(x, type) and x.__name__.endswith('MetadataWriter')]

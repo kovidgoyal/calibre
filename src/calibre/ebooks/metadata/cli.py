@@ -10,7 +10,7 @@ import unicodedata
 from typing import IO, TYPE_CHECKING
 
 from calibre import prints
-from calibre.customize.ui import force_identifiers, metadata_readers, metadata_writers
+from calibre.customize.ui import apply_null_fields, force_identifiers, metadata_readers, metadata_writers
 from calibre.ebooks.lrf.meta import LRFMetaFile
 from calibre.ebooks.metadata import MetaInformation, authors_to_sort_string, string_to_authors, title_sort
 from calibre.ebooks.metadata.meta import get_metadata, set_metadata
@@ -35,6 +35,10 @@ Supported formats for writing metadata: {1}
 Different file types support different kinds of metadata. If you try to set
 some metadata on a file type that does not support it, the metadata will be
 silently ignored.
+
+To remove the comments, publisher, series, rating, tags, book producer,
+language or published date from a file, set them to an empty value, for
+example: --tags "". Not all file types support removing every field.
 
 Note that if an OPF file with the same base name as the e-book file is present
 in the same folder, for example book.opf next to book.epub, the metadata from
@@ -121,6 +125,20 @@ def config() -> StringConfig:
     return c
 
 
+#: The options that clear a field when set to an empty value, and the names of
+#: the fields in Metadata
+CLEARABLE_FIELDS = {
+    'comments': 'comments',
+    'publisher': 'publisher',
+    'series': 'series',
+    'rating': 'rating',
+    'tags': 'tags',
+    'book_producer': 'book_producer',
+    'language': 'languages',
+    'pubdate': 'pubdate',
+}
+
+
 def filetypes() -> set[str]:
     readers: set[str] = set()
     for r in metadata_readers():
@@ -159,6 +177,11 @@ def do_set_metadata(opts: Values, mi: Metadata, stream: IO[bytes], stream_type: 
         if not opf_mi.is_null('authors') and opf_mi.is_null('author_sort'):
             mi.author_sort = authors_to_sort_string(mi.authors)
 
+    # Fields set to an empty value on the command line are removed from the
+    # file. Other fields that are null keep the values in the file, as they
+    # can be null only because they could not be read.
+    null_fields = {field for name, field in CLEARABLE_FIELDS.items() if isinstance(val := getattr(opts, name, None), str) and not val.strip()}
+    old_identifiers = mi.get_identifiers()
     for pref in config().option_set.preferences:
         if pref.name in (
             'to_opf',
@@ -187,12 +210,14 @@ def do_set_metadata(opts: Values, mi: Metadata, stream: IO[bytes], stream_type: 
     elif getattr(opts, 'title', None) is not None:
         mi.title_sort = title_sort(opts.title)
     if getattr(opts, 'tags', None) is not None:
-        mi.tags = [t.strip() for t in opts.tags.split(',')]
+        mi.tags = [t for t in (t.strip() for t in opts.tags.split(',')) if t]
     if getattr(opts, 'series', None) is not None:
         mi.series = opts.series.strip()
     if getattr(opts, 'series_index', None) is not None:
         mi.series_index = float(opts.series_index.strip())
-    if getattr(opts, 'rating', None) is not None:
+    if 'rating' in null_fields:
+        mi.rating = None
+    elif getattr(opts, 'rating', None) is not None:
         try:
             rating = float(opts.rating.strip())
         except ValueError:
@@ -201,7 +226,9 @@ def do_set_metadata(opts: Values, mi: Metadata, stream: IO[bytes], stream_type: 
             raise SystemExit(_('The rating must be between 0.5 and 5, not: {}').format(opts.rating))
         # The rating is specified in stars, calibre stores ratings out of 10
         mi.rating = rating * 2
-    if getattr(opts, 'pubdate', None) is not None:
+    if 'pubdate' in null_fields:
+        mi.pubdate = None
+    elif getattr(opts, 'pubdate', None) is not None:
         mi.pubdate = parse_date(opts.pubdate, assume_utc=False, as_utc=False)
     if getattr(opts, 'identifiers', None):
         # Work on a copy so the identifiers of the metadata passed in are not changed
@@ -210,13 +237,20 @@ def do_set_metadata(opts: Values, mi: Metadata, stream: IO[bytes], stream_type: 
             typ, val = x.partition(':')[0::2]
             # set_identifier() normalizes the type and removes the identifier if the value is empty
             mi.set_identifier(typ, val.strip())
+    if getattr(opts, 'isbn', None) is not None or getattr(opts, 'identifiers', None):
+        # Formats that store the ISBN separately need it to be cleared as well
+        identifiers = mi.get_identifiers()
+        if 'isbn' in old_identifiers and 'isbn' not in identifiers:
+            null_fields.add('isbn')
+        if not identifiers:
+            null_fields.add('identifiers')
 
     if getattr(opts, 'cover', None) is not None:
         ext = os.path.splitext(opts.cover)[1].replace('.', '').upper()
         with open(opts.cover, 'rb') as f:
             mi.cover_data = (ext, f.read())
 
-    with force_identifiers:
+    with force_identifiers, apply_null_fields(null_fields):
         set_metadata(stream, mi, stream_type)
 
 
