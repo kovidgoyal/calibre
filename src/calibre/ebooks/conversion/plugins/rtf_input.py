@@ -364,15 +364,15 @@ def find_tests() -> unittest.TestSuite:
                 ans.append(f'\\uc{len(fallback)}\\u{ord(c)}' + ''.join(f"\\'{b:02x}" for b in fallback))
         return ''.join(ans)
 
-    def convert_xml(rtf: str, input_encoding: str | None = None) -> bytes:
+    def convert_xml(rtf: str | bytes, input_encoding: str | None = None) -> bytes:
         with TemporaryDirectory() as tdir, CurrentDir(tdir):
-            with open('input.rtf', 'w', encoding='ascii') as f:
-                f.write(rtf)
+            with open('input.rtf', 'wb') as f:
+                f.write(rtf if isinstance(rtf, bytes) else rtf.encode('ascii'))
             plugin = RTFInput(None)
             plugin.opts = Values({'input_encoding': input_encoding, 'debug_pipeline': None})
             return plugin.generate_xml('input.rtf')
 
-    def convert(rtf: str, input_encoding: str | None = None) -> str:
+    def convert(rtf: str | bytes, input_encoding: str | None = None) -> str:
         root = safe_xml_fromstring(convert_xml(rtf, input_encoding))
         return ''.join(root.xpath('//*[local-name()="para"]//text()')).strip()
 
@@ -452,6 +452,33 @@ def find_tests() -> unittest.TestSuite:
 
         def test_input_encoding(self) -> None:
             self.assertEqual(convert(rtf('', hex_escapes('日本語', 'cp932')), input_encoding='shift_jis'), '日本語')
+
+        def test_raw_8bit_text(self) -> None:
+            # bytes above 0x7f that are not written as hex escapes are decoded
+            # with the code page of the document
+            self.assertEqual(convert(rtf('1251', 'Привет, мир').encode('cp1251')), 'Привет, мир')
+            self.assertEqual(convert(rtf('1252', 'café naïve').encode('cp1252')), 'café naïve')
+            # unless the file is mostly valid UTF-8
+            self.assertEqual(convert(rtf('1252', 'café €').encode('utf-8')), 'café €')
+            self.assertEqual(convert(rtf('1252', 'café € x').encode('utf-8').replace(b'x', b'\xff')), 'café € \ufffd')
+            self.assertEqual(convert(rtf('1252', 'a \ufffd b').encode('utf-8')), 'a \ufffd b')
+
+        def test_footnotes_without_pard(self) -> None:
+            # the text of a footnote that does not start with \pard must stay in
+            # the footnote and not move the text that follows it
+            body = 'Alpha{\\up6 \\chftn}{\\footnote Note A.}after one.\\par\n\\pard Beta{\\up6 \\chftn}{\\footnote Note B.}after two.'
+            root = safe_xml_fromstring(convert_xml(rtf('1252', body)))
+            outside_notes = 'not(ancestor::*[local-name()="footnote"])'
+            paras = root.xpath(f'//*[local-name()="para"][{outside_notes}]')
+            self.assertEqual([''.join(p.xpath(f'.//text()[{outside_notes}]')) for p in paras], ['Alpha1after one.', 'Beta2after two.'])
+            self.assertEqual([''.join(n.itertext()) for n in root.xpath('//*[local-name()="footnote"]')], ['Note A.', 'Note B.'])
+
+        def test_unbalanced_braces(self) -> None:
+            from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
+
+            for body in ('a}} b\\u8364 ? c', 'a}} \\uc1 b', 'a}} {b}'):
+                with self.assertRaises(InvalidRtfException, msg=body):
+                    convert('{\\rtf1\\ansi ' + body + '}')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFInputTest)
 

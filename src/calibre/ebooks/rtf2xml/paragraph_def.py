@@ -303,6 +303,8 @@ class ParagraphDef:
             'mi<mk<sect-start': self.__stop_block_func,
             'mi<mk<header-beg': self.__stop_block_func,
             'mi<mk<header-end': self.__stop_block_func,
+            'mi<mk<footnt-ope': self.__stop_block_func,
+            'mi<mk<footnt-clo': self.__stop_block_func,
             'mi<mk<head___clo': self.__stop_block_func,
             'mi<mk<fldbk-end_': self.__stop_block_func,
             'mi<mk<lst-txbeg_': self.__stop_block_func,

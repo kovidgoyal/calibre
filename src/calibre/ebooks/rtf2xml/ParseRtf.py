@@ -13,6 +13,7 @@
 # $Revision: 1.41 $
 # $Date: 2006/03/24 23:50:07 $
 import os
+import shutil
 import sys
 
 from calibre.ebooks.rtf2xml import (
@@ -55,7 +56,7 @@ from calibre.ebooks.rtf2xml import (
 )
 from calibre.ebooks.rtf2xml.old_rtf import OldRtf
 
-from . import open_for_read, open_for_write
+from . import open_for_write
 
 '''
 Here is an example script using the ParseRTF module directly
@@ -602,8 +603,12 @@ class ParseRtf:
     def __make_temp_file(self, file: str) -> str:
         """Make a temporary file to parse"""
         write_file = 'rtf_write_file'
-        read_obj = file if hasattr(file, 'read') else open_for_read(file)
-        with open_for_write(write_file) as write_obj:
-            for line in read_obj:
-                write_obj.write(line)
+        if hasattr(file, 'read'):
+            with open_for_write(write_file) as write_obj:
+                for line in file:
+                    write_obj.write(line)
+        else:
+            # Copy the bytes unchanged, raw 8-bit text is decoded later with
+            # the code page of the document
+            shutil.copyfile(file, write_file)
         return write_file
