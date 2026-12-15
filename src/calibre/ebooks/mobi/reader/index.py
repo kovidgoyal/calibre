@@ -110,14 +110,6 @@ def check_signature(data: bytes, signature: bytes) -> None:
         raise InvalidFile(f'Not a valid {signature!r} section')
 
 
-class NotAnINDXRecord(InvalidFile):
-    pass
-
-
-class NotATAGXSection(InvalidFile):
-    pass
-
-
 def format_bytes(byts: bytes | bytearray) -> str:
     hexvals = [f'{b:x}' for b in bytearray(byts)]
     return ' '.join(hexvals)

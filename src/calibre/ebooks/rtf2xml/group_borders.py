@@ -262,18 +262,6 @@ class GroupBorders:
                 pard_string += token
         return border_string, pard_string
 
-    def __write_pard_with_border(self, line: str) -> None:
-        border_string = ''
-        pard_string = ''
-        tokens = re.split(self.__border_regex, line)
-        for token in tokens:
-            if token[0:17] == '<border-paragraph':
-                border_string += token
-            else:
-                pard_string += token
-        self.__write_start_border_tag(border_string)
-        self.__write_obj.write(pard_string)
-
     def __get_style_name(self, line: str) -> None:
         if self.__token_info == 'mi<mk<style-name':
             self.__style_name = line[17:-1]

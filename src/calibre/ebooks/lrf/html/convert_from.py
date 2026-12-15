@@ -560,13 +560,6 @@ class HTMLConverter:
         return prop, pprop
 
     def parse_file(self, soup: bs4.BeautifulSoup) -> TocTarget:
-        def get_valid_block(page: Page) -> TocTarget | None:
-            for item in page.contents:
-                if isinstance(item, (Canvas, TextBlock, ImageBlock, RuledLine)):
-                    if isinstance(item, TextBlock) and not item.contents:
-                        continue
-                    return item
-
         if not self.current_page:
             self.current_page = self.book.create_page()
         self.current_block = self.book.create_text_block()

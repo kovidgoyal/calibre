@@ -3,29 +3,21 @@
 
 import hashlib
 import numbers
-from typing import IO, TYPE_CHECKING, Protocol, cast
+from typing import IO, TYPE_CHECKING, cast
 
-from qt.core import QBuffer, QByteArray, QColor, QImage, QPainter, Qt, QTransform, qRgba
+from qt.core import QBuffer, QByteArray, QColor, QImage, QPainter, Qt, qRgba
 
 from calibre.constants import __appname__, __version__
 from calibre.ebooks.pdf.render.common import EOL, Array, Dictionary, Name, Reference, Stream, String, fmtnum, serialize
-from calibre.ebooks.pdf.render.fonts import FontManager
-from calibre.ebooks.pdf.render.links import Links
 from calibre.utils.date import utcnow
 from polyglot.builtins import as_unicode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Hashable, Sequence
+    from collections.abc import Sequence
 
     from calibre.ebooks.metadata.book.base import Metadata as BookMetadata
-    from calibre.ebooks.pdf.render.fonts import GlyphMappedFontMetrics
 
 PDFVER = b'%PDF-1.4'  # 1.4 is needed for XMP metadata
-
-
-class CachedPDFObject(Protocol):
-    @property
-    def cache_key(self) -> Hashable: ...
 
 
 class IndirectObjects:
@@ -92,9 +84,7 @@ class Page(Stream):
             'Parent': parentref,
         })
         self.opacities: dict[Reference[Dictionary], str] = {}
-        self.fonts: dict[Reference[Dictionary], str] = {}
         self.xobjects: dict[Reference[Image], str] = {}
-        self.patterns: dict[Reference[CachedPDFObject], str] = {}
 
     def set_opacity(self, opref: Reference[Dictionary]) -> None:
         if opref not in self.opacities:
@@ -103,20 +93,10 @@ class Page(Stream):
         serialize(Name(name), self)
         self.write(b' gs ')
 
-    def add_font(self, fontref: Reference[Dictionary]) -> str:
-        if fontref not in self.fonts:
-            self.fonts[fontref] = f'F{len(self.fonts)}'
-        return self.fonts[fontref]
-
     def add_image(self, imgref: Reference[Image]) -> str:
         if imgref not in self.xobjects:
             self.xobjects[imgref] = f'Image{len(self.xobjects)}'
         return self.xobjects[imgref]
-
-    def add_pattern(self, patternref: Reference[CachedPDFObject]) -> str:
-        if patternref not in self.patterns:
-            self.patterns[patternref] = f'Pat{len(self.patterns)}'
-        return self.patterns[patternref]
 
     def add_resources(self) -> None:
         r = Dictionary()
@@ -125,22 +105,11 @@ class Page(Stream):
             for opref, name in self.opacities.items():
                 extgs[name] = opref
             r['ExtGState'] = extgs
-        if self.fonts:
-            fonts = Dictionary()
-            for ref, name in self.fonts.items():
-                fonts[name] = ref
-            r['Font'] = fonts
         if self.xobjects:
             xobjects = Dictionary()
             for ref, name in self.xobjects.items():
                 xobjects[name] = ref
             r['XObject'] = xobjects
-        if self.patterns:
-            r['ColorSpace'] = Dictionary({'PCSp': Array([Name('Pattern'), Name('DeviceRGB')])})
-            patterns = Dictionary()
-            for ref, name in self.patterns.items():
-                patterns[name] = ref
-            r['Pattern'] = patterns
         if r:
             self.page_dict['Resources'] = r
 
@@ -152,23 +121,6 @@ class Page(Stream):
         ret = objects.add(self.page_dict)
         # objects.commit(ret, stream)
         return ret
-
-
-class Path:
-    def __init__(self) -> None:
-        self.ops: list[tuple[float | str, ...]] = []
-
-    def move_to(self, x: float, y: float) -> None:
-        self.ops.append((x, y, 'm'))
-
-    def line_to(self, x: float, y: float) -> None:
-        self.ops.append((x, y, 'l'))
-
-    def curve_to(self, x1: float, y1: float, x2: float, y2: float, x: float, y: float) -> None:
-        self.ops.append((x1, y1, x2, y2, x, y, 'c'))
-
-    def close(self) -> None:
-        self.ops.append(('h',))
 
 
 class Catalog(Dictionary):
@@ -191,12 +143,6 @@ class PageTree(Dictionary):
 
     def get_ref(self, num: int) -> Reference[Dictionary]:
         return self['Kids'][num - 1]
-
-    def get_num(self, pageref: Reference[Dictionary]) -> int:
-        try:
-            return self['Kids'].index(pageref) + 1
-        except ValueError:
-            return -1
 
 
 class HashingStream:
@@ -257,25 +203,11 @@ class Metadata(Stream):
 
 
 class PDFStream:
-    PATH_OPS = {
-        # stroke fill   fill-rule
-        (False, False, 'winding'): 'n',
-        (False, False, 'evenodd'): 'n',
-        (False, True, 'winding'): 'f',
-        (False, True, 'evenodd'): 'f*',
-        (True, False, 'winding'): 'S',
-        (True, False, 'evenodd'): 'S',
-        (True, True, 'winding'): 'B',
-        (True, True, 'evenodd'): 'B*',
-    }
-
     def __init__(
         self,
         stream: IO[bytes],
         page_size: tuple[float, float],
         compress: bool = False,
-        mark_links: bool = False,
-        debug: Callable[[str], object] = print,
     ) -> None:
         self.stream = HashingStream(stream)
         self.compress = compress
@@ -292,15 +224,9 @@ class PDFStream:
             'Producer': String(creator),
             'CreationDate': utcnow(),
         })
-        self.stroke_opacities: dict[float, Reference[Dictionary]] = {}
         self.fill_opacities: dict[float, Reference[Dictionary]] = {}
-        self.font_manager = FontManager(self.objects, self.compress)
         self.image_cache: dict[int | None, Reference[Image]] = {}
-        self.pattern_cache: dict[Hashable, Reference[CachedPDFObject]] = {}
-        self.shader_cache: dict[Hashable, Reference[CachedPDFObject]] = {}
-        self.debug = debug
         self.page_size = page_size
-        self.links = Links(self, mark_links, page_size)
         i = QImage(1, 1, QImage.Format.Format_ARGB32)
         i.fill(qRgba(0, 0, 0, 255))
         i_bits = i.constBits()
@@ -321,9 +247,6 @@ class PDFStream:
         # The Catalog is always the second object, added in __init__
         return cast('Reference[Catalog]', self.objects[1])
 
-    def get_pageref(self, pagenum: int) -> Reference[Dictionary]:
-        return self.page_tree.obj.get_ref(pagenum)
-
     def set_metadata(self, title: str | None = None, author: str | None = None, tags: str | None = None, mi: BookMetadata | None = None) -> None:
         if title:
             self.info['Title'] = String(title)
@@ -339,59 +262,6 @@ class PDFStream:
         byts = byts if isinstance(byts, bytes) else byts.encode('ascii')
         self.stream.write(byts + EOL)
 
-    def transform(self, *args: QTransform | float) -> None:
-        vals: Sequence[QTransform | float]
-        if len(args) == 1:
-            # the single argument form is only used with a QTransform
-            m = cast('QTransform', args[0])
-            vals = [m.m11(), m.m12(), m.m21(), m.m22(), m.dx(), m.dy()]
-        else:
-            vals = args
-        cm = ' '.join(map(fmtnum, vals))
-        self.current_page.write_line(cm + ' cm')
-
-    def save_stack(self) -> None:
-        self.current_page.write_line('q')
-
-    def restore_stack(self) -> None:
-        self.current_page.write_line('Q')
-
-    def reset_stack(self) -> None:
-        self.current_page.write_line('Q q')
-
-    def draw_rect(self, x: float, y: float, width: float, height: float, stroke: bool = True, fill: bool = False) -> None:
-        self.current_page.write('{} re '.format(' '.join(map(fmtnum, (x, y, width, height)))))
-        self.current_page.write_line(self.PATH_OPS[(stroke, fill, 'winding')])
-
-    def write_path(self, path: Path) -> None:
-        for i, op in enumerate(path.ops):
-            if i != 0:
-                self.current_page.write_line()
-            for x in op:
-                self.current_page.write((x if isinstance(x, str) else fmtnum(x)) + ' ')
-
-    def draw_path(self, path: Path, stroke: bool = True, fill: bool = False, fill_rule: str = 'winding') -> None:
-        if not path.ops:
-            return
-        self.write_path(path)
-        self.current_page.write_line(self.PATH_OPS[(stroke, fill, fill_rule)])
-
-    def add_clip(self, path: Path, fill_rule: str = 'winding') -> None:
-        if not path.ops:
-            return
-        self.write_path(path)
-        op = 'W' if fill_rule == 'winding' else 'W*'
-        self.current_page.write_line(op + ' ' + 'n')
-
-    def serialize(self, o: object) -> None:
-        serialize(o, self.current_page)
-
-    def set_stroke_opacity(self, opacity: float) -> None:
-        if opacity not in self.stroke_opacities:
-            op = Dictionary({'Type': Name('ExtGState'), 'CA': opacity})
-            self.stroke_opacities[opacity] = self.objects.add(op)
-        self.current_page.set_opacity(self.stroke_opacities[opacity])
-
     def set_fill_opacity(self, opacity: float) -> None:
         opacity = float(opacity)
         if opacity not in self.fill_opacities:
@@ -404,18 +274,6 @@ class PDFStream:
             pageref = self.current_page.end(self.objects, self.stream)
             self.page_tree.obj.add_page(pageref)
         self.current_page = Page(self.page_tree, compress=self.compress)
-
-    def draw_glyph_run(self, transform: Sequence[float], size: float, font_metrics: GlyphMappedFontMetrics, glyphs: Sequence[tuple[float, float, int]]) -> None:
-        glyph_ids = {x[-1] for x in glyphs}
-        fontref = self.font_manager.add_font(font_metrics, glyph_ids)
-        name = self.current_page.add_font(fontref)
-        self.current_page.write(b'BT ')
-        serialize(Name(name), self.current_page)
-        self.current_page.write(f' {fmtnum(size)} Tf ')
-        self.current_page.write('{} Tm '.format(' '.join(map(fmtnum, transform))))
-        for x, y, glyph_id in glyphs:
-            self.current_page.write_raw((f'{fmtnum(x)} {fmtnum(y)} Td <{glyph_id:04X}> Tj ').encode('ascii'))
-        self.current_page.write_line(b' ET')
 
     def get_image(self, cache_key: int | None) -> Reference[Image] | None:
         return self.image_cache.get(cache_key, None)
@@ -500,19 +358,6 @@ class PDFStream:
 
         return self.write_image(data, w, h, 32, dct=True, soft_mask=soft_mask, cache_key=cache_key)
 
-    def add_pattern(self, pattern: CachedPDFObject) -> str:
-        if pattern.cache_key not in self.pattern_cache:
-            self.pattern_cache[pattern.cache_key] = self.objects.add(pattern)
-        return self.current_page.add_pattern(self.pattern_cache[pattern.cache_key])
-
-    def add_shader(self, shader: CachedPDFObject) -> Reference[CachedPDFObject]:
-        if shader.cache_key not in self.shader_cache:
-            self.shader_cache[shader.cache_key] = self.objects.add(shader)
-        return self.shader_cache[shader.cache_key]
-
-    def draw_image(self, x: float, y: float, width: float, height: float, imgref: Reference[Image]) -> None:
-        self.draw_image_with_transform(imgref, scaling=(width, -height), translation=(x, y + height))
-
     def draw_image_with_transform(self, imgref: Reference[Image], translation: Sequence[float] = (0, 0), scaling: Sequence[float] = (1, 1)) -> None:
         name = self.current_page.add_image(imgref)
         self.current_page.write('q {} 0 0 {} {} {} cm '.format(*(tuple(scaling) + tuple(translation))))
@@ -534,17 +379,10 @@ class PDFStream:
             self.set_fill_opacity(opacity)
         self.apply_color_space(color, pattern)
 
-    def apply_stroke(self, color: Sequence[float] | None = None, pattern: str | None = None, opacity: float | None = None) -> None:
-        if opacity is not None:
-            self.set_stroke_opacity(opacity)
-        self.apply_color_space(color, pattern, stroke=True)
-
     def end(self) -> None:
         if self.current_page.getvalue():
             self.end_page()
-        self.font_manager.embed_fonts(self.debug)
         inforef = self.objects.add(self.info)
-        self.links.add_links()
         self.objects.pdf_serialize(self.stream)
         self.write_line()
         startxref = self.objects.write_xref(self.stream)

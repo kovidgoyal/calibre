@@ -80,10 +80,6 @@ class LrfError(Exception):
     pass
 
 
-def writeByte(f: IO[bytes], byte: int) -> None:
-    f.write(struct.pack('<B', byte))
-
-
 def writeWord(f: IO[bytes], word: int | str) -> None:
     if int(word) > 65535:
         raise LrfError('Cannot encode a number greater than 65535 in a word.')
@@ -435,9 +431,6 @@ class LrfStreamBase:
         self.streamFlags = streamFlags
         self.streamData = streamData
 
-    def setStreamData(self, streamData: bytes) -> None:
-        self.streamData = streamData
-
     def getStreamTags(self, optimize: bool = False) -> list[LrfTag]:
         # tags:
         #   StreamFlags
@@ -674,9 +667,6 @@ class LrfWriter:
             string = string.decode(self.sourceEncoding)
 
         return string
-
-    def getDocInfoXml(self) -> str:
-        return self.docInfoXml
 
     def setPageTreeId(self, objId: int) -> None:
         self.pageTreeId = objId

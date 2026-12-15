@@ -16,8 +16,6 @@ from calibre.ebooks.docx.writer.notes import NotesManager
 from calibre.ebooks.docx.writer.styles import FloatSpec, StylesManager
 from calibre.ebooks.docx.writer.tables import Table
 from calibre.ebooks.oeb.base import XPath, barename
-from calibre.ebooks.oeb.stylizer import Style as St
-from calibre.ebooks.oeb.stylizer import Stylizer as Sz
 from calibre.utils.localization import lang_as_iso639_1
 
 if TYPE_CHECKING:
@@ -33,6 +31,8 @@ if TYPE_CHECKING:
     from calibre.ebooks.docx.writer.styles import CombinedStyle, DescendantTextStyle, TextStyle
     from calibre.ebooks.metadata.book.base import Metadata
     from calibre.ebooks.oeb.base import Manifest, OEBBook
+    from calibre.ebooks.oeb.stylizer import Style as St
+    from calibre.ebooks.oeb.stylizer import Stylizer as Sz
 
 # The whitespace characters that are collapsible under the CSS/HTML whitespace
 # processing rules. Deliberately ASCII only: NBSP and the other non-breaking
@@ -49,30 +49,6 @@ def lang_for_tag(tag: _Element) -> str | None:
         if val:
             return val
     return None
-
-
-class Style(St):
-    def __init__(self, element: _Element, stylizer: Sz) -> None:
-        St.__init__(self, element, stylizer)
-        self._letterSpacing: str | float | None = None
-
-    @property
-    def letterSpacing(self) -> str | float | None:
-        if self._letterSpacing is None:
-            val = self._get('letter-spacing')
-            if val == 'normal':
-                self._letterSpacing = val
-            else:
-                self._letterSpacing = self._unit_convert(val)
-        return self._letterSpacing
-
-
-class Stylizer(Sz):
-    def style(self, element: _Element) -> St:
-        try:
-            return self._styles[element]
-        except KeyError:
-            return Style(element, self)
 
 
 class TextRun:

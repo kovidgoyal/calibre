@@ -506,29 +506,6 @@ class Hex2Utf8:
         face = self.__font_list[-1]
         self.__select_font(face)
 
-    def __start_special_font_func_old(self, line: str) -> None:
-        """
-        Required:
-            line -- line
-        Returns;
-            nothing
-        Logic:
-            change the dictionary to use in conversion
-        """
-        # for error checking
-        if self.__token_info == 'mi<mk<font-symbo':
-            self.__current_dict.update(self.__symbol_dict)
-            self.__special_fonts_found += 1
-            self.__current_dict_name = 'Symbol'
-        elif self.__token_info == 'mi<mk<font-wingd':
-            self.__special_fonts_found += 1
-            self.__current_dict.update(self.__wingdings_dict)
-            self.__current_dict_name = 'Wingdings'
-        elif self.__token_info == 'mi<mk<font-dingb':
-            self.__current_dict.update(self.__dingbats_dict)
-            self.__special_fonts_found += 1
-            self.__current_dict_name = 'Zapf Dingbats'
-
     def __end_special_font_func(self, line: str) -> None:
         """
         Required:
@@ -547,18 +524,6 @@ class Hex2Utf8:
             self.__current_dict = self.__def_dict.copy()
             self.__special_fonts_found -= 1
             self.__dict_name = 'default'
-
-    def __start_caps_func_old(self, line: str) -> None:
-        """
-        Required:
-            line -- line to parse
-        Returns:
-            nothing
-        Logic:
-            A marker that marks the start of caps has been found. Set
-            self.__in_caps to 1
-        """
-        self.__in_caps = 1
 
     def __start_caps_func(self, line: str) -> None:
         """

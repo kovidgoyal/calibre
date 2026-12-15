@@ -1018,11 +1018,6 @@ class Column:
             else:
                 elem.top_gap_ratio = (self.elements[i - 1].bottom - elem.top) / self.average_line_separation
 
-    def previous_element(self, idx: int) -> PageElement | None:
-        if idx == 0:
-            return None
-        return self.elements[idx - 1]
-
     def dump(self, f: IO[str], num: int) -> None:
         f.write(f'******** Column {num}\n\n')
         for elem in self.elements:

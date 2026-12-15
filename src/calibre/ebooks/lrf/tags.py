@@ -1,7 +1,7 @@
 # License: GPLv3 Copyright: 2008, Kovid Goyal <kovid at kovidgoyal.net>
 
 import struct
-from typing import IO, Never
+from typing import IO
 
 from calibre.ebooks.lrf import LRFParseError
 
@@ -229,9 +229,6 @@ class Tag:
         if len(self.contents) != 4:
             raise LRFParseError(f'Bad parameter for tag ID: {self.id:04X}')
         return struct.unpack('<I', self.contents)[0]
-
-    def dummy_parser(self, stream: IO[bytes]) -> Never:
-        raise LRFParseError(f'Unknown tag at {stream.tell():08X}')
 
     @classmethod
     def string_parser(self, stream: IO[bytes]) -> str:

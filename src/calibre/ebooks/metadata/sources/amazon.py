@@ -1454,9 +1454,6 @@ class Amazon(Source):
                     mi.title = q
                     break
 
-    def get_website_domain(self, domain: str) -> str:
-        return {'uk': 'co.uk', 'jp': 'co.jp', 'br': 'com.br', 'au': 'com.au'}.get(domain, domain)
-
     def create_query(
         self, log: Log, title: str | None = None, authors: Sequence[str] | None = None, identifiers: Identifiers | None = None
     ) -> tuple[list[str], str, str, bool]:  # {{{

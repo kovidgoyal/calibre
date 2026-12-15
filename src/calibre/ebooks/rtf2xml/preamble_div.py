@@ -258,18 +258,6 @@ mi<tg<close_____<style-table
             self.__font_table_final += 'mi<mk<fontit-beg\n'
             self.__font_table_final += line
 
-    def __old_font_func(self, line: str) -> None:
-        """
-        Required:
-            line --line to parse
-        Returns:
-            nothing
-        Logic:
-            used for older forms of RTF:
-            \f3\fswiss\fcharset77 Helvetica-Oblique;\f4\fnil\fcharset77 Geneva;}
-            Note how each font is not divided by a bracket
-        """
-
     def __found_color_table_func(self, line: str) -> None:
         """
         all functions that start with __found operate the same. They set the

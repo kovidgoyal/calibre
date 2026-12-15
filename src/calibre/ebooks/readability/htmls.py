@@ -1,4 +1,3 @@
-import re
 from typing import TYPE_CHECKING, cast
 
 from lxml.html import tostring
@@ -15,10 +14,6 @@ def build_doc(page: str | bytes) -> HtmlElement:
     page_unicode = xml_to_unicode(page, strip_encoding_pats=True)[0]
     doc = cast('HtmlElement', document_fromstring(page_unicode))  # parsed with the lxml.html parser
     return doc
-
-
-def js_re(src: str, pattern: str, flags: int, repl: str) -> str:
-    return re.compile(pattern, flags).sub(src, repl.replace('$', '\\'))
 
 
 def normalize_entities(cur_title: str) -> str:
