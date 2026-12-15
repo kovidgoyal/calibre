@@ -573,7 +573,7 @@ class RTFMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.rtf import set_metadata
 
-        set_metadata(stream, mi)
+        set_metadata(stream, mi, apply_null=self.apply_null)
 
 
 class TOPAZMetadataWriter(MetadataWriterPlugin):
