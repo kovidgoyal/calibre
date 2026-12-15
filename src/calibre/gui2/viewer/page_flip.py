@@ -54,6 +54,7 @@ class TurnParams(NamedTuple):
     duration: int
     old_rect: QRectF
     new_rect: QRectF
+    text_rect: QRectF  # the text area of the new page, inside the page margins
 
 
 class Piece(NamedTuple):
@@ -84,6 +85,7 @@ def parse_turn_data(data: object, full: QRectF) -> TurnParams | None:
     if mode not in ('flip', 'slide'):
         return None
     duration = int(max(50, min(as_number(data.get('duration'), 300), 5000)))
+    new_rect = rect_from_js(data.get('new_rect'), full)
     return TurnParams(
         mode='flip' if mode == 'flip' else 'slide',
         forward=bool(data.get('forward')),
@@ -93,7 +95,8 @@ def parse_turn_data(data: object, full: QRectF) -> TurnParams | None:
         dy=as_number(data.get('dy')),
         duration=duration,
         old_rect=rect_from_js(data.get('old_rect'), full),
-        new_rect=rect_from_js(data.get('new_rect'), full),
+        new_rect=new_rect,
+        text_rect=rect_from_js(data.get('text_rect'), new_rect),
     )
 
 
@@ -296,7 +299,7 @@ class PageFlip(QWidget):
         self.after = self.grab_view()
         self.before_texture, self.before_dpr = as_texture(self.before)
         self.after_texture, self.after_dpr = as_texture(self.after)
-        self.paper_color = self.sample_paper_color(self.after, params.new_rect)
+        self.paper_color = self.sample_paper_color(self.after, params.text_rect)
         self.progress = 0.0
         self.animation.setDuration(params.duration)
         self.animation_started_at = time.monotonic()
