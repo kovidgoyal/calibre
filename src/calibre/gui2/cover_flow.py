@@ -47,11 +47,6 @@ if TYPE_CHECKING:
     from calibre.utils.formatter import TemplateCache
 
 
-class EmptyImageList(pictureflow.FlowImages):
-    def __init__(self) -> None:
-        pictureflow.FlowImages.__init__(self)
-
-
 class FileSystemImages(pictureflow.FlowImages):
     def __init__(self, dirpath: str) -> None:
         pictureflow.FlowImages.__init__(self)

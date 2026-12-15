@@ -6,7 +6,6 @@ import os
 import re
 import sys
 import time
-import uuid
 from collections import defaultdict
 from hashlib import sha256
 from threading import Thread
@@ -291,9 +290,6 @@ class EbookViewer(MainWindow):
 
         self.setup_mouse_auto_hide()
         self.lookup_widget.add_note_requested.connect(self.add_notes_or_create_highlight)
-
-    def create_uuid(self) -> str:
-        return uuid.uuid4().hex
 
     def shortcuts_changed(self, smap: dict[str, str]) -> None:
         rmap = defaultdict(list)

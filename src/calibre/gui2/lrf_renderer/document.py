@@ -407,9 +407,6 @@ class Chapter:
             object_to_page_map,
         )
 
-    def page_of_object(self, id: int) -> int:
-        return self.object_to_page_map[id]
-
     def page(self, num: int) -> Page:
         return self.pages[num - 1]
 
@@ -619,10 +616,6 @@ class Document(QGraphicsScene):
 
     def previous_by(self, num: int) -> None:
         self.show_page(self.current_page - num)
-
-    def show_page_at_percent(self, p: float) -> None:
-        num = self.num_of_pages * (p / 100.0)
-        self.show_page(num)
 
     def search(self, phrase: str) -> None:
         if not phrase:

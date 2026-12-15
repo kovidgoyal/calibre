@@ -15,7 +15,6 @@ from qt.core import (
     QApplication,
     QBrush,
     QColor,
-    QCursor,
     QDialog,
     QDrag,
     QFont,
@@ -34,7 +33,6 @@ from qt.core import (
     QStyleOptionViewItem,
     Qt,
     QTimer,
-    QToolTip,
     QTreeView,
     QWidget,
     pyqtSignal,
@@ -1790,12 +1788,6 @@ class TagsView(QTreeView):  # {{{
                     return True
                 return self.has_unexpanded_children(dex)
         return False
-
-    def collapse_menu_hovered(self, action: QAction) -> None:
-        tip = action.toolTip()
-        if tip == '*':
-            tip = ''
-        QToolTip.showText(QCursor.pos(), tip)
 
     def dragMoveEvent(self, event: QDragMoveEvent | None) -> None:
         QTreeView.dragMoveEvent(self, event)

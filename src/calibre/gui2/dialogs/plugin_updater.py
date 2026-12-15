@@ -150,10 +150,6 @@ def filter_upgradeable_plugins(display_plugin: DisplayPlugin) -> bool:
     return display_plugin.installation_type is PluginInstallationType.EXTERNAL and display_plugin.is_upgrade_available()
 
 
-def filter_not_installed_plugins(display_plugin: DisplayPlugin) -> bool:
-    return not display_plugin.is_installed()
-
-
 def read_available_plugins(raise_error: bool = False) -> list[DisplayPlugin] | None:
     import json
     from compression import bz2

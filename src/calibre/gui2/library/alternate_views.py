@@ -1094,14 +1094,6 @@ class CoverDelegate(QStyledItemDelegate):
 # }}}
 
 
-class CoverTuple(NamedTuple):
-    book_id: int
-    has_cover: bool
-    cache_valid: bool
-    cdata: str
-    timestamp: int
-
-
 # The View {{{
 
 

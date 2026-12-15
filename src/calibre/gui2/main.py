@@ -578,10 +578,6 @@ def run_gui_(opts: Values, args: list[str], app: Application, gui_debug: str | N
 singleinstance_name = 'GUI'
 
 
-class FailedToCommunicate(Exception):
-    pass
-
-
 def send_message(msg: str | bytes) -> bool:
     fail_err = None
     try:

@@ -1270,11 +1270,6 @@ class EditRules(QWidget):  # {{{
                     self.choices.setCurrentIndex(idx)
             self.choices.currentIndexChanged.connect(self.changed)
 
-    def enabled_toggled(self) -> None:
-        enabled = self.enabled.isChecked()
-        for x in ('add_advanced_button', 'rules_view', 'up_button', 'down_button', 'add_button', 'remove_button'):
-            getattr(self, x).setEnabled(enabled)
-
     def do_enable_convert_buttons(self, to_what: bool) -> None:
         self.convert_to_advanced_button.setEnabled(to_what)
         self.duplicate_rule_button.setEnabled(True)

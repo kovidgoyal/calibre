@@ -461,12 +461,6 @@ class ConfigModel(SearchQueryParser, QAbstractItemModel):
                 return self.index(i, 0)
         return None
 
-    @property
-    def group_names(self) -> Iterator[str]:
-        for i in range(self.rowCount()):
-            node = self.root_nodes[i]
-            yield cast('str', node.data)
-
 
 # }}}
 

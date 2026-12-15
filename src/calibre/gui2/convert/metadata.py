@@ -251,11 +251,6 @@ class MetadataWidget(Widget, Ui_Form):
                     self.cpixmap = pix
                     self.cover_data = cover
 
-    def get_recommendations(self) -> dict[str, bool]:
-        return {
-            'prefer_metadata_cover': bool(self.opt_prefer_metadata_cover.isChecked()),
-        }
-
     def pre_commit_check(self) -> bool:
         if self.db is None:
             return True

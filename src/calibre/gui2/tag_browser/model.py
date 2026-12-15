@@ -1354,11 +1354,6 @@ class TagsModel(QAbstractItemModel):  # {{{
         sitb_db.data.set_in_tag_browser(id_set)
         return changed
 
-    def get_category_editor_data(self, category: str) -> list[tuple[int | str | None, str, int]] | None:
-        for cat in self.root_item.children:
-            if cat.category_key == category:
-                return [(t.tag.id, t.tag.original_name, t.tag.count) for t in cat.child_tags() if t.tag.count > 0]
-
     def is_in_user_category(self, index: QModelIndex) -> bool:
         if not index.isValid():
             return False

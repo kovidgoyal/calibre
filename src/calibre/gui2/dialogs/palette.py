@@ -236,9 +236,6 @@ class PaletteWidget(QWidget):
         for w in (self.palette_colors, self.import_system_button):
             w.setEnabled(enabled)
 
-    def serialized_colors(self) -> PaletteSettings:
-        return self.palette_colors.value
-
     def apply_settings(self) -> None:
         val = self.palette_colors.value
         v = gprefs[f'{self.mode_name}_palettes']

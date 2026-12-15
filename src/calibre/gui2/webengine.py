@@ -3,39 +3,13 @@
 
 from typing import TYPE_CHECKING, cast
 
-from qt.core import QApplication, QEvent, QObject, QPoint, Qt, pyqtSignal
-from qt.webengine import QWebEnginePage, QWebEngineView
+from qt.core import QApplication, QEvent, QObject, QPoint, Qt
 
-from calibre import prints
 from calibre.utils.monotonic import monotonic
 
 if TYPE_CHECKING:
     from qt.core import QMouseEvent, QWidget
-
-
-class RestartingWebEngineView(QWebEngineView):
-    render_process_restarted = pyqtSignal()
-    render_process_failed = pyqtSignal()
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        QWebEngineView.__init__(self, parent)
-        self._last_reload_at: float | None = None
-        self.renderProcessTerminated.connect(self.render_process_terminated)
-        self.render_process_restarted.connect(self.reload, type=Qt.ConnectionType.QueuedConnection)
-
-    def render_process_terminated(self, termination_type: QWebEnginePage.RenderProcessTerminationStatus, exit_code: int) -> None:
-        if termination_type == QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus:
-            return
-        self.webengine_crash_message = f'The Qt WebEngine Render process crashed with termination type: {termination_type} and exit code: {exit_code}'
-        prints(self.webengine_crash_message)
-        if self._last_reload_at is not None and monotonic() - self._last_reload_at < 2:
-            self.render_process_failed.emit()
-            prints('The Qt WebEngine Render process crashed too often')
-        else:
-            self._last_reload_at = monotonic()
-            self.reload()
-            self.render_process_restarted.emit()
-            prints('Restarting Qt WebEngine')
+    from qt.webengine import QWebEngineView
 
 
 class SelectPopupFixer(QObject):
