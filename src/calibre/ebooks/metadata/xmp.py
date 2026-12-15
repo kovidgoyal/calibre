@@ -16,7 +16,7 @@ from calibre import prints
 from calibre.ebooks.metadata import check_doi, check_isbn, string_to_authors
 from calibre.ebooks.metadata.book.base import Metadata
 from calibre.ebooks.metadata.opf2 import dump_dict
-from calibre.utils.date import isoformat, now, parse_date
+from calibre.utils.date import is_date_undefined, isoformat, now, parse_date
 from calibre.utils.localization import _, canonicalize_lang, lang_as_iso639_1
 from calibre.utils.xml_parse import safe_xml_fromstring
 
@@ -276,12 +276,16 @@ def metadata_from_xmp_packet(raw_bytes: bytes) -> Metadata:
     publishers = multiple_sequences('//dc:publisher', root)
     if publishers:
         mi.publisher = publishers[0]
-    try:
-        pubdate = parse_date(first_sequence('//dc:date', root) or first_simple('//xmp:CreateDate', root), assume_utc=False)
-    except Exception:
-        pass
-    else:
-        mi.pubdate = pubdate
+    # parse_date() returns the undefined date when there is no date, which
+    # would then be written back as a real date
+    if raw_pubdate := first_sequence('//dc:date', root) or first_simple('//xmp:CreateDate', root):
+        try:
+            pubdate = parse_date(raw_pubdate, assume_utc=False)
+        except Exception:
+            pass
+        else:
+            if not is_date_undefined(pubdate):
+                mi.pubdate = pubdate
     bkp = first_simple('//xmp:CreatorTool', root)
     if bkp and not is_escaped_pdf_string(bkp):
         mi.book_producer = bkp
@@ -522,7 +526,8 @@ def metadata_to_xmp_packet(mi: Metadata) -> bytes:
             val = [val]
         assert isinstance(val, (list, tuple))  # authors and tags are lists
         create_sequence_property(dc, tag, val, ordered)
-    if not mi.is_null('pubdate'):
+    # The undefined date is how calibre stores a missing published date
+    if not mi.is_null('pubdate') and not is_date_undefined(mi.pubdate):
         assert mi.pubdate is not None
         create_sequence_property(dc, 'dc:date', [isoformat(mi.pubdate, as_utc=False)])  # Adobe spec recommends local time
     if not mi.is_null('languages'):
@@ -722,6 +727,26 @@ def find_tests() -> unittest.TestSuite:
             mi = metadata_from_xmp_packet(packet(r'\376\377\000A\000p\000p', title='Clean title'))
             self.assertEqual(mi.title, 'Clean title')
             self.assertIsNone(mi.book_producer)
+
+        def test_undefined_pubdate(self) -> None:
+            from calibre.utils.date import UNDEFINED_DATE
+
+            # No date is read as no published date, not the undefined date
+            raw = packet('App', title='Old').replace(b'<xmp:CreateDate>2010-11-11T21:31:17+02:00</xmp:CreateDate>', b'')
+            self.assertIsNone(metadata_from_xmp_packet(raw).pubdate)
+            # The undefined date is not written, and is removed from the old packet
+            mi = Metadata('T', ['A'])
+            mi.pubdate = UNDEFINED_DATE
+            new = metadata_to_xmp_packet(mi)
+            self.assertNotIn(b'dc:date', new)
+            self.assertIsNone(metadata_from_xmp_packet(merge_xmp_packet(raw, new)).pubdate)
+            # nor read from packets that older versions of calibre wrote it to
+            raw = raw.replace(b'</dc:title>', b'</dc:title><dc:date><rdf:Seq><rdf:li>0101-01-01T00:00:00+00:00</rdf:li></rdf:Seq></dc:date>')
+            self.assertIsNone(metadata_from_xmp_packet(raw).pubdate)
+            # Real dates are kept
+            mi.pubdate = parse_date('2001-06-02', assume_utc=True)
+            pubdate = metadata_from_xmp_packet(metadata_to_xmp_packet(mi)).pubdate
+            self.assertEqual(pubdate.year if pubdate else None, 2001)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestXMP)
 
