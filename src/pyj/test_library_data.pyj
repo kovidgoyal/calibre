@@ -3,7 +3,7 @@
 from __python__ import hash_literals
 
 from book_list.library_data import (
-    book_metadata, cover_url, refresh_sidebar_navigation, set_book_metadata,
+    ThumbnailCache, book_metadata, cover_url, refresh_sidebar_navigation, set_book_metadata,
     thumbnail_url, update_library_data
 )
 from book_list.saved_virtual_libraries import save_saved_virtual_library, saved_virtual_library_item
@@ -169,3 +169,37 @@ def cover_urls_change_when_the_book_changes():
             parse_url_params.cache = {}
 
     with_empty_session(run)
+
+
+@test
+def thumbnail_cache_reuses_loaded_images_and_retries_failed_ones():
+    calls = []
+
+    def on_load(img, load_type):
+        calls.push(load_type)
+
+    tc = ThumbnailCache(4)
+    img = tc.get(1, 100, 150, on_load)
+    assert_true(tc.get(1, 100, 150, on_load) is img)
+    tc.load_finished(tc.cache.peek(thumbnail_url(1, 100, 150)), 'load')
+    assert_equal(calls, ['load'])
+    # A loaded image is reused and the callback is called immediately
+    assert_true(tc.get(1, 100, 150, on_load) is img)
+    assert_equal(calls, ['load', 'load'])
+
+    failed = tc.get(2, 100, 150, on_load)
+    tc.load_finished(tc.cache.peek(thumbnail_url(2, 100, 150)), 'error')
+    assert_equal(calls, ['load', 'load', 'error'])
+    retried = tc.get(2, 100, 150, on_load)
+    assert_true(retried is not failed)
+    assert_equal(calls.length, 3)
+
+    # An image evicted while loading does not remove its replacement when it fails
+    tc = ThumbnailCache(1)
+    tc.get(3, 100, 150, on_load)
+    evicted = tc.cache.peek(thumbnail_url(3, 100, 150))
+    tc.get(4, 100, 150, on_load)
+    replacement = tc.get(3, 100, 150, on_load)
+    tc.load_finished(evicted, 'error')
+    assert_true(tc.get(3, 100, 150, on_load) is replacement)
+

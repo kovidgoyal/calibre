@@ -40,26 +40,28 @@ class LRUCache:
 
     def set(self, key, val):
         node = lru_node(key, val)
-        existing = self.map[key]
-        if existing:
-            existing.value = node.value
-            self.pop(node.key)
-        elif self.size > self.limit:
-            v'delete self.map[self.tail.key]'
-            self.size -= 1
-            self.tail = self.tail.prev
-            self.tail.next = None
+        if self.map[key]:
+            self.pop(key)
+        elif self.tail is not None and self.size >= self.limit:
+            self.pop(self.tail.key)
         self.set_head(node)
 
     def get(self, key, defval):
         existing = self.map[key]
         if not existing:
             return None if defval is undefined else defval
-        val = existing.value
+        val = existing.val
         node = lru_node(key, val)
         self.pop(key)
         self.set_head(node)
         return val
+
+    def peek(self, key, defval):
+        # Return the value for key without marking it as recently used
+        existing = self.map[key]
+        if not existing:
+            return None if defval is undefined else defval
+        return existing.val
 
     def clear(self, size):
         self.size = 0
