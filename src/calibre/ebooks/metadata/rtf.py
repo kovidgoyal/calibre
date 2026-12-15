@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 header_pat = re.compile(rb'\{\\rtf1?(?:\\(?:ansi|mac|pca?|fbidis|(?:ansicpg|a?deff|a?deflang(?:fe)?|stshf(?:dbch|loch|hich|bi)|uc)\d+)(?![a-zA-Z0-9])\s?)*')
 # The control word that starts a group, ignoring the \* destination marker
 group_name_pat = re.compile(r'(?:\\\*)?\\([a-zA-Z]+)')
+# A {\upr} group, which holds the two copies of a value, one in the code page
+# and one in a {\*\ud} group using \u, once the copies are removed from it
+empty_upr_pat = re.compile(r'\{\\upr\s*(?:\{(?:\\\*)?\\ud\s*\}\s*)?\}')
 # Runs of raw 8-bit characters and of other characters
 raw_bytes_pat = re.compile(r'[\x80-\xff]+|[^\x80-\xff]+')
 CONTROL_WORD_TEXT = {
@@ -420,10 +423,26 @@ def create_metadata(stream: IO[bytes], options: Metadata) -> None:
         stream.write(ans)
 
 
-def set_metadata(stream: IO[bytes], options: Metadata) -> None:
+def remove_spans(text: str, spans: list[tuple[int, int]], start: int, end: int) -> str:
+    """
+    Return text[start:end] without the spans in it, ignoring spans that are
+    inside an earlier one.
+    """
+    parts: list[str] = []
+    prev = start
+    for s, e in sorted(spans):
+        if s >= prev and e <= end:
+            parts.append(text[prev:s])
+            prev = e
+    parts.append(text[prev:end])
+    return ''.join(parts)
+
+
+def set_metadata(stream: IO[bytes], options: Metadata, apply_null: bool = False) -> None:
     """
     Modify/add RTF metadata in stream
     @param options: Object with metadata attributes title, author, comment, category
+    @param apply_null: Remove the fields that are null in options from stream
     """
     src, pos = get_document_info(stream)
     if src is None:
@@ -445,16 +464,33 @@ def set_metadata(stream: IO[bytes], options: Metadata) -> None:
             info = info[: g.start] + group + info[g.end :]
         return info
 
+    def remove(info: str, name: str) -> str:
+        groups = groups_in(info, codec)
+        spans = [(g.start, g.end) for g in groups if g.name == name]
+        # Remove the {\upr} group that holds the two copies of the value as
+        # well, if nothing else is left in it
+        for g in groups:
+            if g.name == 'upr':
+                rest = remove_spans(info, spans, g.start, g.end)
+                if rest != info[g.start : g.end] and empty_upr_pat.fullmatch(rest):
+                    spans.append((g.start, g.end))
+        return remove_spans(info, spans, 0, len(info))
+
+    def set_field(info: str, name: str, val: str | None) -> str:
+        # The white space at the ends of a value is not read, so a value of
+        # only white space is null
+        if val and val.strip(' \t\r\n'):
+            return replace_or_create(info, name, val)
+        return remove(info, name) if apply_null else info
+
     if options.title is not None:
         info = replace_or_create(info, 'title', options.title)
-    if options.comments is not None:
-        info = replace_or_create(info, 'subject', options.comments)
+    info = set_field(info, 'subject', options.comments)
     if options.authors is not None:
         info = replace_or_create(info, 'author', authors_to_string(options.authors))
-    if options.tags is not None:
-        info = replace_or_create(info, 'category', ', '.join(options.tags))
-    if options.publisher is not None:
-        info = replace_or_create(info, 'manager', options.publisher)
+    # Empty tags are not read
+    info = set_field(info, 'category', ', '.join(t for t in options.tags or () if t.strip()))
+    info = set_field(info, 'manager', options.publisher)
     stream.seek(pos + olen)
     after = stream.read()
     stream.seek(pos)
@@ -557,5 +593,45 @@ def find_tests() -> unittest.TestSuite:
             self.assertTrue(raw.endswith(b'}}text}'))
             o = get_metadata(stream)
             self.assertEqual((o.title, o.authors), (m.title, m.authors))
+
+        def test_rtf_metadata_clear(self) -> None:
+            def roundtrip(src: bytes, mi: Metadata, apply_null: bool = False) -> tuple[Metadata, bytes]:
+                stream = BytesIO(src)
+                set_metadata(stream, mi, apply_null=apply_null)
+                return get_metadata(stream), stream.getvalue()
+
+            # A publisher in a {\upr} group, as LibreOffice writes values that are not in the code page
+            src = (
+                rb'{\rtf1\ansi{\info{\title Old}{\subject Old comments}'
+                rb"{\upr{\manager Caf\'e9}{\*\ud{\manager Caf\u233\'e9}}}{\category Alpha, Beta}{\operator Op}}text}"
+            )
+            mi = Metadata('New', ['New Author'])
+            # Null fields are kept, including the tags, which used to be emptied
+            o, raw = roundtrip(src, mi)
+            self.assertEqual((o.comments, o.publisher, o.tags), ('Old comments', 'Café', ['Alpha', 'Beta']))
+            # and removed with apply_null
+            o, raw = roundtrip(src, mi, apply_null=True)
+            self.assertEqual((o.title, o.authors, o.comments, o.publisher, o.tags), ('New', ['New Author'], None, None, []))
+            self.assertEqual(raw, rb'{\rtf1\ansi{\info{\title New}{\operator Op}{\author New Author}}text}')
+            # Values that are not read back are null
+            mi.comments, mi.publisher, mi.tags = ' \n', '', [' ']
+            self.assertEqual(roundtrip(src, mi)[1], src.replace(rb'{\title Old}', rb'{\title New}').replace(rb'}text}', rb'{\author New Author}}text}'))
+            self.assertEqual(roundtrip(src, mi, apply_null=True)[1], raw)
+            # New values are written
+            mi.comments, mi.publisher, mi.tags = 'C', 'P', ['T', ' ', 'U']
+            o, raw = roundtrip(src, mi, apply_null=True)
+            self.assertEqual((o.comments, o.publisher, o.tags), ('C', 'P', ['T', 'U']))
+            # A {\upr} group with a group in its value is removed, one that holds other values and an empty one are kept
+            mi = Metadata('New', ['New Author'])
+            o, raw = roundtrip(
+                rb'{\rtf1\ansi{\info{\upr{\manager a{\uc2\u233 xx}} {\*\ud {\manager a}}}{\upr{\subject x}{\title y}}{\upr}}text}', mi, apply_null=True
+            )
+            self.assertEqual(raw, rb'{\rtf1\ansi{\info{\upr{\title New}}{\upr}{\author New Author}}text}')
+            # A raw double byte character with a brace as its second byte
+            o, raw = roundtrip(b'{\\rtf1\\ansi\\ansicpg932{\\info{\\subject \x83}}{\\operator \x83\\}}text}', mi, apply_null=True)
+            self.assertEqual(raw, b'{\\rtf1\\ansi\\ansicpg932{\\info{\\operator \x83\\}{\\title New}{\\author New Author}}text}')
+            # A file without an info block
+            o, raw = roundtrip(rb'{\rtf1\ansi text}', mi, apply_null=True)
+            self.assertEqual(raw, rb'{\rtf1\ansi {\info{\title New}{\author New Author}}text}')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
