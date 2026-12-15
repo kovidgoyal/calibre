@@ -10,6 +10,8 @@ from calibre.ebooks.chardet import strip_encoding_declarations
 if TYPE_CHECKING:
     import unittest
 
+    from lxml import etree
+
     from calibre.ebooks.mobi.reader.mobi8 import Mobi8Reader
     from calibre.utils.logging import Log
 
@@ -325,6 +327,29 @@ def upshift_markup(parts: list[str]) -> None:
         parts[i] = part
 
 
+def restore_epub_types(root: etree._Element) -> etree._Element:
+    # The KF8 writer removes namespaces, which turns epub:type into type. Turn
+    # it back into epub:type when all its values are common values from the
+    # EPUB structural semantics vocabulary, so that footnotes and the like are
+    # still recognized after conversion to EPUB. Other values of type, such as
+    # MIME types, are left alone.
+    from calibre.ebooks.oeb.base import EPUB, EPUB_NS
+    from calibre.ebooks.oeb.parse_utils import ensure_namespace_prefixes
+    from calibre.ebooks.oeb.polish.accessibility import ROLE_FOR_EPUB_TYPE
+
+    extra = 'note endnote rearnote footnotes rearnotes cover frontmatter bodymatter backmatter titlepage halftitlepage copyright-page landmarks loi lot'
+    vocabulary = ROLE_FOR_EPUB_TYPE.keys() | set(extra.split())
+    changed = False
+    for elem in root.iter('*'):
+        val = elem.get('type') or ''
+        tokens = set(val.split())
+        if tokens and tokens <= vocabulary:
+            del elem.attrib['type']
+            elem.set(EPUB('type'), val)
+            changed = True
+    return ensure_namespace_prefixes(root, {'epub': EPUB_NS}) if changed else root
+
+
 def expand_mobi8_markup(mobi8_reader: Mobi8Reader, resource_map: list[str | None], log: Log) -> list[str]:
     # First update all internal links that are based on offsets
     parts = update_internal_links(mobi8_reader, log)
@@ -469,6 +494,36 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('kindle:embed:0005', parts[0])
             self.assertEqual(len(log.warnings), 2, log.warnings)
 
+    class TestEpubTypes(unittest.TestCase):
+        def test_restore_epub_types(self) -> None:
+            from lxml import etree
+
+            from calibre.ebooks.oeb.base import EPUB
+            from calibre.utils.xml_parse import safe_xml_fromstring
+
+            root = safe_xml_fromstring(
+                '<html xmlns="http://www.w3.org/1999/xhtml"><head><style type="text/css"/></head><body>'
+                '<section type="bodymatter chapter"><p>Text<a type="noteref" href="#n1">1</a></p>'
+                '<aside type="footnote rearnote" id="n1">Note</aside></section>'
+                '<ol type="a"><li>x</li></ol><a type="application/pdf" href="x.pdf">y</a><div type="noteref other">z</div>'
+                '</body></html>'
+            )
+            root = restore_epub_types(root)
+            self.assertIn('epub:type="noteref"', etree.tostring(root, encoding='unicode'))
+            self.assertEqual(
+                [(etree.QName(e).localname, e.get('type'), e.get(EPUB('type'))) for e in root.iter('*') if e.attrib],
+                [
+                    ('style', 'text/css', None),
+                    ('section', None, 'bodymatter chapter'),
+                    ('a', None, 'noteref'),
+                    ('aside', None, 'footnote rearnote'),
+                    ('ol', 'a', None),
+                    ('a', 'application/pdf', None),
+                    ('div', 'noteref other', None),
+                ],
+            )
+
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestFlowLinks)
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestImageLinks))
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestEpubTypes))
     return ans

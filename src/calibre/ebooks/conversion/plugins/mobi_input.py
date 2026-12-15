@@ -9,6 +9,7 @@ from calibre.utils.localization import _
 if TYPE_CHECKING:
     from optparse import Values
 
+    from calibre.ebooks.oeb.base import OEBBook
     from calibre.utils.logging import Log
 
 
@@ -65,3 +66,14 @@ class MOBIInput(InputFormatPlugin):
                 q.write(raw)
         accelerators['pagebreaks'] = '//h:div[@class="mbp_pagebreak"]'
         return mr.created_opf_path
+
+    def postprocess_book(self, oeb: OEBBook, opts: Values, log: Log) -> None:
+        if self.is_kf8:
+            from lxml import etree
+
+            from calibre.ebooks.mobi.reader.markup import restore_epub_types
+            from calibre.ebooks.oeb.base import OEB_DOCS
+
+            for item in oeb.manifest:
+                if item.media_type in OEB_DOCS and isinstance(item.data, etree._Element):
+                    item.data = restore_epub_types(item.data)
