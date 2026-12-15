@@ -434,12 +434,6 @@ class RecipeModel(QAbstractItemModel, AdaptSQP):
 
         return len(parent_item.children)
 
-    def update_recipe_schedule(self, urn: str, schedule_type: str, schedule: object, add_title_tag: bool = True, custom_tags: list[str] | None = None) -> None:
-        if custom_tags is None:
-            custom_tags = []
-        recipe = self.recipe_from_urn(urn)
-        self.scheduler_config.schedule_recipe(recipe, schedule_type, schedule)  # type: ignore
-
     def update_last_downloaded(self, urn: str) -> None:
         self.scheduler_config.update_last_downloaded(urn)
 

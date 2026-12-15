@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from kgcss import LINT_RULES, LintProblem, LintResult, LintRule, SyntaxProblem, lint
 
 from calibre import prints
-from calibre.ebooks.oeb.polish.check.base import ERROR, WARN, BaseError
+from calibre.ebooks.oeb.polish.check.base import ERROR, BaseError
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
@@ -55,10 +55,6 @@ class CSSParseError(CSSBaseError):
 
 class CSSError(CSSBaseError):
     level = ERROR
-
-
-class CSSWarning(CSSBaseError):
-    level = WARN
 
 
 def disabled_rules_from_skipped_rules(skipped_rules: Iterable[str]) -> frozenset[LintRule]:

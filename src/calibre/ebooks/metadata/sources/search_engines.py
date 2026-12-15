@@ -386,20 +386,6 @@ def google_cache_url_for_url(url: str | bytes) -> str:
     return 'https://webcache.googleusercontent.com/search?q=cache:' + cu
 
 
-def google_get_cached_url(url: str, br: Browser | None = None, log: LogFunc = prints, timeout: float = 60) -> str | None:
-    # Google's webcache was discontinued in september 2024
-    cached_url = google_cache_url_for_url(url)
-    br = google_specialize_browser(br or browser())
-    try:
-        raw = query(br, cached_url, 'google-cache', parser=lambda x: x.encode('utf-8'), timeout=timeout)
-    except Exception as err:
-        log('Failed to get cached URL from google for URL: {} with error: {}'.format(url, err))
-    else:
-        with webcache_lock:
-            webcache[cached_url] = raw
-        return cached_url
-
-
 def canonicalize_url_for_cache_map(url: str) -> str:
     try:
         purl = urlparse(url)
@@ -626,15 +612,6 @@ def get_cached_url(url: str, br: Browser | None = None, log: LogFunc = prints, t
 def get_data_for_cached_url(url: str) -> bytes | None:
     with webcache_lock:
         return webcache.get(url)
-
-
-def resolve_url(url: str) -> str:
-    prefix, rest = url.partition(':')[::2]
-    if prefix == 'bing':
-        return bing_url_processor(rest)
-    if prefix == 'wayback':
-        return wayback_url_processor(rest)
-    return url
 
 
 # if __name__ == '__main__':

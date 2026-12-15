@@ -307,22 +307,6 @@ class FieldStrings:
                 the_string += f'<argument>{arg}'
         return [None, None, the_string]
 
-    def __num_format_func(self, field_name: str, name: str, line: str) -> list[str | None]:
-        """
-        Required:
-            field_name -- the first word in the string
-            name --the changed name according to the dictionary
-            line -- the string to be parse
-        Returns:
-            list of None, None, and part of a tag
-        Logic:
-        """
-        the_string = name
-        num_format = self.__parse_num_format(line)
-        if num_format:
-            the_string += f'<number-format>{num_format}'
-        return [None, None, the_string]
-
     def __parse_num_format(self, the_string: str) -> str | None:
         """
         Required:

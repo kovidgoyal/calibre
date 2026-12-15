@@ -22,15 +22,13 @@ from calibre.ebooks.metadata.opf2 import metadata_to_opf
 from calibre.gui2 import error_dialog, gprefs, open_local_file, warning_dialog
 from calibre.gui2.dialogs.progress import ProgressDialog
 from calibre.library.save_to_disk import find_plugboard, get_path_components, plugboard_save_to_disk_value, sanitize_args
-from calibre.ptempfile import PersistentTemporaryDirectory, SpooledTemporaryFile
+from calibre.ptempfile import PersistentTemporaryDirectory
 from calibre.utils.filenames import make_long_path_useable
 from calibre.utils.ipc.pool import Failure, Pool
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
-    from io import BytesIO
-    from typing import IO
 
     from qt.core import QWidget
 
@@ -68,24 +66,6 @@ def ensure_unique_components(data: Mapping[int, tuple[Metadata, list[str], set[s
 
 
 # }}}
-
-
-class SpooledFile(SpooledTemporaryFile):  # {{{
-    def __init__(self, file_obj: IO[bytes], max_size: int = 50 * 1024 * 1024) -> None:
-        self._file_obj = file_obj
-        SpooledTemporaryFile.__init__(self, max_size)
-
-    def rollover(self) -> None:
-        if self._rolled:
-            return
-        orig = self._file
-        newfile = self._file = self._file_obj
-        del self._TemporaryFileArgs  # type: ignore
-
-        newfile.write(cast('BytesIO', orig).getvalue())
-        newfile.seek(orig.tell(), 0)
-
-        self._rolled = True
 
 
 # }}}

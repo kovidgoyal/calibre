@@ -256,12 +256,6 @@ def get_single_translator(mpath: str, which: str = 'messages') -> Translator:
             raise ValueError(f'Failed to load translations for: {path} (size: {len(data)} and signature: {sig}) with error: {e}')
 
 
-def get_iso639_translator(lang: str | None) -> Translator | None:
-    lang = sanitize_lang(lang)
-    mpath = get_lc_messages_path(lang) if lang else None
-    return get_single_translator(mpath, 'iso639') if mpath else None
-
-
 def get_translator(bcp_47_code: str) -> tuple[bool, str, Translator]:
     parts = bcp_47_code.replace('-', '_').split('_')[:2]
     parts[0] = lang_as_iso639_1(parts[0].lower()) or 'en'

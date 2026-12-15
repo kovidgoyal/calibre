@@ -240,9 +240,6 @@ class BasicSettings(QWidget):  # {{{
         s = self.settings[name]
         return s.prefs.defaults[name]
 
-    def setting_changed(self, name: str) -> bool:
-        return self.current_value(name) != self.initial_value(name)
-
 
 # }}}
 

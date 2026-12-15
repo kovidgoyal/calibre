@@ -86,10 +86,6 @@ class Options(NamedTuple):
         return self.remove_at_page_rules or self.remove_widows_and_orphans or self.for_removal
 
 
-def outer_html(node: etree._Element) -> str:
-    return etree.tostring(node, encoding='unicode', with_tail=False)
-
-
 @lru_cache(2)
 def kobo_js() -> bytes:
     return P('templates/kobo.js', data=True)

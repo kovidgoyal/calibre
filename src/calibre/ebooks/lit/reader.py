@@ -190,10 +190,6 @@ class UnBinary:
         return '/'.join(relpath)
 
     @property
-    def binary_representation(self) -> bytes:
-        return self.raw
-
-    @property
     def unicode_representation(self) -> str:
         return self.raw.decode('utf-8')
 

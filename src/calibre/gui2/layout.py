@@ -352,14 +352,6 @@ class SearchBar(QFrame):  # {{{
 # }}}
 
 
-class Spacer(QWidget):  # {{{
-    def __init__(self, parent: QWidget | None) -> None:
-        QWidget.__init__(self, parent)
-        self.l = QHBoxLayout()
-        self.setLayout(self.l)
-        self.l.addStretch(10)
-
-
 # }}}
 
 

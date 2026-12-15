@@ -326,31 +326,6 @@ class FFMLProcessor:
         tree = self.parse_document(document, name, safe=safe)
         return self.tree_to_html(tree, 0)
 
-    def document_to_summary_html(self, document: str, name: str, safe: bool = True) -> str:
-        """
-        Given a document in the Formatter Function Markup Language (FFML), return
-        that document's summary in HTML format.
-
-        :param document: the text in FFML.
-        :param name: the name of the document, used during error
-                     processing. It is usually the name of the function.
-        :param safe: if true, do not propagate exceptions. Instead attempt to
-                     recover using the English version as well as display an error.
-
-        :return: a string containing the HTML
-
-        """
-        document = document.strip()
-        sum_tag = document.find('[/]')
-        if sum_tag > 0:
-            document = document[0:sum_tag]
-        fname = document[0 : document.find('(')].lstrip('`')
-        tree = self.parse_document(document, name, safe=safe)
-        result = self.tree_to_html(tree, depth=0)
-        paren = result.find('(')
-        result = f'<a href="ffdoc:{fname}">{fname}</a>{result[paren:]}'
-        return result
-
     def tree_to_transifex(self, tree: Node, depth: int = 0) -> str:
         """
         Given a Formatter Function Markup Language (FFML) parse tree, return a

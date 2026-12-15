@@ -212,8 +212,6 @@ class OptionValues:
 
 
 class OptionSet:
-    OVERRIDE_PAT = re.compile(r'#{3,100} Override Options #{15}(.*?)#{3,100} End Override #{3,100}', re.DOTALL | re.IGNORECASE)
-
     def __init__(self, description: str = '') -> None:
         self.description = description
         self.defaults: dict[str, Any] = {}
@@ -354,12 +352,6 @@ class OptionSet:
             g.add_option(*pref.switches, **args)  # ty: ignore[no-matching-overload]
 
         return parser
-
-    def get_override_section(self, src: str) -> str:
-        match = self.OVERRIDE_PAT.search(src)
-        if match:
-            return match.group()
-        return ''
 
     def parse_string(self, src: str | bytes | None) -> OptionValues:
         options = {}

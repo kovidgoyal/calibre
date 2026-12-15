@@ -956,11 +956,6 @@ class Results(QTreeWidget):  # {{{
         self.clear()
         self.count_changed.emit(-1)
 
-    def select_first_result(self) -> None:
-        if self.number_of_results:
-            item = self.item_map[0]
-            self.setCurrentItem(item)
-
     def ensure_current_result_visible(self) -> None:
         item = self.currentItem()
         if item is not None:

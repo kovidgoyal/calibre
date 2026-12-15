@@ -63,12 +63,6 @@ def sentence_positions(text: str, lang: str = 'en') -> list[tuple[int, int]]:
     return it.split2()
 
 
-def split_into_sentences(text: str, lang: str = 'en') -> tuple[str, ...]:
-    it = get_sentence_iterator(lang)
-    it.set_text(text)
-    return tuple(text[p : p + s] for p, s in it.split2())
-
-
 def index_of(needle: str, haystack: str, lang: str = 'en') -> int:
     it = get_iterator(lang)
     it.set_text(haystack)

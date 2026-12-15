@@ -77,12 +77,6 @@ class GenericDownloadThreadPool[T, R]:
     def get_result(self) -> R:
         return self.results.get()
 
-    def get_result_no_wait(self) -> R:
-        return self.results.get_nowait()
-
-    def result_count(self) -> int:
-        return self.results.qsize()
-
     def has_results(self) -> bool:
         return not self.results.empty()
 

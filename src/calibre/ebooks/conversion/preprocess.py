@@ -86,15 +86,6 @@ def sanitize_head(match: re.Match[str]) -> str:
     return f'<head>\n{x}\n</head>'
 
 
-def chap_head(match: re.Match[str]) -> str:
-    chap = match.group('chap')
-    title = match.group('title')
-    if not title:
-        return '<h1>' + chap + '</h1><br/>\n'
-    else:
-        return '<h1>' + chap + '</h1>\n<h3>' + title + '</h3>\n'
-
-
 def wrap_lines(match: re.Match[str]) -> str:
     ital = match.group('ital')
     if not ital:

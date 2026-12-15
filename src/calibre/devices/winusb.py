@@ -442,8 +442,6 @@ def config_err_check(result: int, func: CFuncPtr, args: tuple[object, ...]) -> t
 
 GetLogicalDrives = cwrap('GetLogicalDrives', DWORD, errcheck=bool_err_check, lib=kernel32)
 GetDriveType = cwrap('GetDriveTypeW', UINT, LPCWSTR, lib=kernel32)
-GetVolumeNameForVolumeMountPoint = cwrap('GetVolumeNameForVolumeMountPointW', BOOL, LPCWSTR, LPWSTR, DWORD, errcheck=bool_err_check, lib=kernel32)
-GetVolumePathNamesForVolumeName = cwrap('GetVolumePathNamesForVolumeNameW', BOOL, LPCWSTR, LPWSTR, DWORD, LPDWORD, errcheck=bool_err_check, lib=kernel32)
 GetVolumeInformation = cwrap(
     'GetVolumeInformationW',
     BOOL,
@@ -815,23 +813,6 @@ def get_volume_information(drive_letter: str) -> dict[str, str | int]:
     return ans
 
 
-def get_volume_pathnames(volume_id: str, buf: Array[c_wchar] | None = None) -> tuple[Array[c_wchar], list[str]]:
-    if buf is None:
-        buf = create_unicode_buffer(512)
-    bufsize = DWORD(0)
-    while True:
-        try:
-            GetVolumePathNamesForVolumeName(volume_id, buf, len(buf), byref(bufsize))
-            break
-        except OSError as err:
-            if err.winerror == ERROR_MORE_DATA:
-                buf = create_unicode_buffer(bufsize.value + 10)
-                continue
-            raise
-    ans = wstring_at(buf, bufsize.value)
-    return buf, list(filter(None, ans.split('\0')))
-
-
 # }}}
 
 # def scan_usb_devices(): {{{
@@ -992,46 +973,6 @@ def get_storage_number_map(drive_types: Collection[int] = (DRIVE_REMOVABLE, DRIV
         except OSError as err:
             if debug:
                 prints(f'Failed to get storage number for drive: {letter} with error: {as_unicode(err)}')
-            continue
-    for val in ans.values():
-        val.sort(key=itemgetter(0))
-    return dict(ans)
-
-
-def get_storage_number_map_alt(debug: bool = False) -> StorageNumberMap:
-    "Alternate implementation that works without needing to call GetDriveType() (which causes floppy drives to seek)"
-    wbuf = create_unicode_buffer(512)
-    ans: defaultdict[tuple[int, int], list[tuple[int, str]]] = defaultdict(list)
-    for devinfo, devpath in DeviceSet().interfaces():
-        if not devpath.endswith(os.sep):
-            devpath += os.sep
-        try:
-            GetVolumeNameForVolumeMountPoint(devpath, wbuf, len(wbuf))
-        except OSError as err:
-            if debug:
-                prints(f'Failed to get volume id for drive: {devpath} with error: {as_unicode(err)}')
-            continue
-        vname = wbuf.value
-        try:
-            wbuf, names = get_volume_pathnames(vname, buf=wbuf)
-        except OSError as err:
-            if debug:
-                prints(f'Failed to get mountpoints for volume {devpath} with error: {as_unicode(err)}')
-            continue
-        for name in names:
-            name = name.upper()
-            if len(name) == 3 and name.endswith(':\\') and name[0] in string.ascii_uppercase:
-                break
-        else:
-            if debug:
-                prints(f'Ignoring volume {devpath} as it has no assigned drive letter. Mountpoints: {names}')
-            continue
-        try:
-            sn = get_storage_number('\\\\.\\' + name[0] + ':')
-            ans[sn[:2]].append((sn[2], name[0]))
-        except OSError as err:
-            if debug:
-                prints(f'Failed to get storage number for drive: {name[0]} with error: {as_unicode(err)}')
             continue
     for val in ans.values():
         val.sort(key=itemgetter(0))

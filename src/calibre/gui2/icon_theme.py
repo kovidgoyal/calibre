@@ -32,7 +32,6 @@ from qt.core import (
     QHBoxLayout,
     QIcon,
     QImage,
-    QImageReader,
     QItemSelectionModel,
     QLabel,
     QLineEdit,
@@ -299,17 +298,6 @@ def create_cover(report: Report | None = None, icons: Sequence[str] = (), cols: 
             dx = (size - nwidth) // 2
             canvas.compose(img, x + dx, y)
     return canvas.export()
-
-
-def verify_theme(report: Report) -> bool:
-    must_use_qt()
-    report.bad = bad = {}
-    for name, path in report.name_map.items():
-        reader = QImageReader(os.path.join(report.path, path))
-        img = reader.read()
-        if img.isNull():
-            bad[name] = reader.errorString()
-    return bool(bad)
 
 
 class ThemeCreateDialog(Dialog):

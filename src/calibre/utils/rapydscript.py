@@ -2,7 +2,6 @@
 # License: GPLv3 Copyright: 2015, Kovid Goyal <kovid at kovidgoyal.net>
 
 import errno
-import io
 import json
 import os
 import re
@@ -706,14 +705,6 @@ def compile_viewer() -> None:
     atomic_write(base, output, js)
     atomic_write(base, output + '.map', result['source_map'])
     atomic_write(base, 'viewer.html', html)
-
-
-def count_lines_before(text: str, qline: str) -> int:
-    qline = qline.strip()
-    for line_number, line in enumerate(io.StringIO(text)):
-        if line.strip() == qline:
-            return line_number
-    raise ValueError(f'{qline} not found')
 
 
 def compile_srv() -> None:

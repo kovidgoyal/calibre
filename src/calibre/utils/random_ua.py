@@ -75,10 +75,6 @@ def user_agents_popularity_map() -> dict[str, int]:
     return user_agent_data().get('user_agents_popularity', {})
 
 
-def random_desktop_platform() -> str:
-    return random.choice(user_agent_data()['desktop_platforms'])
-
-
 def accept_header_for_ua(ua: str) -> str:
     # See https://developer.mozilla.org/en-US/docs/Web/HTTP/Content_negotiation/List_of_default_Accept_values
     if 'Firefox/' in ua:

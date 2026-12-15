@@ -834,20 +834,6 @@ class WebView(QWebEngineView):
     def notify_full_screen_state_change(self, in_fullscreen_mode: bool) -> None:
         self.execute_when_ready('full_screen_state_changed', in_fullscreen_mode)
 
-    def adjust_font_size_by_fraction(self, frac: float) -> bool:
-        sd = vprefs['session_data']
-        fs = sd.get('standalone_font_settings', {})
-        if (mfs := fs.get('minimum_font_size')) is None:
-            mfs = 8
-        bfs = sd.get('base_font_size')
-        nbfs = max(mfs, min(round(frac * bfs), 72))
-        if nbfs != bfs:
-            sd['base_font_size'] = nbfs
-            vprefs['session_data'] = sd
-            apply_font_settings(self)
-            return True
-        return False
-
     def set_session_data(self, key: str | dict[str, object], val: object) -> None:
         fonts_changed = paged_mode_changed = standalone_misc_settings_changed = update_vprefs = False
         sd = vprefs['session_data']

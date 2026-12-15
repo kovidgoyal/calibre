@@ -3,7 +3,6 @@
 
 import os
 import sys
-from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from qt.core import (
@@ -17,11 +16,9 @@ from qt.core import (
     QGridLayout,
     QHBoxLayout,
     QIcon,
-    QInputDialog,
     QLabel,
     QLineEdit,
     QListView,
-    QMenu,
     QPainter,
     QPixmap,
     QRect,
@@ -31,9 +28,6 @@ from qt.core import (
     QStyledItemDelegate,
     Qt,
     QToolButton,
-    QTreeWidget,
-    QTreeWidgetItem,
-    QVBoxLayout,
     QWidget,
     pyqtSignal,
 )
@@ -53,12 +47,7 @@ from calibre.utils.localization import _, canonicalize_lang, get_lang
 from calibre_extensions.progress_indicator import set_no_activate_on_click
 
 if TYPE_CHECKING:
-    from qt.core import QModelIndex, QPersistentModelIndex, QPoint, QStyleOptionViewItem
-
-    from calibre.ebooks.oeb.polish.container import Container
-
-    # A tree of folder names
-    FolderTree = dict[str, 'FolderTree']
+    from qt.core import QModelIndex, QPersistentModelIndex, QStyleOptionViewItem
 
 
 class ChooseName(Dialog):  # {{{
@@ -431,86 +420,6 @@ def get_resource_data(rtype: str, parent: QWidget | None) -> tuple[str | None, t
                 d.fullpage.isChecked(),
                 d.preserve_aspect_ratio.isChecked(),
             )
-
-
-def create_folder_tree(container: Container) -> FolderTree:
-    root: FolderTree = {}
-
-    all_folders = {tuple(x.split('/')[:-1]) for x in container.name_path_map}
-    all_folders.discard(())
-
-    for folder_path in all_folders:
-        current = root
-        for x in folder_path:
-            current[x] = current = current.get(x, {})
-    return root
-
-
-class ChooseFolder(Dialog):  # {{{
-    def __init__(self, msg: str | None = None, parent: QWidget | None = None) -> None:
-        self.msg = msg
-        Dialog.__init__(self, _('Choose folder'), 'choose-folder', parent=parent)
-
-    def setup_ui(self) -> None:
-        self.l = l = QVBoxLayout(self)
-        self.setLayout(l)
-
-        self.msg = m = QLabel(self.msg or _('Choose the folder into which the files will be placed'))
-        l.addWidget(m)
-        m.setWordWrap(True)
-
-        self.folders = f = QTreeWidget(self)
-        f.setHeaderHidden(True)
-        f.itemDoubleClicked.connect(self.accept)
-        l.addWidget(f)
-        f.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        f.customContextMenuRequested.connect(self.show_context_menu)
-        self.root = QTreeWidgetItem(f, ('/',))
-
-        def process(node: FolderTree, parent: QTreeWidgetItem) -> None:
-            parent.setIcon(0, QIcon.ic('mimetypes/dir.png'))
-            for child in sorted(node, key=numeric_sort_key):
-                c = QTreeWidgetItem(parent, (child,))
-                process(node[child], c)
-
-        process(create_folder_tree(current_container()), self.root)
-        self.root.setSelected(True)
-        f.expandAll()
-
-        l.addWidget(self.bb)
-
-    def show_context_menu(self, point: QPoint) -> None:
-        item = self.folders.itemAt(point)
-        if item is None:
-            return
-        m = QMenu(self)
-        m.addAction(QIcon.ic('mimetypes/dir.png'), _('Create new folder'), partial(self.create_folder, item))
-        m.popup(self.folders.mapToGlobal(point))
-
-    def create_folder(self, item: QTreeWidgetItem) -> None:
-        text, ok = QInputDialog.getText(self, _('Folder name'), _('Enter a name for the new folder'))
-        if ok and str(text):
-            c = QTreeWidgetItem(item, (str(text),))
-            c.setIcon(0, QIcon.ic('mimetypes/dir.png'))
-            for item in self.folders.selectedItems():
-                item.setSelected(False)
-            c.setSelected(True)
-            self.folders.setCurrentItem(c)
-
-    def folder_path(self, item: QTreeWidgetItem | None) -> tuple[str, ...]:
-        ans = []
-        while item is not self.root:
-            assert item is not None
-            ans.append(str(item.text(0)))
-            item = item.parent()
-        return tuple(reversed(ans))
-
-    @property
-    def chosen_folder(self) -> str:
-        try:
-            return '/'.join(self.folder_path(self.folders.selectedItems()[0]))
-        except IndexError:
-            return ''
 
 
 # }}}

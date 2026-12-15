@@ -395,14 +395,6 @@ class IndexRecord:  # {{{
         for ident, entry in table.items():
             self.indices.append(IndexEntry(ident, entry, cncx))
 
-    def get_parent(self, index: IndexEntry) -> None:
-        if index.depth < 1:
-            return
-        parent_depth = index.depth - 1
-        for p in self.indices:
-            if p.depth != parent_depth:
-                continue
-
     def __str__(self) -> str:
         ans = ['*' * 20 + f' Index Entries ({len(self.indices)} entries) ' + '*' * 20]
         a = ans.append

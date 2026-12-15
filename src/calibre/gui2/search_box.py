@@ -411,9 +411,6 @@ class SearchBox2(QComboBox):  # {{{
     def search_as_you_type(self, enabled: bool) -> None:
         self.as_you_type = enabled
 
-    def in_a_search(self) -> bool:
-        return self._in_a_search
-
     @property
     def current_text(self) -> str:
         le = self.lineEdit()

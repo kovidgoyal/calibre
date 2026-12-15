@@ -65,21 +65,6 @@ class FileFormatter:
         return name
 
     @property
-    def name_in_color(self) -> str:
-        """The name in ANSI text. Directories are blue, ebooks are green"""
-        cname = self.name
-        blue, green, normal = '', '', ''
-        if self.term:
-            blue, green, normal = self.term.BLUE, self.term.GREEN, self.term.NORMAL
-        if self.is_dir:
-            cname = blue + self.name + normal
-        else:
-            ext = self.name[self.name.rfind('.') :]
-            if ext in ('.pdf', '.rtf', '.lrf', '.lrx', '.txt'):
-                cname = green + self.name + normal
-        return cname
-
-    @property
     def human_readable_size(self) -> str:
         """File size in human readable form"""
         return human_readable(self.size)

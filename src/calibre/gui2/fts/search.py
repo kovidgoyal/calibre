@@ -22,7 +22,6 @@ from qt.core import (
     QFont,
     QHBoxLayout,
     QIcon,
-    QImage,
     QKeySequence,
     QLabel,
     QMenu,
@@ -220,14 +219,6 @@ class Results:
         if ans.isNull():
             ic = QIcon.ic('default_cover.png')
             ans = ic.pixmap(ic.availableSizes()[0])
-        return ans
-
-    @property
-    def cover_as_image(self) -> QImage:
-        try:
-            ans = get_db().cover(self.book_id, as_image=True)
-        except Exception:
-            ans = QImage()
         return ans
 
     @property

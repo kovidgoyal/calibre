@@ -71,10 +71,6 @@ class FontMetrics:
         yscale = pixel_size / self.units_per_em
         return self.post.underline_position * yscale
 
-    def overline_position(self, pixel_size: float = 12.0) -> float:
-        yscale = pixel_size / self.units_per_em
-        return (self.ascent + 2) * yscale
-
     def strikeout_size(self, pixel_size: float = 12.0) -> float:
         "The width of the strikeout line, in pixels"
         yscale = pixel_size / self.units_per_em

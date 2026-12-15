@@ -521,13 +521,6 @@ class Book(Delegator):
         ans.update(settings)
         return ans
 
-    def create_page_style(self, **settings: AttrValue) -> PageStyle:
-        if not self.allow_new_page:
-            raise ContentError
-        ans = PageStyle(**self.defaultPageStyle.attrs.copy())
-        ans.update(settings)
-        return ans
-
     def create_page(self, pageStyle: PageStyle | None = None, **settings: AttrValue) -> Page:
         """
         Return a new L{Page}. The page has not been appended to this book.

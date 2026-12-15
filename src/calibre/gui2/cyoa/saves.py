@@ -44,10 +44,6 @@ def save_entry_text(e: data.SavedGame) -> str:
     return text
 
 
-def has_saved_games() -> bool:
-    return bool(data.list_games(base=data.saves_dir()))
-
-
 def populate_saves_list(sl: QListWidget) -> None:
     sl.clear()
     for e in data.list_games(base=data.saves_dir()):

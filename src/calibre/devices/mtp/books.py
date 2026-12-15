@@ -12,7 +12,7 @@ from calibre.utils.date import utcnow
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from calibre.devices.mtp.filesystem_cache import FileOrFolder, ObjectId
+    from calibre.devices.mtp.filesystem_cache import ObjectId
 
 
 class BookList(BL):
@@ -49,9 +49,6 @@ class Book(Metadata):
         self.mtp_relpath = tuple(x.lower() for x in self.lpath.split('/'))
         self.datetime = utcnow().timetuple()
         self.thumbail = None
-
-    def matches_file(self, mtp_file: FileOrFolder) -> bool:
-        return self.storage_id == mtp_file.storage_id and self.mtp_relpath == mtp_file.mtp_relpath
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, self.__class__) and (self.storage_id == other.storage_id and self.mtp_relpath == other.mtp_relpath)

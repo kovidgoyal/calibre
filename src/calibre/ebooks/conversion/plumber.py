@@ -32,7 +32,7 @@ from calibre.utils.zipfile import ZipFile
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from calibre.customize.conversion import ConversionOption, InputFormatPlugin, OutputFormatPlugin
+    from calibre.customize.conversion import InputFormatPlugin, OutputFormatPlugin
     from calibre.customize.profiles import InputProfile, OutputProfile
     from calibre.ebooks.conversion.plugins.recipe_input import RecipeInput
     from calibre.ebooks.metadata.book.base import Metadata
@@ -1031,13 +1031,6 @@ class Plumber:
             setattr(self, w, temp)
         if merge_plugin_recs:
             self.merge_plugin_recommendations()
-
-    def get_all_options(self) -> dict[ConversionOption, object]:
-        ans = {}
-        for group in (self.input_options, self.pipeline_options, self.output_options, self.all_format_options):
-            for rec in group:
-                ans[rec.option] = rec.recommended_value
-        return ans
 
     def get_option_by_name(self, name: str) -> OptionRecommendation | None:
         for group in (self.input_options, self.pipeline_options, self.output_options, self.all_format_options):

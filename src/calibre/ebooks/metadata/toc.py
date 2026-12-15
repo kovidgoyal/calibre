@@ -2,7 +2,6 @@
 # License: GPLv3 Copyright: 2010, Kovid Goyal <kovid at kovidgoyal.net>
 
 import functools
-import glob
 import os
 import re
 from collections import Counter
@@ -19,7 +18,7 @@ from calibre.utils.xml_parse import safe_xml_fromstring
 from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Iterator
 
     from lxml.etree import _Element
 
@@ -101,18 +100,6 @@ class TOC(list['TOC']):
     def count(self, type: str) -> int:  # ty: ignore[incompatible-method-override] counts entries of the specified type
         return len([i for i in self.flat() if i.type == type])
 
-    def purge(self, types: Collection[str], max: int = 0) -> list[TOC]:
-        remove: list[TOC] = []
-        for entry in self.flat():
-            if entry.type in types:
-                remove.append(entry)
-        remove = remove[max:]
-        for entry in remove:
-            if entry.parent is None:
-                continue
-            entry.parent.remove(entry)
-        return remove
-
     def remove(self, entry: TOC) -> None:
         list.remove(self, entry)
         entry.parent = None
@@ -175,49 +162,6 @@ class TOC(list['TOC']):
         if not os.path.isabs(path):
             path = os.path.join(self.base_path, path)
         return path
-
-    def read_from_opf(self, opfreader: LegacyOPFReader) -> None:
-        toc = opfreader.soup.find('spine', toc=True)
-        if toc is not None:
-            toc = toc['toc']
-        if toc is None:
-            try:
-                toc = opfreader.soup.find('guide').find('reference', attrs={'type': 'toc'})['href']
-            except Exception:
-                for item in opfreader.manifest:
-                    if 'toc' in item.href().lower():
-                        toc = item.href()
-                        break
-
-        if toc is not None:
-            if toc.lower() not in ('ncx', 'ncxtoc'):
-                toc = urlparse(unquote(toc))[2]
-                toc = toc.replace('/', os.sep)
-                if not os.path.isabs(toc):
-                    toc = os.path.join(self.base_path, toc)
-                try:
-                    if not os.path.exists(toc):
-                        bn = os.path.basename(toc)
-                        bn = bn.replace('_top.htm', '_toc.htm')  # Bug in BAEN OPF files
-                        toc = os.path.join(os.path.dirname(toc), bn)
-
-                    self.read_html_toc(toc)
-                except Exception:
-                    print('WARNING: Could not read Table of Contents. Continuing anyway.')
-            else:
-                path = opfreader.manifest.item(toc.lower())
-                path = getattr(path, 'path', path)
-                if path and os.access(path, os.R_OK):  # ty: ignore[invalid-argument-type] path is the path of the manifest item
-                    try:
-                        self.read_ncx_toc(path)  # ty: ignore[invalid-argument-type]
-                    except Exception as err:
-                        print('WARNING: Invalid NCX file:', err)
-                    return
-                cwd = os.path.abspath(self.base_path)
-                m = glob.glob(os.path.join(cwd, '*.ncx'))
-                if m:
-                    toc = m[0]
-                    self.read_ncx_toc(toc)
 
     def read_ncx_toc(self, toc: str, root: _Element | None = None) -> None:
         self.base_path = os.path.dirname(toc)

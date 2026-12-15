@@ -889,16 +889,6 @@ class CheckableTableWidgetItem(QTableWidgetItem):
         else:
             self.setCheckState(Qt.CheckState.Unchecked)
 
-    def get_boolean_value(self) -> bool | None:
-        """
-        Return a boolean value indicating whether checkbox is checked
-        If this is a tristate checkbox, a partially checked value is returned as None
-        """
-        if self.checkState() == Qt.CheckState.PartiallyChecked:
-            return None
-        else:
-            return self.checkState() == Qt.CheckState.Checked
-
 
 class NoWheelComboBox(QComboBox):
     def wheelEvent(self, e: QWheelEvent | None) -> None:

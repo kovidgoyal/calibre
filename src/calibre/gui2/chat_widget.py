@@ -104,10 +104,6 @@ class InputEdit(QTextEdit):
         self.textChanged.connect(self.adjust_height)
         self.adjust_height()
 
-    def calculate_single_line_height(self) -> int:
-        line_height = self.fontMetrics().lineSpacing()
-        return ceil(line_height + self.height_for_frame)
-
     def adjust_height(self) -> None:
         doc = self.document()
         assert doc is not None

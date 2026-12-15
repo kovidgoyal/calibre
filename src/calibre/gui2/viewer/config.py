@@ -77,11 +77,6 @@ def set_session_pref(name: str, val: object = None, group: str | None = 'standal
     vprefs['session_data'] = sd
 
 
-def get_pref_group(name: str) -> dict[str, object]:
-    sd = vprefs['session_data']
-    return sd.get(name) or {}
-
-
 def reading_rates_path() -> str:
     return os.path.join(cache_dir(), 'viewer-reading-rates.json')
 

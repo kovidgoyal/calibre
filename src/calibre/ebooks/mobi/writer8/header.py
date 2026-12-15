@@ -54,10 +54,6 @@ class Header(OrderedDict[str, HeaderValue]):
                 raise ValueError(f'Duplicate field in definition: {name!r}')
             self[name] = val
 
-    @property
-    def dynamic_fields(self) -> tuple[str, ...]:
-        return tuple(k for k, v in self.items() if v is None)
-
     def __call__(self, **kwargs: HeaderValue) -> bytes:
         positions = {}
         for name, val in kwargs.items():

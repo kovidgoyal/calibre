@@ -989,18 +989,6 @@ def all_glyph_ids_in_w_arrays(arrays: Iterable[WArray], as_set: bool = False) ->
     return ans if as_set else sorted(ans)
 
 
-def fonts_are_identical(fonts: Iterable[PDFFont]) -> bool:
-    sentinel = object()
-    for key in ('ToUnicode', 'Data', 'W', 'W2'):
-        prev_val = sentinel
-        for f in fonts:
-            val = f[key]
-            if prev_val is not sentinel and prev_val != val:
-                return False
-            prev_val = val
-    return True
-
-
 def merge_font_files(fonts: list[PDFFont], log: Log) -> tuple[bytes, tuple[tuple[int, int], ...]]:
     # As of Qt 5.15.1 Chromium has switched to harfbuzz and dropped sfntly. It
     # now produces font descriptors whose W arrays don't match the glyph width

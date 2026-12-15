@@ -1918,18 +1918,6 @@ class TOC:
     def __getitem__(self, index: int) -> TOC:
         return self.nodes[index]
 
-    def autolayer(self) -> None:
-        """Make sequences of children pointing to the same content file into
-        children of the first node referencing that file.
-        """
-        prev = None
-        for node in list(self.nodes):
-            if prev and urldefrag(prev.href)[0] == urldefrag(node.href)[0]:
-                self.nodes.remove(node)
-                prev.nodes.append(node)
-            else:
-                prev = node
-
     def depth(self) -> int:
         """The maximum depth of the navigation tree rooted at this node."""
         try:

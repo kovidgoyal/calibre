@@ -32,13 +32,6 @@ if TYPE_CHECKING:
 TITLEPAGE = CoverManager.SVG_TEMPLATE.replace('__ar__', 'none').replace('__viewbox__', '0 0 600 800').replace('__width__', '600').replace('__height__', '800')
 
 
-class FakeOpts:
-    verbose = 0
-    breadth_first = False
-    max_levels = 5
-    input_encoding = None
-
-
 def write_oebbook(oeb: OEBBook, path: str) -> str | None:
     from calibre import walk
     from calibre.ebooks.oeb.writer import OEBWriter

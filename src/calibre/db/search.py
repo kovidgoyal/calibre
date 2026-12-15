@@ -1123,9 +1123,6 @@ class Search:
         self.cache: LRUCache[str, set[int]] = LRUCache()
         self.parse_cache: LRUCache[str, ParseTree] = LRUCache(limit=100)
 
-    def get_saved_searches(self) -> SavedSearchQueries:
-        return self.saved_searches
-
     def change_locations(self, newlocs: Collection[str]) -> None:
         if frozenset(newlocs) != frozenset(self.all_search_locations):
             self.clear_caches()

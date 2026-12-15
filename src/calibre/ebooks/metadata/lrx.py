@@ -33,10 +33,6 @@ def short_le(buf: bytes) -> int:
     return struct.unpack('<H', buf)[0]
 
 
-def short_be(buf: bytes) -> int:
-    return struct.unpack('>H', buf)[0]
-
-
 def get_metadata(f: IO[bytes]) -> Metadata:
     def read(at: int, amount: int) -> bytes:
         return _read(f, at, amount)

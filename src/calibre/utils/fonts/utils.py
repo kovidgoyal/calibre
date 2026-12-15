@@ -403,30 +403,6 @@ def get_font_names(raw: bytes, raw_is_table: bool = False) -> tuple[str | None, 
     return family_name, subfamily_name, full_name
 
 
-def get_font_names2(raw: bytes, raw_is_table: bool = False) -> tuple[str | None, str | None, str | None, str | None, str | None, str | None, str | None]:
-    records = _get_font_names(raw, raw_is_table)
-
-    family_name = decode_name_record(records[1])
-    subfamily_name = decode_name_record(records[2])
-    full_name = decode_name_record(records[4])
-
-    preferred_family_name = decode_name_record(records[16])
-    preferred_subfamily_name = decode_name_record(records[17])
-
-    wws_family_name = decode_name_record(records[21])
-    wws_subfamily_name = decode_name_record(records[22])
-
-    return (
-        family_name,
-        subfamily_name,
-        full_name,
-        preferred_family_name,
-        preferred_subfamily_name,
-        wws_family_name,
-        wws_subfamily_name,
-    )
-
-
 def get_all_font_names(raw: bytes, raw_is_table: bool = False) -> dict[str, str]:
     records = _get_font_names(raw, raw_is_table)
     ans: dict[str, str] = {}
@@ -645,20 +621,6 @@ def supports_text(raw: bytes, text: str, has_only_printable_chars: bool = False)
     except Exception:
         return False
     return True
-
-
-def get_font_for_text(text: str, candidate_font_data: bytes | None = None) -> bytes | None:
-    ok = False
-    if candidate_font_data is not None:
-        ok = supports_text(candidate_font_data, text)
-    if not ok:
-        from calibre.utils.fonts.scanner import font_scanner
-
-        family, faces = font_scanner.find_font_for_text(text)
-        if faces:
-            with open(faces[0]['path'], 'rb') as f:
-                candidate_font_data = f.read()
-    return candidate_font_data
 
 
 def test_glyph_ids() -> None:

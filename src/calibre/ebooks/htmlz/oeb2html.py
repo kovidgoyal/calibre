@@ -452,28 +452,6 @@ class OEB2HTMLClassCSSizer(OEB2HTML):
         return text
 
 
-def oeb2html_no_css(oeb_book: OEBBook, log: Log, opts: Values) -> tuple[str, dict[str, str]]:
-    izer = OEB2HTMLNoCSSizer(log)
-    html = izer.oeb2html(oeb_book, opts)
-    images = izer.images
-    return html, images
-
-
-def oeb2html_inline_css(oeb_book: OEBBook, log: Log, opts: Values) -> tuple[str, dict[str, str]]:
-    izer = OEB2HTMLInlineCSSizer(log)
-    html = izer.oeb2html(oeb_book, opts)
-    images = izer.images
-    return html, images
-
-
-def oeb2html_class_css(oeb_book: OEBBook, log: Log, opts: Values) -> tuple[str, dict[str, str]]:
-    izer = OEB2HTMLClassCSSizer(log)
-    opts.class_style = 'inline'
-    html = izer.oeb2html(oeb_book, opts)
-    images = izer.images
-    return html, images
-
-
 def find_tests() -> unittest.TestSuite:
     import unittest
 
