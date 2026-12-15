@@ -4,7 +4,7 @@ from __python__ import hash_literals
 
 from book_list.library_data import (
     ThumbnailCache, book_metadata, cover_url, library_data, refresh_sidebar_navigation,
-    set_book_metadata, thumbnail_url, update_library_data, url_page_query
+    set_book_metadata, thumbnail_size, thumbnail_url, update_library_data, url_page_query
 )
 from book_list.saved_virtual_libraries import save_saved_virtual_library, saved_virtual_library_item
 from book_list.sidebar import create_sidebar
@@ -239,3 +239,21 @@ def a_loaded_book_list_page_is_not_fetched_again():
         assert_false(page_is_loaded(20, 10))
 
     with_empty_session(run)
+
+
+@test
+def thumbnail_sizes_are_rounded_up():
+    previous = window.devicePixelRatio
+    try:
+        window.devicePixelRatio = 1
+        assert_equal(thumbnail_size(300, 450), [320, 480])
+        assert_equal(thumbnail_size(302, 453), [320, 480])
+        assert_equal(thumbnail_size(320, 480), [320, 480])
+        # Heights that differ by rounding to whole pixels
+        assert_equal(thumbnail_size(171, 256), [192, 288])
+        assert_equal(thumbnail_size(171, 257), [192, 288])
+        assert_equal(thumbnail_size(190, 285), [192, 288])
+        window.devicePixelRatio = 1.5
+        assert_equal(thumbnail_size(100, 150), [160, 256])
+    finally:
+        window.devicePixelRatio = previous

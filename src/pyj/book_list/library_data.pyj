@@ -358,10 +358,33 @@ def cover_version(book_id, library_id):
     return ''
 
 
+THUMBNAIL_SIZE_STEP = 32
+
+
+def thumbnail_size(width, height):
+    # The size in device pixels, rounded up so that small differences in the
+    # available space, such as from a scrollbar appearing, do not cause
+    # thumbnails to be generated, sent and cached again. Images are scaled
+    # down by the browser to the space available for them.
+    dpr = window.devicePixelRatio or 1
+
+    def rounded(x):
+        return Math.ceil(x / THUMBNAIL_SIZE_STEP) * THUMBNAIL_SIZE_STEP
+
+    if width <= 0 or height <= 0:
+        return [rounded(width * dpr), rounded(height * dpr)]
+    w = rounded(width * dpr)
+    # Derive the height from the rounded width, so that both change together.
+    # Round the aspect ratio as the available space is in whole pixels.
+    ratio = Math.round(100 * height / width) / 100
+    return [w, rounded(w * ratio)]
+
+
 def thumbnail_url(book_id, width, height, library_id=None, fill=False):
     # fill requests a thumbnail that covers the box rather than fitting inside
     # it, use it for images displayed with object-fit: cover
-    query = f'sz={Math.ceil(width * window.devicePixelRatio)}x{Math.ceil(height * window.devicePixelRatio)}'
+    width, height = thumbnail_size(width, height)
+    query = f'sz={width}x{height}'
     if fill:
         query += '&fill=1'
     prefix = f'get/thumb/{book_id}'
