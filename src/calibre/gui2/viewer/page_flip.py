@@ -10,7 +10,7 @@
 
 import math
 import time
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from qt.core import (
     QBrush,
@@ -35,6 +35,9 @@ from qt.core import (
     sip,
 )
 
+if TYPE_CHECKING:
+    from unittest import TestSuite
+
 # Maximum time to wait between taking the screenshot of the old page and
 # being told to animate, after which the frozen old page is removed
 SAFETY_TIMEOUT = 5000
@@ -52,9 +55,13 @@ class TurnParams(NamedTuple):
     dx: float
     dy: float
     duration: int
+    # The text area, inside the page margins, before and after the turn
     old_rect: QRectF
     new_rect: QRectF
-    text_rect: QRectF  # the text area of the new page, inside the page margins
+    # The whole page, including the header, footer and margins, before and
+    # after the turn
+    old_page_rect: QRectF
+    new_page_rect: QRectF
 
 
 class Piece(NamedTuple):
@@ -85,6 +92,7 @@ def parse_turn_data(data: object, full: QRectF) -> TurnParams | None:
     if mode not in ('flip', 'slide'):
         return None
     duration = int(max(50, min(as_number(data.get('duration'), 300), 5000)))
+    old_rect = rect_from_js(data.get('old_rect'), full)
     new_rect = rect_from_js(data.get('new_rect'), full)
     return TurnParams(
         mode='flip' if mode == 'flip' else 'slide',
@@ -94,10 +102,24 @@ def parse_turn_data(data: object, full: QRectF) -> TurnParams | None:
         dx=as_number(data.get('dx')),
         dy=as_number(data.get('dy')),
         duration=duration,
-        old_rect=rect_from_js(data.get('old_rect'), full),
+        old_rect=old_rect,
         new_rect=new_rect,
-        text_rect=rect_from_js(data.get('text_rect'), new_rect),
+        old_page_rect=rect_from_js(data.get('old_page_rect'), old_rect),
+        new_page_rect=rect_from_js(data.get('new_page_rect'), new_rect),
     )
+
+
+def flip_rect(page: QRectF, text: QRectF, spread: bool) -> QRectF:
+    # The part of the screen that turns over in a page curl, the whole page,
+    # including the header, footer and margins, so that they turn with the
+    # page. A two page spread turns around the middle of the text area, so for
+    # it the page is made symmetric about that, leaving out the excess of the
+    # wider side margin, when the margins are unequal.
+    if not spread:
+        return QRectF(page)
+    cx = text.center().x()
+    half = max(text.width() / 2, min(cx - page.left(), page.right() - cx))
+    return QRectF(cx - half, page.top(), 2 * half, page.height())
 
 
 def page_piece(rect: QRectF, spread: bool, side: Literal['left', 'right'], forward_side: Literal['left', 'right']) -> Piece | None:
@@ -299,7 +321,7 @@ class PageFlip(QWidget):
         self.after = self.grab_view()
         self.before_texture, self.before_dpr = as_texture(self.before)
         self.after_texture, self.after_dpr = as_texture(self.after)
-        self.paper_color = self.sample_paper_color(self.after, params.text_rect)
+        self.paper_color = self.sample_paper_color(self.after, params.new_rect)
         self.progress = 0.0
         self.animation.setDuration(params.duration)
         self.animation_started_at = time.monotonic()
@@ -355,11 +377,13 @@ class PageFlip(QWidget):
         back_side: Literal['left', 'right'] = 'right' if params.rtl else 'left'
         # A backward turn is a forward turn from the new page to the old page,
         # played in reverse, which is how pages turn backwards in a paper book
-        if params.forward:
-            t, front, back, front_r, back_r = self.progress, before, after, params.old_rect, params.new_rect
-        else:
-            t, front, back, front_r, back_r = 1 - self.progress, after, before, params.new_rect, params.old_rect
         spread = params.spread
+        old_r = flip_rect(params.old_page_rect, params.old_rect, spread)
+        new_r = flip_rect(params.new_page_rect, params.new_rect, spread)
+        if params.forward:
+            t, front, back, front_r, back_r = self.progress, before, after, old_r, new_r
+        else:
+            t, front, back, front_r, back_r = 1 - self.progress, after, before, new_r, old_r
         # The page on the forward side turns over, revealing the page under it
         # in the back image. Its reverse side is the page on the back side in
         # the back image, which lands on top of the page on the back side in the
@@ -436,3 +460,40 @@ class PageFlip(QWidget):
         grad.setColorAt(0.35, QColor(255, 255, 255, 0))
         grad.setColorAt(1, shade(30))
         p.fillPath(g.flap, QBrush(grad))
+
+
+def find_tests() -> TestSuite:
+    import unittest
+
+    class PageFlipTest(unittest.TestCase):
+        def test_parse_turn_data(self) -> None:
+            full = QRectF(0, 0, 1000, 800)
+            self.assertIsNone(parse_turn_data(None, full))
+            self.assertIsNone(parse_turn_data({'mode': 'curl'}, full))
+            p = parse_turn_data({'mode': 'flip', 'duration': 1e9, 'old_rect': [10, 20, 30], 'new_rect': [1, 2, 3, 4]}, full)
+            assert p is not None
+            self.assertEqual(p.duration, 5000)
+            self.assertEqual(p.old_rect, full)
+            self.assertEqual(p.new_rect, QRectF(1, 2, 3, 4))
+            # Missing or invalid page rects fall back to the text area
+            self.assertEqual(p.old_page_rect, p.old_rect)
+            self.assertEqual(p.new_page_rect, p.new_rect)
+            p = parse_turn_data({'mode': 'slide', 'new_rect': [1, 2, 3, 4], 'new_page_rect': [0, 0, float('nan'), 9]}, full)
+            assert p is not None
+            self.assertEqual(p.new_page_rect, QRectF(1, 2, 3, 4))
+            p = parse_turn_data({'mode': 'flip', 'new_page_rect': [0, 0, 5, 9]}, full)
+            assert p is not None
+            self.assertEqual((p.new_rect, p.new_page_rect), (full, QRectF(0, 0, 5, 9)))
+
+        def test_flip_rect(self) -> None:
+            page = QRectF(0, 0, 1000, 800)
+            text = QRectF(20, 50, 880, 700)  # left margin 20, right margin 100
+            # A single page turns as a whole
+            self.assertEqual(flip_rect(page, text, False), page)
+            # A spread is symmetric about the middle of the text area, using
+            # the narrower margin
+            self.assertEqual(flip_rect(page, text, True), QRectF(0, 0, 920, 800))
+            # It never cuts into the text area
+            self.assertEqual(flip_rect(text, text, True), text)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(PageFlipTest)

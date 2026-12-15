@@ -1307,17 +1307,12 @@ class View:
         return [r.left, r.top, r.width, r.height]
 
     def page_rect(self):
-        # The whole page, including the header, footer and side margins,
-        # centered on the text area so that two page spreads turn around the
-        # middle of the text area
-        ir = self.iframe.getBoundingClientRect()
+        # The whole page, including the header, footer and side margins
         l = document.getElementById('book-left-margin').getBoundingClientRect()
         r = document.getElementById('book-right-margin').getBoundingClientRect()
         t = document.getElementById('book-top-margin').getBoundingClientRect()
         b = document.getElementById('book-bottom-margin').getBoundingClientRect()
-        cx = ir.left + ir.width / 2
-        half = max(ir.width / 2, min(cx - l.left, r.right - cx))
-        return [cx - half, t.top, 2 * half, b.bottom - t.top]
+        return [l.left, t.top, r.right - l.left, b.bottom - t.top]
 
     def on_page_turn(self, data):
         # Page turn animations drawn by the UI, see page_turn.pyj
@@ -1334,11 +1329,8 @@ class View:
                 if params:
                     params.old_rect = self.page_turn_old_rect or self.iframe_rect()
                     params.new_rect = self.iframe_rect()
-                    if params.mode is 'flip':
-                        # Curl the whole page, including the header and footer
-                        params.text_rect = params.new_rect
-                        params.old_rect = self.page_turn_old_page_rect or self.page_rect()
-                        params.new_rect = self.page_rect()
+                    params.old_page_rect = self.page_turn_old_page_rect or self.page_rect()
+                    params.new_page_rect = self.page_rect()
                 ui_operations.page_turn(data.which, params)
             self.page_turn_old_rect = self.page_turn_old_page_rect = None
         elif data.which is 'load_timeout':
