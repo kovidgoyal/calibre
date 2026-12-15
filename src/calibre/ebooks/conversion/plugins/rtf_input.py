@@ -458,10 +458,21 @@ def find_tests() -> unittest.TestSuite:
             # with the code page of the document
             self.assertEqual(convert(rtf('1251', 'Привет, мир').encode('cp1251')), 'Привет, мир')
             self.assertEqual(convert(rtf('1252', 'café naïve').encode('cp1252')), 'café naïve')
-            # unless the file is mostly valid UTF-8
+            # except runs of bytes that are valid UTF-8
             self.assertEqual(convert(rtf('1252', 'café €').encode('utf-8')), 'café €')
-            self.assertEqual(convert(rtf('1252', 'café € x').encode('utf-8').replace(b'x', b'\xff')), 'café € \ufffd')
             self.assertEqual(convert(rtf('1252', 'a \ufffd b').encode('utf-8')), 'a \ufffd b')
+            self.assertEqual(convert(rtf('1252', 'café € x').encode('utf-8').replace(b'x', b'\xff')), 'café € ÿ')
+            self.assertEqual(convert(rtf('1252', 'é x').encode('cp1252').replace(b'x', '€'.encode('utf-8'))), 'é €')
+            # characters of multibyte code pages whose second byte is a
+            # backslash or a brace
+            for text, code_page, codec in (('ソース 表示 日本語', '932', 'cp932'), ('中文 testing', '936', 'gbk')):
+                self.assertEqual(convert(rtf(code_page, text).encode(codec)), text)
+            self.assertEqual(convert(rtf('', 'ソース').encode('cp932'), input_encoding='shift_jis'), 'ソース')
+            # binary data is not changed
+            from calibre.ebooks.rtf2xml.line_endings import escape_raw_bytes
+
+            self.assertEqual(escape_raw_bytes(b'\\bin3 \xe9\\\xff\xe9', frozenset()), b"\\bin3 \xe9\\\xff\\'e9")
+            self.assertEqual(escape_raw_bytes(b'\\\\bin3 \xe9', frozenset()), b"\\\\bin3 \\'e9")
 
         def test_footnotes_without_pard(self) -> None:
             # the text of a footnote that does not start with \pard must stay in
