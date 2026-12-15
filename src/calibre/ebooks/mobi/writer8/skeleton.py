@@ -10,7 +10,7 @@ from lxml import etree
 
 from calibre import my_unichr
 from calibre.ebooks.mobi.utils import PolyglotDict, to_base
-from calibre.ebooks.oeb.base import XHTML_NS, extract
+from calibre.ebooks.oeb.base import EPUB, EPUB_NS, XHTML_NS, extract
 from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
@@ -22,6 +22,10 @@ if TYPE_CHECKING:
     from calibre.ebooks.oeb.base import Manifest, OEBBook
 
 CHUNK_SIZE = 8192
+# epub:type is kept, as kindlegen does, so that semantics such as footnotes
+# survive. The epub namespace is declared once on the root, see render()
+EPUB_TYPE = EPUB('type')
+EPUB_NS_DECL = f' xmlns:epub="{EPUB_NS}"'
 
 # References in links are stored with 10 digits
 to_href = partial(to_base, base=32, min_num_digits=10)
@@ -130,6 +134,9 @@ def tostring(raw: _Element, xml_declaration: bool = False, encoding: str = 'UTF-
     manually replace all hex entities with their unicode codepoints."""
 
     ans = etree.tostring(raw, encoding=str, with_tail=with_tail)
+    # lxml declares the epub namespace on the top element of every serialized
+    # sub tree, remove it so that full and partial serializations match.
+    ans = ans.replace(EPUB_NS_DECL, '')
     if xml_declaration:
         ans = f'<?xml version="1.0" encoding="{encoding}"?>\n' + ans
     return re.sub(r'&#x([0-9A-Fa-f]+);', lambda m: my_unichr(int(m.group(1), 16)), ans).encode(encoding)
@@ -180,7 +187,7 @@ class Skeleton:
 
     def render(self, root: _Element) -> bytes:
         raw = tostring(root, xml_declaration=True)
-        raw = raw.replace(b'<html', (f'<html xmlns="{XHTML_NS}"').encode('ascii'), 1)
+        raw = raw.replace(b'<html', (f'<html xmlns="{XHTML_NS}"{EPUB_NS_DECL}').encode('ascii'), 1)
         raw = close_self_closing_tags(raw)
         return raw
 
@@ -301,7 +308,7 @@ class Chunker:
             attrib['class'] = root.attrib['class']
         if 'style' in root.attrib:
             attrib['style'] = root.attrib['style']
-        nroot = etree.Element('html', attrib=attrib)
+        nroot = etree.Element('html', attrib=attrib, nsmap={'epub': EPUB_NS})
         nroot.text = root.text
         nroot.tail = '\n'
 
@@ -318,13 +325,13 @@ class Chunker:
                 tn = tag.tag
                 assert isinstance(tn, str)  # comments and PIs were removed above and entities are handled separately
                 tn = tn.rpartition('}')[-1]
-                attrib = {k.rpartition('}')[-1]: v for k, v in tag.attrib.items()}
+                attrib = {(k if k == EPUB_TYPE else k.rpartition('}')[-1]): v for k, v in tag.attrib.items()}
                 try:
                     elem = nroot.makeelement(tn, attrib=attrib)
                 except ValueError:
                     if ':' in tn:
                         tn = tn.replace(':', '-')
-                    attrib = {k: v for k, v in attrib.items() if ':' not in k}
+                    attrib = {k: v for k, v in attrib.items() if k == EPUB_TYPE or ':' not in k}
                     elem = nroot.makeelement(tn, attrib=attrib)
                 elem.text = tag.text
             elem.tail = tag.tail
@@ -612,7 +619,30 @@ def find_tests() -> unittest.TestSuite:
                 expected = {aid: reference_lookup(c.chunk_table, offset) for offset, aid in aids.items()}
                 self.assertEqual({k.decode(): v for k, v in c.aid_offset_map.items()}, expected)
 
-    return unittest.defaultTestLoader.loadTestsFromTestCase(TestSetInternalLinks)
+    class TestRemoveNamespaces(unittest.TestCase):
+        def test_epub_type_is_kept(self) -> None:
+            from calibre.utils.xml_parse import safe_xml_fromstring
+
+            root = safe_xml_fromstring(
+                f'<html xmlns="{XHTML_NS}" xmlns:epub="{EPUB_NS}" xml:lang="en"><body>'
+                '<section epub:type="chapter"><p><a type="text/html" epub:type="noteref" href="#n1">1</a></p>'
+                '<aside epub:type="footnote" id="n1">Note</aside></section></body></html>'
+            )
+            nroot = Chunker.__new__(Chunker).remove_namespaces(root)
+            a = nroot.xpath('//a')[0]
+            self.assertEqual((a.get('type'), a.get(EPUB_TYPE)), ('text/html', 'noteref'))
+            self.assertEqual(nroot.get('lang'), 'en')
+            # Partial serializations must match the full one, so the namespace
+            # is declared only on the root by render()
+            self.assertNotIn(b'xmlns', tostring(nroot.xpath('//section')[0]))
+            raw = Skeleton.__new__(Skeleton).render(nroot)
+            self.assertEqual(raw.count(b'xmlns:epub'), 1)
+            parsed = safe_xml_fromstring(raw)
+            self.assertEqual([e.get(EPUB_TYPE) for e in parsed.iter('*') if e.get(EPUB_TYPE)], ['chapter', 'noteref', 'footnote'])
+
+    ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestSetInternalLinks)
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestRemoveNamespaces))
+    return ans
 
 
 if __name__ == '__main__':
