@@ -49,6 +49,8 @@ Metadata plugins
    :members:
    :member-order: bysource
 
+.. autofunction:: calibre.ebooks.metadata.null_remover
+
 
 Catalog plugins
 ----------------
