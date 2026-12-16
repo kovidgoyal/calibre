@@ -406,9 +406,9 @@ class SMART_DEVICE_APP(DeviceConfig, DevicePlugin):
         _('Use metadata cache')
         + ':::<p>'
         + _(
-            'Setting this option allows calibre to keep a copy of metadata '
-            'on the device, speeding up device connections. Unsetting this '
-            'option disables keeping the copy, forcing the device to send '
+            'Setting this option allows calibre to use a cached copy of the '
+            'metadata of books on the device, speeding up device connections. '
+            'Unsetting this option forces the device to send all '
             'metadata to calibre on every connect. Unset this option if '
             'you think that the cache might not be operating correctly.'
         )
