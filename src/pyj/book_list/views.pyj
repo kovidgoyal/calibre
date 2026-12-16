@@ -550,7 +550,12 @@ def create_books_list(container):
     top_widget.set_top_row_visibility(show_top_message(top_widget.top_row))
 
     q = parse_url_params()
-    page_size = clamp(parse_int(q.num, library_data.search_result?.num or 50), 10, 200)
+    # Use the page size the server loads books with by default, as is, so
+    # that the pager matches the loaded books
+    page_size = get_interface_data().num_per_page or 50
+    if q.num:
+        # Clamped the same way as in url_page_query()
+        page_size = clamp(parse_int(q.num, page_size), 10, 200)
     initial_offset = max(0, parse_int(q.offset, 0))
     total = library_data.search_result?.total_num or 0
     if total and initial_offset >= total:
