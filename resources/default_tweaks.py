@@ -419,12 +419,12 @@ cover_trim_fuzz_value = 10
 # You can control the behavior of double clicks and pressing Enter on the books
 # list. Choices: open_viewer, do_nothing, show_book_details,
 # show_locked_book_details, edit_cell, edit_metadata. Selecting anything other
-# than open_viewer, show_book_details, or show_locked_book_details has the side
-# effect of disabling editing a field using a single click.
-# Default: open_viewer.
+# than open_viewer, show_book_details, or show_locked_book_details for double
+# clicks has the side effect of disabling editing a field using a single click.
+# Default: open_viewer for double clicks and do_nothing for Enter.
 # Example: doubleclick_on_library_view = 'do_nothing'
-# You can also control whether the book list scrolls per item or
-# per pixel. Default is per item.
+# You can also control whether the book list scrolls per column/row or
+# per pixel. Default is per pixel.
 doubleclick_on_library_view = 'open_viewer'
 enter_key_behavior = 'do_nothing'
 horizontal_scrolling_per_column = False
