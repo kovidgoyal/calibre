@@ -785,7 +785,7 @@ class CustomRecipes(Dialog):
             title = base_title = group.title or _('Unknown')
             if not replace_existing:
                 c = 0
-                while self.recipe_list.has_title(title):
+                while self.recipe_list.has_title(title) or title in add_recipes:
                     c += 1
                     title = f'{base_title} {c}'
             try:
