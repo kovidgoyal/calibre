@@ -111,8 +111,22 @@ class VIVLIO(EB600):
 
     @classmethod
     def can_handle(cls, device_info: USBDeviceInfo, debug: bool = False) -> bool:
-        # Accept any device matching our VID/PID/BCD; Vivlio and PocketBook
-        # share hardware so we cannot rely solely on vendor name strings.
+        # device_info is (vid, pid, bcd, manufacturer, product, serial).
+        # Vivlio and PocketBook share VID/PID, so we use the manufacturer/product
+        # strings to decide: if they clearly say PocketBook, let the PocketBook
+        # drivers handle it; otherwise claim the device (Vivlio/Tea branding or
+        # generic strings like LINUX/ANDROID where we cannot tell apart).
+        manufacturer = (device_info[3] or '').upper()
+        product = (device_info[4] or '').upper()
+        for s in (manufacturer, product):
+            if 'VIVLIO' in s or s.startswith('TEA'):
+                return True
+        # Known PocketBook-specific strings: defer to PocketBook drivers
+        pocketbook_markers = ('POCKETBO', '__POCKET', 'PHILIPS', 'NETRONIX')
+        for marker in pocketbook_markers:
+            if marker in manufacturer or marker in product:
+                return False
+        # Generic or empty strings: claim it (could be a Vivlio with generic firmware)
         return True
 
 
