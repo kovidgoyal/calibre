@@ -2236,6 +2236,7 @@ class DateEdit(make_undoable(DateTimeEdit), ToMetadataMixinLineEdit):  # ty: ign
         self.setToolTip(self.TOOLTIP)
         self.setWhatsThis(self.TOOLTIP)
         self.dateTimeChanged.connect(self.data_changed)
+        self.dateTimeChanged.connect(self.update_tooltip)
         fmt = tweaks[self.TWEAK]
         if fmt is None:
             fmt = self.FMT
@@ -2259,11 +2260,19 @@ class DateEdit(make_undoable(DateTimeEdit), ToMetadataMixinLineEdit):  # ty: ign
     def current_val(self, val: datetime | None) -> None:
         if val is None or is_date_undefined(val):
             val = UNDEFINED_DATE
-            self.setToolTip(self.TOOLTIP)
         else:
             val = as_local_time(val)
-            self.setToolTip(self.TOOLTIP + ' ' + _('Exact time: {}').format(val))
         self.set_spinbox_value(val)
+        self.set_tooltip(val)
+
+    def set_tooltip(self, val: datetime) -> None:
+        if is_date_undefined(val):
+            self.setToolTip(self.TOOLTIP)
+        else:
+            self.setToolTip(self.TOOLTIP + ' ' + _('Exact time: {}').format(as_local_time(val)))
+
+    def update_tooltip(self) -> None:
+        self.set_tooltip(self.current_val)
 
     def initialize(self, db: LibraryDatabase, id_: int) -> None:
         self.current_val = getattr(db, self.ATTR)(id_, index_is_id=True)
