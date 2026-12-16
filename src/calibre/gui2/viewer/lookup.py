@@ -142,7 +142,7 @@ class SourceEditor(Dialog):
         l.addRow(_('&URL:'), u)
         if self.initial_url:
             u.setText(self.initial_url)
-        la = QLabel(_('The URL template must starts with https:// and have {word} in it which will be replaced by the actual query'))
+        la = QLabel(_('The URL template must start with https:// or http:// and have {word} in it which will be replaced by the actual query'))
         la.setWordWrap(True)
         l.addRow(la)
         l.addRow(self.bb)
@@ -174,7 +174,7 @@ class SourceEditor(Dialog):
             error_dialog(self, _('No name'), _('You must specify a URL'), show=True)
             return
         if not self.url.startswith('http://') and not self.url.startswith('https://'):
-            error_dialog(self, _('Invalid URL'), _('The URL must start with https://'), show=True)
+            error_dialog(self, _('Invalid URL'), _('The URL must start with https:// or http://'), show=True)
             return
         if '{word}' not in self.url:
             error_dialog(self, _('Invalid URL'), _('The URL must contain the placeholder {word}'), show=True)
