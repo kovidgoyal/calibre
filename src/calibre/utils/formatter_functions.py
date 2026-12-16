@@ -2804,7 +2804,9 @@ a possibly-negative integer and W is one of the following letters:
 [/LIST]
 Example: ``'1s3d-1m'`` will add 1 second, add 3 days, and subtract 1 minute from ``date``.
 Fractional amounts are not allowed. For example, to add one and a half days use
-``'1d12h'`` or ``'36h'``, not ``'1.5d'``.
+``'1d12h'`` or ``'36h'``, not ``'1.5d'``. Note that a day is always exactly 24
+hours, so across a daylight saving time change the local time of the result can
+shift, possibly changing the date.
   '''
         )
 
