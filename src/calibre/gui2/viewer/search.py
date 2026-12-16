@@ -693,6 +693,7 @@ class SearchInput(QWidget):  # {{{
                 '<li><b>Entire book</b> will search the whole book.'
                 '<li><b>Current chapter</b> will search only the chapter you are reading, including its sub-sections, as defined'
                 ' by the top level entry in the Table of Contents that contains the current position.'
+                ' If there is only a single top level entry, its children are used instead.'
             )
         )
         idx = ss.findData(vprefs.get(f'viewer-{self.panel_name}-scope', 'book') or 'book')
