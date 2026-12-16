@@ -329,7 +329,8 @@ class ModifyCSSGroupBox(DeviceOptionsGroupBox):
         self.dev_list.setCurrentRow(0)
         self.dev_list.currentItemChanged.connect(self.current_device_changed)
         self.current_device_changed()
-        self.clear_button = b = QPushButton(_('&Clear all model specific CSS'))
+        self.clear_button = b = QPushButton(_('&Clear all CSS'))
+        b.setToolTip(_('Clear the CSS for all entries above, including the one for All models'))
         l.addWidget(b)
         b.clicked.connect(self.clear_all_css)
 
