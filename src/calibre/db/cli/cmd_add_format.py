@@ -85,5 +85,5 @@ def main(opts: Values, args: list[str], dbctx: DBContext) -> int:
     if not dbctx.run('add_format', id, dbctx.path(path), fmt, opts.replace):
         if opts.as_extra_data_file:
             raise SystemExit(f'An extra data file with the filename {os.path.basename(args[1])} already exists')
-        raise SystemExit(_('A %(fmt)s file already exists for book: %(id)d, not replacing') % dict(fmt=fmt, id=id))
+        raise SystemExit(_('The format being added already exists for book: %(id)d, not replacing') % dict(id=id))
     return 0
