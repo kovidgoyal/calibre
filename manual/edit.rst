@@ -802,9 +802,9 @@ it, or with the :guilabel:`Check grammar` tool.
 
 For English, there is also a :guilabel:`Deep check` option, which checks
 every sentence with a neural network as well. This finds errors that the
-rules miss, but is slower and needs the neural network to be downloaded. Once
-downloaded, the neural network is also used to put the best suggestions for
-corrections first.
+rules miss, but is slower and needs the neural network to be downloaded. Very
+long sentences are not checked by the neural network. Once downloaded, the
+neural network is also used to put the best suggestions for corrections first.
 
 Suggestions for rewriting sentences
 #####################################

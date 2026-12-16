@@ -1495,7 +1495,8 @@ class GrammarCheck(Dialog):
             '<p>'
             + _(
                 'Also check every sentence with a neural network, which finds errors the rules miss, but is slower and can'
-                ' find errors that are not errors. Needs the neural network to be downloaded and is only available for English.'
+                ' find errors that are not errors. Very long sentences are skipped. Needs the neural network to be downloaded and is'
+                ' only available for English.'
             )
         )
         dc.setChecked(bool(tprefs['grammar_deep_check']))
