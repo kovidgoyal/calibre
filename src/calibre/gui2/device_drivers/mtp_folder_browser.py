@@ -129,7 +129,7 @@ class IgnoredFolders(QDialog):
             self.widgets.append(w)
             w.itemChanged.connect(self.item_changed)
 
-        self.la2 = la = QLabel(_('If you a select a previously unselected folder, any sub-folders will not be visible until you restart calibre.'))
+        self.la2 = la = QLabel(_('If you select a previously unselected folder, any sub-folders will not be visible until you restart calibre.'))
         l.addWidget(la)
         la.setWordWrap(True)
 
@@ -192,9 +192,7 @@ class IgnoredFolders(QDialog):
         assert isinstance(tw, QTreeWidget)
         root = tw.invisibleRootItem()
         assert root is not None
-        for i in range(root.childCount()):
-            c = root.child(i)
-            assert c is not None
+        for c in self.iterchildren(root):
             c.setCheckState(0, Qt.CheckState.Checked)
 
     def select_none(self) -> None:
@@ -202,9 +200,7 @@ class IgnoredFolders(QDialog):
         assert isinstance(tw, QTreeWidget)
         root = tw.invisibleRootItem()
         assert root is not None
-        for i in range(root.childCount()):
-            c = root.child(i)
-            assert c is not None
+        for c in self.iterchildren(root):
             c.setCheckState(0, Qt.CheckState.Unchecked)
 
     @property
