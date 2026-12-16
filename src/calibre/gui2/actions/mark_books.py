@@ -220,10 +220,10 @@ class MarkBooksAction(InterfaceActionWithLibraryDrop):
         book_ids = set()
         for item_id in items:
             book_ids |= db.new_api.books_for_field(field, item_id)
-        mids: dict[int, object] = {**db.data.marked_ids}
+        mids: dict[int, str] = {**db.data.marked_ids}
         for book_id in book_ids:
             if add:
-                mids[book_id] = True
+                mids.setdefault(book_id, 'true')
             else:
                 mids.pop(book_id, None)
         db.data.set_marked_ids(mids)
