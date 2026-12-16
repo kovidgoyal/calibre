@@ -634,7 +634,7 @@ class Highlights(QTreeWidget):
         if query.backwards:
             if cr < 0:
                 cr = count
-            indices = chain(range(cr - 1, -1, -1), range(count - 1, cr, -1))
+            indices = chain(range(cr - 1, -1, -1), range(count - 1, cr - 1, -1))
         else:
             if cr < 0:
                 cr = -1
