@@ -35,7 +35,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         choices = [
             (_('Ignore duplicate incoming formats'), 'ignore'),
             (_('Overwrite existing duplicate formats'), 'overwrite'),
-            (_('Create new record for each duplicate format'), 'new record'),
+            (_('Create new record if there are duplicate formats'), 'new record'),
         ]
         r('automerge', gprefs, choices=choices)
         r('new_book_tags', prefs, setting=CommaSeparatedList)

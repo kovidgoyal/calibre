@@ -166,7 +166,7 @@ the incoming format:
 
 Ignore duplicate incoming formats - means that existing formats in your calibre library will not be replaced
 Overwrite existing duplicate formats - means that existing formats in your calibre library will be replaced
-Create new record for each duplicate formats - means that a new book entry will be created for each duplicate formats
+Create new record if there are duplicate formats - means that if any incoming format already exists, a new book entry containing all the incoming formats will be created
 
 Title matching ignores leading indefinite articles (&quot;the&quot;, &quot;a&quot;, &quot;an&quot;), punctuation, case, etc.
 Every author of the incoming book must also be an author of the existing book, ignoring case and order.
