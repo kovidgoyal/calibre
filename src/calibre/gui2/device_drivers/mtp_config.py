@@ -447,7 +447,7 @@ class APNX(QWidget):  # {{{
     def commit(self) -> None:
         from calibre.devices.kindle.driver import KINDLE2
 
-        vals = list(KINDLE2.EXTRA_CUSTOMIZATION_DEFAULT)
+        vals = list(KINDLE2.settings().extra_customization)
         vals[KINDLE2.OPT_APNX] = bool(self.send.isChecked())
         vals[KINDLE2.OPT_APNX_METHOD] = str(self.method.currentData()).strip()
         vals[KINDLE2.OPT_APNX_CUST_COL] = str(self.column_page_count.text()).strip()
