@@ -806,18 +806,7 @@ from calibre.devices.smart_device_app.driver import SMART_DEVICE_APP
 from calibre.devices.sne.driver import SNE
 from calibre.devices.teclast.driver import ARCHOS7O, IPAPYRUS, NEWSMY, PICO, SOVOS, STASH, SUNSTECH_EB700, TECLAST_K3, WEXLER
 from calibre.devices.user_defined.driver import USER_DEFINED
-from calibre.devices.vivlio.driver import (
-    VIVLIO,
-    VIVLIO_COLOR,
-    VIVLIO_INKPAD_3,
-    VIVLIO_INKPAD_4,
-    VIVLIO_INKPAD_COLOR_3,
-    VIVLIO_LIGHT,
-    VIVLIO_LIGHT_HD,
-    VIVLIO_MUSE,
-    VIVLIO_TOUCH_HD_PLUS,
-    VIVLIO_TOUCH_LUX_5,
-)
+from calibre.devices.vivlio.driver import VIVLIO
 
 # Order here matters. The first matched device is the one used.
 plugins += [
@@ -838,15 +827,6 @@ plugins += [
     JETBOOK_COLOR,
     SHINEBOOK,
     VIVLIO,
-    VIVLIO_TOUCH_LUX_5,
-    VIVLIO_TOUCH_HD_PLUS,
-    VIVLIO_INKPAD_3,
-    VIVLIO_INKPAD_4,
-    VIVLIO_LIGHT,
-    VIVLIO_LIGHT_HD,
-    VIVLIO_COLOR,
-    VIVLIO_INKPAD_COLOR_3,
-    VIVLIO_MUSE,
     POCKETBOOK360,
     POCKETBOOK301,
     POCKETBOOK602,
