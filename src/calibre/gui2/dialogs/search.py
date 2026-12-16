@@ -353,12 +353,12 @@ def create_template_tab(self: SearchDialog) -> None:
         '<p>'
         + _(
             'Right click to open a template editor. <br>'
-            'Technical note: the set of book ids already matched by '
-            'previous search terms in the search expression is passed '
-            'to the template in the global variables dictionary with the '
-            'key "{0}". You can use the set to limit any work the '
-            'template does to the set of books already matched, possibly '
-            'improving performance.'
+            'Technical note: the set of book ids to be checked by this '
+            'search term is passed to the template in the global variables '
+            'dictionary with the key "{0}". After AND these are the books '
+            'matched by the previous search terms, after OR the books not '
+            'matched by them. You can use the set to limit any work the '
+            'template does, possibly improving performance.'
         ).format('_candidates')
         + '</p>'
     )
