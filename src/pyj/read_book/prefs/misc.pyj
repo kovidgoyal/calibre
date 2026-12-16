@@ -66,7 +66,7 @@ def create_misc_panel(container, apply_func, cancel_func):
         ' the book is opened at that position. The position is also saved in the e-book file'
         ' if keeping a copy of annotations in the e-book file is enabled.')
     container.append(cb('restore_docks', _('Restore open panels such as Table of Contents, Search, etc. on restart')))
-    container.append(cb('save_annotations_in_ebook', _('Keep a copy of annotations/bookmarks in the e-book file, for easy sharing')))
+    container.append(cb('save_annotations_in_ebook', _('Keep a copy of annotations/bookmarks in the e-book file (EPUB only), for easy sharing')))
     container.append(sync_annots)
     container.append(cb('singleinstance', _('Allow only a single instance of the viewer (needs restart)')))
     container.append(cb('hide_tooltips', _('Hide mouse-over tooltips in the book text')))
