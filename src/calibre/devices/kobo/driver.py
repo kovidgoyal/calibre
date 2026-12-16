@@ -3231,7 +3231,12 @@ class KOBOTOUCH(KOBO):
                     # Process any collections that exist
                     for category, books in collections.items():
                         debug_print(f"KoboTouch:update_device_database_collections - category='{category}' books={len(books)}")
-                        if create_collections and not (category in supportedcategories or category in readstatuslist or category in accessibilitylist):
+                        if create_collections and not (
+                            category in supportedcategories
+                            or category in readstatuslist
+                            or category in accessibilitylist
+                            or category in self.ignore_collections_names
+                        ):
                             self.check_for_bookshelf(connection, category)
                         # if category in self.bookshelvelist:
                         #     debug_print("Category: ", category, " id = ", readstatuslist.get(category))
