@@ -2253,7 +2253,8 @@ class AnnotationsBrowser(Dialog):
             from calibre.gui2.ui import Main
 
             assert isinstance(gui, Main)
-            self.browse_panel.selection_changed(gui.library_view.get_selected_ids(as_set=True))
+            self.current_restriction = gui.library_view.get_selected_ids(as_set=True)
+            self.browse_panel.selection_changed(self.current_restriction)
 
     def reinitialize(self, restrict_to_book_ids: Iterable[int] | None = None) -> None:
 
