@@ -915,9 +915,22 @@ def run_importer() -> None:
         raise SystemExit(f'{import_dir} is not a folder')
     if os.listdir(import_dir):
         raise SystemExit(f'{import_dir} is not empty')
+    # Libraries from different folders can have the same folder name, give
+    # each its own folder so that they do not overwrite each other
+    library_path_map, used_names = {}, set()
+    for k in importer.metadata['libraries']:
+        base = name = os.path.basename(k)
+        n = 1
+        while name.lower() in used_names:
+            n += 1
+            name = f'{base} {n}'
+        used_names.add(name.lower())
+        library_path_map[k] = os.path.join(import_dir, name)
+        if name != base:
+            prints(f'The library {k} will be created in {library_path_map[k]}')
     import_data(
         importer,
-        {k: os.path.join(import_dir, os.path.basename(k)) for k in importer.metadata['libraries']},
+        library_path_map,
         progress1=cli_report,
         progress2=cli_report,
     )
