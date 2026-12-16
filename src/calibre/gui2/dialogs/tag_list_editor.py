@@ -1280,14 +1280,13 @@ class TagListEditor(QDialog, Ui_TagListEditor):
         super().save_geometry(gprefs, 'tag_list_editor_dialog_geometry')
 
     def handle_accepted(self) -> None:
-        for t in self.all_tags.values():
-            if t['is_deleted']:
+        # Use original_names rather than all_tags so that items hidden by the
+        # filter are included, otherwise edits to their links are lost
+        for item_id, orig_name in self.original_names.items():
+            if item_id in self.to_delete:
                 continue
-            if t['key'] in self.to_rename:
-                name = self.to_rename[t['key']]
-            else:
-                name = t['cur_name']
-            self.links[name] = self.current_links.get(t['key'], '')
+            name = self.to_rename.get(item_id, orig_name)
+            self.links[name] = self.current_links.get(item_id, '')
         self.save_geometry()
 
     def handle_rejected(self) -> None:
