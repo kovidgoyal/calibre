@@ -649,7 +649,7 @@ def urls_from_identifiers(identifiers: Mapping[str, str], sort_results: bool = F
         add(isbn, 'isbn', isbn, 'https://www.worldcat.org/isbn/' + isbn)
     doi = identifiers.get('doi', None)
     if doi:
-        add('DOI', 'doi', doi, 'https://dx.doi.org/' + doi)
+        add('DOI', 'doi', doi, 'https://dx.doi.org/' + doi.replace('|', ','))
     arxiv = identifiers.get('arxiv', None)
     if arxiv:
         add('arXiv', 'arxiv', arxiv, 'https://arxiv.org/abs/' + arxiv)
