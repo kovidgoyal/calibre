@@ -717,7 +717,10 @@ def get_udc() -> Unihandecoder:
         from calibre.utils.config_base import tweaks
 
         lang = tweaks.get('east_asian_base_language', '')
-        lang = lang if lang in ('ja', 'kr', 'vn', 'zh') else get_lang()
+        if lang not in ('ja', 'kr', 'vn', 'zh'):
+            lang = get_lang()
+            # The decoder uses country codes for Korean and Vietnamese
+            lang = {'ko': 'kr', 'vi': 'vn'}.get(lang[:2], lang)
         _udc = Unihandecoder(lang=lang)
     return _udc
 
