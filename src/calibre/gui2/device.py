@@ -1577,6 +1577,7 @@ class DeviceMixin:  # {{{
                     data,
                     cast('int', dev.THUMBNAIL_WIDTH),
                     dev.THUMBNAIL_HEIGHT,
+                    compression_quality=dev.THUMBNAIL_COMPRESSION_QUALITY,
                     preserve_aspect_ratio=False,
                 )
             except Exception:
