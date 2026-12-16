@@ -127,7 +127,10 @@ class TXTInput(InputFormatPlugin):
         OptionRecommendation(
             name='preserve_spaces',
             recommended_value=False,
-            help=_('Normally extra spaces are condensed into a single space. With this option all spaces will be displayed.'),
+            help=_(
+                'Normally extra spaces are condensed into a single space. With this option all spaces will be displayed.'
+                ' Do not use this with Markdown that has indented code blocks, as they will no longer be recognized as code.'
+            ),
         ),
         OptionRecommendation(
             name='txt_in_remove_indents',
