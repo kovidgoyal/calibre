@@ -175,7 +175,7 @@ class SendToConfig(QWidget):  # {{{
         self.setLayout(l)
         self.m = m = QLabel(
             '<p>'
-            + _('''A <b>list of &folders</b> on the device to
+            + _('''A comma separated <b>list of &folders</b> on the device to
         which to send e-books. The first one that exists will be used:''')
         )
         m.setWordWrap(True)
