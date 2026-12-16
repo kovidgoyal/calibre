@@ -301,7 +301,8 @@ class ModifyCSSGroupBox(DeviceOptionsGroupBox):
                 'When sending a book, the driver adds the contents of {0} to all stylesheets in the book. '
                 'This file is searched for in the root folder of the main memory of the device. '
                 'As well as this, if the file contains settings for "orphans" or "widows", '
-                'these are removed from all styles in the original stylesheet.'
+                'these are removed from all styles in the original stylesheet. '
+                'Similarly, if it contains any @page rules, all @page rules in the original stylesheet are removed.'
             ).format(device.KOBO_EXTRA_CSSFILE),
         )
         la.setWordWrap(True)
