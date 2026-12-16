@@ -641,7 +641,7 @@ class SendError(QDialog):
                 'folder is currently ignored by calibre when scanning the '
                 'device. You have to tell calibre you want this folder scanned '
                 'in order to be able to send books to it. Click the '
-                '<b>Configure</b> button below to send books to it.'
+                '<b>Configure</b> button below to change the scanned folders.'
             )
             % error.folder
         )

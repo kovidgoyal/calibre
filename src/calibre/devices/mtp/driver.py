@@ -635,8 +635,9 @@ class MTP_DEVICE(BASE):
         assert metadata is not None
         for i, (infile, fname, mi) in enumerate(zip(files, names, metadata), 1):
             path = self.create_upload_path(prefix, mi, fname, routing)
-            if path and self.is_folder_ignored(storage, path):
-                raise MTPInvalidSendPathError('/'.join(path))
+            for i in range(1, len(path) + 1):
+                if self.is_folder_ignored(storage, path[:i]):
+                    raise MTPInvalidSendPathError('/'.join(path[:i]))
             parent = self.ensure_parent(storage, path)
             with StreamOrPath(infile, 'rb') as stream:
                 pos = stream.tell()
