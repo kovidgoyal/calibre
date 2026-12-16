@@ -1207,7 +1207,7 @@ class TagListEditor(QDialog, Ui_TagListEditor):
             self.delete_tags()
             return
         if not confirm(
-            '<p>' + _('Are you sure you want to delete the selected links? There is no undo.') + '<br>',
+            '<p>' + _('Are you sure you want to delete the selected links?') + '<br>',
             'tag_list_editor_link_delete',
         ):
             return
