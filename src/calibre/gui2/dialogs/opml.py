@@ -92,7 +92,11 @@ class ImportOPML(QDialog):
 
         self.preserve_groups = g = QCheckBox(_('Preserve groups in the OPML file'))
         g.setToolTip(
-            '<p>' + _('If enabled, every group of feeds in the OPML file will be converted into a single recipe. Otherwise every feed becomes its own recipe')
+            '<p>'
+            + _(
+                'If enabled, every group of feeds in the OPML file will be converted into a single recipe.'
+                ' Otherwise every feed becomes its own recipe, except that feeds with the same title are combined into one recipe'
+            )
         )
         g.setChecked(True)
         l.addRow(g)
