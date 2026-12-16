@@ -659,12 +659,9 @@ def get_prefs():
         {
             'name': 'dont_collapse',
             'text': _('Categories not to partition'),
-            'tooltip': _('A comma-separated list of categories in which items containing'
-                            ' periods are displayed in the Tag browser trees. For example, if'
-                            " this box contains 'tags' then tags of the form 'Mystery.English'"
-                            " and 'Mystery.Thriller' will be displayed with English and Thriller"
-                            " both under 'Mystery'. If 'tags' is not in this box,"
-                            ' then the tags will be displayed each on their own line.'),
+            'tooltip': _('A comma-separated list of the lookup names of categories, for example:'
+                            ' tags,series, that are never divided up into subcategories,'
+                            ' regardless of the partitioning method.'),
         },
         {
             'name': 'hide_empty_categories',
