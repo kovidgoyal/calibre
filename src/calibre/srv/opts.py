@@ -148,7 +148,10 @@ raw_options = (
     _('Maximum number of books in OPDS feeds'),
     'max_opds_items',
     30,
-    _('The maximum number of books that the server will return in a single OPDS acquisition feed.'),
+    _(
+        'The maximum number of books that the server will return in a single OPDS acquisition feed.'
+        ' This also limits the number of entries, such as authors, tags or first letter groups, in a single page of category feeds.'
+    ),
     _('Maximum number of ungrouped items in OPDS feeds'),
     'max_opds_ungrouped_items',
     100,
