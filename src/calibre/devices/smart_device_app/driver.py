@@ -343,7 +343,10 @@ class SMART_DEVICE_APP(DeviceConfig, DevicePlugin):
         '',
         _('Security password') + ':::<p>' + _('Enter a password that the device app must use to connect to calibre') + '</p>',
         '',
-        _('Use fixed network port') + ':::<p>' + _('If checked, use the port number in the "Port" box, otherwise the driver will pick a random port') + '</p>',
+        _('Use fixed network port')
+        + ':::<p>'
+        + _('If checked, use the port number in the "Port" box, otherwise the driver will use port 9090, or a random port if 9090 is not available')
+        + '</p>',
         _('Port number: ') + ':::<p>' + _('Enter the port number the driver is to use if the "fixed port" box is checked') + '</p>',
         _('Print extra debug information') + ':::<p>' + _('Check this box if requested when reporting problems') + '</p>',
         '',
