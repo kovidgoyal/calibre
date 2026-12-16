@@ -6,6 +6,7 @@ import textwrap
 from contextlib import suppress
 from functools import lru_cache
 from typing import TYPE_CHECKING, Protocol, TypedDict
+from urllib.parse import quote
 
 from qt.core import (
     QAbstractItemView,
@@ -85,7 +86,7 @@ def special_processor(func: SpecialProcessor) -> SpecialProcessor:
 
 @special_processor
 def google_dictionary(word: str) -> str:
-    ans = f'https://www.google.com/search?q=define:{word}'
+    ans = f'https://www.google.com/search?q=define:{quote(word, safe="")}'
     lang = lookup_lang()
     if lang:
         ans += f'#dobc={lang}'
@@ -584,7 +585,7 @@ class Lookup(QTabWidget):
             sp = self.special_processor
             if sp is None:
                 assert self.current_source is not None
-                url = self.current_source.format(word=query)
+                url = self.current_source.format(word=quote(query, safe=''))
             else:
                 url = sp(query)
 
