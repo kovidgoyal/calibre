@@ -2824,7 +2824,6 @@ class KOBOTOUCH(KOBO):
                 if kepubify and kepubify.lower() not in ('false', '0', 'no'):
                     kepubifiable.add(mi.uuid)
                     return True
-                return False
             return modify_css
 
         self.extra_css, self.extra_sheet = self.get_extra_css()
