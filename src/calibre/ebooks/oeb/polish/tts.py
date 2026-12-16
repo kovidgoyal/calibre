@@ -150,7 +150,7 @@ def mark_sentences_in_html(root: _Element, lang: str = '', voice: str = '') -> l
                     if stext.strip() and self.voice != '__skip__':
                         elem_id = self.wrap_sentence(start, length)
                         ans.append(Sentence(elem_id, stext, self.lang, self.voice))
-            if self.has_tail:
+            if self.has_tail and self.parent_voice != skip_name:
                 p = self.elem.getparent()
                 assert p is not None  # an element with tail text always has a parent
                 tail = self.elem.tail or ''  # has_tail means the tail is a non-empty string
@@ -159,7 +159,7 @@ def mark_sentences_in_html(root: _Element, lang: str = '', voice: str = '') -> l
                 for start, length in split_into_sentences_for_tts_embed(tail, self.parent_lang):
                     end = start + length
                     text = tail[start:end]
-                    if not text.strip() or self.parent_voice == '__skip__':
+                    if not text.strip():
                         continue
                     if before is None:
                         before = tail[:start]
