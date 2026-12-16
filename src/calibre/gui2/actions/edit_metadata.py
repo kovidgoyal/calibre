@@ -743,7 +743,7 @@ class EditMetadataAction(InterfaceActionWithLibraryDrop):
                     'selected books, with any metadata they have will be <b>deleted</b>. <br><br>'
                     'All book formats of the first selected book will be kept '
                     'and any duplicate formats in the second and subsequently selected books '
-                    'will be permanently <b>deleted</b> from your calibre library.<br><br>  '
+                    'will be <b>deleted</b>.<br><br>  '
                     'Are you <b>sure</b> you want to proceed?'
                 )
                 % title
@@ -765,7 +765,7 @@ class EditMetadataAction(InterfaceActionWithLibraryDrop):
                     'subsequently selected books will be <b>deleted</b>. <br><br>'
                     'All book formats of the first selected book will be kept '
                     'and any duplicate formats in the second and subsequently selected books '
-                    'will be permanently <b>deleted</b> from your calibre library.<br><br>  '
+                    'will be <b>deleted</b>.<br><br>  '
                     'Are you <b>sure</b> you want to proceed?'
                 )
                 % title

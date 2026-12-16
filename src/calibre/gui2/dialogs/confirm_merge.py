@@ -243,7 +243,7 @@ class ChooseMerge(Dialog):
         if rm:
             msg += _('After being merged, the selected books will be <b>deleted</b>.')
             if mf:
-                msg += '<br><br>' + _('Any duplicate formats in the selected books will be permanently <b>deleted</b> from your calibre library.')
+                msg += '<br><br>' + _('Any duplicate formats in the selected books will be <b>deleted</b>.')
         elif mf:
             msg += _('Any formats not in the target book will be added to it from the selected books.')
         if not msg.endswith('<br>'):
