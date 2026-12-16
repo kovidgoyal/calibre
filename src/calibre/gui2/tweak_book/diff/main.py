@@ -357,7 +357,7 @@ class Diff(Dialog):
         a.setToolTip(
             _(
                 'Ignore changes that consist only of spaces, tabs and line breaks, such as different indentation or text wrapped differently. '
-                'Note that whitespace is significant in some places, such as in <pre> tags.'
+                'Note that whitespace is significant in some places, such as in preformatted text.'
             )
         )
         m.setToolTipsVisible(True)
