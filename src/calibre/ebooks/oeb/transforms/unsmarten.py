@@ -17,16 +17,18 @@ if TYPE_CHECKING:
 
 
 class UnsmartenPunctuation:
-    def __init__(self) -> None:
-        self.html_tags = XPath('descendant::h:*')
-
     def unsmarten(self, root: _Element) -> None:
-        for x in self.html_tags(root):
-            if barename(x.tag) != 'pre':
-                if getattr(x, 'text', None):
-                    x.text = unsmarten_text(x.text)
-                if getattr(x, 'tail', None) and x.tail:
-                    x.tail = unsmarten_text(x.tail)
+        # Process all text except that inside <pre> elements
+        stack = [root]
+        while stack:
+            elem = stack.pop()
+            if elem.text:
+                elem.text = unsmarten_text(elem.text)
+            for child in elem:
+                if child.tail:
+                    child.tail = unsmarten_text(child.tail)
+                if isinstance(child.tag, str) and barename(child.tag) != 'pre':
+                    stack.append(child)
 
     def __call__(self, oeb: OEBBook, context: Values | OptionValues) -> None:
         bx = XPath('//h:body')
