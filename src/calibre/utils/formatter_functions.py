@@ -4220,7 +4220,9 @@ See also the functions :ref:`make_url`, :ref:`query_string` and :ref:`encode_for
             qs = args[0]
         if qs:
             qs = '?' + qs
-        return f"{scheme}://{authority}{'/' if authority else ''}{path.removeprefix('/')}{qs}"
+        # A file URL without a host must keep the slash before the path, see RFC 8089
+        sep = '/' if authority or scheme.lower() == 'file' else ''
+        return f'{scheme}://{authority}{sep}{path.removeprefix("/")}{qs}'
 
 
 class BuiltinQueryString(BuiltinFormatterFunction):
