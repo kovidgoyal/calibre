@@ -55,7 +55,8 @@ class EmailAccounts(QAbstractTableModel):  # {{{
                         'Subject of the email to use when sending. When left blank '
                         'the title will be used for the subject. Also, the same '
                         'templates used for "Save to disk" such as {title} and '
-                        '{author_sort} can be used here.'
+                        '{author_sort} can be used here. Not used for news or '
+                        'for Kindle and PocketBook email addresses.'
                     ),
                     '<p>'
                     + _(

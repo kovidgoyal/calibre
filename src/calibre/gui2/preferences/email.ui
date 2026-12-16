@@ -118,7 +118,8 @@
      <property name="toolTip">
       <string>Add the comments from the book metadata to the email.
 Useful to allow the recipient to see a summary of the
-book before opening it.</string>
+book before opening it. Not used for news or for
+Kindle and PocketBook email addresses.</string>
      </property>
      <property name="text">
       <string>Add &amp;comments metadata as text to the email</string>
