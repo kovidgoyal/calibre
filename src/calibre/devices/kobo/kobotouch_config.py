@@ -885,9 +885,8 @@ class AdvancedGroupBox(DeviceOptionsGroupBox):
                 'to perform full read-write functionality - Here be Dragons!! '
                 'Enable only if you are comfortable with restoring your kobo '
                 'to factory defaults and testing software. '
-                'This driver supports firmware V2.x.x and DBVersion up to '
-            )
-            + str(device.supported_dbversion),
+                'This driver supports firmware up to V{0}.{1}.x and DBVersion up to {2}.'
+            ).format(*device.max_supported_fwversion[:2], device.supported_dbversion),
             device.get_pref('support_newer_firmware'),
         )
 
