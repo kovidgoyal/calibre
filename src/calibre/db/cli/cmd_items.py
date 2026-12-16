@@ -113,7 +113,8 @@ for tags. The item is then replaced by all the values. When renaming a series
 to the name of an existing series, the books being moved into the existing
 series may get new series numbers, depending on the series_index_auto_increment
 tweak. By default, they are numbered after the highest existing number in the
-series.
+series. When renaming an author, the author sort of the affected books is
+recalculated, replacing any custom author sort values.
 
 %prog items remove FIELD ITEM [ITEM ...]
 
