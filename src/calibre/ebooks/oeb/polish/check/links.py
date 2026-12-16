@@ -629,7 +629,7 @@ def check_external_links(
                                 ids = downloaded_html_ids[href] = get_html_ids(res.read())
                             except Exception:
                                 ids = downloaded_html_ids[href] = frozenset()
-                        if frag not in ids:
+                        if frag not in ids and urlunquote(frag) not in ids:
                             ans.append((locations, ValueError(f'HTML anchor {frag} not found on the page'), full_href))
                 res.close()
             finally:
