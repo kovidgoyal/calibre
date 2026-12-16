@@ -49,7 +49,9 @@ def process_dictionaries(src, output_dir):
         q = os.path.join(src, x)
         if not os.path.isdir(q):
             continue
-        dicts = tuple(glob.glob(os.path.join(q, 'hyph_*.dic')))
+        # Some dictionaries, for example, fr_FR and ca, keep their files in a
+        # dictionaries sub-directory
+        dicts = tuple(glob.glob(os.path.join(q, 'hyph_*.dic')) + glob.glob(os.path.join(q, 'dictionaries', 'hyph_*.dic')))
         if not dicts:
             continue
         xcu = os.path.join(q, 'dictionaries.xcu')
