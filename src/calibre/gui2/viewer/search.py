@@ -1028,13 +1028,19 @@ class SearchPanel(QWidget):  # {{{
     def update_current_toc_nodes(self, current_toc_leaves: Iterable[int] | None) -> None:
         self.current_toc_leaves = tuple(current_toc_leaves or ())
 
-    def chapter_for_search(self, current_name: str) -> ChapterScope | None:
+    def chapter_for_search(self, current_name: str, search_query: Search) -> ChapterScope | None:
         toc_data = get_toc_data()
         cs = self.current_search
-        if cs is not None and cs.chapter is not None:
+        if (
+            cs is not None
+            and cs.chapter is not None
+            and (cs.text, cs.mode, cs.case_sensitive) == (search_query.text, search_query.mode, search_query.case_sensitive)
+        ):
             # Keep the chapter of the current search while the reader is in one
             # of its files, which is always the case after jumping to one of its
             # results, so that find next keeps stepping through those results.
+            # This is only done when continuing the same search, as a chapter
+            # can include the file containing the start of the next chapter.
             # The visible ToC nodes cannot be used for this, as near the end of
             # a chapter they are the nodes of the next chapter.
             idx = toc_data['spine_idx_map'].get(current_name, -1)
@@ -1059,7 +1065,7 @@ class SearchPanel(QWidget):  # {{{
     def start_search(self, search_query: Search, current_name: str) -> None:
         if search_query.scope == 'chapter':
             try:
-                search_query.chapter = self.chapter_for_search(current_name)
+                search_query.chapter = self.chapter_for_search(current_name, search_query)
             except Exception:
                 import traceback
 
