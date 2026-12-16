@@ -941,7 +941,8 @@ class InsertLink(Dialog):
             The template to use for generating the link. In addition to {0} and {1}
             you can also use {2}, {3} and {4} variables
             in the template, they will be replaced by the source filename, the destination
-            filename and the anchor, respectively.
+            filename and the anchor, respectively. The destination filename is empty
+            for links within the same file.
         ''').format('_TEXT_', '_TARGET_', '_SOURCE_FILENAME_', '_DEST_FILENAME_', '_ANCHOR_')
         )
 
@@ -1022,7 +1023,7 @@ class InsertLink(Dialog):
                 target = ''
             else:
                 target = target.split('#', 1)[0]
-                target = self.container.href_to_name(target)
+                target = self.container.href_to_name(target, self.source_name)
             ans = ans.replace('_SOURCE_FILENAME_', self.source_name or '')
             ans = ans.replace('_DEST_FILENAME_', target or '')
             ans = ans.replace('_ANCHOR_', frag or '')
