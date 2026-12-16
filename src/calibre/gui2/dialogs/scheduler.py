@@ -809,8 +809,8 @@ class Scheduler(QObject):
         try:
             d = SchedulerDialog(self.recipe_model)
             d.download.connect(self.download_clicked)
-            d.exec()
-            gconf['oldest_news'] = self.oldest = d.old_news.value()
+            if d.exec() == QDialog.DialogCode.Accepted:
+                gconf['oldest_news'] = self.oldest = d.old_news.value()
             d.break_cycles()
         finally:
             self.lock.unlock()
