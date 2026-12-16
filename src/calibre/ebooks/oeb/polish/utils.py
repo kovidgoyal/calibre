@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, TypedDict, overload
 
 from calibre import guess_type as _guess_type
-from calibre import replace_entities
+from calibre import prepare_string_for_xml, replace_entities
 from calibre.utils.icu import upper as icu_upper
 
 if TYPE_CHECKING:
@@ -386,9 +386,9 @@ def apply_func_to_html_text(match: re.Match[str], func: CaseFunc = icu_upper, ha
     """Apply the specified function only to text between HTML tag definitions."""
 
     def f(text: str) -> str:
-        return handle_entities(text, func)
+        return prepare_string_for_xml(handle_entities(text, func))
 
-    parts = re.split(r'(<[^>]+>)', match.group())
+    parts = re.split(r'''(<(?:[^>"']|"[^"]*"|'[^']*')+>)''', match.group())
     parts = (x if x.startswith('<') else f(x) for x in parts)
     return ''.join(parts)
 
