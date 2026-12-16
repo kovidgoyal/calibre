@@ -45,8 +45,8 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
             _(
                 'Searching will ignore accents on characters as well as punctuation and spaces.\nSo for example: {0} will match {1}.\n'
                 'Which characters are considered variants of each other depends on the language used for sorting,'
-                ' for example, in Spanish n and ñ are different letters.'
-            ).format('Cafenoir', 'Café Noir')
+                ' for example, in Spanish n and {2} are different letters.'
+            ).format('Cafenoir', 'Café Noir', 'ñ')
         )
         self.gst_explanation.setText(
             '<p>'
