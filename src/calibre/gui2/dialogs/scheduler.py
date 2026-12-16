@@ -397,6 +397,7 @@ class SchedulerDialog(QDialog):
         vf.addWidget(ss)
         self.last_downloaded = la = QLabel(f)
         la.setWordWrap(True)
+        la.setToolTip(_('The time of the last download attempt, including failed attempts. It is used to decide when the next scheduled download is due.'))
         vf.addWidget(la)
         self.rla = la = QLabel(_('For the scheduling to work, you must leave calibre running.'))
         la.setWordWrap(True)
