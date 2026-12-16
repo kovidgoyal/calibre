@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2015, Kovid Goyal <kovid at kovidgoyal.net>
 
+import re
 from collections import defaultdict
 from threading import Thread
 from typing import TYPE_CHECKING, cast
@@ -22,6 +23,8 @@ from qt.core import (
     pyqtSignal,
 )
 
+from calibre import prepare_string_for_xml
+from calibre.ebooks.oeb.base import OEB_STYLES
 from calibre.gui2 import error_dialog
 from calibre.gui2.tweak_book import current_container, editors, set_current_container, tprefs
 from calibre.gui2.tweak_book.boss import get_boss
@@ -50,6 +53,21 @@ def set_data(name: str, val: str | bytes) -> None:
                 val = val.encode('utf-8')
             f.write(val)
     get_boss().set_modified()
+
+
+def replace_link(raw: str, href: str, newurl: str, is_css: bool) -> str:
+    # Only replace the link where it is delimited as a URL, not other text
+    # that happens to contain it
+    variants = {href}
+    if is_css:
+        before, after = r'''(?<=["'(\s])''', r'''(?=["')\s])'''
+    else:
+        before, after = r'''(?:(?<=["'])|(?<=url\())''', r'''(?=["')])'''
+        variants.add(prepare_string_for_xml(href))
+        newurl = prepare_string_for_xml(newurl, True)
+    for v in variants:
+        raw = re.sub(before + re.escape(v) + after, lambda m: newurl, raw)
+    return raw
 
 
 class CheckExternalLinks(Dialog):
@@ -178,13 +196,19 @@ class CheckExternalLinks(Dialog):
             for name, href in {(l[0], l[1]) for l in err[0]}:
                 nmap[name].add(href)
 
+            changed = False
             for name, hrefs in nmap.items():
                 raw = oraw = get_data(name)
                 assert isinstance(raw, str)  # only text files contain links
+                is_css = current_container().mime_map.get(name) in OEB_STYLES
                 for href in hrefs:
-                    raw = raw.replace(href, newurl)
+                    raw = replace_link(raw, href, newurl, is_css)
                 if raw != oraw:
                     set_data(name, raw)
+                    changed = True
+            if not changed:
+                error_dialog(self, _('Failed to fix link'), _('Could not find the link {} to replace').format(err[2]), show=True)
+                return
             self.fixed_errors.add(errnum)
             self.populate_results()
         elif url.startswith('loc:'):
