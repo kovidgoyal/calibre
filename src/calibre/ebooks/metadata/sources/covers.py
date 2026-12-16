@@ -133,6 +133,8 @@ def run_download(
     if authors == [_('Unknown')]:
         authors = None
 
+    from calibre.ebooks.metadata.sources.identify import wait_after_first_result
+
     plugins = [p for p in metadata_plugins(['cover']) if p.is_configured() and (allowed_plugins is None or p.name in allowed_plugins)]
 
     rq: CoverQueue = Queue()
@@ -153,7 +155,7 @@ def run_download(
             if result is not None:
                 results.put(result)
                 found_results[result[0]] = result
-                if first_result_at is not None:
+                if first_result_at is None:
                     first_result_at = time.time()
         except Empty:
             pass
@@ -161,7 +163,7 @@ def run_download(
         if not is_worker_alive(workers):
             break
 
-        if first_result_at is not None and time.time() - first_result_at > wait_time:
+        if first_result_at is not None and all(time.time() - first_result_at > wait_after_first_result(w.plugin, wait_time) for w in workers if w.is_alive()):
             log('Not waiting for any more results')
             abort.set()
 
