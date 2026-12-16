@@ -536,7 +536,7 @@ class Editor(QFrame):  # {{{
         default = ', '.join([str(k.toString(QKeySequence.SequenceFormat.NativeText)) for k in self.default_keys])
         if not default:
             default = _('None')
-        current = ', '.join([str(k.toString(QKeySequence.SequenceFormat.NativeText)) for k in self.current_keys])
+        current = ', '.join([str(k.toString(QKeySequence.SequenceFormat.NativeText)) for k in self.default_keys if self.dup_check(k) is None])
         if not current:
             current = _('None')
 
