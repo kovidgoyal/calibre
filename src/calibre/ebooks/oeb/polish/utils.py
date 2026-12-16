@@ -372,7 +372,7 @@ def apply_func_to_match_groups(match: re.Match[str], func: CaseFunc = icu_upper,
         except IndexError:
             break
         found_groups = True
-        if start > -1:
+        if start > -1 and start >= pos:  # skip groups nested inside already processed groups
             parts.append(match.string[pos:start])
             parts.append(f(match.string[start:end]))
             pos = end
