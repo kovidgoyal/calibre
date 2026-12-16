@@ -74,7 +74,7 @@ extract_to = OptionRecommendation(
 
 max_image_size_help = _(
     'The maximum image size (width x height). A value of {0} means use the screen size from the output'
-    ' profile. A value of {1} means no maximum size is specified. For example, a value of {2}'
+    ' profile, minus the page margins. A value of {1} means no maximum size is specified. For example, a value of {2}'
     ' will cause all images to be resized so that their width is no more than {3} pixels and'
     ' their height is no more than {4} pixels. Note that this only affects the size of the actual'
     ' image files themselves. Any given image may be rendered at a different size depending on the styling'
