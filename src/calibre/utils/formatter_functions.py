@@ -4565,8 +4565,9 @@ class BuiltinSelectedColumn(BuiltinFormatterFunction):
     def __doc__getter__(self) -> TranslatedStringWithRaw:
         return translate_ffml(
             r'''
-``selected_column()`` -- returns the lookup name of the column containing the currently
-selected cell. It returns ``''`` if no cell is selected.
+``selected_column()`` -- returns the lookup name of the column containing the current
+cell. It returns ``''`` if there is no current cell. Note that there can be a
+current cell even if no books are selected.
 
 This function can be used only in the GUI.
 '''
