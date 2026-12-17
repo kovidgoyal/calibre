@@ -1,5 +1,6 @@
 initialize_command: ./setup.py build
 initialize_command: ./setup.py gui
+copy_build_artifacts: build src/calibre/plugins *_ui.py :!bypy :!.venv
 copy_resource: .build-cache
 copy_resource: .cache
 copy_resource: .ruff_cache
