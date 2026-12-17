@@ -125,7 +125,7 @@ class LRFOutput(OutputFormatPlugin):
         OptionRecommendation(
             name='enable_autorotation',
             recommended_value=False,
-            help=_('Enable auto-rotation of images that are wider than the screen width.'),
+            help=_('Rotate landscape images 90 degrees counterclockwise if they are wider than the available text area.'),
         ),
         OptionRecommendation(
             name='wordspace',

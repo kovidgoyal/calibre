@@ -1067,7 +1067,7 @@ class HTMLConverter:
         if self.autorotation and width > pwidth and width > height:
             pt = PersistentTemporaryFile(suffix='_html2lrf_rotated_image_.' + encoding.lower())
             try:
-                im = im.rotate(90)
+                im = im.rotate(90, expand=True)
                 im.save(pt.name, encoding)
                 path = pt.name
                 self.rotated_images[path] = pt
