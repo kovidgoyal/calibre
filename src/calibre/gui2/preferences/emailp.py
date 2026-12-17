@@ -67,9 +67,11 @@ class EmailAccounts(QAbstractTableModel):  # {{{
                     _('Friendly name to use for this email address'),
                     _(
                         'If specified, only news with one of these tags will be sent to'
-                        ' this email address. All news downloads have their title as a'
+                        ' this email address. By default, news downloads have their title as a'
                         ' tag, so you can use this to easily control which news downloads'
-                        ' are sent to this email address.'
+                        ' are sent to this email address. Note that if "Add title as tag" is'
+                        ' turned off in the advanced settings of a news source, you have to'
+                        ' specify a matching tag under "Extra tags" instead.'
                     ),
                 ],
             )
