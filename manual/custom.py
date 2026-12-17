@@ -368,7 +368,7 @@ def mark_options(raw):
         return a + b
 
     # Values may contain colons, as in --recipe-specific-option=date:2030-11-30
-    raw = re.sub(r'(--[|()a-zA-Z0-9_,-]+(?:=[|()a-zA-Z0-9_=,:-]*[|()a-zA-Z0-9_=,-])?)( "")?', sub, raw)
+    raw = re.sub(r'(--[|()a-zA-Z0-9_-]+(?:=[|()a-zA-Z0-9_=,:-]*[|()a-zA-Z0-9_=,-])?)( "")?', sub, raw)
     return raw
 
 
