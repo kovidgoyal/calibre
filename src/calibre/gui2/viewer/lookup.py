@@ -442,8 +442,9 @@ class Lookup(QTabWidget):
         a.setToolTip(
             textwrap.fill(
                 _(
-                    'Automatically update the displayed result when selected text in the book changes. With this disabled'
-                    ' the lookup is changed only when clicking the Refresh button.'
+                    'Automatically update the displayed result when selected text in the book changes. With this disabled,'
+                    ' selecting text alone does not change the lookup, but clicking the Refresh button, reopening the'
+                    ' Lookup panel or changing the source will look up the currently selected text.'
                 )
             )
         )
