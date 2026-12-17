@@ -29,7 +29,7 @@ from calibre.utils.serialize import json_dumps, json_loads
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Container, Iterable, Mapping, MutableMapping, Sequence
     from types import EllipsisType
-    from typing import Any, Never, TypedDict, Unpack
+    from typing import Any, TypedDict, Unpack
 
     from qt.core import QWidget
 
@@ -1865,9 +1865,9 @@ class TagsModel(QAbstractItemModel):  # {{{
         traceback.print_stack()
         return False
 
-    def create_node(self, *args: Never, **kwargs: Unpack[TagTreeItemKwargs]) -> TagTreeItem:
+    def create_node(self, **kwargs: Unpack[TagTreeItemKwargs]) -> TagTreeItem:
         # Nodes are always created using keyword arguments, see TagTreeItem
-        node = TagTreeItem(*args, **kwargs)
+        node = TagTreeItem(**kwargs)
         self.node_map[id(node)] = node
         node.category_custom_icons = self.category_custom_icons
         node.value_icons = self.value_icons
