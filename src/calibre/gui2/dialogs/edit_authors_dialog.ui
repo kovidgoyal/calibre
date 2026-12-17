@@ -189,9 +189,10 @@
      <item row="1" column="0">
       <widget class="QPushButton" name="recalc_author_sort">
        <property name="toolTip">
-        <string>Reset all the author sort values to a value automatically
+        <string>Reset the author sort values of the authors shown here to a value automatically
 generated from the author. Exactly how this value is automatically
-generated can be controlled via Preferences-&gt;Advanced-&gt;Tweaks</string>
+generated can be controlled via Preferences-&gt;Advanced-&gt;Tweaks-&gt;Author sort name algorithm.
+Use this after changing the algorithm to update sort values without renaming authors.</string>
        </property>
        <property name="text">
         <string>&amp;Recalculate all author sort values</string>
@@ -201,8 +202,8 @@ generated can be controlled via Preferences-&gt;Advanced-&gt;Tweaks</string>
      <item row="1" column="1">
       <widget class="QPushButton" name="auth_sort_to_author">
        <property name="toolTip">
-        <string>Copy author sort to author for every author. You typically use this button
-after changing Preferences-&gt;Advanced-&gt;Tweaks-&gt;Author sort name algorithm</string>
+        <string>Replace the names of the authors shown here with their current author sort values.
+Clicking OK renames these authors in every book that uses them.</string>
        </property>
        <property name="text">
         <string>&amp;Copy all author sort values to author</string>
