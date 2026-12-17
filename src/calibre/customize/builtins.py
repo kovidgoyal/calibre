@@ -924,9 +924,10 @@ from calibre.ebooks.metadata.sources.amazon import Amazon
 from calibre.ebooks.metadata.sources.edelweiss import Edelweiss
 from calibre.ebooks.metadata.sources.google import GoogleBooks
 from calibre.ebooks.metadata.sources.google_images import GoogleImages
+from calibre.ebooks.metadata.sources.korea import Korea
 from calibre.ebooks.metadata.sources.openlibrary import OpenLibrary
 
-plugins += [GoogleBooks, GoogleImages, Amazon, Edelweiss, OpenLibrary]
+plugins += [GoogleBooks, GoogleImages, Amazon, Edelweiss, OpenLibrary, Korea]
 
 # }}}
 
