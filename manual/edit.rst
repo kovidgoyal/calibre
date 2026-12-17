@@ -382,9 +382,11 @@ Some of the checks performed are:
       reported. Screen readers rely on the ``role`` attribute, not
       ``epub:type``. The language of the HTML files can be set automatically
       to the language of the book and the missing roles can be added
-      automatically. These checks are only run if you turn on the
-      :guilabel:`Check for accessibility problems` option below the list of
-      problems.
+      automatically. These checks run whenever you use Check book. To show
+      or hide the results, right-click the list of problems and select
+      :guilabel:`Show accessibility problems`. You can also click the entry
+      that shows how many accessibility problems are hidden, then click
+      :guilabel:`Show accessibility problems` in the help panel.
 
 Adding a cover
 ^^^^^^^^^^^^^^^
