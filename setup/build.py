@@ -710,11 +710,16 @@ class Build(Command):
         os.rename(self.j(bdir, 'libheadless.so'), target)
 
     def create_sip_build_skeleton(self, src_dir, ext):
-        from setup.build_environment import pyqt_sip_abi_version
+        from setup.build_environment import pyqt_bindings_dir, pyqt_sip_abi_version
 
         abi_version = ''
         if pyqt_sip_abi_version():
             abi_version = f'abi-version = "{pyqt_sip_abi_version()}"'
+        # Needed so that sip can find the PyQt .sip files when PyQt is not
+        # installed in the platlib directory, for example, in the user site
+        sip_include_dirs = ''
+        if bdir := pyqt_bindings_dir():
+            sip_include_dirs = f'sip-include-dirs = [{json.dumps(bdir)}]'
         sipf = ext.sip_files[0]
         needs_exceptions = 'true' if ext.needs_exceptions else 'false'
         with open(os.path.join(src_dir, 'pyproject.toml'), 'w') as f:
@@ -729,6 +734,7 @@ project-factory = "pyqtbuild:PyQtProject"
 [tool.sip.project]
 sip-files-dir = "."
 {abi_version}
+{sip_include_dirs}
 
 [project]
 name = "{ext.name}"
