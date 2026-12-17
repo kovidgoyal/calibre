@@ -402,7 +402,7 @@ OPF.
 Embedding referenced fonts
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Accessed via :guilabel:`Tools->Embed reference fonts`, this tool finds all
+Accessed via :guilabel:`Tools->Embed referenced fonts`, this tool finds all
 fonts referenced in the book and if they are not already embedded, searches
 your computer for them and embeds them into the book, if found. Please make
 sure that you have the necessary copyrights for embedding commercially licensed
@@ -425,7 +425,7 @@ Convert plain text dashes, ellipsis, quotes, multiple hyphens, etc. into their
 typographically correct equivalents.
 Note that the algorithm can sometimes generate incorrect results, especially
 when single quotes at the start of contractions are involved. Accessed via
-:guilabel:`Tools->Smarten punctuation`.
+:guilabel:`Tools->Smarten punctuation (works best for English)`.
 
 Transforming CSS properties
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -440,7 +440,7 @@ looks like:
  * If the property *color* is *red* *change* it to *green*
  * If the property *font-size* is *any value* *multiply* the value by *2*
 
-Accessed via :guilabel:`Tools->Transform styles`.
+Accessed via :guilabel:`Tools->Transform markup/styles->Transform styles`.
 
 Removing unused CSS rules
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -448,7 +448,7 @@ Removing unused CSS rules
 Remove all unused CSS rules from stylesheets and <style> tags. Some books
 created from production templates can have a large number of extra CSS rules
 that don't match any actual content. These extra rules can slow down readers
-that need to process them all. Accessed via :guilabel:`Tools->Remove unused CSS`.
+that need to process them all. Accessed via :guilabel:`Tools->Remove unused...->Remove unused CSS rules`.
 
 
 Fixing HTML
@@ -461,7 +461,7 @@ HTML using the HTML5 algorithm (the algorithm used in all modern browsers) and
 then converting the result into XML. Be aware that auto-fixing can sometimes
 have counter-intuitive results. If you prefer, you can use the Check Book tool
 discussed above to find and manually correct problems in the HTML. Accessed via
-:guilabel:`Tools->Fix HTML`.
+:guilabel:`Tools->Fix HTML - all files`.
 
 Beautifying files
 ^^^^^^^^^^^^^^^^^^^
