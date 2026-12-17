@@ -40,6 +40,8 @@ class CoverGridTab(QTabWidget, LazyConfigWidgetBase, Ui_cover_grid_tab):
         r('cover_grid_spacing', gprefs)
         r('cover_grid_show_title', gprefs)
         r('cover_grid_text_flush_bottom', gprefs)
+        r('cover_grid_book_look', gprefs)
+        r('cover_grid_book_look_shadow', gprefs)
         r('emblem_size', gprefs)
         r(
             'emblem_position',
@@ -74,11 +76,17 @@ class CoverGridTab(QTabWidget, LazyConfigWidgetBase, Ui_cover_grid_tab):
         connect_lambda(self.cover_grid_smaller_cover.clicked, self, lambda self: self.resize_cover(True))
         connect_lambda(self.cover_grid_larger_cover.clicked, self, lambda self: self.resize_cover(False))
         self.cover_grid_reset_size.clicked.connect(self.cg_reset_size)
+        self.opt_cover_grid_book_look.toggled.connect(self.book_look_toggled)
         self.opt_cover_grid_width.valueChanged.connect(self.update_aspect_ratio)
         self.opt_cover_grid_height.valueChanged.connect(self.update_aspect_ratio)
 
     def lazy_initialize(self) -> None:
         self.update_aspect_ratio()
+        self.book_look_toggled(self.opt_cover_grid_book_look.isChecked())
+
+    def book_look_toggled(self, enabled: bool) -> None:
+        self.opt_cover_grid_book_look_shadow.setEnabled(enabled)
+        self.book_look_shadow_label.setEnabled(enabled)
 
     @property
     def current_cover_size(self) -> tuple[float, float]:

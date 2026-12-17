@@ -60,6 +60,7 @@ from calibre.ebooks.metadata import authors_to_string, fmt_sidx, rating_to_stars
 from calibre.gui2 import clip_border_radius, config, empty_index, gprefs, is_dark_theme, qapplication_or_fail, rating_font, resolve_grid_color
 from calibre.gui2.dnd import path_from_qurl
 from calibre.gui2.gestures import GestureManager
+from calibre.gui2.library.book_look import BookLook
 from calibre.gui2.library.caches import CoverThumbnailCache
 from calibre.gui2.library.models import BooksModel, themed_icon_name
 from calibre.gui2.momentum_scroll import MomentumScrollMixin
@@ -763,6 +764,8 @@ class CoverDelegate(QStyledItemDelegate):
         self.orginal_emblem_size = gprefs['emblem_size']
         self.orginal_emblem_position = gprefs['emblem_position']
         self.original_emblem_emboss_position = gprefs['emblem_emboss_position']
+        self.original_book_look = gprefs['cover_grid_book_look']
+        self.original_book_look_shadow = gprefs['cover_grid_book_look_shadow']
         self.emblem_size = gprefs['emblem_size'] if self.original_emblem_style != 'none' else 0
         self.gutter_position: object
         try:
@@ -788,6 +791,11 @@ class CoverDelegate(QStyledItemDelegate):
                 sz = f.pointSize() * p.logicalDpiY() / 72.0
             self.title_height = int(max(25, sz + 10))
         self.item_size = self.cover_size + QSize(2 * self.MARGIN, (2 * self.MARGIN) + self.title_height)
+        self.book_look: BookLook | None = None
+        if self.original_book_look:
+            self.book_look = BookLook(self.cover_size.width(), self.original_book_look_shadow)
+            pad = self.book_look.padding
+            self.item_size += QSize(pad.left + pad.right, pad.top + pad.bottom)
         if self.emblem_size > 0 and self.original_emblem_style == 'gutter':
             extra = self.emblem_size + self.MARGIN
             self.item_size += QSize(extra, 0) if self.gutter_position in (self.LEFT, self.RIGHT) else QSize(0, extra)
@@ -887,11 +895,21 @@ class CoverDelegate(QStyledItemDelegate):
             rect.adjust(self.MARGIN, self.MARGIN, -self.MARGIN, -self.MARGIN)
             if self.emblem_size > 0 and self.original_emblem_style == 'gutter':
                 self.paint_emblems(painter, rect, emblems)
+            # Make room for the shadow of covers drawn as books. The
+            # space for the shadow at the bottom is between the cover
+            # and the title.
+            pad = self.book_look.padding if self.book_look is not None else None
+            if pad is not None:
+                rect.adjust(pad.left, pad.top, -pad.right, 0)
             orect = QRect(rect)
             trect = QRect(rect)
+            if pad is not None:
+                orect.setBottom(orect.bottom() - pad.bottom)
             if self.title_height != 0:
                 rect.setBottom(rect.bottom() - self.title_height)
                 trect.setTop(trect.bottom() - self.title_height + 5)
+            if pad is not None:
+                rect.setBottom(rect.bottom() - pad.bottom)
             if cover.isNull():
                 title = db.field_for('title', book_id, default_value='')
                 authors = authors_to_string(db.field_for('authors', book_id, default_value=()))
@@ -914,7 +932,7 @@ class CoverDelegate(QStyledItemDelegate):
                 self.paint_cover(painter, rect, cover)
                 if self.title_height != 0:
                     if self.flush_bottom:
-                        trect.setTop(rect.bottom() + 5)
+                        trect.setTop(rect.bottom() + 5 + (pad.bottom // 2 if pad is not None else 0))
                     self.paint_title(painter, trect, db, book_id, align_top=self.flush_bottom)
             if self.original_emblem_style == 'emboss' and emblems:
                 self.paint_emblems_on_cover(painter, rect, emblems)
@@ -939,6 +957,9 @@ class CoverDelegate(QStyledItemDelegate):
             painter.restore()
 
     def paint_cover(self, painter: QPainter, rect: QRect, pixmap: QPixmap) -> None:
+        if self.book_look is not None:
+            self.book_look.paint(painter, rect, pixmap, gprefs['cover_corner_radius'], gprefs['cover_corner_radius_unit'])
+            return
         with clip_border_radius(painter, rect):
             painter.drawPixmap(rect, pixmap)
 
@@ -1319,6 +1340,8 @@ class GridView(MomentumScrollMixin, QListView):
             or gprefs['emblem_position'] != self.delegate.orginal_emblem_position
             or gprefs['emblem_emboss_position'] != self.delegate.original_emblem_emboss_position
             or gprefs['cover_grid_text_flush_bottom'] != self.delegate.original_flush_bottom
+            or gprefs['cover_grid_book_look'] != self.delegate.original_book_look
+            or gprefs['cover_grid_book_look_shadow'] != self.delegate.original_book_look_shadow
         ):
             self.delegate.set_dimensions()
             self.setSpacing(self.delegate.spacing)

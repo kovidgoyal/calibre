@@ -591,6 +591,8 @@ def create_defs() -> None:
     defs['cover_grid_show_title'] = False
     defs['cover_grid_text_flush_bottom'] = False
     defs['cover_corner_radius'] = 0
+    defs['cover_grid_book_look'] = False
+    defs['cover_grid_book_look_shadow'] = 50
     defs['cover_corner_radius_unit'] = 'px'
     defs['show_vl_tabs'] = False
     defs['vl_tabs_closable'] = True
