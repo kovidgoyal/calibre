@@ -320,6 +320,12 @@ class PocketBookInkpad3(PocketBook):
     short_name = 'pocketbook_inkpad3'
 
 
+class Vivlio(PocketBook360):
+    manufacturer = 'Vivlio'
+    untranslated_name, name = gettext('Vivlio e-readers (Light, Touch Lux, InkPad, Color, Muse)')
+    id = 'vivlio'
+
+
 class iPhone(Device):
     untranslated_name = name = 'iPhone/iPad/iPod Touch'
     output_format = 'EPUB'
