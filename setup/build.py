@@ -711,10 +711,12 @@ class Build(Command):
 
     def create_sip_build_skeleton(self, src_dir, ext):
         from setup.build_environment import pyqt_sip_abi_version
+        import PyQt6
 
         abi_version = ''
         if pyqt_sip_abi_version():
             abi_version = f'abi-version = "{pyqt_sip_abi_version()}"'
+        pyqt_bindings_dir = os.path.join(os.path.dirname(PyQt6.__file__), 'bindings')
         sipf = ext.sip_files[0]
         needs_exceptions = 'true' if ext.needs_exceptions else 'false'
         with open(os.path.join(src_dir, 'pyproject.toml'), 'w') as f:
@@ -728,6 +730,7 @@ project-factory = "pyqtbuild:PyQtProject"
 
 [tool.sip.project]
 sip-files-dir = "."
+sip-include-dirs = [{pyqt_bindings_dir!r}]
 {abi_version}
 
 [project]
