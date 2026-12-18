@@ -577,7 +577,9 @@ class TestDownloadDeps(unittest.TestCase):
         open(legacy, 'w').close()
         self.assertEqual(i.payload_path(version_dir), legacy)
         self.assertTrue(i.is_complete(version_dir))
-        self.assertEqual(dd.camoucat_resource_dir(legacy), dd.camoucat_resource_dir(binary))
+        # On macOS the resources are inside the app bundle, which has the old name
+        expected = os.path.join(version_dir, 'Camoufox.app', 'Contents', 'Resources') if dd.ismacos else dd.camoucat_resource_dir(binary)
+        self.assertEqual(dd.camoucat_resource_dir(legacy), expected)
         os.makedirs(os.path.dirname(binary), exist_ok=True)
         open(binary, 'w').close()
         self.assertEqual(i.payload_path(version_dir), binary)
