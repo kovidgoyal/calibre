@@ -31,7 +31,7 @@ class NewYorkTimesBookReview(BasicNewsRecipe):
     title = 'New York Times Book Review'
     language = 'en_US'
     description = (
-        'The New York Times Sunday Book Review. Uses the camoufox browser, which is downloaded on'
+        'The New York Times Sunday Book Review. Uses the Camoucat browser, which is downloaded on'
         ' first use, as nytimes.com blocks every lighter way of fetching its pages.'
     )
     __author__ = 'Kovid Goyal'

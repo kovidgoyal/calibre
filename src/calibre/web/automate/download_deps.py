@@ -3,7 +3,8 @@
 
 """
 Download and install the binary dependencies needed for browser automation, namely,
-the Camoufox browser and the data files used by browserforge to generate fingerprints.
+the Camoucat browser (formerly known as Camoufox) and the data files used by
+browserforge to generate fingerprints.
 
 Both are installed into sub directories of :func:`calibre.constants.bin_install_dir`.
 An existing install is re-used, with a check for updates performed in a background
@@ -17,7 +18,7 @@ version as in use by holding a shared lock on it, see :class:`VersionLock`.
 
 A failed install is recorded, along with an explanation of what went wrong, and
 not tried again for a while, see :class:`InstallFailed`, since installing
-camoufox means downloading hundreds of megabytes.
+camoucat means downloading hundreds of megabytes.
 
 This module is updated live from the calibre website, so that changes to where
 the dependencies are downloaded from can reach users without needing a new
@@ -26,7 +27,7 @@ through the live version of it, see :func:`live_module`.
 """
 
 # These two are read by calibre.live, see live_module()
-module_version = 1
+module_version = 2
 minimum_calibre_version = (9, 20, 0)
 
 import errno
@@ -67,7 +68,7 @@ else:
     import fcntl
 
 UPDATE_CHECK_INTERVAL = 24 * 3600  # seconds
-INSTALL_LOCK_TIMEOUT = 3600  # seconds, installing camoufox means downloading hundreds of megabytes
+INSTALL_LOCK_TIMEOUT = 3600  # seconds, installing camoucat means downloading hundreds of megabytes
 METADATA_LOCK_TIMEOUT = 120  # seconds
 NETWORK_TIMEOUT = 120  # seconds
 FONT_LISTS_TIMEOUT = 20  # seconds
@@ -80,12 +81,16 @@ INSTALL_FAILURE_KEY = 'install_failed'
 VERSION_LOCK_SUFFIX = '.lock'
 VERSION_PAT = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._-]*')
 
-CAMOUFOX_REPO = 'daijro/camoufox'
-# Repositories with backups of the camoufox releases, used, in order, when the
-# camoufox repository is not found, as happened when GitHub removed it
-CAMOUFOX_BACKUP_REPOS = ('jo-inc/camofox-browser',)
-# The camoufox python package, which bundles the font lists, see camoufox_font_lists()
-CAMOUFOX_PYPI_PACKAGE = 'camoufox'
+# The browser was called camoufox, with its repository at daijro/camoufox,
+# before being renamed to camoucat
+CAMOUCAT_REPO = 'daijro/camoucat'
+# Repositories with backups of the camoucat releases, used, in order, when the
+# camoucat repository is not found, as happened when GitHub removed it
+CAMOUCAT_BACKUP_REPOS = ('jo-inc/camofox-browser',)
+# The python packages that bundle the font lists, and the paths of the font
+# lists in them, in the order they are tried, see camoucat_font_lists(). The
+# camoufox package stopped bundling them when the browser was renamed.
+FONT_LISTS_PYPI_PACKAGES = (('camoucore', 'camoucore/camoucat/fonts.json'), ('camoufox', 'camoufox/fonts.json'))
 
 
 def github_api_headers() -> dict[str, str]:
@@ -448,8 +453,8 @@ def write_metadata(f: IO[bytes], metadata: dict[str, Any]) -> None:
 class Installer:
     """Manages the download and installation of a single dependency.
 
-    The install lives in ``<install_root()>/<name>/<version>`` with the state of
-    the install recorded in ``<install_root()>/<name>/metadata.json``. That file
+    The install lives in ``<install_root()>/<dir_name>/<version>`` with the state of
+    the install recorded in ``<install_root()>/<dir_name>/metadata.json``. That file
     doubles as the lock file used to make installs safe against simultaneous
     access from multiple processes. Each version also has a
     ``<version>.lock`` file used to mark it as in use, see :class:`VersionLock`.
@@ -460,8 +465,9 @@ class Installer:
     # The approximate amount of disk space installing needs, zero if not known
     space_needed = 0
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, dir_name: str = '') -> None:
         self.name = name
+        self.dir_name = dir_name or name
         self.display_name = self.display_name or name
         # Serializes calls in this process, cross process serialization is done
         # via a lock on the metadata file
@@ -498,7 +504,7 @@ class Installer:
     @property
     def install_dir(self) -> str:
         """The directory containing all installed versions, which may not exist."""
-        return os.path.join(install_root(), self.name)
+        return os.path.join(install_root(), self.dir_name)
 
     @property
     def base(self) -> str:
@@ -773,10 +779,10 @@ class Installer:
     # }}}
 
 
-# Camoufox {{{
+# Camoucat {{{
 
 
-def camoufox_os() -> str:
+def camoucat_os() -> str:
     return 'win' if iswindows else ('mac' if ismacos else 'lin')
 
 
@@ -797,70 +803,79 @@ def is_32bit_userspace() -> bool:
     return sys.maxsize <= 2**32
 
 
-def camoufox_arch() -> str:
+def camoucat_arch() -> str:
     machine = platform.machine().lower()
-    if camoufox_os() == 'lin' and (is_32bit_userspace() or machine in ('i386', 'i686', 'x86') or machine.startswith('armv')):
+    if camoucat_os() == 'lin' and (is_32bit_userspace() or machine in ('i386', 'i686', 'x86') or machine.startswith('armv')):
         raise ValueError(
-            'The camoufox browser is not available for 32-bit Linux systems, it needs a 64-bit (x86_64 or arm64) operating system.'
+            'The camoucat browser is not available for 32-bit Linux systems, it needs a 64-bit (x86_64 or arm64) operating system.'
             f' This system is {machine}, with a {"32" if is_32bit_userspace() else "64"}-bit userspace.'
         )
     ans = ARCH_MAP.get(machine)
     if ans is None:
-        raise ValueError(f'The CPU architecture {machine} is not supported by camoufox')
+        raise ValueError(f'The CPU architecture {machine} is not supported by camoucat')
     return ans
 
 
-# Architectures to fall back to when there is no camoufox build for the native
+# Architectures to fall back to when there is no camoucat build for the native
 # architecture. Windows on ARM can run x86_64 binaries via emulation and
-# camoufox does not provide win.arm64 builds.
-CAMOUFOX_EMULATED_ARCHS: dict[tuple[str, str], tuple[str, ...]] = {
+# camoucat does not provide win.arm64 builds.
+CAMOUCAT_EMULATED_ARCHS: dict[tuple[str, str], tuple[str, ...]] = {
     ('win', 'arm64'): ('x86_64',),
 }
 
 
-def camoufox_archs() -> tuple[str, ...]:
-    """The architectures whose camoufox builds can be used, in order of preference."""
-    native = camoufox_arch()
-    return (native,) + CAMOUFOX_EMULATED_ARCHS.get((camoufox_os(), native), ())
+def camoucat_archs() -> tuple[str, ...]:
+    """The architectures whose camoucat builds can be used, in order of preference."""
+    native = camoucat_arch()
+    return (native,) + CAMOUCAT_EMULATED_ARCHS.get((camoucat_os(), native), ())
 
 
-# The path of the browser executable relative to the install directory
-CAMOUFOX_LAUNCH_PATH = ('camoufox.exe',) if iswindows else (('Camoufox.app', 'Contents', 'MacOS', 'camoufox') if ismacos else ('camoufox-bin',))
+def launch_path(name: str) -> tuple[str, ...]:
+    """The path of the executable of the browser called name relative to the install directory."""
+    return (f'{name}.exe',) if iswindows else ((f'{name.capitalize()}.app', 'Contents', 'MacOS', name) if ismacos else (f'{name}-bin',))
+
+
+# The paths of the browser executable relative to the install directory, in
+# order of preference. Releases from before the rename use the old name.
+LAUNCH_PATHS = launch_path('camoucat'), launch_path('camoufox')
 
 
 @lru_cache(maxsize=2)
-def camoufox_asset_pattern(os_name: str, archs: tuple[str, ...]) -> re.Pattern[str]:
+def camoucat_asset_pattern(os_name: str, archs: tuple[str, ...]) -> re.Pattern[str]:
     arch = '|'.join(map(re.escape, archs))
-    return re.compile(rf'camoufox-(?P<version>[^-]+)-(?P<build>[^-]+)-{re.escape(os_name)}\.(?P<arch>{arch})\.zip')
+    # Releases from before the rename are named camoufox-*
+    return re.compile(rf'camou(?:cat|fox)-(?P<version>[^-]+)-(?P<build>[^-]+)-{re.escape(os_name)}\.(?P<arch>{arch})\.zip')
 
 
-def camoufox_releases() -> tuple[str, list[dict[str, Any]]]:
-    """The GitHub releases of camoufox and the repository they came from,
-    falling back to the backups of them if the camoufox repository is not found."""
-    repo, backups = CAMOUFOX_REPO, list(CAMOUFOX_BACKUP_REPOS)
+def camoucat_releases() -> tuple[str, list[dict[str, Any]]]:
+    """The GitHub releases of camoucat and the repository they came from,
+    falling back to the backups of them if the camoucat repository is not found."""
+    repo, backups = CAMOUCAT_REPO, list(CAMOUCAT_BACKUP_REPOS)
     while True:
         try:
             return repo, download_json(f'https://api.github.com/repos/{repo}/releases?per_page=50', github_api_headers())
         except HTTPError as e:
             if e.code != 404 or not backups:
                 raise
-            debug(f'The camoufox releases in {repo} were not found, using the backups in {backups[0]} instead')
+            debug(f'The camoucat releases in {repo} were not found, using the backups in {backups[0]} instead')
             repo = backups.pop(0)
 
 
-class Camoufox(Installer):
-    display_name = 'the Camoufox browser'
+class Camoucat(Installer):
+    display_name = 'the Camoucat browser'
     # The download is about 1.3 GB, unpacking to about 2.6 GB, both of
     # which are present at the same time
     space_needed = 4 * 1024**3
 
     def __init__(self) -> None:
-        super().__init__('camoufox')
+        # Installed in the directory used from before the rename, so that
+        # existing installs continue to be used
+        super().__init__('camoucat', dir_name='camoufox')
 
     def latest_release(self, allow_prerelease: bool = False, **kw: Any) -> Release:  # ruff: ignore[any-type]
-        os_name, archs = camoufox_os(), camoufox_archs()
-        pat = camoufox_asset_pattern(os_name, archs)
-        repo, releases = camoufox_releases()
+        os_name, archs = camoucat_os(), camoucat_archs()
+        pat = camoucat_asset_pattern(os_name, archs)
+        repo, releases = camoucat_releases()
         ans: Release | None = None
         ans_key: tuple[tuple[int, ...], int] = ((), 0)
         for release in releases:
@@ -881,14 +896,17 @@ class Camoufox(Installer):
                     sha256 = (asset.get('digest') or '').partition('sha256:')[2]
                     ans, ans_key = Release(version, asset['browser_download_url'], sha256), key
         if ans is None:
-            raise ValueError(f'No camoufox release for {" or ".join(f"{os_name}.{a}" for a in archs)} found in {repo}')
+            raise ValueError(f'No camoucat release for {" or ".join(f"{os_name}.{a}" for a in archs)} found in {repo}')
         return ans
 
     def unpack(self, downloaded_file: str, dest: str) -> None:
         extract_zip(downloaded_file, dest)
 
     def payload_path(self, version_dir: str) -> str:
-        return os.path.join(version_dir, *CAMOUFOX_LAUNCH_PATH)
+        for path in LAUNCH_PATHS:
+            if os.path.exists(ans := os.path.join(version_dir, *path)):
+                return ans
+        return os.path.join(version_dir, *LAUNCH_PATHS[0])
 
     def is_complete(self, version_dir: str) -> bool:
         return os.path.exists(self.payload_path(version_dir))
@@ -897,7 +915,7 @@ class Camoufox(Installer):
         if iswindows:
             return
         if not os.access(self.payload_path(version_dir), os.X_OK):
-            # The zip file was created without UNIX file permissions. camoufox
+            # The zip file was created without UNIX file permissions. camoucat
             # needs both its various executables and its shared libraries to be
             # marked executable, so mark everything executable.
             for dirpath, dirnames, filenames in os.walk(version_dir):
@@ -905,31 +923,36 @@ class Camoufox(Installer):
                     make_executable(os.path.join(dirpath, x))
 
 
-camoufox_installer = Camoufox()
+camoucat_installer = Camoucat()
 
 
-# Linux distro maintainers can have calibre use a distro provided camoufox
-# instead of downloading it, with: setup.py resources --system-camoufox, which
+# Linux distro maintainers can have calibre use a distro provided camoucat
+# instead of downloading it, with: setup.py resources --system-camoucat, which
 # records the paths in the file below, though that is not a good idea, since
-# camoufox needs to be kept up to date to defeat evolving bot detection
+# camoucat needs to be kept up to date to defeat evolving bot detection. The
+# file written by calibre from before the rename is also used.
+SYSTEM_CAMOUCAT_RESOURCE = 'system-camoucat.json'
 SYSTEM_CAMOUFOX_RESOURCE = 'system-camoufox.json'
 
 
-class SystemCamoufox(NamedTuple):
+class SystemCamoucat(NamedTuple):
     binary: str
     resource_dir: str
 
 
-def system_camoufox_config_path() -> str:
-    """The path to the file specifying a system camoufox, which may not exist. Overridden in tests."""
+def system_camoucat_config_path() -> str:
+    """The path to the file specifying a system camoucat, which may not exist. Overridden in tests."""
     from calibre.utils.resources import get_path
 
-    return get_path(SYSTEM_CAMOUFOX_RESOURCE, allow_user_override=False)
+    ans = get_path(SYSTEM_CAMOUCAT_RESOURCE, allow_user_override=False)
+    if not os.path.exists(ans) and os.path.exists(legacy := get_path(SYSTEM_CAMOUFOX_RESOURCE, allow_user_override=False)):
+        return legacy
+    return ans
 
 
-def system_camoufox() -> SystemCamoufox | None:
-    """The system camoufox calibre was built to use, or None if it should download its own."""
-    path = system_camoufox_config_path()
+def system_camoucat() -> SystemCamoucat | None:
+    """The system camoucat calibre was built to use, or None if it should download its own."""
+    path = system_camoucat_config_path()
     try:
         with open(path, 'rb') as f:
             raw = f.read()
@@ -937,15 +960,15 @@ def system_camoufox() -> SystemCamoufox | None:
         return None
     data = json.loads(raw)
     if not isinstance(data, dict):
-        raise ValueError(f'The system camoufox specification in {path} is not a JSON object')  # ruff: ignore[type-check-without-type-error]
+        raise ValueError(f'The system camoucat specification in {path} is not a JSON object')  # ruff: ignore[type-check-without-type-error]
     binary, resource_dir = data.get('binary'), data.get('resource_dir')
     if not isinstance(binary, str) or not binary or not isinstance(resource_dir, str) or not resource_dir:
-        raise ValueError(f'The system camoufox specification in {path} does not specify both binary and resource_dir')
-    return SystemCamoufox(binary, resource_dir)
+        raise ValueError(f'The system camoucat specification in {path} does not specify both binary and resource_dir')
+    return SystemCamoucat(binary, resource_dir)
 
 
-def system_camoufox_version(sc: SystemCamoufox) -> str:
-    """Read the version of the system camoufox from the application.ini file that is part of every Firefox install."""
+def system_camoucat_version(sc: SystemCamoucat) -> str:
+    """Read the version of the system camoucat from the application.ini file that is part of every Firefox install."""
     from configparser import ConfigParser
 
     for d in (sc.resource_dir, os.path.dirname(sc.binary), os.path.dirname(os.path.realpath(sc.binary))):
@@ -959,43 +982,43 @@ def system_camoufox_version(sc: SystemCamoufox) -> str:
         cp.read_string(raw, source=path)
         version = cp.get('App', 'Version', fallback='').strip()
         if VERSION_PAT.fullmatch(version) is None:
-            raise ValueError(f'The camoufox application.ini file {path} does not contain a valid version: {version!r}')
+            raise ValueError(f'The camoucat application.ini file {path} does not contain a valid version: {version!r}')
         return version
-    raise ValueError(f'Could not find the application.ini file for the system camoufox at {sc.binary} in {sc.resource_dir}')
+    raise ValueError(f'Could not find the application.ini file for the system camoucat at {sc.binary} in {sc.resource_dir}')
 
 
-def camoufox_install(allow_prerelease: bool = False) -> Install:
-    """Return the camoufox install to use, downloading it if needed.
+def camoucat_install(allow_prerelease: bool = False) -> Install:
+    """Return the camoucat install to use, downloading it if needed.
 
-    By default only stable camoufox releases are used, set allow_prerelease to
+    By default only stable camoucat releases are used, set allow_prerelease to
     use the newest release, even if it is a pre-release. If calibre was built to
-    use a system camoufox, that is used instead and nothing is downloaded.
+    use a system camoucat, that is used instead and nothing is downloaded.
     """
-    if (sc := system_camoufox()) is not None:
-        return Install(sc.binary, system_camoufox_version(sc))
-    return camoufox_installer(allow_prerelease=allow_prerelease)
+    if (sc := system_camoucat()) is not None:
+        return Install(sc.binary, system_camoucat_version(sc))
+    return camoucat_installer(allow_prerelease=allow_prerelease)
 
 
-def use_camoufox(allow_prerelease: bool = False) -> tuple[Install, VersionLock | None]:
-    """Like :func:`camoufox_install` except that the install is not removed by
+def use_camoucat(allow_prerelease: bool = False) -> tuple[Install, VersionLock | None]:
+    """Like :func:`camoucat_install` except that the install is not removed by
     updates until the returned lock is released. The lock is None for a system
-    camoufox, which calibre never removes."""
-    if (sc := system_camoufox()) is not None:
-        return Install(sc.binary, system_camoufox_version(sc)), None
-    return camoufox_installer.use(allow_prerelease=allow_prerelease)
+    camoucat, which calibre never removes."""
+    if (sc := system_camoucat()) is not None:
+        return Install(sc.binary, system_camoucat_version(sc)), None
+    return camoucat_installer.use(allow_prerelease=allow_prerelease)
 
 
-def camoufox_download_needed() -> bool:
-    """Whether using camoufox means first downloading it, as calibre was not
-    built to use a system camoufox and none has been downloaded yet. Downloads
+def camoucat_download_needed() -> bool:
+    """Whether using camoucat means first downloading it, as calibre was not
+    built to use a system camoucat and none has been downloaded yet. Downloads
     nothing itself, see :meth:`Installer.is_present`."""
     try:
-        sc = system_camoufox()
+        sc = system_camoucat()
     except OSError, ValueError:
-        # A broken system camoufox specification causes camoufox_install()
+        # A broken system camoucat specification causes camoucat_install()
         # to fail, rather than to download anything
         return False
-    return sc is None and not camoufox_installer.is_present()
+    return sc is None and not camoucat_installer.is_present()
 
 
 live: ModuleType | None = None
@@ -1014,66 +1037,100 @@ def live_module() -> ModuleType:
     return live
 
 
-def lock_camoufox_install(install: Install) -> VersionLock | None:
-    """Stop install, as returned by :func:`camoufox_install`, possibly in another
+def lock_camoucat_install(install: Install) -> VersionLock | None:
+    """Stop install, as returned by :func:`camoucat_install`, possibly in another
     process, from being removed by updates. Returns None if install is not one
     downloaded by calibre or has already been removed."""
-    return camoufox_installer.lock_install(install)
+    return camoucat_installer.lock_install(install)
 
 
-def camoufox_binary(allow_prerelease: bool = False) -> str:
-    """Return the full path to the camoufox browser executable, downloading it if needed.
+def camoucat_binary(allow_prerelease: bool = False) -> str:
+    """Return the full path to the camoucat browser executable, downloading it if needed.
 
-    See :func:`camoufox_install` for the meaning of allow_prerelease.
+    See :func:`camoucat_install` for the meaning of allow_prerelease.
     """
-    return camoufox_install(allow_prerelease=allow_prerelease).path
+    return camoucat_install(allow_prerelease=allow_prerelease).path
 
 
-def camoufox_resource_dir(binary_path: str) -> str:
+def camoucat_resource_dir(binary_path: str) -> str:
     """The directory containing the resources (fonts, fontconfig, properties.json)
-    that go with the camoufox executable at binary_path."""
-    if (sc := system_camoufox()) is not None and sc.binary == binary_path:
+    that go with the camoucat executable at binary_path."""
+    if (sc := system_camoucat()) is not None and sc.binary == binary_path:
         return sc.resource_dir
     ans = os.path.dirname(binary_path)
-    if ismacos:  # binary_path is inside Camoufox.app/Contents/MacOS
+    if ismacos:  # binary_path is inside Camoucat.app/Contents/MacOS
         ans = os.path.join(os.path.dirname(ans), 'Resources')
     return ans
 
 
-def camoufox_font_lists(version: str) -> dict[str, list[str]]:
-    """The font families upstream camoufox reports for each OS, keyed by win,
-    mac and lin, for the specified camoufox version. Downloaded from the
-    camoufox source repository, as newer camoufox bundles do not record which
-    fonts belong to which OS, except on Linux. Falls back to the camoufox
-    python package if the source repository is not found."""
+def camoucat_font_lists(version: str) -> dict[str, list[str]]:
+    """The font families upstream camoucat reports for each OS, keyed by win,
+    mac and lin, for the specified camoucat version. Downloaded from the
+    camoucat source repository, as newer camoucat bundles do not record which
+    fonts belong to which OS, except on Linux. Newer versions of the source
+    repository no longer have the font lists, for those, and if the source
+    repository is not found, the font lists are taken from a python package on
+    PyPI instead."""
     if VERSION_PAT.fullmatch(version) is None:
-        raise ValueError(f'The version {version!r} of camoufox is not a valid version number')
-    url = f'https://raw.githubusercontent.com/{CAMOUFOX_REPO}/v{version}/pythonlib/camoufox/fonts.json'
+        raise ValueError(f'The version {version!r} of camoucat is not a valid version number')
+    # The source layout from before the rename, versions after it are not found
+    url = f'https://raw.githubusercontent.com/{CAMOUCAT_REPO}/v{version}/pythonlib/camoufox/fonts.json'
     try:
         # A short timeout as this is done when launching the browser
         data = download_json(url, timeout=FONT_LISTS_TIMEOUT)
     except HTTPError as e:
         if e.code != 404:
             raise
-        debug(f'The camoufox font lists at {url} were not found, using the ones in the {CAMOUFOX_PYPI_PACKAGE} package on PyPI instead')
-        url, data = camoufox_font_lists_from_pypi()
+        debug(f'The camoucat font lists at {url} were not found, using the ones from PyPI instead')
+        url, data = camoucat_font_lists_from_pypi()
     if not isinstance(data, dict) or not all(isinstance(families, list) and all(isinstance(f, str) for f in families) for families in data.values()):
-        raise ValueError(f'The camoufox font lists downloaded from {url} are not a mapping of OS names to lists of font families')
+        raise ValueError(f'The camoucat font lists downloaded from {url} are not a mapping of OS names to lists of font families')
     return data
 
 
-def camoufox_font_lists_from_pypi() -> tuple[str, Any]:
-    """The URL of and the font lists in the latest release of the camoufox
-    python package, which contains the fonts.json of the source repository.
-    The package is not released in step with the browser, but the font lists
-    rarely change and any fonts in them that a browser does not bundle are
-    ignored anyway, see :func:`calibre.web.automate.camoufox.reportable_font_families`."""
-    release = latest_pypi_wheel(CAMOUFOX_PYPI_PACKAGE, timeout=FONT_LISTS_TIMEOUT)
-    wheel = download_data(release.url, timeout=FONT_LISTS_TIMEOUT)
-    if release.sha256 and hashlib.sha256(wheel).hexdigest() != release.sha256:
-        raise ValueError(f'The checksum of {release.url} does not match the one PyPI reports for it')
-    with zipfile.ZipFile(io.BytesIO(wheel)) as zf:
-        return release.url, json.loads(zf.read(f'{CAMOUFOX_PYPI_PACKAGE}/fonts.json'))
+def camoucat_font_lists_from_pypi() -> tuple[str, Any]:
+    """The URL of and the font lists in the latest release of the first of
+    FONT_LISTS_PYPI_PACKAGES that has them. The packages are not released in
+    step with the browser, but the font lists rarely change and any fonts in
+    them that a browser does not bundle are ignored anyway, see
+    :func:`calibre.web.automate.camoucat.reportable_font_families`."""
+    for package, path in FONT_LISTS_PYPI_PACKAGES:
+        try:
+            release = latest_pypi_wheel(package, timeout=FONT_LISTS_TIMEOUT)
+        except HTTPError as e:
+            if e.code != 404:
+                raise
+            debug(f'The {package} package was not found on PyPI')
+            continue
+        wheel = download_data(release.url, timeout=FONT_LISTS_TIMEOUT)
+        if release.sha256 and hashlib.sha256(wheel).hexdigest() != release.sha256:
+            raise ValueError(f'The checksum of {release.url} does not match the one PyPI reports for it')
+        with zipfile.ZipFile(io.BytesIO(wheel)) as zf:
+            try:
+                raw = zf.read(path)
+            except KeyError:
+                debug(f'The {package} package on PyPI does not have the camoucat font lists at {path}')
+                continue
+        return release.url, json.loads(raw)
+    raise ValueError(f'None of the python packages: {", ".join(p for p, _ in FONT_LISTS_PYPI_PACKAGES)} on PyPI have the camoucat font lists')
+
+
+# Names from before the browser was renamed from camoufox to camoucat, used by
+# older calibre versions, which also use the live version of this module
+CAMOUFOX_REPO = CAMOUCAT_REPO
+CAMOUFOX_BACKUP_REPOS = CAMOUCAT_BACKUP_REPOS
+Camoufox = Camoucat
+camoufox_installer = camoucat_installer
+camoufox_install = camoucat_install
+use_camoufox = use_camoucat
+camoufox_download_needed = camoucat_download_needed
+lock_camoufox_install = lock_camoucat_install
+camoufox_binary = camoucat_binary
+camoufox_resource_dir = camoucat_resource_dir
+camoufox_font_lists = camoucat_font_lists
+SystemCamoufox = SystemCamoucat
+system_camoufox = system_camoucat
+system_camoufox_version = system_camoucat_version
 
 
 # }}}
@@ -1220,9 +1277,9 @@ def main(args: list[str] = sys.argv) -> None:
     which = args[1] if len(args) > 1 else 'all'
     # Being run by hand is the way to try again right away after fixing
     # whatever made an install fail
-    if which in ('all', 'camoufox'):
-        camoufox_installer.forget_install_failure()
-        print('camoufox:', camoufox_binary(allow_prerelease='--allow-prerelease' in args))
+    if which in ('all', 'camoucat', 'camoufox'):
+        camoucat_installer.forget_install_failure()
+        print('camoucat:', camoucat_binary(allow_prerelease='--allow-prerelease' in args))
     if which in ('all', 'browserforge'):
         browserforge_installer.forget_install_failure()
         print('browserforge data:', browserforge_data(patch_browserforge=False))

@@ -97,7 +97,8 @@ class GoogleImages(Source):
     capabilities = frozenset(['cover'])
     can_get_multiple_covers = True
     supports_gzip_transfer_encoding = True
-    uses_camoufox_worker = True
+    # uses_camoufox_worker is the name used by calibre < 9.22, which this plugin is also used by, see minimum_calibre_version
+    uses_camoucat_worker = uses_camoufox_worker = True
     options = (
         Option(
             'max_covers',

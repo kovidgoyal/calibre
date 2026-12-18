@@ -30,7 +30,7 @@ jobs:
               run:
                   python setup/unix-ci.py bootstrap
 
-            # Downloads the Camoufox browser, without which the browser
+            # Downloads the Camoucat browser, without which the browser
             # automation tests skip themselves
             - name: Download browser automation dependencies
               env:

@@ -242,8 +242,8 @@ as a shebang in scripts, like this:
         default=False,
         action='store_true',
         help=_(
-            'Clear the calibre cache folder and delete the downloaded Camoufox browser and browserforge data, if any.'
-            ' A Camoufox browser provided by the system is never deleted.'
+            'Clear the calibre cache folder and delete the downloaded Camoucat browser and browserforge data, if any.'
+            ' A Camoucat browser provided by the system is never deleted.'
         ),
     )
     return parser
@@ -258,7 +258,7 @@ def clear_caches() -> int:
     # means reading, and so creating, the cache folder being cleared here,
     # possibly by the uninstaller. Only where things are installed is needed,
     # which the live version cannot usefully change.
-    from calibre.web.automate.download_deps import browserforge_installer, camoufox_installer, system_camoufox
+    from calibre.web.automate.download_deps import browserforge_installer, camoucat_installer, system_camoucat
 
     failures: list[str] = []
 
@@ -285,20 +285,20 @@ def clear_caches() -> int:
         path, parent = os.path.realpath(path), os.path.realpath(parent)
         return path == parent or path.startswith(parent + os.sep)
 
-    def contains_system_camoufox(idir: str) -> bool:
+    def contains_system_camoucat(idir: str) -> bool:
         try:
-            sc = system_camoufox()
+            sc = system_camoucat()
         except Exception as e:
-            # Without knowing where the system camoufox is, it is not safe to
+            # Without knowing where the system camoucat is, it is not safe to
             # delete anything that might be it
-            failures.append(f'Failed to read the system Camoufox specification with error: {e}')
+            failures.append(f'Failed to read the system Camoucat specification with error: {e}')
             return True
         return sc is not None and (is_inside(sc.binary, idir) or is_inside(sc.resource_dir, idir))
 
-    for installer, desc in ((camoufox_installer, 'Camoufox browser'), (browserforge_installer, 'browserforge data')):
+    for installer, desc in ((camoucat_installer, 'Camoucat browser'), (browserforge_installer, 'browserforge data')):
         idir = installer.install_dir
-        if installer is camoufox_installer and contains_system_camoufox(idir):
-            print(f'Not deleting {idir} as it may contain the system Camoufox browser')
+        if installer is camoucat_installer and contains_system_camoucat(idir):
+            print(f'Not deleting {idir} as it may contain the system Camoucat browser')
             continue
         if os.path.lexists(idir):
             shutil.rmtree(idir, onexc=on_error)

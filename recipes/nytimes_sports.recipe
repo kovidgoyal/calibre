@@ -187,7 +187,7 @@ class NYTimesSports(BasicNewsRecipe):
     __author__ = 'rylsfan'
     description = (
         'Indepth sports from the New York Times, whose sports desk publishes on The Athletic. Uses the'
-        ' camoufox browser, which is downloaded on first use, as nytimes.com blocks every lighter way'
+        ' Camoucat browser, which is downloaded on first use, as nytimes.com blocks every lighter way'
         ' of fetching its pages.'
     )
     publisher = 'The New York Times'

@@ -84,7 +84,7 @@ def serialize_recipe(urn: str, recipe_class: type[BasicNewsRecipe]) -> str:
         author=attr('__author__', default_author),
         language=attr('language', 'und', normalize_language),
         needs_subscription=quoteattr(ns),
-        # Lets the GUI know which recipes need the Camoufox browser without compiling them
+        # Lets the GUI know which recipes need the Camoucat browser without compiling them
         browser_type=attr('browser_type', 'mechanize'),
         description=attr('description', ''),
         options=options,

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from calibre.gui2.store.amazon_base import AmazonStore
 
-module_version = 3  # needed for live updates
+module_version = 4  # needed for live updates
 minimum_calibre_version = (9, 17, 0)
 
 # The first search of a session waits for the browser to launch and warm up
@@ -48,7 +48,7 @@ def text_of(elem: etree._Element) -> str:
 
 
 def search_in_browser(self: AmazonStore, query: str, timeout: float) -> str:
-    """Search using the shared Camoufox browser, which can get past the bot
+    """Search using the shared Camoucat browser, which can get past the bot
     checks Amazon puts in front of anything that is not a browser."""
     from calibre.web.automate.metadata import run_in_browser
 

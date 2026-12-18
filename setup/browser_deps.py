@@ -9,13 +9,13 @@ from setup import Command, is_ci
 class BrowserDeps(Command):
     description = 'Download the binary dependencies needed for browser automation'
     usage_help = (
-        'The Camoufox browser and the browserforge fingerprint data files are normally downloaded on demand,'
+        'The Camoucat browser and the browserforge fingerprint data files are normally downloaded on demand,'
         ' the first time browser automation is used. This command downloads them ahead of time, which is what'
         ' CI does so that the browser automation tests are not skipped.'
     )
 
     def add_options(self, parser):
-        parser.add_option('--allow-prerelease', default=False, action='store_true', help='Use pre-release builds of the Camoufox browser')
+        parser.add_option('--allow-prerelease', default=False, action='store_true', help='Use pre-release builds of the Camoucat browser')
         parser.add_option('--num-attempts', type=int, default=5 if is_ci else 1, help='Number of times to retry the download before giving up')
 
     def download(self, installer, func, *a, **kw):
@@ -41,9 +41,9 @@ class BrowserDeps(Command):
     def run(self, opts):
         # Not the live version of download_deps, see live_module(), as this
         # runs from the source tree, whose download_deps is what should be used
-        from calibre.web.automate.download_deps import browserforge_data, camoufox_binary, camoufox_installer
+        from calibre.web.automate.download_deps import browserforge_data, camoucat_binary, camoucat_installer
 
         self.num_attempts = max(1, opts.num_attempts)
-        self.info('Camoufox browser:', self.download(camoufox_installer, camoufox_binary, allow_prerelease=opts.allow_prerelease))
+        self.info('Camoucat browser:', self.download(camoucat_installer, camoucat_binary, allow_prerelease=opts.allow_prerelease))
         # browserforge_data() falls back to the data files bundled with apify_fingerprint_datapoints, so retrying it is pointless
         self.info('browserforge data:', browserforge_data(patch_browserforge=False))

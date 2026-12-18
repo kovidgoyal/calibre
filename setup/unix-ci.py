@@ -186,7 +186,7 @@ def install_linux_deps():
         'libasound2t64',
         'libflite1',
         'libspeechd2',
-        # needed by the Camoufox browser, which is a fork of Firefox
+        # needed by the Camoucat browser, which is a fork of Firefox
         'libdbus-glib-1-2',
         'libgtk-3-0t64',
     )
@@ -355,7 +355,7 @@ username = api
     elif action == 'browser-deps':
         if iswindows and platform.machine().lower() == 'arm64':
             # The browser tests are not run on Windows ARM64, see
-            # skip_camoufox_tests in src/calibre/utils/run_tests.py
+            # skip_camoucat_tests in src/calibre/utils/run_tests.py
             print('Skipping download of browser automation dependencies on Windows ARM64', flush=True)
             return
         runtime_env()

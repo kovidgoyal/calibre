@@ -59,10 +59,12 @@ class StorePlugin:  # {{{
 
     minimum_calibre_version = (0, 9, 14)
 
-    #: If set to True this store searches using the Camoufox browser shared
+    #: If set to True this store searches using the Camoucat browser shared
     #: with the metadata sources, see :mod:`calibre.web.automate.metadata`,
-    #: which the user is asked for permission to download, if needed, before searching
-    uses_camoufox_worker = False
+    #: which the user is asked for permission to download, if needed, before searching.
+    #: The browser was formerly known as Camoufox and uses_camoufox_worker, the
+    #: old name of this attribute, is still honoured.
+    uses_camoucat_worker = False
 
     # Set by the GUI when loading the plugin
     plugin_path: str | None

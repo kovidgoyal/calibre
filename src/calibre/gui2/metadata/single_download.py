@@ -127,24 +127,25 @@ def metadata_job_env() -> dict[str, str]:
     return env_for_metadata_jobs()
 
 
-def confirm_camoufox_download(parent: QWidget | None, capabilities: Iterable[str]) -> bool:
-    """Ask the user for permission to download the Camoufox browser, if any of
+def confirm_camoucat_download(parent: QWidget | None, capabilities: Iterable[str]) -> bool:
+    """Ask the user for permission to download the Camoucat browser, if any of
     the enabled metadata sources with the specified capabilities need it and it
     is not already installed. The user can instead choose to disable those
     sources. Returns False if the user cancelled, in which case no metadata
     should be downloaded. Must be called in the GUI thread."""
-    from calibre.gui2.camoufox_prompt import Choice, ask_to_download_camoufox
+    from calibre.gui2.camoucat_prompt import Choice, ask_to_download_camoucat
+    from calibre.web.automate import uses_camoucat_worker
 
-    sources = [p for p in metadata_plugins(capabilities) if p.uses_camoufox_worker and p.is_configured()]
+    sources = [p for p in metadata_plugins(capabilities) if uses_camoucat_worker(p) and p.is_configured()]
     if not sources:
         return True
     names = prepare_string_for_xml(', '.join(sorted(p.name for p in sources)))
     n = len(sources)
-    choice = ask_to_download_camoufox(
+    choice = ask_to_download_camoucat(
         parent,
         ngettext(
-            'The metadata source <b>{0}</b> needs the Camoufox web browser, as the website it downloads from blocks other automated access.',
-            'The metadata sources <b>{0}</b> need the Camoufox web browser, as the websites they download from block other automated access.',
+            'The metadata source <b>{0}</b> needs the Camoucat web browser, as the website it downloads from blocks other automated access.',
+            'The metadata sources <b>{0}</b> need the Camoucat web browser, as the websites they download from block other automated access.',
             n,
         ).format(names),
         ngettext('Or you can disable the source that needs it.', 'Or you can disable the sources that need it.', n),
@@ -1374,7 +1375,7 @@ class FullFetch(QDialog):  # {{{
             QDialog.accept(self)
 
     def start(self, title: str | None = None, authors: Sequence[str] | None = None, identifiers: dict[str, str] | None = None) -> int:
-        if not confirm_camoufox_download(self.parentWidget(), ('identify', 'cover')):
+        if not confirm_camoucat_download(self.parentWidget(), ('identify', 'cover')):
             return QDialog.DialogCode.Rejected.value
         if identifiers is None:
             identifiers = {}
@@ -1434,7 +1435,7 @@ class CoverFetch(QDialog):  # {{{
         QDialog.accept(self)
 
     def start(self, title: str | None, authors: Sequence[str] | None, identifiers: dict[str, str]) -> int:
-        if not confirm_camoufox_download(self.parentWidget(), ('cover',)):
+        if not confirm_camoucat_download(self.parentWidget(), ('cover',)):
             return QDialog.DialogCode.Rejected.value
         book = Metadata(title, authors)
         book.identifiers = identifiers

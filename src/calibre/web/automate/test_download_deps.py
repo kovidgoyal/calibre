@@ -79,16 +79,16 @@ class TestDownloadDeps(unittest.TestCase):
         self.tdir = tempfile.mkdtemp()
         self.original_install_root = dd.install_root
         self.original_download_file = dd.download_file
-        self.original_system_camoufox_config_path = dd.system_camoufox_config_path
+        self.original_system_camoucat_config_path = dd.system_camoucat_config_path
         dd.install_root = lambda: self.tdir
-        dd.system_camoufox_config_path = lambda: os.path.join(self.tdir, dd.SYSTEM_CAMOUFOX_RESOURCE)
+        dd.system_camoucat_config_path = lambda: os.path.join(self.tdir, dd.SYSTEM_CAMOUCAT_RESOURCE)
         self.installer = FakeInstaller()
         dd.download_file = self.installer.download_file
 
     def tearDown(self) -> None:
         dd.install_root = self.original_install_root
         dd.download_file = self.original_download_file
-        dd.system_camoufox_config_path = self.original_system_camoufox_config_path
+        dd.system_camoucat_config_path = self.original_system_camoucat_config_path
         shutil.rmtree(self.tdir, ignore_errors=True)
 
     # Utilities {{{
@@ -422,19 +422,19 @@ class TestDownloadDeps(unittest.TestCase):
         self.assertFalse(dd.is_newer('0.15.0', '0.15.0'))
         self.assertTrue(dd.is_newer('0.15.0', '0'))
 
-    def test_download_deps_camoufox_release_selection(self) -> None:
-        def asset(build: str, os_name: str = '', arch: str = '') -> dict[str, Any]:
-            os_name = os_name or dd.camoufox_os()
-            arch = arch or dd.camoufox_arch()
-            name = f'camoufox-152.0.4-{build}-{os_name}.{arch}.zip'
+    def test_download_deps_camoucat_release_selection(self) -> None:
+        def asset(build: str, os_name: str = '', arch: str = '', prefix: str = 'camoucat') -> dict[str, Any]:
+            os_name = os_name or dd.camoucat_os()
+            arch = arch or dd.camoucat_arch()
+            name = f'{prefix}-152.0.4-{build}-{os_name}.{arch}.zip'
             return {
                 'name': name,
                 'browser_download_url': f'https://example.com/{name}',
                 'digest': f'sha256:{build}-digest',
             }
 
-        other_arch = 'i686' if dd.camoufox_arch() != 'i686' else 'arm64'
-        other_os = 'win' if dd.camoufox_os() != 'win' else 'lin'
+        other_arch = 'i686' if dd.camoucat_arch() != 'i686' else 'arm64'
+        other_os = 'win' if dd.camoucat_os() != 'win' else 'lin'
         releases = [
             {'prerelease': False, 'draft': True, 'assets': [asset('beta.31')]},
             {'prerelease': True, 'assets': [asset('beta.30')]},
@@ -448,22 +448,25 @@ class TestDownloadDeps(unittest.TestCase):
         original = dd.download_json
         try:
             dd.download_json = lambda *a, **kw: releases
-            release = dd.camoufox_installer.latest_release()
+            release = dd.camoucat_installer.latest_release()
             self.assertEqual(release.version, '152.0.4-beta.29')
             self.assertEqual(release.sha256, 'beta.29-digest')
-            self.assertEqual(release.url, f'https://example.com/camoufox-152.0.4-beta.29-{dd.camoufox_os()}.{dd.camoufox_arch()}.zip')
-            self.assertEqual(dd.camoufox_installer.latest_release(allow_prerelease=True).version, '152.0.4-beta.30')
+            self.assertEqual(release.url, f'https://example.com/camoucat-152.0.4-beta.29-{dd.camoucat_os()}.{dd.camoucat_arch()}.zip')
+            self.assertEqual(dd.camoucat_installer.latest_release(allow_prerelease=True).version, '152.0.4-beta.30')
             dd.download_json = lambda *a, **kw: [{'prerelease': False, 'assets': [asset('beta.29', arch=other_arch)]}]
             with self.assertRaises(ValueError):
-                dd.camoufox_installer.latest_release()
+                dd.camoucat_installer.latest_release()
+            # Releases from before the browser was renamed from camoufox
+            dd.download_json = lambda *a, **kw: [{'prerelease': False, 'assets': [asset('beta.27', prefix='camoufox'), asset('beta.26')]}]
+            self.assertEqual(dd.camoucat_installer.latest_release().version, '152.0.4-beta.27')
         finally:
             dd.download_json = original
 
-    def test_download_deps_camoufox_backup_repos(self) -> None:
-        name = f'camoufox-152.0.4-beta.29-{dd.camoufox_os()}.{dd.camoufox_arch()}.zip'
+    def test_download_deps_camoucat_backup_repos(self) -> None:
+        name = f'camoucat-152.0.4-beta.29-{dd.camoucat_os()}.{dd.camoucat_arch()}.zip'
         backup_releases = [{'prerelease': False, 'assets': [{'name': name, 'browser_download_url': f'https://example.com/{name}'}]}]
         requested: list[str] = []
-        missing = {dd.CAMOUFOX_REPO}
+        missing = {dd.CAMOUCAT_REPO}
 
         def download_json(url: str, *a: object, **kw: object) -> list[dict[str, Any]]:
             requested.append(url)
@@ -473,58 +476,58 @@ class TestDownloadDeps(unittest.TestCase):
             return backup_releases
 
         with unittest.mock.patch.object(dd, 'download_json', download_json), redirect_stderr(io.StringIO()):
-            # Falls back to the backups when the camoufox repository is not found
-            self.assertEqual(dd.camoufox_installer.latest_release().version, '152.0.4-beta.29')
+            # Falls back to the backups when the camoucat repository is not found
+            self.assertEqual(dd.camoucat_installer.latest_release().version, '152.0.4-beta.29')
             self.assertEqual(len(requested), 2)
-            self.assertIn(f'/repos/{dd.CAMOUFOX_BACKUP_REPOS[0]}/', requested[1])
-            self.assertEqual(dd.camoufox_releases()[0], dd.CAMOUFOX_BACKUP_REPOS[0])
-            # The camoufox repository itself is used when it is available
+            self.assertIn(f'/repos/{dd.CAMOUCAT_BACKUP_REPOS[0]}/', requested[1])
+            self.assertEqual(dd.camoucat_releases()[0], dd.CAMOUCAT_BACKUP_REPOS[0])
+            # The camoucat repository itself is used when it is available
             missing.clear()
             requested.clear()
-            self.assertEqual(dd.camoufox_releases()[0], dd.CAMOUFOX_REPO)
+            self.assertEqual(dd.camoucat_releases()[0], dd.CAMOUCAT_REPO)
             self.assertEqual(len(requested), 1)
             # The error is reported when the backups are not found either
-            missing.update((dd.CAMOUFOX_REPO,) + dd.CAMOUFOX_BACKUP_REPOS)
+            missing.update((dd.CAMOUCAT_REPO,) + dd.CAMOUCAT_BACKUP_REPOS)
             with self.assertRaises(HTTPError):
-                dd.camoufox_installer.latest_release()
+                dd.camoucat_installer.latest_release()
 
         def unavailable(url: str, *a: object, **kw: object) -> list[dict[str, Any]]:
             raise HTTPError(url, 503, 'Service Unavailable', None, None)  # type: ignore[arg-type]
 
         # Other errors are not a reason to use the backups
         with unittest.mock.patch.object(dd, 'download_json', unavailable), self.assertRaises(HTTPError) as cm:
-            dd.camoufox_releases()
+            dd.camoucat_releases()
         self.assertEqual(cm.exception.code, 503)
 
-    def test_download_deps_camoufox_emulated_arch(self) -> None:
+    def test_download_deps_camoucat_emulated_arch(self) -> None:
         def asset(build: str, arch: str) -> dict[str, Any]:
-            name = f'camoufox-152.0.4-{build}-win.{arch}.zip'
+            name = f'camoucat-152.0.4-{build}-win.{arch}.zip'
             return {'name': name, 'browser_download_url': f'https://example.com/{name}'}
 
-        orig_json, orig_os, orig_arch = dd.download_json, dd.camoufox_os, dd.camoufox_arch
+        orig_json, orig_os, orig_arch = dd.download_json, dd.camoucat_os, dd.camoucat_arch
         try:
             # Windows on ARM falls back to x86_64 builds, preferring native builds of the same version
-            dd.camoufox_os, dd.camoufox_arch = (lambda: 'win'), (lambda: 'arm64')
-            self.assertEqual(dd.camoufox_archs(), ('arm64', 'x86_64'))
+            dd.camoucat_os, dd.camoucat_arch = (lambda: 'win'), (lambda: 'arm64')
+            self.assertEqual(dd.camoucat_archs(), ('arm64', 'x86_64'))
             dd.download_json = lambda *a, **kw: [{'prerelease': False, 'assets': [asset('beta.29', 'x86_64'), asset('beta.29', 'i686')]}]
-            self.assertEqual(dd.camoufox_installer.latest_release().url, 'https://example.com/camoufox-152.0.4-beta.29-win.x86_64.zip')
+            self.assertEqual(dd.camoucat_installer.latest_release().url, 'https://example.com/camoucat-152.0.4-beta.29-win.x86_64.zip')
             dd.download_json = lambda *a, **kw: [
                 {'prerelease': False, 'assets': [asset('beta.30', 'x86_64'), asset('beta.29', 'arm64'), asset('beta.29', 'x86_64')]},
             ]
-            self.assertEqual(dd.camoufox_installer.latest_release().version, '152.0.4-beta.30')
+            self.assertEqual(dd.camoucat_installer.latest_release().version, '152.0.4-beta.30')
             dd.download_json = lambda *a, **kw: [{'prerelease': False, 'assets': [asset('beta.29', 'x86_64'), asset('beta.29', 'arm64')]}]
-            self.assertEqual(dd.camoufox_installer.latest_release().url, 'https://example.com/camoufox-152.0.4-beta.29-win.arm64.zip')
+            self.assertEqual(dd.camoucat_installer.latest_release().url, 'https://example.com/camoucat-152.0.4-beta.29-win.arm64.zip')
             # Other platforms have native builds and no fallbacks
             for os_name, arch in (('lin', 'arm64'), ('mac', 'arm64'), ('mac', 'x86_64'), ('win', 'x86_64')):
-                dd.camoufox_os, dd.camoufox_arch = (lambda: os_name), (lambda: arch)  # ruff: ignore[function-uses-loop-variable]
-                self.assertEqual(dd.camoufox_archs(), (arch,))
+                dd.camoucat_os, dd.camoucat_arch = (lambda: os_name), (lambda: arch)  # ruff: ignore[function-uses-loop-variable]
+                self.assertEqual(dd.camoucat_archs(), (arch,))
         finally:
-            dd.download_json, dd.camoufox_os, dd.camoufox_arch = orig_json, orig_os, orig_arch
+            dd.download_json, dd.camoucat_os, dd.camoucat_arch = orig_json, orig_os, orig_arch
 
-    def test_download_deps_camoufox_32bit_linux(self) -> None:
-        orig_os, orig_machine, orig_32bit = dd.camoufox_os, dd.platform.machine, dd.is_32bit_userspace
+    def test_download_deps_camoucat_32bit_linux(self) -> None:
+        orig_os, orig_machine, orig_32bit = dd.camoucat_os, dd.platform.machine, dd.is_32bit_userspace
         try:
-            dd.camoufox_os = lambda: 'lin'
+            dd.camoucat_os = lambda: 'lin'
             for machine, is_32bit, expected in (
                 ('x86_64', False, 'x86_64'),
                 ('aarch64', False, 'arm64'),
@@ -538,41 +541,73 @@ class TestDownloadDeps(unittest.TestCase):
             ):
                 dd.platform.machine, dd.is_32bit_userspace = (lambda: machine), (lambda: is_32bit)  # ruff: ignore[function-uses-loop-variable]
                 if expected:
-                    self.assertEqual(dd.camoufox_arch(), expected)
+                    self.assertEqual(dd.camoucat_arch(), expected)
                 else:
                     with self.assertRaisesRegex(ValueError, '32-bit Linux'):
-                        dd.camoufox_arch()
+                        dd.camoucat_arch()
         finally:
-            dd.camoufox_os, dd.platform.machine, dd.is_32bit_userspace = orig_os, orig_machine, orig_32bit
+            dd.camoucat_os, dd.platform.machine, dd.is_32bit_userspace = orig_os, orig_machine, orig_32bit
 
     @unittest.skipIf(iswindows, 'UNIX file permissions are not used on Windows')
-    def test_download_deps_camoufox_permissions(self) -> None:
+    def test_download_deps_camoucat_permissions(self) -> None:
         # Simulate a zip file created without any UNIX file permissions
         version_dir = os.path.join(self.tdir, '152.0.4-beta.29')
-        binary = dd.camoufox_installer.payload_path(version_dir)
+        binary = dd.camoucat_installer.payload_path(version_dir)
         lib = os.path.join(version_dir, 'libxul.so')
         os.makedirs(os.path.dirname(binary))
         for path in (binary, lib):
             with open(path, 'w') as f:
                 f.write('x')
             os.chmod(path, 0o644)
-        dd.camoufox_installer.finalize(version_dir)
+        dd.camoucat_installer.finalize(version_dir)
         self.assertTrue(os.access(binary, os.X_OK))
         self.assertTrue(os.access(lib, os.X_OK))
 
-    def test_download_deps_camoufox_paths(self) -> None:
-        binary = dd.camoufox_installer.payload_path(os.path.join(self.tdir, '152.0.4-beta.29'))
-        self.assertTrue(os.path.basename(binary).startswith('camoufox'))
-        self.assertEqual(os.path.basename(dd.camoufox_resource_dir(binary)), 'Resources' if dd.ismacos else '152.0.4-beta.29')
+    def test_download_deps_camoucat_paths(self) -> None:
+        i = dd.camoucat_installer
+        version_dir = os.path.join(self.tdir, '152.0.4-beta.29')
+        binary = i.payload_path(version_dir)
+        self.assertTrue(os.path.basename(binary).startswith('camoucat'))
+        self.assertEqual(os.path.basename(dd.camoucat_resource_dir(binary)), 'Resources' if dd.ismacos else '152.0.4-beta.29')
+        # Installs from before the browser was renamed from camoufox are still used
+        self.assertEqual(os.path.basename(i.install_dir), 'camoufox')
+        self.assertFalse(i.is_complete(version_dir))
+        legacy = os.path.join(version_dir, *dd.launch_path('camoufox'))
+        os.makedirs(os.path.dirname(legacy))
+        open(legacy, 'w').close()
+        self.assertEqual(i.payload_path(version_dir), legacy)
+        self.assertTrue(i.is_complete(version_dir))
+        self.assertEqual(dd.camoucat_resource_dir(legacy), dd.camoucat_resource_dir(binary))
+        os.makedirs(os.path.dirname(binary), exist_ok=True)
+        open(binary, 'w').close()
+        self.assertEqual(i.payload_path(version_dir), binary)
 
-    def test_download_deps_system_camoufox(self) -> None:
-        self.assertIsNone(dd.system_camoufox())
-        self.assertTrue(dd.camoufox_download_needed())
-        cdir = os.path.join(self.tdir, 'system', 'camoufox')
+    def test_download_deps_legacy_names(self) -> None:
+        # Names used by calibre from before the browser was renamed from
+        # camoufox, which also uses the live version of download_deps
+        for old, new in (
+            ('camoufox_installer', 'camoucat_installer'),
+            ('camoufox_install', 'camoucat_install'),
+            ('use_camoufox', 'use_camoucat'),
+            ('camoufox_download_needed', 'camoucat_download_needed'),
+            ('lock_camoufox_install', 'lock_camoucat_install'),
+            ('camoufox_binary', 'camoucat_binary'),
+            ('camoufox_resource_dir', 'camoucat_resource_dir'),
+            ('camoufox_font_lists', 'camoucat_font_lists'),
+            ('system_camoufox', 'system_camoucat'),
+            ('Camoufox', 'Camoucat'),
+            ('CAMOUFOX_BACKUP_REPOS', 'CAMOUCAT_BACKUP_REPOS'),
+        ):
+            self.assertIs(getattr(dd, old), getattr(dd, new), old)
+
+    def test_download_deps_system_camoucat(self) -> None:
+        self.assertIsNone(dd.system_camoucat())
+        self.assertTrue(dd.camoucat_download_needed())
+        cdir = os.path.join(self.tdir, 'system', 'camoucat')
         os.makedirs(cdir)
-        binary, resource_dir = os.path.join(cdir, 'camoufox-bin'), os.path.join(self.tdir, 'system', 'share')
+        binary, resource_dir = os.path.join(cdir, 'camoucat-bin'), os.path.join(self.tdir, 'system', 'share')
         os.makedirs(resource_dir)
-        spec_path = dd.system_camoufox_config_path()
+        spec_path = dd.system_camoucat_config_path()
 
         def write_spec(spec: object) -> None:
             with open(spec_path, 'w') as f:
@@ -580,29 +615,42 @@ class TestDownloadDeps(unittest.TestCase):
 
         for bad in ([], {'binary': binary}, {'binary': binary, 'resource_dir': 1}):
             write_spec(bad)
-            self.assertRaises(ValueError, dd.system_camoufox)
-            self.assertFalse(dd.camoufox_download_needed())  # camoufox_install() fails without downloading
+            self.assertRaises(ValueError, dd.system_camoucat)
+            self.assertFalse(dd.camoucat_download_needed())  # camoucat_install() fails without downloading
         write_spec({'binary': binary, 'resource_dir': resource_dir})
-        sc = dd.system_camoufox()
-        self.assertEqual(sc, dd.SystemCamoufox(binary, resource_dir))
-        self.assertFalse(dd.camoufox_download_needed())
-        self.assertRaises(ValueError, dd.camoufox_install)  # no application.ini
+        sc = dd.system_camoucat()
+        self.assertEqual(sc, dd.SystemCamoucat(binary, resource_dir))
+        self.assertFalse(dd.camoucat_download_needed())
+        self.assertRaises(ValueError, dd.camoucat_install)  # no application.ini
         with open(os.path.join(cdir, 'application.ini'), 'w') as f:
-            f.write('; A comment\n[App]\nVendor=Camoufox\nVersion=152.0.4-beta.31\n\n[Gecko]\nMinVersion=152.0.4\n')
-        self.assertEqual(dd.camoufox_install(), dd.Install(binary, '152.0.4-beta.31'))
-        self.assertEqual(dd.camoufox_binary(allow_prerelease=True), binary)
-        self.assertEqual(dd.camoufox_resource_dir(binary), resource_dir)
+            f.write('; A comment\n[App]\nVendor=Camoucat\nVersion=152.0.4-beta.31\n\n[Gecko]\nMinVersion=152.0.4\n')
+        self.assertEqual(dd.camoucat_install(), dd.Install(binary, '152.0.4-beta.31'))
+        self.assertEqual(dd.camoucat_binary(allow_prerelease=True), binary)
+        self.assertEqual(dd.camoucat_resource_dir(binary), resource_dir)
         # An application.ini in the resource dir takes precedence
         with open(os.path.join(resource_dir, 'application.ini'), 'w') as f:
             f.write('[App]\nVersion=../bad\n')
-        self.assertRaises(ValueError, dd.camoufox_install)
+        self.assertRaises(ValueError, dd.camoucat_install)
         with open(os.path.join(resource_dir, 'application.ini'), 'w') as f:
             f.write('[App]\nVersion=153.0-beta.1\n')
-        self.assertEqual(dd.camoufox_install().version, '153.0-beta.1')
+        self.assertEqual(dd.camoucat_install().version, '153.0-beta.1')
         # Nothing must have been downloaded
-        self.assertFalse(os.path.exists(dd.camoufox_installer.install_dir))
+        self.assertFalse(os.path.exists(dd.camoucat_installer.install_dir))
 
-    def test_download_deps_camoufox_font_lists(self) -> None:
+    def test_download_deps_system_camoucat_legacy_config(self) -> None:
+        def get_path(name: str, allow_user_override: bool = True) -> str:
+            return os.path.join(self.tdir, name)
+
+        with unittest.mock.patch('calibre.utils.resources.get_path', get_path):
+            config_path = self.original_system_camoucat_config_path
+            self.assertEqual(config_path(), os.path.join(self.tdir, dd.SYSTEM_CAMOUCAT_RESOURCE))
+            # Written by calibre from before the browser was renamed from camoufox
+            open(os.path.join(self.tdir, dd.SYSTEM_CAMOUFOX_RESOURCE), 'w').close()
+            self.assertEqual(config_path(), os.path.join(self.tdir, dd.SYSTEM_CAMOUFOX_RESOURCE))
+            open(os.path.join(self.tdir, dd.SYSTEM_CAMOUCAT_RESOURCE), 'w').close()
+            self.assertEqual(config_path(), os.path.join(self.tdir, dd.SYSTEM_CAMOUCAT_RESOURCE))
+
+    def test_download_deps_camoucat_font_lists(self) -> None:
         urls: list[str] = []
         response: object = {}
 
@@ -614,59 +662,100 @@ class TestDownloadDeps(unittest.TestCase):
         try:
             dd.download_json = download_json
             response = {'win': ['Segoe UI', 'Tahoma'], 'lin': ['Arimo']}
-            self.assertEqual(dd.camoufox_font_lists('156.0.1-beta.34'), response)
-            self.assertEqual(urls, ['https://raw.githubusercontent.com/daijro/camoufox/v156.0.1-beta.34/pythonlib/camoufox/fonts.json'])
+            self.assertEqual(dd.camoucat_font_lists('156.0.1-beta.34'), response)
+            self.assertEqual(urls, ['https://raw.githubusercontent.com/daijro/camoucat/v156.0.1-beta.34/pythonlib/camoufox/fonts.json'])
             for bad in ([], {'win': 'Segoe UI'}, {'win': ['Segoe UI', 1]}):
                 response = bad
-                self.assertRaises(ValueError, dd.camoufox_font_lists, '156.0.1-beta.34')
-            self.assertRaises(ValueError, dd.camoufox_font_lists, '../main')
+                self.assertRaises(ValueError, dd.camoucat_font_lists, '156.0.1-beta.34')
+            self.assertRaises(ValueError, dd.camoucat_font_lists, '../main')
         finally:
             dd.download_json = original
 
-    def test_download_deps_camoufox_font_lists_from_pypi(self) -> None:
+    def test_download_deps_camoucat_font_lists_from_pypi(self) -> None:
         font_lists = {'win': ['Segoe UI'], 'mac': ['Helvetica'], 'lin': ['Arimo']}
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, 'w') as zf:
-            zf.writestr('camoufox/__init__.py', '')
-            zf.writestr('camoufox/fonts.json', json.dumps(font_lists))
-        wheel = buf.getvalue()
-        wheel_url = 'https://files.example.com/camoufox-0.5.9-py3-none-any.whl'
-        pypi = {
-            'info': {'version': '0.5.9'},
-            'urls': [
-                {'packagetype': 'sdist', 'url': 'https://files.example.com/camoufox-0.5.9.tar.gz'},
-                {'packagetype': 'bdist_wheel', 'url': wheel_url, 'digests': {'sha256': hashlib.sha256(wheel).hexdigest()}},
-            ],
-        }
+        (first, first_path), (second, second_path) = dd.FONT_LISTS_PYPI_PACKAGES
+
+        def wheel_for(package: str, path: str = '') -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, 'w') as zf:
+                zf.writestr(f'{package}/__init__.py', '')
+                if path:
+                    zf.writestr(path, json.dumps(font_lists))
+            return buf.getvalue()
+
+        wheels = {first: wheel_for(first, first_path), second: wheel_for(second, second_path)}
+
+        def wheel_url(package: str) -> str:
+            return f'https://files.example.com/{package}-0.5.9-py3-none-any.whl'
+
+        def pypi_data(package: str) -> dict[str, Any]:
+            return {
+                'info': {'version': '0.5.9'},
+                'urls': [
+                    {'packagetype': 'sdist', 'url': f'https://files.example.com/{package}-0.5.9.tar.gz'},
+                    {'packagetype': 'bdist_wheel', 'url': wheel_url(package), 'digests': {'sha256': hashlib.sha256(wheels[package]).hexdigest()}},
+                ],
+            }
+
+        pypi = {package: pypi_data(package) for package in wheels}
         repo_status = 404
+        requested: list[str] = []
 
         def download_json(url: str, headers: dict[str, str] | None = None, timeout: float = dd.NETWORK_TIMEOUT) -> object:
             self.assertLessEqual(timeout, dd.FONT_LISTS_TIMEOUT)
             if url.startswith('https://raw.githubusercontent.com/'):
                 raise HTTPError(url, repo_status, 'error', None, None)  # type: ignore[arg-type]
-            self.assertEqual(url, f'https://pypi.org/pypi/{dd.CAMOUFOX_PYPI_PACKAGE}/json')
-            return pypi
+            for package, data in pypi.items():
+                if url == f'https://pypi.org/pypi/{package}/json':
+                    return data
+            if url.startswith('https://pypi.org/pypi/'):
+                raise HTTPError(url, 404, 'Not Found', None, None)  # type: ignore[arg-type]
+            self.fail(f'Unexpected URL: {url}')
 
         def download_data(url: str, headers: dict[str, str] | None = None, timeout: float = dd.NETWORK_TIMEOUT) -> bytes:
-            self.assertEqual(url, wheel_url)
             self.assertLessEqual(timeout, dd.FONT_LISTS_TIMEOUT)
-            return wheel
+            requested.append(url)
+            for package, wheel in wheels.items():
+                if url == wheel_url(package):
+                    return wheel
+            self.fail(f'Unexpected URL: {url}')
 
         with (
             unittest.mock.patch.object(dd, 'download_json', download_json),
             unittest.mock.patch.object(dd, 'download_data', download_data),
             redirect_stderr(io.StringIO()),
         ):
-            # Falls back to the camoufox package when the source repository is not found
-            self.assertEqual(dd.camoufox_font_lists('158.0.1-beta.41'), font_lists)
+            # Falls back to the first package when the source repository is not found
+            self.assertEqual(dd.camoucat_font_lists('159.0-beta.48'), font_lists)
+            self.assertEqual(requested, [wheel_url(first)])
+            # Then to the next package when a package does not have the font lists
+            wheels[first] = wheel_for(first)
+            pypi[first] = pypi_data(first)
+            requested.clear()
+            self.assertEqual(dd.camoucat_font_lists('159.0-beta.48'), font_lists)
+            self.assertEqual(requested, [wheel_url(first), wheel_url(second)])
+            # And when a package is not on PyPI
+            wheels[first] = wheel_for(first, first_path)
+            del pypi[first]
+            requested.clear()
+            self.assertEqual(dd.camoucat_font_lists('159.0-beta.48'), font_lists)
+            self.assertEqual(requested, [wheel_url(second)])
+            wheels[first] = wheel_for(first)
+            pypi[first] = pypi_data(first)
+            wheels[second] = wheel_for(second)
+            pypi[second] = pypi_data(second)
+            with self.assertRaisesRegex(ValueError, 'font lists'):
+                dd.camoucat_font_lists('159.0-beta.48')
             # The package must match the checksum PyPI reports for it
-            pypi['urls'][1]['digests'] = {'sha256': '0' * 64}
+            wheels[first] = wheel_for(first, first_path)
+            pypi[first] = pypi_data(first)
+            pypi[first]['urls'][1]['digests'] = {'sha256': '0' * 64}
             with self.assertRaisesRegex(ValueError, 'checksum'):
-                dd.camoufox_font_lists('158.0.1-beta.41')
-            # Other errors are not a reason to use the package
+                dd.camoucat_font_lists('159.0-beta.48')
+            # Other errors are not a reason to use the packages
             repo_status = 503
             with self.assertRaises(HTTPError):
-                dd.camoufox_font_lists('158.0.1-beta.41')
+                dd.camoucat_font_lists('159.0-beta.48')
 
     def test_download_deps_live_module(self) -> None:
         live = types.ModuleType(dd.__name__)

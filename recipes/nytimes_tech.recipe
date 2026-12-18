@@ -10,7 +10,7 @@ class NytTech(BasicNewsRecipe):
     title = 'New York Times Technology Beat'
     __author__ = 'unkn0wn'
     description = (
-        'The latest in technology - Gadgetwise. Uses the camoufox browser, which is downloaded on'
+        'The latest in technology - Gadgetwise. Uses the Camoucat browser, which is downloaded on'
         ' first use, as nytimes.com blocks every lighter way of fetching its pages.'
     )
     oldest_article = 14  # days

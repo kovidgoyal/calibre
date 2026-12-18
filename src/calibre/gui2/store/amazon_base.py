@@ -55,7 +55,7 @@ class AmazonStore:
     STORE_LINK = 'https://www.amazon.com/Kindle-eBooks'
     FIELD_KEYWORDS = 'k'
     # Searches use the browser, see amazon_live.search_in_browser()
-    uses_camoufox_worker = True
+    uses_camoucat_worker = True
     scraper_storage: list[WebEngineBrowser]
 
     def open(self, gui: Main | None, parent: QWidget | None = None, detail_item: str | None = None, external: bool = False) -> None:

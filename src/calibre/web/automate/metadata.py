@@ -2,14 +2,14 @@
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
 """
-Fetch the web pages metadata sources get their data from with the Camoufox
+Fetch the web pages metadata sources get their data from with the Camoucat
 browser, for the sources whose websites block anything that is not a browser.
 """
 
 # These two are read by calibre.live, which updates the server half of this
 # module from the calibre website, so that changes to the websites it drives
 # can be kept up with without needing a new calibre release
-module_version = 5
+module_version = 6
 minimum_calibre_version = (9, 17, 0)
 
 import asyncio
@@ -24,9 +24,13 @@ from urllib.parse import urljoin, urlparse
 from calibre import human_readable
 from calibre.constants import ismacos
 from calibre.web.automate import download_deps
-from calibre.web.automate.camoufox import Element, Error, Page, TimeoutExceeded, debug, wait_for
 from calibre.web.automate.download_deps import Install
 from calibre.web.automate.worker import make_request, start_worker
+
+try:
+    from calibre.web.automate.camoucat import Element, Error, Page, TimeoutExceeded, debug, wait_for
+except ImportError:  # calibre < 9.22, from before the browser was renamed from camoufox, see live_module()
+    from calibre.web.automate.camoufox import Element, Error, Page, TimeoutExceeded, debug, wait_for  # ty: ignore[missing-module-member]
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine, Iterable, Mapping, Sequence
@@ -34,13 +38,13 @@ if TYPE_CHECKING:
 
     from lxml.etree import _Element
 
-    from calibre.web.automate.camoufox import Browser
-    from calibre.web.automate.download_deps import Release, VersionLock
+    from calibre.web.automate.camoucat import Browser
+    from calibre.web.automate.download_deps import Installer, Release, VersionLock
 
 # How it fits together
 # ====================
 #
-# A single worker process runs one Camoufox instance for all the metadata
+# A single worker process runs one Camoucat instance for all the metadata
 # downloads of a calibre session, so that the cost of launching and warming up
 # the browser is paid once. The process belongs to whichever process first
 # needs it: the calibre GUI, which runs every metadata download in a short lived
@@ -842,7 +846,7 @@ class State:
         name = str(request.get('source') or '')
         handler = self.handlers.get(name)
         if handler is None:
-            raise KeyError(f'There is no camoufox handler for the metadata source: {name!r}')
+            raise KeyError(f'There is no camoucat handler for the metadata source: {name!r}')
         deadline = Deadline(float(request.get('deadline') or 0) or time.time() + DEFAULT_REQUEST_TIMEOUT)
         async with handler.queue:
             if deadline.remaining() <= 0:
@@ -901,10 +905,22 @@ def deps() -> ModuleType:
     return download_deps if live_deps is None else live_deps()
 
 
+def browser_installer() -> Installer:
+    # download_deps from before the browser was renamed from camoufox only has the old name
+    dd = deps()
+    return getattr(dd, 'camoucat_installer', None) or dd.camoufox_installer
+
+
+def use_browser() -> tuple[Install, VersionLock | None]:
+    # download_deps from before the browser was renamed from camoufox only has the old name
+    dd = deps()
+    return (getattr(dd, 'use_camoucat', None) or dd.use_camoufox)()
+
+
 def installing_message() -> str:
     msg = 'The browser used to download from this website is being installed, which can take a while. Until that is done, this website cannot be used.'
     # install_progress is not present in calibre < 9.19
-    p = getattr(deps().camoufox_installer, 'install_progress', None)
+    p = getattr(browser_installer(), 'install_progress', None)
     if p is not None:
         if p.stage == 'downloading' and p.total:
             msg += f' {human_readable(p.done)} of {human_readable(p.total)} downloaded so far.'
@@ -915,7 +931,7 @@ def installing_message() -> str:
 
 def is_installing() -> bool:
     """Whether this process is downloading or unpacking the browser."""
-    return getattr(deps().camoufox_installer, 'install_progress', None) is not None
+    return getattr(browser_installer(), 'install_progress', None) is not None
 
 
 class Launcher:
@@ -962,7 +978,7 @@ class Launcher:
         if (install_data := self.input_data.get('install')) is not None:
             return Install(*install_data), None  # the browser locks it itself
         self.set_stage('installing')
-        return await asyncio.get_running_loop().run_in_executor(None, lambda: deps().use_camoufox())
+        return await asyncio.get_running_loop().run_in_executor(None, use_browser)
 
     async def launch(self) -> State:
         from calibre.web.automate.browser import Browser, Warmup
@@ -973,7 +989,7 @@ class Launcher:
             warmup = None
             if self.input_data.get('warmup', True):
                 warmup = Warmup()
-                debug(f'Warming up camoufox on: {", ".join(warmup.urls)}')
+                debug(f'Warming up camoucat on: {", ".join(warmup.urls)}')
             self.browser = browser = Browser(headless=bool(self.input_data.get('headless', True)), warmup=warmup, install=install)
             started = time.monotonic()
             await browser.launch()
@@ -981,7 +997,7 @@ class Launcher:
             # The browser holds a lock of its own on the install once launched
             if install_lock is not None:
                 install_lock.release()
-        debug(f'Camoufox ready for metadata downloads in {time.monotonic() - started:.1f} seconds')
+        debug(f'Camoucat ready for metadata downloads in {time.monotonic() - started:.1f} seconds')
         ans = State(browser, max_detail_tabs=int(self.input_data.get('max_detail_tabs') or MAX_DETAIL_TABS))
         ans.start_reaper()
         return ans
@@ -998,7 +1014,7 @@ class Launcher:
             return BrowserUnavailable(err.message, err.details), (err.retry_at or now + LAUNCH_RETRY_INTERVAL)
         display_name = 'the browser used to download from this website'
         if (explain := getattr(dd, 'explain_install_failure', None)) is not None:
-            message = explain(display_name, err, dd.camoufox_installer.install_dir)
+            message = explain(display_name, err, browser_installer().install_dir)
         else:
             message = f'Failed to install {display_name} with error: {err}'
         details = ''.join(traceback.format_exception(err))
@@ -1111,7 +1127,7 @@ async def impl_handle_request(input_data: Mapping[str, Any], request: Mapping[st
             if state is None:
                 await get_launcher(input_data).wait_until_launched()
             return {'module_version': module_version}
-        raise KeyError(f'Unknown action for the camoufox metadata worker: {request.get("action")}')
+        raise KeyError(f'Unknown action for the camoucat metadata worker: {request.get("action")}')
     current = state
     if current is None:
         deadline = Deadline(float(request.get('deadline') or 0) or time.time() + DEFAULT_REQUEST_TIMEOUT)
@@ -1229,11 +1245,11 @@ class SessionWorker:
             try:
                 response = make_request(path, {'source': '', 'action': 'launch'})
             except OSError as err:
-                debug(f'Could not connect to the camoufox metadata worker: {err}')
+                debug(f'Could not connect to the camoucat metadata worker: {err}')
                 self.forget(path)
             else:
                 if response.exception:
-                    debug(f'Launching camoufox for metadata downloads failed: {response.exception}')
+                    debug(f'Launching camoucat for metadata downloads failed: {response.exception}')
                     with self.lock:
                         self.launch_requested = False
                     if (callback := self.on_launch_failure) is not None:
@@ -1242,7 +1258,7 @@ class SessionWorker:
                         except Exception:
                             import traceback
 
-                            debug('Reporting the failure to launch camoufox for metadata downloads failed with error:')
+                            debug('Reporting the failure to launch camoucat for metadata downloads failed with error:')
                             traceback.print_exc()
 
         Thread(target=launch, name='LaunchMetadataBrowser', daemon=True).start()
@@ -1267,7 +1283,14 @@ def env_for_metadata_jobs() -> dict[str, str]:
     """
     from calibre.customize.ui import metadata_plugins
 
-    if not any(getattr(p, 'uses_camoufox_worker', False) and p.is_configured() for p in metadata_plugins(('identify', 'cover'))):
+    try:
+        from calibre.web.automate import uses_camoucat_worker
+    except ImportError:  # calibre < 9.22, from before the browser was renamed from camoufox, see live_module()
+
+        def uses_camoucat_worker(plugin: object) -> bool:
+            return bool(getattr(plugin, 'uses_camoufox_worker', False))
+
+    if not any(uses_camoucat_worker(p) and p.is_configured() for p in metadata_plugins(('identify', 'cover'))):
         return {}
     try:
         session_worker.launch_in_background()
@@ -1276,7 +1299,7 @@ def env_for_metadata_jobs() -> dict[str, str]:
         # slower but no reason not to download metadata at all
         import traceback
 
-        debug('Failed to start the camoufox worker for metadata downloads:')
+        debug('Failed to start the camoucat worker for metadata downloads:')
         traceback.print_exc()
         return {}
     return {ENV_VAR: path_to_env(session_worker.path)}
@@ -1296,7 +1319,7 @@ def run_in_browser(source: str, action: str, args: Mapping[str, Any], timeout: f
         try:
             response = make_request(path, request)
         except OSError as err:
-            raise BrowserFailed(f'Could not connect to the camoufox metadata worker: {err}') from err
+            raise BrowserFailed(f'Could not connect to the camoucat metadata worker: {err}') from err
     else:
         # A worker of our own that has died is replaced, once
         for attempt in range(2):
@@ -1307,9 +1330,9 @@ def run_in_browser(source: str, action: str, args: Mapping[str, Any], timeout: f
             except OSError as err:
                 session_worker.forget(path)
                 if attempt:
-                    raise BrowserFailed(f'Could not connect to the camoufox metadata worker: {err}') from err
+                    raise BrowserFailed(f'Could not connect to the camoucat metadata worker: {err}') from err
     if response.exception:
-        raise BrowserFailed(f'The camoufox metadata worker failed: {response.exception}\n{response.traceback or ""}'.rstrip())
+        raise BrowserFailed(f'The camoucat metadata worker failed: {response.exception}\n{response.traceback or ""}'.rstrip())
     return response.response
 
 

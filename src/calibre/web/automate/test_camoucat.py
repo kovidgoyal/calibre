@@ -23,15 +23,15 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 from calibre.constants import cache_dir, ismacos, iswindows
-from calibre.web.automate import camoufox, download_deps
+from calibre.web.automate import camoucat, download_deps
 from calibre.web.automate.download_deps import (
     VERSION_LOCK_SUFFIX,
     Install,
     VersionLock,
-    camoufox_install,
-    camoufox_installer,
-    camoufox_resource_dir,
-    system_camoufox,
+    camoucat_install,
+    camoucat_installer,
+    camoucat_resource_dir,
+    system_camoucat,
 )
 from calibre.web.automate.test_download_deps import installed_download_deps
 
@@ -126,33 +126,33 @@ TEST_TYPING_WPM = 240.0
 # movement is still a path of its own rather than a jump.
 TEST_MAX_MOVE_TIME = 0.3
 # Which chord selects everything in a field depends on the machine the browser
-# runs on, see camoufox.SELECT_ALL_CHORD, and so both the key events a page
+# runs on, see camoucat.SELECT_ALL_CHORD, and so both the key events a page
 # sees when one is pressed and, since ctrl+a moves the caret to the start of
 # the line on macOS instead of selecting, what pressing it actually does
-SELECT_ALL_MODIFIERS, SELECT_ALL_KEY = camoufox.parse_chord(camoufox.SELECT_ALL_CHORD)
+SELECT_ALL_MODIFIERS, SELECT_ALL_KEY = camoucat.parse_chord(camoucat.SELECT_ALL_CHORD)
 # The property of a key event that says that chord's modifier is held down
 SELECT_ALL_FLAG = {'Control': 'ctrl', 'Meta': 'meta'}[SELECT_ALL_MODIFIERS[-1]]
 
 
-def installed_camoufox() -> Install | None:
-    """The camoufox install, but only if it is already present, so that running
+def installed_camoucat() -> Install | None:
+    """The camoucat install, but only if it is already present, so that running
     the test suite never downloads hundreds of megabytes."""
     try:
-        if system_camoufox() is not None:
-            return camoufox_install()
-        metadata_path = camoufox_installer.metadata_path
+        if system_camoucat() is not None:
+            return camoucat_install()
+        metadata_path = camoucat_installer.metadata_path
         with open(metadata_path, 'rb') as f:
             version = json.loads(f.read())['version']
-        if not camoufox_installer.is_installed(version):
+        if not camoucat_installer.is_installed(version):
             return None
-        binary = camoufox_installer.payload_path(camoufox_installer.version_dir(version))
+        binary = camoucat_installer.payload_path(camoucat_installer.version_dir(version))
     except Exception:
         return None
     return Install(binary, version)
 
 
 def install_lock_is_free(version_dir: str) -> bool:
-    """Whether nothing holds a VersionLock on the camoufox install in
+    """Whether nothing holds a VersionLock on the camoucat install in
     version_dir. Unlike remove_version_if_unused() does not delete anything."""
     import fcntl
 
@@ -169,7 +169,7 @@ def browser_worker_main(install_data: list[str]) -> None:
     import sys
 
     async def main() -> None:
-        browser = camoufox.Browser(headless=True, install=Install(*install_data))
+        browser = camoucat.Browser(headless=True, install=Install(*install_data))
         await browser.launch()
         if browser.process is None:
             raise RuntimeError('The browser was launched without a process')
@@ -180,14 +180,14 @@ def browser_worker_main(install_data: list[str]) -> None:
     asyncio.run(main())
 
 
-class TestCamoufoxConfig(unittest.TestCase):
+class TestCamoucatConfig(unittest.TestCase):
     """Tests for generating the browser fingerprint. These never touch the network."""
 
     def test_cast_to_properties(self) -> None:
         config: dict = {}
-        camoufox.cast_to_properties(
+        camoucat.cast_to_properties(
             config,
-            camoufox.BROWSERFORGE_MAP,
+            camoucat.BROWSERFORGE_MAP,
             {
                 'navigator': {
                     'userAgent': 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0',
@@ -215,16 +215,16 @@ class TestCamoufoxConfig(unittest.TestCase):
 
     def test_screen_y(self) -> None:
         config: dict = {}
-        camoufox.set_screen_y(config, {'screenX': 0})
+        camoucat.set_screen_y(config, {'screenX': 0})
         self.assertEqual((config['window.screenX'], config['window.screenY']), (0, 0))
         config = {}
-        camoufox.set_screen_y(config, {'screenX': 25})
+        camoucat.set_screen_y(config, {'screenX': 25})
         self.assertEqual(config['window.screenY'], 25)
         config = {}
-        camoufox.set_screen_y(config, {'screenX': 500, 'availHeight': 1000, 'outerHeight': 900})
+        camoucat.set_screen_y(config, {'screenX': 500, 'availHeight': 1000, 'outerHeight': 900})
         self.assertIn(config['window.screenY'], range(100))
         config = {'window.screenY': 7}
-        camoufox.set_screen_y(config, {'screenX': 500})
+        camoucat.set_screen_y(config, {'screenX': 500})
         self.assertEqual(config['window.screenY'], 7)  # an explicit value is left alone
 
     def test_clamp_window_dimensions(self) -> None:
@@ -236,7 +236,7 @@ class TestCamoufoxConfig(unittest.TestCase):
             'window.innerWidth': 1600,
             'window.innerHeight': 900,
         }
-        camoufox.clamp_window_dimensions(config)
+        camoucat.clamp_window_dimensions(config)
         self.assertEqual(config['window.outerWidth'], 1000)  # cannot be wider than the screen
         self.assertEqual(config['window.outerHeight'], 400)  # already fits
         self.assertEqual(config['window.innerWidth'], 1000)  # cannot be wider than the window
@@ -245,18 +245,18 @@ class TestCamoufoxConfig(unittest.TestCase):
     def test_fix_navigator_arch(self) -> None:
         for target_os, platform in (('windows', 'Win32'), ('macos', 'MacIntel'), ('linux', 'Linux x86_64')):
             config: dict = {}
-            camoufox.fix_navigator_arch(config, target_os)
+            camoucat.fix_navigator_arch(config, target_os)
             self.assertEqual(config['navigator.platform'], platform)
             self.assertTrue(config['navigator.oscpu'])
         config = {'navigator.platform': 'custom'}
-        camoufox.fix_navigator_arch(config, 'windows')
+        camoucat.fix_navigator_arch(config, 'windows')
         self.assertEqual(config['navigator.platform'], 'custom')
 
     def test_config_environment(self) -> None:
-        env = camoufox.config_environment({'navigator.userAgent': 'x'})
+        env = camoucat.config_environment({'navigator.userAgent': 'x'})
         self.assertEqual(json.loads(env['CAMOU_CONFIG_1']), {'navigator.userAgent': 'x'})
         chunk_size = 2047 if iswindows else 32767
-        big = camoufox.config_environment({'fonts': ['a' * 100] * 2000})
+        big = camoucat.config_environment({'fonts': ['a' * 100] * 2000})
         self.assertGreater(len(big), 1)
         joined = ''.join(big[f'CAMOU_CONFIG_{i + 1}'] for i in range(len(big)))
         self.assertEqual(len(json.loads(joined)['fonts']), 2000)
@@ -285,43 +285,43 @@ class TestCamoufoxConfig(unittest.TestCase):
             ([], 'dict', False),
             ('x', 'nonesuch', False),
         ):
-            self.assertIs(camoufox.value_has_type(value, expected), ok, f'{value!r} as {expected}')
+            self.assertIs(camoucat.value_has_type(value, expected), ok, f'{value!r} as {expected}')
 
     def test_random_font_subset(self) -> None:
         essential = ('DejaVu Sans', 'Liberation Serif', 'Noto Sans CJK JP')
         families = ('Arimo', 'Cousine', 'Tinos', 'Twemoji Mozilla') + essential + tuple(f'Noto Sans {i}' for i in range(50))
         for _ in range(10):
-            subset = camoufox.random_font_subset(families, 'linux')
+            subset = camoucat.random_font_subset(families, 'linux')
             self.assertEqual(subset, sorted(subset))
             self.assertEqual(len(set(subset)), len(subset), 'the subset contains duplicates')
-            for font in camoufox.MARKER_FONTS['linux']:
+            for font in camoucat.MARKER_FONTS['linux']:
                 self.assertIn(font, subset, 'an OS marker font is missing')
             for font in essential:
                 self.assertIn(font, subset, 'an essential font is missing')
             self.assertLess(len(subset), len(families), 'the subset is not actually a subset')
         # A marker font that the browser cannot render must never be claimed
-        subset = camoufox.random_font_subset(('Arimo',), 'linux')
+        subset = camoucat.random_font_subset(('Arimo',), 'linux')
         self.assertEqual(subset, ['Arimo'])
 
     def test_check_valid_os(self) -> None:
-        self.assertEqual(camoufox.check_valid_os('linux'), 'linux')
-        self.assertRaises(ValueError, camoufox.check_valid_os, 'plan9')
+        self.assertEqual(camoucat.check_valid_os('linux'), 'linux')
+        self.assertRaises(ValueError, camoucat.check_valid_os, 'plan9')
 
 
-class TestCamoufoxTransport(unittest.TestCase):
+class TestCamoucatTransport(unittest.TestCase):
     """Tests for the plumbing used to talk to the browser process."""
 
     @unittest.skipIf(iswindows, 'file descriptors are not renumbered on Windows')
     def test_reserve_high_fd(self) -> None:
         read_fd, write_fd = os.pipe()
         try:
-            read_fd = camoufox.reserve_high_fd(read_fd, minimum=32)
+            read_fd = camoucat.reserve_high_fd(read_fd, minimum=32)
             self.assertGreaterEqual(read_fd, 32)
             os.write(write_fd, b'hello')
             self.assertEqual(os.read(read_fd, 5), b'hello')
         finally:
-            camoufox.close_fd(read_fd)
-            camoufox.close_fd(write_fd)
+            camoucat.close_fd(read_fd)
+            camoucat.close_fd(write_fd)
 
     @unittest.skipIf(iswindows, 'on Windows the browser is in a job object that kills it along with us')
     def test_spawn_inherits_fd(self) -> None:
@@ -342,10 +342,10 @@ class TestCamoufoxTransport(unittest.TestCase):
         cmd = [exe] if isinstance(exe, str) else list(exe)
         code = 'import os, time; os.fstat(5); os.write(4, os.read(3, 4)); time.sleep(60)'
         log_path = os.path.join(tdir, 'log')
-        process = camoufox.spawn_posix(cmd + ['--pipe-worker', code], w.env, log_path, lock.fileno())
+        process = camoucat.spawn_posix(cmd + ['--pipe-worker', code], w.env, log_path, lock.fileno())
         try:
             os.write(process.write_fd, b'ping')
-            camoufox.close_fd(process.write_fd)
+            camoucat.close_fd(process.write_fd)
             if (echoed := os.read(process.read_fd, 4)) != b'ping':
                 with open(log_path, errors='replace') as f:
                     self.fail(f'The child did not echo the command pipe, got {echoed!r}. Its output:\n{f.read()}')
@@ -356,21 +356,21 @@ class TestCamoufoxTransport(unittest.TestCase):
             self.assertTrue(install_lock_is_free(version_dir))
         finally:
             process.kill()
-            camoufox.close_fd(process.read_fd)
+            camoucat.close_fd(process.read_fd)
 
     def test_write_user_js(self) -> None:
         """Startup preferences are written to user.js in the format Firefox expects."""
         base = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, base)
-        camoufox.write_user_js(base, {'a.bool': True, 'a.int': 3, 'a.str': 'x"y'})
+        camoucat.write_user_js(base, {'a.bool': True, 'a.int': 3, 'a.str': 'x"y'})
         with open(os.path.join(base, 'user.js'), encoding='utf-8') as f:
             self.assertEqual(f.read(), 'user_pref("a.bool", true);\nuser_pref("a.int", 3);\nuser_pref("a.str", "x\\"y");\n')
-        self.assertIs(camoufox.STARTUP_USER_PREFS['browser.privacySegmentation.createdShortcut'], True)
+        self.assertIs(camoucat.STARTUP_USER_PREFS['browser.privacySegmentation.createdShortcut'], True)
 
     def test_remove_profile_dir(self) -> None:
         """The profile directory is deleted even if it is briefly undeletable."""
         base = tempfile.mkdtemp()
-        self.addCleanup(camoufox.remove_profile_dir, base)
+        self.addCleanup(camoucat.remove_profile_dir, base)
 
         def make_profile(name: str) -> str:
             path = os.path.join(base, name)
@@ -380,15 +380,15 @@ class TestCamoufoxTransport(unittest.TestCase):
             return path
 
         path = make_profile('plain')
-        camoufox.remove_profile_dir(path)
+        camoucat.remove_profile_dir(path)
         self.assertFalse(os.path.exists(path))
         # Deleting one that is already gone is not an error
-        camoufox.remove_profile_dir(path)
+        camoucat.remove_profile_dir(path)
 
         # A file held open by something else, which is routine on Windows,
         # only delays the deletion, it does not prevent it
         path = make_profile('locked')
-        real_rmtree, attempts = camoufox.shutil.rmtree, []
+        real_rmtree, attempts = camoucat.shutil.rmtree, []
 
         def rmtree_that_is_busy_at_first(target: str) -> None:
             attempts.append(target)
@@ -396,8 +396,8 @@ class TestCamoufoxTransport(unittest.TestCase):
                 raise PermissionError(f'{target} is in use by another process')
             real_rmtree(target)
 
-        with patch.object(camoufox.shutil, 'rmtree', rmtree_that_is_busy_at_first):
-            camoufox.remove_profile_dir(path)
+        with patch.object(camoucat.shutil, 'rmtree', rmtree_that_is_busy_at_first):
+            camoucat.remove_profile_dir(path)
         self.assertEqual(len(attempts), 3)
         self.assertFalse(os.path.exists(path))
 
@@ -410,24 +410,24 @@ class TestCamoufoxTransport(unittest.TestCase):
             raise PermissionError(f'{target} is in use by another process')
 
         with (
-            patch.object(camoufox.shutil, 'rmtree', always_busy),
-            patch.object(camoufox, 'remove_folder_atexit', deferred.append),
-            patch.object(camoufox, 'debug', lambda *a: None),
+            patch.object(camoucat.shutil, 'rmtree', always_busy),
+            patch.object(camoucat, 'remove_folder_atexit', deferred.append),
+            patch.object(camoucat, 'debug', lambda *a: None),
         ):
-            camoufox.remove_profile_dir(path, timeout=0)
+            camoucat.remove_profile_dir(path, timeout=0)
         self.assertEqual(deferred, [path])
         self.assertTrue(os.path.exists(path))
 
     def test_startup_failure_message(self) -> None:
-        binary = os.path.join('dbin', 'camoufox', '1.0', 'camoufox.exe')
-        closed = camoufox.BrowserClosedError('The browser process exited')
-        msg = camoufox.startup_failure_message(closed, '\n', binary, windows=True)
+        binary = os.path.join('dbin', 'camoucat', '1.0', 'camoucat.exe')
+        closed = camoucat.BrowserClosedError('The browser process exited')
+        msg = camoucat.startup_failure_message(closed, '\n', binary, windows=True)
         self.assertIn('anti-virus', msg)
         self.assertIn(os.path.dirname(binary), msg)
         # No hint when the browser wrote something, timed out or is not on Windows
-        self.assertNotIn('anti-virus', camoufox.startup_failure_message(closed, 'some error\n', binary, windows=True))
-        self.assertNotIn('anti-virus', camoufox.startup_failure_message(camoufox.TimeoutExceeded('timed out'), '', binary, windows=True))
-        self.assertNotIn('anti-virus', camoufox.startup_failure_message(closed, '', binary, windows=False))
+        self.assertNotIn('anti-virus', camoucat.startup_failure_message(closed, 'some error\n', binary, windows=True))
+        self.assertNotIn('anti-virus', camoucat.startup_failure_message(camoucat.TimeoutExceeded('timed out'), '', binary, windows=True))
+        self.assertNotIn('anti-virus', camoucat.startup_failure_message(closed, '', binary, windows=False))
 
     def test_crt_handle_block(self) -> None:
         """The layout of the inherited file descriptor block handed to Windows.
@@ -437,9 +437,9 @@ class TestCamoufoxTransport(unittest.TestCase):
         layout is fixed and the Windows code path cannot be exercised elsewhere.
         """
         handles = (-1, 0x10, 0x14, 0x120, 0x124)
-        flags = (0, camoufox.FOPEN | camoufox.FDEV, camoufox.FOPEN | camoufox.FDEV, camoufox.FOPEN | camoufox.FPIPE, camoufox.FOPEN | camoufox.FPIPE)
+        flags = (0, camoucat.FOPEN | camoucat.FDEV, camoucat.FOPEN | camoucat.FDEV, camoucat.FOPEN | camoucat.FPIPE, camoucat.FOPEN | camoucat.FPIPE)
         for handle_size in (4, 8):
-            block = camoufox.crt_handle_block(handles, flags, handle_size)
+            block = camoucat.crt_handle_block(handles, flags, handle_size)
             self.assertEqual(len(block), 4 + len(handles) * (1 + handle_size))
             self.assertEqual(struct.unpack_from('<I', block)[0], 5, 'the descriptor count is wrong')
             self.assertEqual(tuple(block[4 : 4 + 5]), (0, 0x41, 0x41, 0x09, 0x09), 'the flags bytes are wrong')
@@ -447,7 +447,7 @@ class TestCamoufoxTransport(unittest.TestCase):
             got = struct.unpack_from(f'<{len(handles)}{fmt[1]}', block, 9)
             # An unused descriptor is INVALID_HANDLE_VALUE, all bits set
             self.assertEqual(got, (2 ** (8 * handle_size) - 1, 0x10, 0x14, 0x120, 0x124))
-        self.assertRaises(ValueError, camoufox.crt_handle_block, (1, 2), (0,))
+        self.assertRaises(ValueError, camoucat.crt_handle_block, (1, 2), (0,))
 
     def test_message_framing(self) -> None:
         """The browser sends NUL delimited JSON, which can be split across reads."""
@@ -463,7 +463,7 @@ class TestCamoufoxTransport(unittest.TestCase):
                 if len(received) == 3:
                     all_received.set()
 
-            transport = camoufox.Transport(from_browser_read, to_browser_write, asyncio.get_running_loop(), on_message, closed.set)
+            transport = camoucat.Transport(from_browser_read, to_browser_write, asyncio.get_running_loop(), on_message, closed.set)
             try:
                 # One message split over two writes, then two messages in one write
                 os.write(from_browser_write, b'{"id":1,"resu')
@@ -477,16 +477,16 @@ class TestCamoufoxTransport(unittest.TestCase):
                     await closed.wait()
             finally:
                 transport.close()
-                camoufox.close_fd(from_browser_read)
+                camoucat.close_fd(from_browser_read)
 
         try:
             asyncio.run(run())
         finally:
-            camoufox.close_fd(to_browser_read)
+            camoucat.close_fd(to_browser_read)
         self.assertEqual([json.loads(x) for x in received], [{'id': 1, 'result': {}}, {'id': 2}, {'id': 3}])
 
     def test_connection_dispatch(self) -> None:
-        connection = camoufox.Connection()
+        connection = camoucat.Connection()
         root_events: list[tuple[str, dict]] = []
         session_events: list[tuple[str, dict]] = []
         connection.root_handler = lambda method, params: root_events.append((method, params))
@@ -508,7 +508,7 @@ class TestCamoufoxTransport(unittest.TestCase):
         self.assertEqual(session_events, [('Page.ready', {})])
 
     def test_event_waiter(self) -> None:
-        waiter = camoufox.EventWaiter()
+        waiter = camoucat.EventWaiter()
 
         async def run() -> None:
             future = waiter.expect(lambda method, params: method == 'Page.ready')
@@ -524,43 +524,43 @@ class TestCamoufoxTransport(unittest.TestCase):
             waiter.dispatch('Page.ready', {})
             await other
             aborted = waiter.expect(lambda method, params: False)
-            waiter.abort(camoufox.BrowserClosedError('closed'))
-            with self.assertRaises(camoufox.BrowserClosedError):
+            waiter.abort(camoucat.BrowserClosedError('closed'))
+            with self.assertRaises(camoucat.BrowserClosedError):
                 await aborted
 
         asyncio.run(run())
 
 
-class TestCamoufoxFonts(unittest.TestCase):
+class TestCamoucatFonts(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(installed_download_deps())
 
     def test_sfnt_name_table(self) -> None:
-        self.assertIsNone(camoufox.sfnt_name_table(b'too short'))
-        self.assertIsNone(camoufox.sfnt_name_table(b'\x00\x01\x00\x00' + b'\x00\x00' * 4))
+        self.assertIsNone(camoucat.sfnt_name_table(b'too short'))
+        self.assertIsNone(camoucat.sfnt_name_table(b'\x00\x01\x00\x00' + b'\x00\x00' * 4))
 
-    @unittest.skipIf(installed_camoufox() is None, 'the camoufox browser is not installed')
+    @unittest.skipIf(installed_camoucat() is None, 'the camoucat browser is not installed')
     def test_bundled_font_families(self) -> None:
-        install = installed_camoufox()
+        install = installed_camoucat()
         assert install is not None
-        resource_dir = camoufox_resource_dir(install[0])
-        families = camoufox.font_families(resource_dir, install[1], 'linux')
+        resource_dir = camoucat_resource_dir(install[0])
+        families = camoucat.font_families(resource_dir, install[1], 'linux')
         self.assertGreater(len(families), 100)
-        for font in camoufox.MARKER_FONTS['linux']:
+        for font in camoucat.MARKER_FONTS['linux']:
             self.assertIn(font, families, 'a Linux OS marker font is missing from the bundled fonts')
         # The second call must come from the on disk cache and agree
-        self.assertEqual(families, camoufox.font_families(resource_dir, install[1], 'linux'))
+        self.assertEqual(families, camoucat.font_families(resource_dir, install[1], 'linux'))
         # Newer macOS and Windows bundles have the fonts of every OS in one
         # directory, of which only those for the target OS must be reported
         self.assertNotIn('Segoe UI', families, 'a Windows font is reported for Linux')
 
     def test_embedded_font_data(self) -> None:
-        for target_os in camoufox.OS_NAMES:
-            reportable = frozenset(camoufox.FALLBACK_REPORTABLE_FONTS[target_os])
+        for target_os in camoucat.OS_NAMES:
+            reportable = frozenset(camoucat.FALLBACK_REPORTABLE_FONTS[target_os])
             self.assertGreater(len(reportable), 100)
-            for font in camoufox.MARKER_FONTS[target_os]:
+            for font in camoucat.MARKER_FONTS[target_os]:
                 self.assertIn(font, reportable, f'the {target_os} OS marker font {font} is missing from the fallback fonts')
-            missing = set(camoufox.ESSENTIAL_FONTS[target_os]) - reportable
+            missing = set(camoucat.ESSENTIAL_FONTS[target_os]) - reportable
             self.assertFalse(missing, f'some essential {target_os} fonts are missing from the fallback fonts')
 
     def test_reportable_font_families(self) -> None:
@@ -579,30 +579,30 @@ class TestCamoufoxFonts(unittest.TestCase):
         def failing_font_lists(version: str) -> dict[str, list[str]]:
             raise OSError('no network')
 
-        with tempfile.TemporaryDirectory(prefix='camoufox-test-') as tdir:
+        with tempfile.TemporaryDirectory(prefix='camoucat-test-') as tdir:
             fonts = os.path.join(tdir, 'fonts')
             os.makedirs(fonts)
             version = 'test-' + os.path.basename(tdir)
             # Newer macOS and Windows bundles, all fonts directly in the fonts dir
             for name in ('Sans', 'Serif', 'Mono'):
                 shutil.copy(font(name), fonts)
-            with patch.object(download_deps, 'camoufox_font_lists', font_lists):
-                self.assertEqual(camoufox.reportable_font_families(tdir, version, 'windows'), (('Liberation Sans',), True))
+            with patch.object(download_deps, 'camoucat_font_lists', font_lists):
+                self.assertEqual(camoucat.reportable_font_families(tdir, version, 'windows'), (('Liberation Sans',), True))
                 self.assertEqual(calls, [version])
             # If the upstream lists are not available, use the fallback lists, without caching the result
-            cache_path = os.path.join(cache_dir(), f'camoufox-reportable-fonts-{camoufox.install_cache_key(tdir, version)}.json')
+            cache_path = os.path.join(cache_dir(), f'camoufox-reportable-fonts-{camoucat.install_cache_key(tdir, version)}.json')
             self.addCleanup(lambda: os.path.exists(cache_path) and os.remove(cache_path))
             fallback = {'windows': ('Liberation Mono', 'Liberation Serif', 'Also Not Bundled')}
             with (
-                patch.object(download_deps, 'camoufox_font_lists', failing_font_lists),
-                patch.object(camoufox, 'FALLBACK_REPORTABLE_FONTS', fallback),
+                patch.object(download_deps, 'camoucat_font_lists', failing_font_lists),
+                patch.object(camoucat, 'FALLBACK_REPORTABLE_FONTS', fallback),
                 contextlib.redirect_stderr(io.StringIO()),
             ):
-                self.assertEqual(camoufox.reportable_font_families(tdir, version, 'windows'), (('Liberation Mono', 'Liberation Serif'), False))
-                self.assertEqual(camoufox.font_families(tdir, version, 'windows'), ('Liberation Mono', 'Liberation Serif'))
+                self.assertEqual(camoucat.reportable_font_families(tdir, version, 'windows'), (('Liberation Mono', 'Liberation Serif'), False))
+                self.assertEqual(camoucat.font_families(tdir, version, 'windows'), ('Liberation Mono', 'Liberation Serif'))
             self.assertFalse(os.path.exists(cache_path), 'a non-definitive list of fonts was cached')
-            with patch.object(download_deps, 'camoufox_font_lists', font_lists):
-                self.assertEqual(camoufox.font_families(tdir, version, 'linux'), ('Liberation Sans', 'Liberation Serif'))
+            with patch.object(download_deps, 'camoucat_font_lists', font_lists):
+                self.assertEqual(camoucat.font_families(tdir, version, 'linux'), ('Liberation Sans', 'Liberation Serif'))
             self.assertTrue(os.path.exists(cache_path), 'a definitive list of fonts was not cached')
             # Newer Linux bundles, fonts in directories shared between OSes
             for x in os.listdir(fonts):
@@ -612,59 +612,59 @@ class TestCamoufoxFonts(unittest.TestCase):
                 shutil.copy(font(name), os.path.join(fonts, group))
             with open(os.path.join(fonts, 'groups.json'), 'w') as f:
                 json.dump({'readBy': {'lin': ['L', 'LW'], 'win': ['LW', 'W']}}, f)
-            with patch.object(download_deps, 'camoufox_font_lists', font_lists):
-                self.assertEqual(camoufox.reportable_font_families(tdir, version, 'linux'), (('Liberation Sans',), True))
+            with patch.object(download_deps, 'camoucat_font_lists', font_lists):
+                self.assertEqual(camoucat.reportable_font_families(tdir, version, 'linux'), (('Liberation Sans',), True))
             # Older bundles, a directory per OS, need no upstream lists
             os.mkdir(os.path.join(fonts, 'linux'))
             shutil.copy(font('Serif'), os.path.join(fonts, 'linux'))
             shutil.rmtree(os.path.join(fonts, 'L'))
             shutil.rmtree(os.path.join(fonts, 'LW'))
             os.remove(os.path.join(fonts, 'groups.json'))
-            with patch.object(download_deps, 'camoufox_font_lists', failing_font_lists):
-                self.assertEqual(camoufox.reportable_font_families(tdir, version, 'linux'), (('Liberation Serif',), True))
+            with patch.object(download_deps, 'camoucat_font_lists', failing_font_lists):
+                self.assertEqual(camoucat.reportable_font_families(tdir, version, 'linux'), (('Liberation Serif',), True))
 
     def test_fontconfig_generation(self) -> None:
-        # Only the Linux camoufox bundle ships the fontconfig directories, as
+        # Only the Linux camoucat bundle ships the fontconfig directories, as
         # it is the only platform on which the browser needs to be told where
         # its bundled fonts are, so use a fake resource dir, which also means
         # this test runs even without the browser installed.
         for dirname in ('fontconfig', 'fontconfigs'):  # renamed in camoufox v150
-            with tempfile.TemporaryDirectory(prefix='camoufox-test-') as tdir:
+            with tempfile.TemporaryDirectory(prefix='camoucat-test-') as tdir:
                 os.makedirs(os.path.join(tdir, dirname, 'windows'))
                 with open(os.path.join(tdir, dirname, 'windows', 'fonts.conf'), 'w') as f:
                     f.write('<fontconfig><dir prefix="cwd">fonts</dir></fontconfig>')
                 version = 'test-' + os.path.basename(tdir)
-                path = camoufox.fontconfig_path(tdir, version, 'windows')
+                path = camoucat.fontconfig_path(tdir, version, 'windows')
                 self.addCleanup(os.remove, path)
                 with open(path) as f:
                     conf = f.read()
                 self.assertNotIn('prefix="cwd"', conf, 'the relative font dir was not made absolute')
                 self.assertIn(f'<dir>{os.path.join(tdir, "fonts")}</dir>', conf)
-                with self.assertRaises(camoufox.Error):  # no fonts.conf for this target OS
-                    camoufox.fontconfig_path(tdir, version, 'linux')
+                with self.assertRaises(camoucat.Error):  # no fonts.conf for this target OS
+                    camoucat.fontconfig_path(tdir, version, 'linux')
 
     def test_font_dirs(self) -> None:
-        with tempfile.TemporaryDirectory(prefix='camoufox-test-') as tdir:
+        with tempfile.TemporaryDirectory(prefix='camoucat-test-') as tdir:
             fonts = os.path.join(tdir, 'fonts')
             os.makedirs(fonts)
             # Newer macOS and Windows bundles, all fonts directly in the fonts dir
-            self.assertEqual(camoufox.font_dirs(tdir, 'linux'), [])
+            self.assertEqual(camoucat.font_dirs(tdir, 'linux'), [])
             # Older bundles, a directory per OS
-            for x in camoufox.OS_DIRS.values():
+            for x in camoucat.OS_DIRS.values():
                 os.mkdir(os.path.join(fonts, x))
-            self.assertEqual(camoufox.font_dirs(tdir, 'linux'), [os.path.join(fonts, 'linux')])
+            self.assertEqual(camoucat.font_dirs(tdir, 'linux'), [os.path.join(fonts, 'linux')])
             # Newer Linux bundles, a directory per set of OSes, which take precedence
             for g in ('L', 'LM', 'LMW', 'LW', 'M', 'MW', 'W'):
                 os.mkdir(os.path.join(fonts, g))
             with open(os.path.join(fonts, 'groups.json'), 'w') as f:
                 json.dump({'readBy': {'lin': ['L', 'LM', 'LMW', 'LW', 'missing'], 'win': ['LMW', 'LW', 'MW', 'W']}}, f)
-            self.assertEqual(camoufox.font_dirs(tdir, 'linux'), [os.path.join(fonts, x) for x in ('L', 'LM', 'LMW', 'LW')])
-            self.assertEqual(camoufox.font_dirs(tdir, 'windows'), [os.path.join(fonts, x) for x in ('LMW', 'LW', 'MW', 'W')])
-            self.assertRaises(camoufox.Error, camoufox.font_dirs, tdir, 'macos')
+            self.assertEqual(camoucat.font_dirs(tdir, 'linux'), [os.path.join(fonts, x) for x in ('L', 'LM', 'LMW', 'LW')])
+            self.assertEqual(camoucat.font_dirs(tdir, 'windows'), [os.path.join(fonts, x) for x in ('LMW', 'LW', 'MW', 'W')])
+            self.assertRaises(camoucat.Error, camoucat.font_dirs, tdir, 'macos')
             os.makedirs(os.path.join(tdir, 'fontconfig', 'windows'))
             with open(os.path.join(tdir, 'fontconfig', 'windows', 'fonts.conf'), 'w') as f:
                 f.write('<fontconfig><dir prefix="cwd">fonts</dir></fontconfig>')
-            path = camoufox.fontconfig_path(tdir, 'test-' + os.path.basename(tdir), 'windows')
+            path = camoucat.fontconfig_path(tdir, 'test-' + os.path.basename(tdir), 'windows')
             self.addCleanup(os.remove, path)
             with open(path) as f:
                 conf = f.read()
@@ -674,21 +674,21 @@ class TestCamoufoxFonts(unittest.TestCase):
             for bad in ('not json', '[]', '{"readBy": {"mac": "LM"}}'):
                 with open(os.path.join(fonts, 'groups.json'), 'w') as f:
                     f.write(bad)
-                self.assertRaises(camoufox.Error, camoufox.font_dirs, tdir, 'macos')
+                self.assertRaises(camoucat.Error, camoucat.font_dirs, tdir, 'macos')
 
     @unittest.skipIf(
-        installed_camoufox() is None or camoufox.current_os() != 'linux',
-        'the camoufox browser is not installed, or this is not Linux, and only the Linux bundle has fontconfig files',
+        installed_camoucat() is None or camoucat.current_os() != 'linux',
+        'the camoucat browser is not installed, or this is not Linux, and only the Linux bundle has fontconfig files',
     )
     def test_bundled_fontconfig(self) -> None:
-        install = installed_camoufox()
+        install = installed_camoucat()
         assert install is not None
-        resource_dir = camoufox_resource_dir(install[0])
-        path = camoufox.fontconfig_path(resource_dir, install[1], 'windows')
+        resource_dir = camoucat_resource_dir(install[0])
+        path = camoucat.fontconfig_path(resource_dir, install[1], 'windows')
         with open(path) as f:
             conf = f.read()
         self.assertNotIn('prefix="cwd"', conf, 'the relative font dir was not made absolute')
-        dirs = camoufox.font_dirs(resource_dir, 'windows')
+        dirs = camoucat.font_dirs(resource_dir, 'windows')
         self.assertTrue(dirs, 'the Linux bundle has no Windows specific font directories')
         for d in dirs:
             self.assertIn(f'<dir>{d}</dir>', conf)
@@ -701,7 +701,7 @@ class Server:
     it treats a real web page."""
 
     def __init__(self) -> None:
-        self.dir = tempfile.mkdtemp(prefix='camoufox-test-')
+        self.dir = tempfile.mkdtemp(prefix='camoucat-test-')
         with open(os.path.join(self.dir, 'index.html'), 'w') as f:
             f.write(TEST_PAGE)
         with open(os.path.join(self.dir, 'second.html'), 'w') as f:
@@ -749,7 +749,7 @@ class Server:
         # also hold up the rest of the pages the browser asks for
         self.httpd = socketserver.ThreadingTCPServer(('127.0.0.1', 0), functools.partial(Handler, directory=self.dir))
         self.httpd.daemon_threads = True
-        self.thread = threading.Thread(target=self.httpd.serve_forever, name='CamoufoxTestServer', daemon=True)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, name='CamoucatTestServer', daemon=True)
         self.thread.start()
         self.base = f'http://127.0.0.1:{self.httpd.server_address[1]}/'
 
@@ -772,7 +772,7 @@ class Server:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
-async def navigate_after(page: camoufox.Page, delay: float, url: str) -> None:
+async def navigate_after(page: camoucat.Page, delay: float, url: str) -> None:
     """Navigate page to url after delay, to run alongside a wait that the
     navigation is expected not to disturb. The navigation is given the default
     timeout, which is long enough to ride out the times a heavily loaded CI
@@ -781,7 +781,7 @@ async def navigate_after(page: camoufox.Page, delay: float, url: str) -> None:
     await page.open(url)
 
 
-class TestCamoufoxMouse(unittest.TestCase):
+class TestCamoucatMouse(unittest.TestCase):
     """Tests for generating human like cursor paths. These never touch the browser."""
 
     def test_trajectory_shape(self) -> None:
@@ -789,9 +789,9 @@ class TestCamoufoxMouse(unittest.TestCase):
         distance = math.hypot(*end)
         curved = 0
         for seed in range(24):
-            path = camoufox.human_trajectory(start, end, rng=random.Random(seed))
+            path = camoucat.human_trajectory(start, end, rng=random.Random(seed))
             self.assertTrue(path)
-            self.assertLessEqual(len(path), camoufox.MAX_MOVE_STEPS)
+            self.assertLessEqual(len(path), camoucat.MAX_MOVE_STEPS)
             # It must arrive exactly where it was asked to
             self.assertEqual(path[-1][:2], end)
             for x, y, t in path:
@@ -800,8 +800,8 @@ class TestCamoufoxMouse(unittest.TestCase):
             times = [t for _, _, t in path]
             self.assertEqual(times, sorted(times))
             self.assertGreater(times[0], 0)
-            self.assertGreaterEqual(times[-1], camoufox.MIN_MOVE_TIME)
-            self.assertLessEqual(times[-1], camoufox.MAX_MOVE_TIME)
+            self.assertGreaterEqual(times[-1], camoucat.MIN_MOVE_TIME)
+            self.assertLessEqual(times[-1], camoucat.MAX_MOVE_TIME)
             # The path must bow away from the straight line rather than being a ruler edge
             deviation = max(abs((end[0] * y - end[1] * x) / distance) for x, y, _ in path)
             self.assertLess(deviation, distance, 'the path wandered absurdly far off course')
@@ -811,27 +811,27 @@ class TestCamoufoxMouse(unittest.TestCase):
 
     def test_trajectory_timing(self) -> None:
         # A movement that lands on the pixel the cursor is already on is not worth making
-        self.assertEqual(camoufox.human_trajectory((10.0, 10.0), (10.4, 9.7)), [])
+        self.assertEqual(camoucat.human_trajectory((10.0, 10.0), (10.4, 9.7)), [])
         for seed in range(8):
             rng = random.Random(seed)
             # Distant targets take longer to reach than close ones, but not proportionally
-            near = camoufox.human_trajectory((0.0, 0.0), (30.0, 0.0), rng=random.Random(seed))
-            far = camoufox.human_trajectory((0.0, 0.0), (1200.0, 0.0), rng=random.Random(seed))
+            near = camoucat.human_trajectory((0.0, 0.0), (30.0, 0.0), rng=random.Random(seed))
+            far = camoucat.human_trajectory((0.0, 0.0), (1200.0, 0.0), rng=random.Random(seed))
             self.assertLess(near[-1][2], far[-1][2])
             self.assertLess(far[-1][2], 12 * near[-1][2])
             # An explicit budget is honoured
-            capped = camoufox.human_trajectory((0.0, 0.0), (1200.0, 800.0), max_time=0.2, rng=rng)
+            capped = camoucat.human_trajectory((0.0, 0.0), (1200.0, 800.0), max_time=0.2, rng=rng)
             self.assertLessEqual(capped[-1][2], 0.2)
         # The same seed must give the same path, so that failures are reproducible
         self.assertEqual(
-            camoufox.human_trajectory((0.0, 0.0), (100.0, 50.0), rng=random.Random(3)),
-            camoufox.human_trajectory((0.0, 0.0), (100.0, 50.0), rng=random.Random(3)),
+            camoucat.human_trajectory((0.0, 0.0), (100.0, 50.0), rng=random.Random(3)),
+            camoucat.human_trajectory((0.0, 0.0), (100.0, 50.0), rng=random.Random(3)),
         )
 
     def test_trajectory_overshoot(self) -> None:
         def overshoots(end: tuple[float, float], seed: int) -> bool:
             distance = math.hypot(*end)
-            path = camoufox.human_trajectory((0.0, 0.0), end, rng=random.Random(seed))
+            path = camoucat.human_trajectory((0.0, 0.0), end, rng=random.Random(seed))
             return max((x * end[0] + y * end[1]) / distance for x, y, _ in path) > distance + 1
 
         # A hand shoots past a distant target sometimes and a close one never
@@ -839,44 +839,44 @@ class TestCamoufoxMouse(unittest.TestCase):
         self.assertFalse(any(overshoots((60.0, 40.0), seed) for seed in range(20)))
 
     def test_ease(self) -> None:
-        self.assertEqual(camoufox.ease(0.0), 0.0)
-        self.assertEqual(camoufox.ease(1.0), 1.0)
-        values = [camoufox.ease(i / 20) for i in range(21)]
+        self.assertEqual(camoucat.ease(0.0), 0.0)
+        self.assertEqual(camoucat.ease(1.0), 1.0)
+        values = [camoucat.ease(i / 20) for i in range(21)]
         self.assertEqual(values, sorted(values))
         # Biased so that the cursor speeds up faster than it slows down
-        self.assertGreater(camoufox.ease(0.5), 0.5)
+        self.assertGreater(camoucat.ease(0.5), 0.5)
 
     def test_quads(self) -> None:
         square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
-        self.assertEqual(camoufox.quad_area(square), 100)
-        self.assertEqual(camoufox.quad_area([(0.0, 0.0)] * 4), 0)
-        self.assertTrue(camoufox.quad_contains(square, (5.0, 5.0)))
-        self.assertFalse(camoufox.quad_contains(square, (11.0, 5.0)))
-        self.assertEqual(camoufox.point_to_aim_at(square), (5.0, 5.0))
+        self.assertEqual(camoucat.quad_area(square), 100)
+        self.assertEqual(camoucat.quad_area([(0.0, 0.0)] * 4), 0)
+        self.assertTrue(camoucat.quad_contains(square, (5.0, 5.0)))
+        self.assertFalse(camoucat.quad_contains(square, (11.0, 5.0)))
+        self.assertEqual(camoucat.point_to_aim_at(square), (5.0, 5.0))
         # Whole pixels are preferred, since hit testing between them is unreliable
-        self.assertEqual(camoufox.point_to_aim_at([(0.0, 0.0), (9.4, 0.0), (9.4, 9.4), (0.0, 9.4)]), (5.0, 5.0))
+        self.assertEqual(camoucat.point_to_aim_at([(0.0, 0.0), (9.4, 0.0), (9.4, 9.4), (0.0, 9.4)]), (5.0, 5.0))
         quad = {'p1': {'x': -5, 'y': -5}, 'p2': {'x': 50, 'y': -5}, 'p3': {'x': 50, 'y': 50}, 'p4': {'x': -5, 'y': 50}}
-        self.assertEqual(camoufox.clamp_quad(quad, 20, 30), [(0.0, 0.0), (20.0, 0.0), (20.0, 30.0), (0.0, 30.0)])
+        self.assertEqual(camoucat.clamp_quad(quad, 20, 30), [(0.0, 0.0), (20.0, 0.0), (20.0, 30.0), (0.0, 30.0)])
 
     def test_clamp_to_viewport(self) -> None:
-        self.assertEqual(camoufox.VIEWPORT_MARGIN, 1.0)
+        self.assertEqual(camoucat.VIEWPORT_MARGIN, 1.0)
         # A position outside the viewport is brought to the nearest usable pixel inside it
-        self.assertEqual(camoufox.clamp_to_viewport(-3.0, 4.4, 100.0, 50.0), (1.0, 4.0))
-        self.assertEqual(camoufox.clamp_to_viewport(120.0, 60.0, 100.0, 50.0), (98.0, 48.0))
+        self.assertEqual(camoucat.clamp_to_viewport(-3.0, 4.4, 100.0, 50.0), (1.0, 4.0))
+        self.assertEqual(camoucat.clamp_to_viewport(120.0, 60.0, 100.0, 50.0), (98.0, 48.0))
         # The edge of the viewport is left alone, an event there is never acknowledged
-        self.assertEqual(camoufox.clamp_to_viewport(0.0, 0.0, 100.0, 50.0), (1.0, 1.0))
-        self.assertEqual(camoufox.clamp_to_viewport(99.0, 49.0, 100.0, 50.0), (98.0, 48.0))
+        self.assertEqual(camoucat.clamp_to_viewport(0.0, 0.0, 100.0, 50.0), (1.0, 1.0))
+        self.assertEqual(camoucat.clamp_to_viewport(99.0, 49.0, 100.0, 50.0), (98.0, 48.0))
         # One already inside is only snapped onto a whole pixel
-        self.assertEqual(camoufox.clamp_to_viewport(10.5, 20.4, 100.0, 50.0), (11.0, 20.0))
+        self.assertEqual(camoucat.clamp_to_viewport(10.5, 20.4, 100.0, 50.0), (11.0, 20.0))
         # A viewport too small to have an inside does not produce a position outside it
-        self.assertEqual(camoufox.clamp_to_viewport(5.0, 5.0, 0.0, 0.0), (0.0, 0.0))
-        self.assertEqual(camoufox.clamp_to_viewport(5.0, 5.0, 2.0, 2.0), (0.0, 0.0))
+        self.assertEqual(camoucat.clamp_to_viewport(5.0, 5.0, 0.0, 0.0), (0.0, 0.0))
+        self.assertEqual(camoucat.clamp_to_viewport(5.0, 5.0, 2.0, 2.0), (0.0, 0.0))
 
     def test_buttons_and_modifiers(self) -> None:
-        self.assertEqual(camoufox.mouse_button('right'), (2, 2))
-        self.assertEqual(camoufox.modifier_mask(()), 0)
-        self.assertEqual(camoufox.modifier_mask(('alt', 'shift')), 5)
-        for bad in (lambda: camoufox.mouse_button('sideways'), lambda: camoufox.modifier_mask(('hyper',))):
+        self.assertEqual(camoucat.mouse_button('right'), (2, 2))
+        self.assertEqual(camoucat.modifier_mask(()), 0)
+        self.assertEqual(camoucat.modifier_mask(('alt', 'shift')), 5)
+        for bad in (lambda: camoucat.mouse_button('sideways'), lambda: camoucat.modifier_mask(('hyper',))):
             with self.assertRaises(ValueError):
                 bad()
 
@@ -884,16 +884,16 @@ class TestCamoufoxMouse(unittest.TestCase):
         # The browser brings the window of a page to the front for every mouse
         # event, so the gestures of pages sharing a browser must take turns
         # rather than switch windows on every event
-        browser = camoufox.Browser()
+        browser = camoucat.Browser()
         sent: list[tuple[str, str]] = []
 
-        class RecordingPage(camoufox.Page):
-            async def send(self, method: str, params: Mapping[str, Any] | None = None, timeout: float = camoufox.DEFAULT_TIMEOUT) -> dict[str, Any]:  # ruff: ignore[async-function-with-timeout]
+        class RecordingPage(camoucat.Page):
+            async def send(self, method: str, params: Mapping[str, Any] | None = None, timeout: float = camoucat.DEFAULT_TIMEOUT) -> dict[str, Any]:  # ruff: ignore[async-function-with-timeout]
                 sent.append((self.target_id, str((params or {}).get('type'))))
                 await asyncio.sleep(0)  # give the other page the chance to get in between
                 return {}
 
-        def make_page(target_id: str) -> camoufox.Page:
+        def make_page(target_id: str) -> camoucat.Page:
             page = RecordingPage(browser, target_id, target_id)
             page.viewport_size = (800.0, 600.0)
             return page
@@ -914,10 +914,10 @@ class TestCamoufoxMouse(unittest.TestCase):
         # JavaScript included, and then answers the input event as well, so
         # the event is given up on only once the browser answers everything
         # but it
-        browser = camoufox.Browser()
+        browser = camoucat.Browser()
         probes: list[str] = []
 
-        class BusyPage(camoufox.Page):
+        class BusyPage(camoucat.Page):
             busy_until = 0.0  # until when the browser answers nothing at all
             answers_input = True
 
@@ -928,13 +928,13 @@ class TestCamoufoxMouse(unittest.TestCase):
                         if is_input and not self.answers_input:
                             await asyncio.Event().wait()
                 except TimeoutError:
-                    raise camoufox.TimeoutExceeded('not answered')
+                    raise camoucat.TimeoutExceeded('not answered')
 
-            async def send(self, method: str, params: Mapping[str, Any] | None = None, timeout: float = camoufox.DEFAULT_TIMEOUT) -> dict[str, Any]:  # ruff: ignore[async-function-with-timeout]
+            async def send(self, method: str, params: Mapping[str, Any] | None = None, timeout: float = camoucat.DEFAULT_TIMEOUT) -> dict[str, Any]:  # ruff: ignore[async-function-with-timeout]
                 await self.answer(timeout, is_input=True)
                 return {}
 
-            async def evaluate(self, expression: str, *, by_value: bool = True, timeout: float = camoufox.DEFAULT_TIMEOUT) -> int:  # ruff: ignore[async-function-with-timeout]
+            async def evaluate(self, expression: str, *, by_value: bool = True, timeout: float = camoucat.DEFAULT_TIMEOUT) -> int:  # ruff: ignore[async-function-with-timeout]
                 probes.append(expression)
                 await self.answer(timeout, is_input=False)
                 return 1
@@ -949,7 +949,7 @@ class TestCamoufoxMouse(unittest.TestCase):
 
         # The timings asserted on are wall clock ones, so they leave a wide
         # margin for a slow, heavily loaded CI machine
-        with patch.object(camoufox, 'INPUT_TIMEOUT', 0.05), patch.object(camoufox, 'DEFAULT_TIMEOUT', 2.0):
+        with patch.object(camoucat, 'INPUT_TIMEOUT', 0.05), patch.object(camoucat, 'DEFAULT_TIMEOUT', 2.0):
             # An event answered promptly is never followed up on. Checked by
             # what was asked of the browser rather than by how long it took, as
             # the time taken is at the mercy of the machine.
@@ -962,140 +962,140 @@ class TestCamoufoxMouse(unittest.TestCase):
             # else is given up on, busy or not
             for busy_for in (0, 0.3):
                 started = time.monotonic()
-                with self.assertRaises(camoufox.TimeoutExceeded):
+                with self.assertRaises(camoucat.TimeoutExceeded):
                     send(busy_for, answers_input=False)
                 # well short of DEFAULT_TIMEOUT, so not waited out as a stall
                 self.assertLess(time.monotonic() - started, 1.5)
             # as is one in a browser that is busy for longer than any command is waited on
-            with self.assertRaises(camoufox.TimeoutExceeded):
+            with self.assertRaises(camoucat.TimeoutExceeded):
                 send(5)
 
 
-class TestCamoufoxKeyboard(unittest.TestCase):
+class TestCamoucatKeyboard(unittest.TestCase):
     """Tests for the keyboard layout and for planning human like typing. These
     never touch the browser."""
 
     def test_key_lookup(self) -> None:
-        self.assertEqual(camoufox.key_info('a'), camoufox.KeyInfo('a', 'KeyA', 65))
+        self.assertEqual(camoucat.key_info('a'), camoucat.KeyInfo('a', 'KeyA', 65))
         # a and A are the same physical key, one of them with shift held down
-        self.assertEqual(camoufox.key_info('A'), camoufox.KeyInfo('A', 'KeyA', 65, shifted=True))
-        self.assertEqual(camoufox.key_info('!'), camoufox.KeyInfo('!', 'Digit1', 49, shifted=True))
-        self.assertEqual(camoufox.key_info(' ').code, 'Space')
+        self.assertEqual(camoucat.key_info('A'), camoucat.KeyInfo('A', 'KeyA', 65, shifted=True))
+        self.assertEqual(camoucat.key_info('!'), camoucat.KeyInfo('!', 'Digit1', 49, shifted=True))
+        self.assertEqual(camoucat.key_info(' ').code, 'Space')
         # The keys that are not characters are named, without regard to case,
         # and with the names people actually write for them
-        self.assertEqual(camoufox.key_info('Enter'), camoufox.key_info('return'))
-        self.assertEqual(camoufox.key_info('ESC').key, 'Escape')
-        self.assertEqual(camoufox.key_info('ctrl'), camoufox.key_info('Control'))
-        self.assertEqual(camoufox.key_info('cmd').key, 'Meta')
-        self.assertEqual(camoufox.key_info('F7'), camoufox.KeyInfo('F7', 'F7', 118))
+        self.assertEqual(camoucat.key_info('Enter'), camoucat.key_info('return'))
+        self.assertEqual(camoucat.key_info('ESC').key, 'Escape')
+        self.assertEqual(camoucat.key_info('ctrl'), camoucat.key_info('Control'))
+        self.assertEqual(camoucat.key_info('cmd').key, 'Meta')
+        self.assertEqual(camoucat.key_info('F7'), camoucat.KeyInfo('F7', 'F7', 118))
         # A modifier is reported as its left hand copy, the one a hand reaches for
-        self.assertEqual(camoufox.key_info('shift'), camoufox.KeyInfo('Shift', 'ShiftLeft', 16, 1))
+        self.assertEqual(camoucat.key_info('shift'), camoucat.KeyInfo('Shift', 'ShiftLeft', 16, 1))
         # Tab and newlines are the keys that produce them, so text containing them can be typed
-        self.assertEqual(camoufox.key_info('\n').key, 'Enter')
-        self.assertEqual(camoufox.key_info('\t').key, 'Tab')
+        self.assertEqual(camoucat.key_info('\n').key, 'Enter')
+        self.assertEqual(camoucat.key_info('\t').key, 'Tab')
         for bad in ('', 'sideways', 'Hyper', 'ab'):
             with self.assertRaises(ValueError):
-                camoufox.key_info(bad)
+                camoucat.key_info(bad)
 
     def test_key_for_character(self) -> None:
         # An accented Latin character is typed as the key for the letter it
         # decomposes to, which is the one that produces it on a US
         # International layout, carrying the accented character as its value
         for ch, code in (('\u00e9', 'KeyE'), ('\u00fc', 'KeyU'), ('\u00f1', 'KeyN'), ('\u00e7', 'KeyC')):
-            info = camoufox.key_for_character(ch)
+            info = camoucat.key_for_character(ch)
             assert info is not None
             self.assertEqual((info.key, info.code, info.shifted), (ch, code, False))
-        capital = camoufox.key_for_character('\u00c9')
+        capital = camoucat.key_for_character('\u00c9')
         assert capital is not None
         self.assertEqual((capital.key, capital.code, capital.shifted), ('\u00c9', 'KeyE', True))
-        self.assertEqual(camoufox.key_for_character('\u00e9'), camoufox.key_info('\u00e9'))
+        self.assertEqual(camoucat.key_for_character('\u00e9'), camoucat.key_info('\u00e9'))
         # Anything else has no key that produces it and has to be inserted as text
         for ch in ('\u0444', '\u5b57', '\u00f8', '\u0142', '\u20ac', '\U0001f600'):
-            self.assertIsNone(camoufox.key_for_character(ch), f'{ch} was claimed to be on the layout')
+            self.assertIsNone(camoucat.key_for_character(ch), f'{ch} was claimed to be on the layout')
 
     def test_parse_chord(self) -> None:
-        self.assertEqual(camoufox.parse_chord('a'), ((), 'a'))
-        self.assertEqual(camoufox.parse_chord('Enter'), ((), 'Enter'))
-        self.assertEqual(camoufox.parse_chord('ctrl+shift+a'), (('Control', 'Shift'), 'a'))
-        self.assertEqual(camoufox.parse_chord('control+a'), (('Control',), 'a'))
+        self.assertEqual(camoucat.parse_chord('a'), ((), 'a'))
+        self.assertEqual(camoucat.parse_chord('Enter'), ((), 'Enter'))
+        self.assertEqual(camoucat.parse_chord('ctrl+shift+a'), (('Control', 'Shift'), 'a'))
+        self.assertEqual(camoucat.parse_chord('control+a'), (('Control',), 'a'))
         # The plus key is a key like any other, even at the end of a chord
-        self.assertEqual(camoufox.parse_chord('+'), ((), '+'))
-        self.assertEqual(camoufox.parse_chord('shift++'), (('Shift',), '+'))
-        self.assertEqual(camoufox.parse_chord('ctrl+'), (('Control',), '+'))
+        self.assertEqual(camoucat.parse_chord('+'), ((), '+'))
+        self.assertEqual(camoucat.parse_chord('shift++'), (('Shift',), '+'))
+        self.assertEqual(camoucat.parse_chord('ctrl+'), (('Control',), '+'))
         for bad in ('', 'a+b', 'ctrl+nosuchkey', 'ctrl++a'):
             with self.assertRaises(ValueError):
-                camoufox.parse_chord(bad)
+                camoucat.parse_chord(bad)
 
     def test_graphemes(self) -> None:
         # A combining mark belongs to the character before it rather than being
         # typed on its own, and the text is given back exactly as it came in
         for text in ('ab', 'e\u0301x', 'a\u0301\u0301b', '\U0001f44d\ufe0f', 'a\u200db', ''):
-            self.assertEqual(''.join(camoufox.graphemes(text)), text)
-        self.assertEqual(camoufox.graphemes('e\u0301x'), ['e\u0301', 'x'])
-        self.assertEqual(camoufox.graphemes('ab'), ['a', 'b'])
-        self.assertEqual(camoufox.graphemes('\U0001f44d\ufe0f!'), ['\U0001f44d\ufe0f', '!'])
+            self.assertEqual(''.join(camoucat.graphemes(text)), text)
+        self.assertEqual(camoucat.graphemes('e\u0301x'), ['e\u0301', 'x'])
+        self.assertEqual(camoucat.graphemes('ab'), ['a', 'b'])
+        self.assertEqual(camoucat.graphemes('\U0001f44d\ufe0f!'), ['\U0001f44d\ufe0f', '!'])
 
     def test_typing_plan(self) -> None:
-        self.assertEqual(camoufox.human_typing_plan(''), [])
+        self.assertEqual(camoucat.human_typing_plan(''), [])
         text = 'Hello, World! 42 times.'
         for seed in range(16):
-            plan = camoufox.human_typing_plan(text, rng=random.Random(seed))
+            plan = camoucat.human_typing_plan(text, rng=random.Random(seed))
             # Every character of the text is typed, in order and only once
             self.assertEqual(''.join(k.text for k in plan), text)
             self.assertEqual(len(plan), len(text))
             for keystroke in plan:
                 # A key must be one the browser can be told about
                 self.assertTrue(keystroke.key, f'{keystroke.text!r} was not typed as a key press')
-                camoufox.key_info(keystroke.key)
+                camoucat.key_info(keystroke.key)
                 self.assertTrue(math.isfinite(keystroke.delay) and math.isfinite(keystroke.dwell))
-                self.assertGreaterEqual(keystroke.delay, camoufox.MIN_KEY_INTERVAL)
-                self.assertLessEqual(keystroke.delay, camoufox.MAX_KEY_INTERVAL)
+                self.assertGreaterEqual(keystroke.delay, camoucat.MIN_KEY_INTERVAL)
+                self.assertLessEqual(keystroke.delay, camoucat.MAX_KEY_INTERVAL)
                 # A key held down for longer than the gap to the next one would
                 # still be down when that one is pressed
                 self.assertGreater(keystroke.delay, keystroke.dwell)
                 self.assertGreater(keystroke.dwell, 0)
             # Shift is needed for exactly the capitals and the shifted symbols
-            self.assertEqual(''.join(k.key for k in plan if camoufox.key_info(k.key).shifted), 'HW!')
+            self.assertEqual(''.join(k.key for k in plan if camoucat.key_info(k.key).shifted), 'HW!')
         # The same seed must give the same typing, so that failures are reproducible
-        self.assertEqual(camoufox.human_typing_plan(text, rng=random.Random(3)), camoufox.human_typing_plan(text, rng=random.Random(3)))
+        self.assertEqual(camoucat.human_typing_plan(text, rng=random.Random(3)), camoucat.human_typing_plan(text, rng=random.Random(3)))
 
     def test_typing_rhythm(self) -> None:
         text = 'the quick brown fox jumps over the lazy dog'
         for seed in range(8):
-            fast = camoufox.human_typing_plan(text, wpm=200, rng=random.Random(seed))
-            slow = camoufox.human_typing_plan(text, wpm=30, rng=random.Random(seed))
+            fast = camoucat.human_typing_plan(text, wpm=200, rng=random.Random(seed))
+            slow = camoucat.human_typing_plan(text, wpm=30, rng=random.Random(seed))
             self.assertLess(sum(k.delay for k in fast), sum(k.delay for k in slow))
             # The gaps between keystrokes must vary rather than being a metronome
             self.assertGreater(len({round(k.delay, 4) for k in slow}), len(text) // 2)
         # A speed in words per minute means what it says, once the pauses a
         # hand takes between words are averaged in
-        median = 60.0 / (60.0 * camoufox.CHARS_PER_WORD)
-        total = sum(sum(k.delay for k in camoufox.human_typing_plan(text, wpm=60, rng=random.Random(seed))) for seed in range(20))
+        median = 60.0 / (60.0 * camoucat.CHARS_PER_WORD)
+        total = sum(sum(k.delay for k in camoucat.human_typing_plan(text, wpm=60, rng=random.Random(seed))) for seed in range(20))
         self.assertAlmostEqual(total / (20 * len(text)), median, delta=median * 0.5)
         for bad in (0, -5):
             with self.assertRaises(ValueError):
-                camoufox.human_typing_plan(text, wpm=bad)
+                camoucat.human_typing_plan(text, wpm=bad)
         with self.assertRaises(ValueError):
-            camoufox.human_typing_plan(text, mistakes=1.5)
+            camoucat.human_typing_plan(text, mistakes=1.5)
 
     def test_typing_text_that_is_not_on_the_layout(self) -> None:
-        plan = camoufox.human_typing_plan('a\u0444\u00e9\u5b57', rng=random.Random(0))
+        plan = camoucat.human_typing_plan('a\u0444\u00e9\u5b57', rng=random.Random(0))
         # An accented Latin character is a key press, anything the layout knows
         # nothing about is inserted as text instead
         self.assertEqual([(k.key, k.text) for k in plan], [('a', 'a'), ('', '\u0444'), ('\u00e9', '\u00e9'), ('', '\u5b57')])
         for text in ('\u043f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440', '\u4f60\u597d', '\u00e1'):
-            plan = camoufox.human_typing_plan(text, rng=random.Random(0))
+            plan = camoucat.human_typing_plan(text, rng=random.Random(0))
             self.assertEqual(''.join(k.text for k in plan), text)
 
     def test_typing_mistakes(self) -> None:
         text = 'the quick brown fox'
         seen_mistakes = 0
         for seed in range(16):
-            plan = camoufox.human_typing_plan(text, mistakes=1.0, rng=random.Random(seed))
+            plan = camoucat.human_typing_plan(text, mistakes=1.0, rng=random.Random(seed))
             # A mistake is a neighbouring key, so it is a key press like any other
             typed: list[str] = []
             for keystroke in plan:
-                camoufox.key_info(keystroke.key)
+                camoucat.key_info(keystroke.key)
                 if keystroke.key == 'Backspace':
                     self.assertTrue(typed, 'backspace was pressed with nothing typed yet')
                     typed.pop()
@@ -1107,52 +1107,52 @@ class TestCamoufoxKeyboard(unittest.TestCase):
         self.assertGreater(seen_mistakes, 16 * len(text) // 2, 'mistakes were asked for and not made')
         # and none are made unless they are asked for
         for seed in range(8):
-            plan = camoufox.human_typing_plan(text, rng=random.Random(seed))
+            plan = camoucat.human_typing_plan(text, rng=random.Random(seed))
             self.assertFalse([k for k in plan if k.key == 'Backspace'])
 
     def test_repeated_keys(self) -> None:
         # A key the browser auto repeated, or one with a repeat of it dropped
-        self.assertTrue(camoufox.has_repeated_keys('edited', 'edddddited'))
-        self.assertTrue(camoufox.has_repeated_keys('hello', 'helo'))
-        self.assertTrue(camoufox.has_repeated_keys('a\nb', 'a\n\nb'))
+        self.assertTrue(camoucat.has_repeated_keys('edited', 'edddddited'))
+        self.assertTrue(camoucat.has_repeated_keys('hello', 'helo'))
+        self.assertTrue(camoucat.has_repeated_keys('a\nb', 'a\n\nb'))
         # but not text that came out right, or that the page changed
-        self.assertFalse(camoufox.has_repeated_keys('edited', 'edited'))
-        self.assertFalse(camoufox.has_repeated_keys('', ''))
-        self.assertFalse(camoufox.has_repeated_keys('edited', 'EDITED'))
-        self.assertFalse(camoufox.has_repeated_keys('5551234', '555-1234'))
+        self.assertFalse(camoucat.has_repeated_keys('edited', 'edited'))
+        self.assertFalse(camoucat.has_repeated_keys('', ''))
+        self.assertFalse(camoucat.has_repeated_keys('edited', 'EDITED'))
+        self.assertFalse(camoucat.has_repeated_keys('5551234', '555-1234'))
         # A backspace correcting a mistake that repeated, deleting the
         # character in front of the mistake too, or that was dropped, leaving
         # the mistake behind
-        self.assertTrue(camoufox.has_repeated_keys('corrected', 'correced', (7,)))
-        self.assertTrue(camoufox.has_repeated_keys('corrected', 'corred', (7,)))
-        self.assertTrue(camoufox.has_repeated_keys('corrected', 'correctwed', (7,)))
+        self.assertTrue(camoucat.has_repeated_keys('corrected', 'correced', (7,)))
+        self.assertTrue(camoucat.has_repeated_keys('corrected', 'corred', (7,)))
+        self.assertTrue(camoucat.has_repeated_keys('corrected', 'correctwed', (7,)))
         # but only where a mistake was corrected
-        self.assertFalse(camoufox.has_repeated_keys('corrected', 'correced'))
-        self.assertFalse(camoufox.has_repeated_keys('corrected', 'correced', (3,)))
-        self.assertFalse(camoufox.has_repeated_keys('corrected', 'correctwed', (3,)))
-        self.assertFalse(camoufox.has_repeated_keys('555-1234', '5551234', (5,)))
-        K = camoufox.Keystroke
+        self.assertFalse(camoucat.has_repeated_keys('corrected', 'correced'))
+        self.assertFalse(camoucat.has_repeated_keys('corrected', 'correced', (3,)))
+        self.assertFalse(camoucat.has_repeated_keys('corrected', 'correctwed', (3,)))
+        self.assertFalse(camoucat.has_repeated_keys('555-1234', '5551234', (5,)))
+        K = camoucat.Keystroke
         plan = [K(key, '' if key == 'Backspace' else key, 0, 0) for key in ('a', 'x', 'Backspace', 'b', 'é', 'w', 'Backspace', 'c')]
-        self.assertEqual(camoufox.corrected_offsets(plan), (1, 3))
+        self.assertEqual(camoucat.corrected_offsets(plan), (1, 3))
 
     def test_hands_and_neighbours(self) -> None:
-        self.assertEqual(camoufox.key_hand('f'), 'left')
-        self.assertEqual(camoufox.key_hand('j'), 'right')
-        self.assertEqual(camoufox.key_hand('F'), 'left')
-        self.assertEqual(camoufox.key_hand('\u00e9'), 'left')  # the hand that types the letter it decomposes to
-        self.assertEqual(camoufox.key_hand(' '), '')  # whichever thumb is idle
-        self.assertEqual(camoufox.key_hand('\u5b57'), '')  # no key, so no hand
-        self.assertEqual(camoufox.KEY_NEIGHBOURS['f'], ('d', 'g'))
-        self.assertEqual(camoufox.KEY_NEIGHBOURS['F'], ('D', 'G'))
-        self.assertEqual(camoufox.KEY_NEIGHBOURS['q'], ('w',))  # nothing to the left of it
+        self.assertEqual(camoucat.key_hand('f'), 'left')
+        self.assertEqual(camoucat.key_hand('j'), 'right')
+        self.assertEqual(camoucat.key_hand('F'), 'left')
+        self.assertEqual(camoucat.key_hand('\u00e9'), 'left')  # the hand that types the letter it decomposes to
+        self.assertEqual(camoucat.key_hand(' '), '')  # whichever thumb is idle
+        self.assertEqual(camoucat.key_hand('\u5b57'), '')  # no key, so no hand
+        self.assertEqual(camoucat.KEY_NEIGHBOURS['f'], ('d', 'g'))
+        self.assertEqual(camoucat.KEY_NEIGHBOURS['F'], ('D', 'G'))
+        self.assertEqual(camoucat.KEY_NEIGHBOURS['q'], ('w',))  # nothing to the left of it
         # The shifted twin of a key is on the same key
-        for ch, twin in camoufox.SHIFTED_KEYS.items():
-            self.assertEqual(camoufox.key_info(ch).code, camoufox.key_info(twin).code)
-            self.assertTrue(camoufox.key_info(twin).shifted)
-            self.assertFalse(camoufox.key_info(ch).shifted)
+        for ch, twin in camoucat.SHIFTED_KEYS.items():
+            self.assertEqual(camoucat.key_info(ch).code, camoucat.key_info(twin).code)
+            self.assertTrue(camoucat.key_info(twin).shifted)
+            self.assertFalse(camoucat.key_info(ch).shifted)
 
 
-class TestCamoufoxInstall(unittest.TestCase):
+class TestCamoucatInstall(unittest.TestCase):
     """How a browser gets the install it launches, which needs no browser."""
 
     def test_launch_uses_live_download_deps(self) -> None:
@@ -1162,32 +1162,32 @@ class TestCamoufoxInstall(unittest.TestCase):
         class Installed(Exception):
             pass
 
-        def use_camoufox(allow_prerelease: bool = False) -> tuple[Install, None]:
-            calls.append(('use_camoufox', allow_prerelease))
+        def use_camoucat(allow_prerelease: bool = False) -> tuple[Install, None]:
+            calls.append(('use_camoucat', allow_prerelease))
             raise Installed()
 
-        def lock_camoufox_install(install: Install) -> None:
-            calls.append(('lock_camoufox_install', install))
+        def lock_camoucat_install(install: Install) -> None:
+            calls.append(('lock_camoucat_install', install))
             raise Installed()
 
-        live.use_camoufox = use_camoufox  # type: ignore[attr-defined]
-        live.lock_camoufox_install = lock_camoufox_install  # type: ignore[attr-defined]
-        given = Install('/given/camoufox-bin', '156.0.1-beta.36')
+        live.use_camoucat = use_camoucat  # type: ignore[attr-defined]
+        live.lock_camoucat_install = lock_camoucat_install  # type: ignore[attr-defined]
+        given = Install('/given/camoucat-bin', '156.0.1-beta.36')
         with patch.object(download_deps, 'live', live):
             with self.assertRaises(Installed):
-                asyncio.run(camoufox.Browser(allow_prerelease=True).launch())
+                asyncio.run(camoucat.Browser(allow_prerelease=True).launch())
             with self.assertRaises(Installed):
-                asyncio.run(camoufox.Browser(install=given).launch())
-        self.assertEqual(calls, [('use_camoufox', True), ('lock_camoufox_install', given)])
+                asyncio.run(camoucat.Browser(install=given).launch())
+        self.assertEqual(calls, [('use_camoucat', True), ('lock_camoucat_install', given)])
 
 
-@unittest.skipIf(installed_camoufox() is None, 'the camoufox browser is not installed')
-class TestCamoufoxBrowser(unittest.TestCase):
+@unittest.skipIf(installed_camoucat() is None, 'the camoucat browser is not installed')
+class TestCamoucatBrowser(unittest.TestCase):
     """Tests that drive the real browser. Skipped unless it is already installed."""
 
     server: Server
     loop: asyncio.AbstractEventLoop
-    browser: camoufox.Browser | None
+    browser: camoucat.Browser | None
     install: Install
 
     # These tests each drive a real browser, which is slow to start and heavy
@@ -1199,9 +1199,9 @@ class TestCamoufoxBrowser(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        install = installed_camoufox()
+        install = installed_camoucat()
         if install is None:
-            raise unittest.SkipTest('the camoufox browser is not installed')
+            raise unittest.SkipTest('the camoucat browser is not installed')
         cls.enterClassContext(installed_download_deps())
         # Every browser is given the existing install, as otherwise launching
         # one would apply any pending update to it, downloading hundreds of
@@ -1230,12 +1230,12 @@ class TestCamoufoxBrowser(unittest.TestCase):
             cls.loop.close()
             cls.server.close()
 
-    def run_browser(self, coro: Callable[[camoufox.Browser], Awaitable[object]], **kw: object) -> object:
+    def run_browser(self, coro: Callable[[camoucat.Browser], Awaitable[object]], **kw: object) -> object:
         """Run coro against a browser of its own, for a test that needs one
         started with particular options."""
 
         async def main() -> object:
-            async with camoufox.Browser(headless=True, install=self.install, **kw) as browser:  # type: ignore[arg-type]
+            async with camoucat.Browser(headless=True, install=self.install, **kw) as browser:  # type: ignore[arg-type]
                 self.profile_dir = browser.profile_dir
                 return await coro(browser)
 
@@ -1243,7 +1243,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
         self.assertFalse(os.path.exists(self.profile_dir), 'the browser profile directory was not cleaned up')
         return ans
 
-    def run_shared(self, coro: Callable[[camoufox.Browser], Awaitable[object]]) -> object:
+    def run_shared(self, coro: Callable[[camoucat.Browser], Awaitable[object]]) -> object:
         """Run coro against the browser shared with the other tests, in a tab
         of its own."""
         cls = type(self)
@@ -1259,7 +1259,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 # the test suite quick. Their timing is scaled rather than
                 # removed, so what a page sees is still the uneven rhythm of a
                 # hand, see typing_interval() and human_trajectory().
-                browser = camoufox.Browser(headless=True, typing_wpm=TEST_TYPING_WPM, humanize=TEST_MAX_MOVE_TIME, install=cls.install)
+                browser = camoucat.Browser(headless=True, typing_wpm=TEST_TYPING_WPM, humanize=TEST_MAX_MOVE_TIME, install=cls.install)
                 await browser.launch()
                 cls.browser = browser
             browser = cls.browser
@@ -1276,7 +1276,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
         return cls.loop.run_until_complete(main())
 
     def test_fingerprint_is_applied(self) -> None:
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             config = browser.config
             self.assertEqual(await page.evaluate('navigator.userAgent'), config['navigator.userAgent'])
@@ -1284,23 +1284,23 @@ class TestCamoufoxBrowser(unittest.TestCase):
             self.assertEqual(await page.evaluate('screen.width'), config['screen.width'])
             self.assertEqual(await page.evaluate('window.outerWidth'), 1280)
             self.assertEqual(await page.evaluate('navigator.language'), 'en-US')
-            # The whole point of camoufox: the automation must not be visible
+            # The whole point of camoucat: the automation must not be visible
             self.assertIs(await page.evaluate('navigator.webdriver'), False)
-            for font in camoufox.MARKER_FONTS['windows']:
+            for font in camoucat.MARKER_FONTS['windows']:
                 self.assertIs(await page.evaluate(f'document.fonts.check("12px \'{font}\'")'), True, f'the font {font} is not available')
 
         self.run_browser(check, target_os='windows', locale='en-US', window=(1280, 800))
 
     def test_browser_holds_install_lock(self) -> None:
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             if (lock := browser.install_lock) is None:
-                raise unittest.SkipTest('a system camoufox is never removed and so not locked')
+                raise unittest.SkipTest('a system camoucat is never removed and so not locked')
             # The browser is given a copy of the lock, see test_spawn_inherits_fd().
             # spawn() ignores it on Windows, where the browser is in a job object
             # that kills it along with us, so it cannot outlive our lock.
             self.assertEqual(spawn.call_args.args[3], lock.fileno())
 
-        with patch.object(camoufox, 'spawn', wraps=camoufox.spawn) as spawn:
+        with patch.object(camoucat, 'spawn', wraps=camoucat.spawn) as spawn:
             self.run_browser(check)
 
     @unittest.skipIf(iswindows, 'on Windows the browser is in a job object that kills it along with us')
@@ -1309,7 +1309,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
 
         from calibre.utils.ipc.simple_worker import start_pipe_worker
 
-        p = start_pipe_worker(f'from calibre.web.automate.test_camoufox import browser_worker_main; browser_worker_main({list(self.install)!r})')
+        p = start_pipe_worker(f'from calibre.web.automate.test_camoucat import browser_worker_main; browser_worker_main({list(self.install)!r})')
         browser_pid = 0
         try:
             for line in p.stdout:
@@ -1351,7 +1351,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_navigation_and_html(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'index.html')
             self.assertEqual(await page.title(), 'Test Page')
@@ -1369,7 +1369,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
             self.assertEqual(await page.title(), 'Test Page')
             # Firefox refuses to connect to some low port numbers without
             # even trying, so use a high one that is merely closed
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await page.open('http://127.0.0.1:47913/nothing-is-listening-here', timeout=30)
 
         self.run_shared(check)
@@ -1377,20 +1377,20 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_waiting_for_elements(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'index.html')
             # #late is added by a script 300ms after the page loads
             element = await page.wait_for_selector('#late', timeout=30)
             self.assertEqual(await element.text(), 'appeared')
             self.assertEqual(await (await page.wait_for_selector('#title')).text(), 'Hello')
-            with self.assertRaises(camoufox.TimeoutExceeded):
+            with self.assertRaises(camoucat.TimeoutExceeded):
                 await page.wait_for_selector('#does-not-exist', timeout=1)
             await page.wait_for_load('domcontentloaded')
             # wait_for_element is the same wait, for an element that need only exist
             self.assertEqual(await (await page.wait_for_element('#title')).text(), 'Hello')
             self.assertEqual(await (await page.wait_for_element('#late', timeout=30)).text(), 'appeared')
-            with self.assertRaises(camoufox.TimeoutExceeded):
+            with self.assertRaises(camoucat.TimeoutExceeded):
                 await page.wait_for_element('#does-not-exist', timeout=1)
 
         self.run_shared(check)
@@ -1398,7 +1398,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_waiting_across_navigation(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'index.html')
             # A navigation destroys the world the search runs in. The wait must
@@ -1407,7 +1407,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
             navigate = asyncio.create_task(navigate_after(page, 0.5, base + 'type.html'))
             try:
                 start = time.monotonic()
-                with self.assertRaises(camoufox.TimeoutExceeded):
+                with self.assertRaises(camoucat.TimeoutExceeded):
                     await page.wait_for_element('#does-not-exist', timeout=4)
                 self.assertGreater(time.monotonic() - start, 3, 'the wait gave up when the page navigated instead of using its full timeout')
             finally:
@@ -1425,7 +1425,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_context_not_found(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'index.html')
             real = page.execution_context
@@ -1448,7 +1448,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 await navigate
             # A context that is never found is an error once the time is up
             page.contexts[page.main_frame] = 'id-no-such-context'
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await page.evaluate('1 + 1', timeout=1)
 
         self.run_shared(check)
@@ -1456,7 +1456,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_waiting_for_load_states(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             with self.server.stall():
                 # The DOM is parsed while the image the page asks for is still
@@ -1464,7 +1464,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 await page.open(base + 'stall.html', wait='domcontentloaded', timeout=30)
                 await page.wait_for_dom_ready(timeout=30)
                 self.assertEqual(await (await page.wait_for_element('#parsed')).text(), 'parsed')
-                with self.assertRaises(camoufox.TimeoutExceeded):
+                with self.assertRaises(camoucat.TimeoutExceeded):
                     await page.wait_for_page_loaded(timeout=3)
             # Releasing the image lets the load event fire
             await page.wait_for_page_loaded(timeout=30)
@@ -1489,7 +1489,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_dom_modification(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'index.html')
             self.assertEqual(await page.remove('.para'), 2)
@@ -1516,7 +1516,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_element_handles(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'index.html')
             self.assertIsNone(await page.find('#does-not-exist'))
@@ -1539,7 +1539,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
             self.assertEqual(len(await page.find_all('.para')), 2)
             await image.remove()
             self.assertIsNone(await page.find('#pic'))
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await image.attribute('id')  # the handle was disposed by remove()
 
         self.run_shared(check)
@@ -1547,7 +1547,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_resources(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'index.html')
             self.assertEqual(page.resource_urls(r'\.svg$'), (base + 'pic.svg',))
@@ -1557,7 +1557,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
             # A URL the page never requested has to be fetched from the page
             resource = await page.get_resource(base + 'second.html')
             self.assertIn('Second', resource.data.decode('utf-8'))
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await page.get_resource(base + 'does-not-exist.png')
             self.assertTrue((await page.screenshot()).startswith(b'\x89PNG\r\n\x1a\n'))
 
@@ -1566,7 +1566,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_tabs(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             first = browser.page
             await first.open(base + 'second.html')
             second = await browser.new_page(base + 'index.html')
@@ -1576,7 +1576,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
             self.assertEqual(await first.title(), 'Second')
             await second.close()
             self.assertEqual(len(browser.open_pages), 1)
-            with self.assertRaises(camoufox.BrowserClosedError):
+            with self.assertRaises(camoucat.BrowserClosedError):
                 await second.title()
 
         self.run_shared(check)
@@ -1584,7 +1584,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_new_page_not_answered(self) -> None:
         "A Browser.newPage that is not answered in time is asked again, and whichever of the tabs created is not used is closed"
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             connection = browser.connection
             real_request = connection.request
             replies: list[asyncio.Future[dict[str, Any]]] = []
@@ -1603,7 +1603,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 # long enough for the real browser to answer, even on slow CI
                 # machines, where newPage can take longer than the short
                 # timeout, making every retry time out as well.
-                camoufox.NEW_PAGE_ATTEMPT_TIMEOUT = 30
+                camoucat.NEW_PAGE_ATTEMPT_TIMEOUT = 30
                 loop = asyncio.get_running_loop()
                 late: asyncio.Future[dict[str, Any]] = loop.create_future()
                 reply.add_done_callback(lambda f: loop.call_later(1, late.set_result, f.result()))
@@ -1611,7 +1611,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 return message_id, late
 
             before = set(browser.open_pages)
-            with patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.5), patch.object(connection, 'request', request):
+            with patch.object(camoucat, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.5), patch.object(connection, 'request', request):
                 page = await browser.new_page(timeout=30)
             self.assertGreaterEqual(len(replies), 2)
             # Every attempt that was given up on is answered eventually, after
@@ -1630,13 +1630,13 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_new_page_never_ready(self) -> None:
         "A new tab that never becomes ready is closed and another one asked for"
 
-        async def check(browser: camoufox.Browser) -> None:
-            handle_event = camoufox.Page.handle_event
-            wait_until_ready = camoufox.Page.wait_until_ready
+        async def check(browser: camoucat.Browser) -> None:
+            handle_event = camoucat.Page.handle_event
+            wait_until_ready = camoucat.Page.wait_until_ready
             before = set(browser.open_pages)
-            dropped: list[camoufox.Page] = []
+            dropped: list[camoucat.Page] = []
 
-            def is_dropped(page: camoufox.Page) -> bool:
+            def is_dropped(page: camoucat.Page) -> bool:
                 # The first new tab, which is either sent Page.ready or waited
                 # on first, depending on whether Page.ready arrives before
                 # Browser.newPage is answered
@@ -1644,12 +1644,12 @@ class TestCamoufoxBrowser(unittest.TestCase):
                     dropped.append(page)
                 return bool(dropped) and dropped[0] is page
 
-            def drop_first_ready(page: camoufox.Page, method: str, params: dict[str, Any]) -> None:
+            def drop_first_ready(page: camoucat.Page, method: str, params: dict[str, Any]) -> None:
                 if method == 'Page.ready' and is_dropped(page):
                     return
                 handle_event(page, method, params)
 
-            def wait_briefly_for_first(page: camoufox.Page, timeout: float = camoufox.DEFAULT_TIMEOUT) -> Awaitable[None]:
+            def wait_briefly_for_first(page: camoucat.Page, timeout: float = camoucat.DEFAULT_TIMEOUT) -> Awaitable[None]:
                 # Only the wait for the tab that never becomes ready is short,
                 # asking for tabs and waiting for the others to attach and
                 # become ready is given long enough even on slow CI machines,
@@ -1658,9 +1658,9 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 return wait_until_ready(page, min(timeout, 0.5) if is_dropped(page) else timeout)
 
             with (
-                patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 30),
-                patch.object(camoufox.Page, 'handle_event', drop_first_ready),
-                patch.object(camoufox.Page, 'wait_until_ready', wait_briefly_for_first),
+                patch.object(camoucat, 'NEW_PAGE_ATTEMPT_TIMEOUT', 30),
+                patch.object(camoucat.Page, 'handle_event', drop_first_ready),
+                patch.object(camoucat.Page, 'wait_until_ready', wait_briefly_for_first),
             ):
                 page = await browser.new_page(timeout=60)
             self.assertEqual(len(dropped), 1)
@@ -1677,14 +1677,14 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_new_page_slow_to_be_ready(self) -> None:
         "A new tab slower to become ready than an attempt allows is still used, rather than given up on"
 
-        async def check(browser: camoufox.Browser) -> None:
-            handle_event = camoufox.Page.handle_event
+        async def check(browser: camoucat.Browser) -> None:
+            handle_event = camoucat.Page.handle_event
             loop = asyncio.get_running_loop()
             before = set(browser.open_pages)
             connection = browser.connection
             real_request = connection.request
             replies: list[asyncio.Future[dict[str, Any]]] = []
-            held: list[tuple[camoufox.Page, str, dict[str, Any]]] = []
+            held: list[tuple[camoucat.Page, str, dict[str, Any]]] = []
 
             def first_target() -> str:
                 # The first tab becomes ready only once another has been
@@ -1702,7 +1702,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                         held.remove(item)
                         loop.call_soon(handle_event, *item)
 
-            def delay_ready(page: camoufox.Page, method: str, params: dict[str, Any]) -> None:
+            def delay_ready(page: camoucat.Page, method: str, params: dict[str, Any]) -> None:
                 if method == 'Page.ready':
                     held.append((page, method, params))
                     release()
@@ -1718,8 +1718,8 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 return message_id, reply
 
             with (
-                patch.object(camoufox, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.2),
-                patch.object(camoufox.Page, 'handle_event', delay_ready),
+                patch.object(camoucat, 'NEW_PAGE_ATTEMPT_TIMEOUT', 0.2),
+                patch.object(camoucat.Page, 'handle_event', delay_ready),
                 patch.object(connection, 'request', request),
             ):
                 page = await browser.new_page(timeout=30)
@@ -1738,11 +1738,11 @@ class TestCamoufoxBrowser(unittest.TestCase):
         self.run_shared(check)
 
     def test_javascript_errors(self) -> None:
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
-            with self.assertRaises(camoufox.JavaScriptError):
+            with self.assertRaises(camoucat.JavaScriptError):
                 await page.evaluate('throw new Error("boom")')
-            with self.assertRaises(camoufox.JavaScriptError):
+            with self.assertRaises(camoucat.JavaScriptError):
                 await page.call('() => { undefined.x; }')
             # The page must still be usable afterwards
             self.assertEqual(await page.evaluate('1 + 1'), 2)
@@ -1753,7 +1753,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_cookies(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             await browser.page.open(base + 'index.html')
             await browser.set_cookies([{'name': 'cal', 'value': 'ibre', 'url': base}])
             self.assertEqual([c['value'] for c in await browser.cookies() if c['name'] == 'cal'], ['ibre'])
@@ -1766,7 +1766,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_mouse_clicking(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'click.html')
             await page.call(RECORDER_JS)
@@ -1839,16 +1839,16 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_mouse_errors(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'click.html')
             await page.call(RECORDER_JS)
             hidden = await page.find('#hidden')
             assert hidden is not None
             # An element with no visible area cannot be clicked
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await hidden.click()
-            with self.assertRaises(camoufox.TimeoutExceeded):
+            with self.assertRaises(camoucat.TimeoutExceeded):
                 await page.click('#hidden', timeout=1)
             with self.assertRaises(ValueError):
                 await page.click('#btn', button='sideways')
@@ -1877,16 +1877,16 @@ class TestCamoufoxBrowser(unittest.TestCase):
             await page.mouse.move(width - 1, height - 1)
             moves = await page.evaluate('window.__moves')
             self.assertTrue(moves)
-            margin = camoufox.VIEWPORT_MARGIN
+            margin = camoucat.VIEWPORT_MARGIN
             for x, y in moves:
                 inside = margin <= x < width - margin and margin <= y < height - margin
                 self.assertTrue(inside, f'the cursor reached ({x}, {y}), too close to the edge of the {width}x{height} viewport')
-            self.assertEqual(page.mouse.position, camoufox.clamp_to_viewport(width - 1, height - 1, width, height))
+            self.assertEqual(page.mouse.position, camoucat.clamp_to_viewport(width - 1, height - 1, width, height))
 
         self.run_shared(check)
 
     @contextlib.contextmanager
-    def answers_lost(self, page: camoufox.Page, *methods: str) -> Iterator[None]:
+    def answers_lost(self, page: camoucat.Page, *methods: str) -> Iterator[None]:
         """Have the browser's answer to the next command sent with each of
         methods, in order, never arrive, while the command itself still
         reaches the browser. Waiting for input events is cut short, so that
@@ -1894,29 +1894,29 @@ class TestCamoufoxBrowser(unittest.TestCase):
         lost = list(methods)
         send = page.send
 
-        async def send_losing_answer(method: str, params: Mapping[str, Any] | None = None, timeout: float = camoufox.DEFAULT_TIMEOUT) -> dict[str, Any]:  # ruff: ignore[async-function-with-timeout]
+        async def send_losing_answer(method: str, params: Mapping[str, Any] | None = None, timeout: float = camoucat.DEFAULT_TIMEOUT) -> dict[str, Any]:  # ruff: ignore[async-function-with-timeout]
             if lost and lost[0] == method:
                 del lost[0]
                 await send(method, params, timeout)
                 await asyncio.sleep(timeout)
-                raise camoufox.TimeoutExceeded(f'{method} did not complete in {timeout} seconds')
+                raise camoucat.TimeoutExceeded(f'{method} did not complete in {timeout} seconds')
             return await send(method, params, timeout)
 
-        with patch.object(page, 'send', send_losing_answer), patch.object(camoufox, 'INPUT_TIMEOUT', 0.000001):
+        with patch.object(page, 'send', send_losing_answer), patch.object(camoucat, 'INPUT_TIMEOUT', 0.000001):
             yield
         self.assertFalse(lost, f'never sent: {lost}')
 
     def test_input_that_is_not_acknowledged(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'click.html')
             await page.mouse.move(60, 60)
             # An event the page never sees is never answered, so waiting for
             # one is given up on quickly and the page written off, since
             # nothing sent to it after that is dispatched either
-            with self.answers_lost(page, 'Page.dispatchMouseEvent'), self.assertRaises(camoufox.InputWedged) as ctx:
+            with self.answers_lost(page, 'Page.dispatchMouseEvent'), self.assertRaises(camoucat.InputWedged) as ctx:
                 await page.mouse.move(200, 200, human=False)
             # The failure says which half of the browser stopped answering
             self.assertIn('still runs JavaScript', str(ctx.exception))
@@ -1925,12 +1925,12 @@ class TestCamoufoxBrowser(unittest.TestCase):
             # that is not coming, without sending the browser anything at all
             sent = page.connection.message_id
             started = time.monotonic()
-            with self.assertRaises(camoufox.InputWedged):
+            with self.assertRaises(camoucat.InputWedged):
                 await page.mouse.click(10, 10)
             self.assertEqual(page.connection.message_id, sent)
-            self.assertLess(time.monotonic() - started, camoufox.INPUT_TIMEOUT)
+            self.assertLess(time.monotonic() - started, camoucat.INPUT_TIMEOUT)
             for typing in (page.keyboard.press('a'), page.keyboard.type('abc'), page.keyboard.insert_text('abc')):
-                with self.assertRaises(camoufox.InputWedged):
+                with self.assertRaises(camoucat.InputWedged):
                     await typing
             self.assertEqual(page.connection.message_id, sent)
             # while the page is still usable for everything else
@@ -1941,7 +1941,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_key_that_is_not_acknowledged(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'type.html')
             await page.fill('#text', '')
@@ -1949,11 +1949,11 @@ class TestCamoufoxBrowser(unittest.TestCase):
             # one that is answered late, as on a heavily loaded machine, is
             # given up on without writing the page off
             with self.answers_lost(page, 'Page.dispatchKeyEvent', 'Page.insertText'):
-                with self.assertRaises(camoufox.InputLost) as ctx:
+                with self.assertRaises(camoucat.InputLost) as ctx:
                     await page.keyboard.press('x')
-                with self.assertRaises(camoufox.InputLost):
+                with self.assertRaises(camoucat.InputLost):
                     await page.keyboard.insert_text('y')
-            self.assertNotIsInstance(ctx.exception, camoufox.InputWedged)
+            self.assertNotIsInstance(ctx.exception, camoucat.InputWedged)
             self.assertIn('still runs JavaScript', str(ctx.exception))
             self.assertFalse(page.input_wedged)
             self.assertFalse(page.keyboard.pressed, 'a key the page may never have seen released is still held down')
@@ -1992,7 +1992,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_clicking_with_humanize(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             # The browser is never asked to generate cursor paths itself, the
             # option only says how long one of ours may take
@@ -2031,7 +2031,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                 self.assertEqual([e['type'] for e in await page.evaluate('window.__events')], ['mousedown', 'mouseup', 'click'])
                 # The movement kept to the budget, with the click itself, the
                 # round trips it took and the pauses of a human hand on top of it
-                allowed = TEST_MAX_MOVE_TIME + (camoufox.MAX_MOVE_STEPS + 8) * per_event + 4
+                allowed = TEST_MAX_MOVE_TIME + (camoucat.MAX_MOVE_STEPS + 8) * per_event + 4
                 attempts.append((elapsed, allowed))
                 if elapsed < allowed:
                     break
@@ -2043,7 +2043,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_typing(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'type.html')
             await page.call(KEY_RECORDER_JS)
@@ -2075,7 +2075,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
 
             # A chord, and a key pressed more than once
             await page.evaluate('window.__reset()')
-            await page.press('#text', camoufox.SELECT_ALL_CHORD)
+            await page.press('#text', camoucat.SELECT_ALL_CHORD)
             pressed = [e for e in await page.evaluate('window.__keys') if e['type'] == 'keydown']
             self.assertEqual([e['key'] for e in pressed], [*SELECT_ALL_MODIFIERS, SELECT_ALL_KEY])
             self.assertTrue(pressed[-1][SELECT_ALL_FLAG])
@@ -2128,7 +2128,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
                     await down(key, repeat=True)
 
             with patch.object(keyboard, 'down', down_always_repeating):
-                with self.assertRaisesRegex(camoufox.Error, 'with keys repeated every time'):
+                with self.assertRaisesRegex(camoucat.Error, 'with keys repeated every time'):
                     await page.fill('#rich', 'edited', click=False)
 
             # Mistakes are corrected as they are made, so the text still ends
@@ -2136,7 +2136,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
             # a fixed length rather than ones that scale with the typing speed,
             # so they are shortened here: what this checks is that the
             # correction happens, not how long a hand takes to make it.
-            with patch.object(camoufox, 'MISTAKE_NOTICE', (0.01, 0.02)), patch.object(camoufox, 'MISTAKE_REPAIR', (0.01, 0.02)):
+            with patch.object(camoucat, 'MISTAKE_NOTICE', (0.01, 0.02)), patch.object(camoucat, 'MISTAKE_REPAIR', (0.01, 0.02)):
                 await page.fill('#text', 'corrected', mistakes=1.0)
             self.assertEqual(await page.evaluate('document.getElementById("text").value'), 'corrected')
 
@@ -2153,8 +2153,8 @@ class TestCamoufoxBrowser(unittest.TestCase):
                         await down(key, repeat=True)
 
             with (
-                patch.object(camoufox, 'MISTAKE_NOTICE', (0.01, 0.02)),
-                patch.object(camoufox, 'MISTAKE_REPAIR', (0.01, 0.02)),
+                patch.object(camoucat, 'MISTAKE_NOTICE', (0.01, 0.02)),
+                patch.object(camoucat, 'MISTAKE_REPAIR', (0.01, 0.02)),
                 patch.object(keyboard, 'down', down_repeating_backspace),
             ):
                 await page.fill('#text', 'corrected', mistakes=1.0)
@@ -2169,23 +2169,23 @@ class TestCamoufoxBrowser(unittest.TestCase):
             dropped: list[str] = []
 
             async def press_dropping_modifier(key: str, *, delay: float | None = None, count: int = 1) -> None:
-                if key == camoufox.SELECT_ALL_CHORD and not dropped:
+                if key == camoucat.SELECT_ALL_CHORD and not dropped:
                     dropped.append(key)
                     key = SELECT_ALL_KEY
                 await press(key, delay=delay, count=count)
 
             with patch.object(keyboard, 'press', press_dropping_modifier):
                 await page.fill('#text', 'replaced')
-            self.assertEqual(dropped, [camoufox.SELECT_ALL_CHORD])
+            self.assertEqual(dropped, [camoucat.SELECT_ALL_CHORD])
             self.assertEqual(await page.evaluate('document.getElementById("text").value'), 'replaced')
 
             # and one that never selects anything fails rather than leaving the
             # old text in front of the new
             async def press_always_dropping_modifier(key: str, *, delay: float | None = None, count: int = 1) -> None:
-                await press(SELECT_ALL_KEY if key == camoufox.SELECT_ALL_CHORD else key, delay=delay, count=count)
+                await press(SELECT_ALL_KEY if key == camoucat.SELECT_ALL_CHORD else key, delay=delay, count=count)
 
             with patch.object(keyboard, 'press', press_always_dropping_modifier):
-                with self.assertRaisesRegex(camoufox.Error, 'did not select everything'):
+                with self.assertRaisesRegex(camoucat.Error, 'did not select everything'):
                     await page.fill('#text', 'never')
 
         # How long keys and mouse buttons are held down and the pauses around
@@ -2195,18 +2195,18 @@ class TestCamoufoxBrowser(unittest.TestCase):
         # order, and the gaps between keystrokes, which come from the typing
         # speed instead.
         with (
-            patch.object(camoufox, 'CLICK_DWELL', (0.005, 0.015)),
-            patch.object(camoufox, 'KEY_DWELL', (0.005, 0.015)),
-            patch.object(camoufox, 'KEY_REPEAT_INTERVAL', (0.01, 0.02)),
-            patch.object(camoufox, 'SHIFT_LEAD', (0.005, 0.015)),
-            patch.object(camoufox, 'SHIFT_TRAIL', (0.005, 0.01)),
+            patch.object(camoucat, 'CLICK_DWELL', (0.005, 0.015)),
+            patch.object(camoucat, 'KEY_DWELL', (0.005, 0.015)),
+            patch.object(camoucat, 'KEY_REPEAT_INTERVAL', (0.01, 0.02)),
+            patch.object(camoucat, 'SHIFT_LEAD', (0.005, 0.015)),
+            patch.object(camoucat, 'SHIFT_TRAIL', (0.005, 0.01)),
         ):
             self.run_shared(check)
 
     def test_typing_text_that_is_not_on_the_keyboard(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             await page.open(base + 'type.html')
             await page.call(KEY_RECORDER_JS)
@@ -2233,18 +2233,18 @@ class TestCamoufoxBrowser(unittest.TestCase):
             # Text can only be inserted into something that can hold it, and
             # inserting it into anything else silently does nothing, so it fails
             await page.evaluate('document.activeElement.blur()')
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await page.keyboard.insert_text('你好')
             # Keystrokes are thrown away by a page with nothing editable
             # focused too, so typing into one is reported rather than lost
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await page.keyboard.type('abc')
             readonly = await page.find('#ro')
             assert readonly is not None
             await readonly.focus()
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await page.keyboard.insert_text('你好')
-            with self.assertRaises(camoufox.Error):
+            with self.assertRaises(camoucat.Error):
                 await page.type('#ro', '你好', click=False)
             # while a field that can hold it takes it without any key events
             await page.evaluate('window.__reset()')
@@ -2257,7 +2257,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
     def test_typing_speed(self) -> None:
         base = self.server.base
 
-        async def check(browser: camoufox.Browser) -> None:
+        async def check(browser: camoucat.Browser) -> None:
             page = browser.page
             self.assertEqual(browser.typing_wpm, TEST_TYPING_WPM)
             await page.open(base + 'type.html')
@@ -2275,7 +2275,7 @@ class TestCamoufoxBrowser(unittest.TestCase):
             started = time.monotonic()
             await page.fill('#text', text, wpm=TEST_TYPING_WPM)
             self.assertEqual(await page.evaluate('document.getElementById("text").value'), text)
-            expected = 60.0 * len(text) / (TEST_TYPING_WPM * camoufox.CHARS_PER_WORD)
+            expected = 60.0 * len(text) / (TEST_TYPING_WPM * camoucat.CHARS_PER_WORD)
             self.assertLess(time.monotonic() - started, expected + len(text) * per_key + 8)
 
         self.run_shared(check)
@@ -2284,13 +2284,13 @@ class TestCamoufoxBrowser(unittest.TestCase):
 def find_tests() -> unittest.TestSuite:
     ans = unittest.TestSuite()
     for cls in (
-        TestCamoufoxConfig,
-        TestCamoufoxTransport,
-        TestCamoufoxFonts,
-        TestCamoufoxMouse,
-        TestCamoufoxKeyboard,
-        TestCamoufoxInstall,
-        TestCamoufoxBrowser,
+        TestCamoucatConfig,
+        TestCamoucatTransport,
+        TestCamoucatFonts,
+        TestCamoucatMouse,
+        TestCamoucatKeyboard,
+        TestCamoucatInstall,
+        TestCamoucatBrowser,
     ):
         ans.addTest(unittest.defaultTestLoader.loadTestsFromTestCase(cls))
     return ans

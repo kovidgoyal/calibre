@@ -44,9 +44,9 @@ if TYPE_CHECKING:
 
 
 is_ci = os.environ.get('CI', '').lower() == 'true'
-# There is no Windows ARM64 build of the Camoufox browser, the x86_64 build
+# There is no Windows ARM64 build of the Camoucat browser, the x86_64 build
 # runs under emulation and the tests using it are too flaky on CI
-skip_camoufox_tests = is_ci and iswindows and platform.machine().lower() == 'arm64'
+skip_camoucat_tests = is_ci and iswindows and platform.machine().lower() == 'arm64'
 
 # Below this many tests, skip worker processes and run in-process instead.
 _PARALLEL_MIN = 32
@@ -895,8 +895,8 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.web.automate.test_download_deps import find_tests
 
         a(find_tests())
-        if not skip_camoufox_tests:
-            from calibre.web.automate.test_camoufox import find_tests
+        if not skip_camoucat_tests:
+            from calibre.web.automate.test_camoucat import find_tests
 
             a(find_tests())
             from calibre.web.automate.test_recipes import find_tests

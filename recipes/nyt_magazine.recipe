@@ -10,7 +10,7 @@ class NytMag(BasicNewsRecipe):
     title = 'NYT Magazine'
     __author__ = 'unkn0wn'
     description = (
-        'The latest from The New York Times Magazine. Uses the camoufox browser, which is downloaded'
+        'The latest from The New York Times Magazine. Uses the Camoucat browser, which is downloaded'
         ' on first use, as nytimes.com blocks every lighter way of fetching its pages.'
     )
     oldest_article = 30  # days

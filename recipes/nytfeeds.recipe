@@ -11,7 +11,7 @@ class NytFeeds(BasicNewsRecipe):
     description = (
         'The New York Times is dedicated to helping people understand the world through '
         'on-the-ground, expert and deeply reported independent journalism. Feeds based recipe. '
-        'Uses the camoufox browser, which is downloaded on first use, as nytimes.com blocks '
+        'Uses the Camoucat browser, which is downloaded on first use, as nytimes.com blocks '
         'every lighter way of fetching its pages.'
     )
     oldest_article = 1

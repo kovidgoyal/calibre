@@ -2,13 +2,13 @@
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
 """
-Fetch news for calibre recipes using the Camoufox browser.
+Fetch news for calibre recipes using the Camoucat browser.
 
 Recipes download articles on a pool of threads, so this module is split in two
 halves. The client half runs in the process the recipe runs in and presents
 :class:`Browser`, which looks enough like a mechanize browser to be used as
 ``BasicNewsRecipe.browser``. The server half runs in a worker process, where a
-single Camoufox instance is launched, warmed up by visiting a few commonly
+single Camoucat instance is launched, warmed up by visiting a few commonly
 browsed sites, and then driven by an asyncio event loop. The two halves talk
 over the socket based protocol in :mod:`calibre.web.automate.worker`, which
 blocks the calling thread for the duration of a request and handles any number
@@ -39,7 +39,7 @@ from urllib.error import URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request
 
-from calibre.web.automate.camoufox import DEFAULT_TIMEOUT, Error, InputWedged, Page, TimeoutExceeded, debug
+from calibre.web.automate.camoucat import DEFAULT_TIMEOUT, Error, InputWedged, Page, TimeoutExceeded, debug
 from calibre.web.automate.download_deps import Install
 from calibre.web.automate.worker import make_request, start_worker
 
@@ -233,7 +233,7 @@ class State:
                     break
                 if session is keep or session.busy:
                     continue
-                debug(f'Closing the idle camoufox tab of session {session.session_id} to stay within {self.max_tabs} tabs')
+                debug(f'Closing the idle camoucat tab of session {session.session_id} to stay within {self.max_tabs} tabs')
                 await session.close()
                 live.remove(session)
 
@@ -541,7 +541,7 @@ async def setup_browser(input_data: Mapping[str, Any]) -> None:
     warmup = None
     if input_data.get('warmup', True):
         warmup = Warmup(excluded_domains=input_data.get('warmup_excluded_domains') or ())
-        debug(f'Warming up camoufox on: {", ".join(warmup.urls)}')
+        debug(f'Warming up camoucat on: {", ".join(warmup.urls)}')
     install = None
     if (install_data := input_data.get('install')) is not None:
         install = Install(*install_data)
@@ -557,7 +557,7 @@ async def setup_browser(input_data: Mapping[str, Any]) -> None:
     )
     started = time.monotonic()
     await browser.launch()
-    debug(f'Camoufox ready in {time.monotonic() - started:.1f} seconds')
+    debug(f'Camoucat ready in {time.monotonic() - started:.1f} seconds')
     state = State(browser, int(input_data.get('max_tabs') or DEFAULT_MAX_TABS))
 
 
@@ -582,7 +582,7 @@ async def handle_request(input_data: Mapping[str, Any], request: Mapping[str, An
             return await state.browser.cookies()
         case 'user_agent':
             return await state.browser.user_agent()
-    raise KeyError(f'Unknown action for the camoufox recipe worker: {action}')
+    raise KeyError(f'Unknown action for the camoucat recipe worker: {action}')
 
 
 def finalize(input_data: Mapping[str, Any]) -> None:
@@ -683,7 +683,7 @@ class Worker:
     def ensure_started(self) -> str:
         with self.lock:
             if self.shutting_down:
-                raise URLError('The camoufox browser has been shut down')
+                raise URLError('The camoucat browser has been shut down')
             if not self.path:
                 self.path, self.close_worker = start_worker(
                     f'{WORKER_MODULE}:handle_request',
@@ -700,7 +700,7 @@ class Worker:
         path = self.ensure_started()
         response = make_request(path, payload)
         if response.exception:
-            raise URLError(f'The camoufox browser failed: {response.exception}')
+            raise URLError(f'The camoucat browser failed: {response.exception}')
         return response.response
 
     def shutdown(self) -> None:
@@ -732,7 +732,7 @@ def shutdown_worker(ref: weakref.ReferenceType[Worker]) -> None:
 
 
 class Browser:
-    """A mechanize workalike backed by Camoufox, for ``BasicNewsRecipe.browser``.
+    """A mechanize workalike backed by Camoucat, for ``BasicNewsRecipe.browser``.
 
     :param user_agent: ignored, see :meth:`set_user_agent`
     :param headers: headers to send with every request
@@ -795,12 +795,12 @@ class Browser:
             # Saying so rather than quietly ignoring it, because a recipe that
             # sets one is usually trying to work around bot detection, which is
             # the very thing this browser is for
-            debug(f'Ignoring the requested user agent {user_agent!r}, camoufox uses one that matches the rest of its fingerprint')
+            debug(f'Ignoring the requested user agent {user_agent!r}, camoucat uses one that matches the rest of its fingerprint')
         if start_worker:
             self.worker.ensure_started()
 
     def clone_browser(self) -> Browser:
-        """A browser sharing this one's Camoufox instance but with a tab of its own.
+        """A browser sharing this one's Camoucat instance but with a tab of its own.
 
         Recipes clone once per article, on the thread that downloads it, so
         this is what gives every download thread a tab to itself.
@@ -946,13 +946,13 @@ class Browser:
     def set_user_agent(self, val: str = '') -> None:
         """Does nothing, and says so.
 
-        Camoufox reports a user agent that matches the rest of the fingerprint
+        Camoucat reports a user agent that matches the rest of the fingerprint
         it presents, down to the platform and the list of fonts. Replacing just
         that one string is exactly the inconsistency bot detection looks for,
         so the request is refused rather than honoured badly.
         """
         if val:
-            debug(f'Refusing to set the user agent to {val!r}, camoufox uses one that matches the rest of its fingerprint')
+            debug(f'Refusing to set the user agent to {val!r}, camoucat uses one that matches the rest of its fingerprint')
 
     def user_agent(self) -> str:
         return str(self.worker.request({'action': 'user_agent', 'session': self.session_id}) or '')

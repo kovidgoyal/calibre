@@ -17,7 +17,7 @@ A recipe opts in from its ``get_browser()``::
     from calibre.web.automate.bot_check import retry_bot_checks
 
     class MyRecipe(BasicNewsRecipe):
-        browser_type = 'camoufox'
+        browser_type = 'camoucat'
 
         def get_browser(self, *args, **kwargs):
             return retry_bot_checks(BasicNewsRecipe.get_browser(self, *args, **kwargs))

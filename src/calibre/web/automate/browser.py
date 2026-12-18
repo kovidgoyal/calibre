@@ -7,8 +7,8 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from calibre.web.automate.camoufox import Browser as CamoufoxBrowser
-from calibre.web.automate.camoufox import Error, Page, debug, remove_profile_dir
+from calibre.web.automate.camoucat import Browser as CamoucatBrowser
+from calibre.web.automate.camoucat import Error, Page, debug, remove_profile_dir
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -121,7 +121,7 @@ class Warmup:
             await page.evaluate(f'window.scrollBy({{top: {random.randint(200, 900)}, behavior: "smooth"}})')
         await asyncio.sleep(random.uniform(MIN_DWELL_TIME, MAX_DWELL_TIME))
 
-    async def __call__(self, br: CamoufoxBrowser) -> None:
+    async def __call__(self, br: CamoucatBrowser) -> None:
         """Visit every URL in turn, in a tab that is discarded afterwards.
 
         A site that is down, slow or blocking us is not worth failing the
@@ -140,10 +140,10 @@ class Warmup:
             await page.close()
 
 
-class Browser(CamoufoxBrowser):
-    """A camoufox browser that warms itself up before it is used for anything.
+class Browser(CamoucatBrowser):
+    """A camoucat browser that warms itself up before it is used for anything.
 
-    Any other keyword argument is passed through to :class:`camoufox.Browser`.
+    Any other keyword argument is passed through to :class:`camoucat.Browser`.
     """
 
     def __init__(self, headless: bool = True, warmup: Warmup | None = None, **kw: Any) -> None:  # ruff: ignore[any-type]
@@ -156,13 +156,13 @@ class Browser(CamoufoxBrowser):
             await self.warmup(self)
 
 
-def close_browser_from_loop(browser: CamoufoxBrowser) -> None:
+def close_browser_from_loop(browser: CamoucatBrowser) -> None:
     """Shut browser down without awaiting anything.
 
     For the finalizers of the worker processes, which are called from inside
     the worker's event loop, so cannot await anything. They do not need to:
     closing the browser is blocking work from beginning to end, which is why
-    :meth:`camoufox.Browser.close` farms it out to a thread. Skipping it would
+    :meth:`camoucat.Browser.close` farms it out to a thread. Skipping it would
     leave the browser process running once its parent exits.
     """
     process, browser.process = browser.process, None

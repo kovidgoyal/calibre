@@ -20,7 +20,7 @@ class Reuters(BasicNewsRecipe):
         'Reuters, the news and media division of Thomson Reuters, is the world’s largest multimedia news provider, '
         'reaching billions of people worldwide every day. Reuters provides business, financial, national and international '
         'news to professionals via desktop terminals, the world’s media organizations, industry events and directly to consumers. '
-        'Uses the camoufox browser, which is downloaded on first use, as reuters.com blocks every lighter way of fetching its pages.'
+        'Uses the Camoucat browser, which is downloaded on first use, as reuters.com blocks every lighter way of fetching its pages.'
     )
     masthead_url = 'https://upload.wikimedia.org/wikipedia/commons/9/9e/Reuters_logo_2024.svg'
     cover_url = 'https://yt3.googleusercontent.com/ytc/AIdro_mk43b9eQwN15ZBDyMPDaElxvw4V-oUS9XDUvVnYB3gA9yA=s1024'

@@ -60,7 +60,7 @@ dependencies = [
 
     "apify_fingerprint_datapoints == 0.16.0",  # needed for browserforge
 	"click == 8.5.1",  # needed for browserforge
-	"browserforge == 1.2.4",  # needed for camoufox
+	"browserforge == 1.2.4",  # needed for camoucat
 ]
 
 [project.urls]
@@ -294,7 +294,7 @@ ignore = [
 "stubs/*" = ['any-type']
 # These modules wrap a browser, whose operations can all block indefinitely on
 # the network, so every one of them takes an explicit timeout
-"src/calibre/web/automate/{camoufox,recipes}.py" = ['async-function-with-timeout']
+"src/calibre/web/automate/{camoucat,recipes}.py" = ['async-function-with-timeout']
 
 [tool.ruff.lint.isort]
 detect-same-package = true

@@ -273,7 +273,7 @@ class RecursiveFetcher:
         :param as_document: True when url is a page in its own right rather
             than an image or stylesheet belonging to the page last fetched.
             Only browsers that advertise ``accepts_as_document`` are told,
-            since only they can do anything with the distinction. The camoufox
+            since only they can do anything with the distinction. The camoucat
             browser uses it to decide between navigating to the URL, so that
             the site's scripts run, and taking the bytes out of the tab that
             has already loaded them.

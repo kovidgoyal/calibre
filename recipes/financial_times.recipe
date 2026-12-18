@@ -16,7 +16,7 @@ class ft(BasicNewsRecipe):
     __author__ = 'Kovid Goyal, unkn0wn'
     description = (
         'The Financial Times is one of the world’s leading news organisations, recognised internationally for its authority,'
-        ' integrity and accuracy. Uses the camoufox browser, which is downloaded on first use, as ft.com blocks every lighter'
+        ' integrity and accuracy. Uses the Camoucat browser, which is downloaded on first use, as ft.com blocks every lighter'
         ' way of fetching its pages.'
     )
     oldest_article = 1.15

@@ -79,13 +79,13 @@ class TheAtlantic(BasicNewsRecipe):
         title = 'TheAtlantic.com'
         description = (
             'News and editorial about politics, culture, entertainment, tech, etc. Contains many articles not seen in The Atlantic magazine.'
-            ' Uses the camoufox browser, which is downloaded on first use, as theatlantic.com blocks every lighter way of fetching its pages.'
+            ' Uses the Camoucat browser, which is downloaded on first use, as theatlantic.com blocks every lighter way of fetching its pages.'
         )
     else:
         title = 'The Atlantic'
         description = (
             'Current affairs and politics focussed on the US.'
-            ' Uses the camoufox browser, which is downloaded on first use, as theatlantic.com blocks every lighter way of fetching its pages.'
+            ' Uses the Camoucat browser, which is downloaded on first use, as theatlantic.com blocks every lighter way of fetching its pages.'
         )
         INDEX = 'https://www.theatlantic.com/magazine/'
 

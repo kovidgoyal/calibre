@@ -89,12 +89,14 @@ def is_worker_alive(workers: Iterable[Worker]) -> bool:
 # Sources that download using the shared browser can take much longer than the
 # wait after the first result, since the first download of a session waits for
 # the browser to launch and warm up, so they get this long instead
-CAMOUFOX_WAIT_AFTER_FIRST_RESULT = 120  # seconds
+CAMOUCAT_WAIT_AFTER_FIRST_RESULT = 120  # seconds
 
 
 def wait_after_first_result(plugin: Source, wait_time: float) -> float:
-    if getattr(plugin, 'uses_camoufox_worker', False):
-        return max(wait_time, CAMOUFOX_WAIT_AFTER_FIRST_RESULT)
+    from calibre.web.automate import uses_camoucat_worker
+
+    if uses_camoucat_worker(plugin):
+        return max(wait_time, CAMOUCAT_WAIT_AFTER_FIRST_RESULT)
     return wait_time
 
 

@@ -15,7 +15,7 @@ class AssociatedPress(BasicNewsRecipe):
     description = (
         'Read the latest headlines, breaking news, and videos at APNews.com, the definitive '
         'source for independent journalism from every corner of the globe. Articles from Front Page.'
-        ' Uses the camoufox browser, which is downloaded on first use, as apnews.com blocks every lighter way of fetching its pages.'
+        ' Uses the Camoucat browser, which is downloaded on first use, as apnews.com blocks every lighter way of fetching its pages.'
     )
     __author__ = 'unkn0wn'
     language = 'en'

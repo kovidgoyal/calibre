@@ -50,9 +50,9 @@ class FetchNewsAction(InterfaceAction):
         self.scheduler.delete_old_news.connect(self.gui.library_view.model().delete_books_by_id, type=Qt.ConnectionType.QueuedConnection)
 
     def download_custom_recipe(self, title: str, urn: str) -> None:
-        from calibre.gui2.dialogs.scheduler import confirm_camoufox_download
+        from calibre.gui2.dialogs.scheduler import confirm_camoucat_download
 
-        if not confirm_camoufox_download(self.scheduler.recipe_model, (urn,)):
+        if not confirm_camoucat_download(self.scheduler.recipe_model, (urn,)):
             return
         arg: RecipeFetchArg = {'title': title, 'urn': urn, 'username': None, 'password': None}
         func, args, desc, fmt, temp_files = fetch_scheduled_recipe(arg)

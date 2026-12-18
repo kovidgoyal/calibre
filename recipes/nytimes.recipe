@@ -96,14 +96,14 @@ class NewYorkTimes(BasicNewsRecipe):
         title = 'The New York Times (Web)'
         description = (
             'New York Times (Web). You can edit the recipe to remove sections you are not interested in. '
-            'Use advanced menu to make changes to fetch Todays Paper. Uses the camoufox browser, which is '
+            'Use advanced menu to make changes to fetch Todays Paper. Uses the Camoucat browser, which is '
             'downloaded on first use, as nytimes.com blocks every lighter way of fetching its pages.'
         )
     else:
         title = 'The New York Times'
         description = (
             'New York Times. Todays Paper Use advanced menu to make changes to fetch Web Edition. Uses the '
-            'camoufox browser, which is downloaded on first use, as nytimes.com blocks every lighter way of '
+            'Camoucat browser, which is downloaded on first use, as nytimes.com blocks every lighter way of '
             'fetching its pages.'
         )
     encoding = 'utf-8'

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
-# Tests for the code that drives the camoufox browser for metadata downloads.
-# None of them use a real browser: Camoufox itself is tested in test_camoufox,
+# Tests for the code that drives the camoucat browser for metadata downloads.
+# None of them use a real browser: Camoucat itself is tested in test_camoucat,
 # what is tested here is what is built on top of it, using a fake browser that
 # records what is done with it.
 
@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import quote_plus, urljoin
 
 from calibre.web.automate import download_deps, metadata
-from calibre.web.automate.camoufox import Browser, Error, Event
+from calibre.web.automate.camoucat import Browser, Error, Event
 from calibre.web.automate.metadata import (
     ENV_VAR,
     FIND_LINK_JS,
@@ -940,7 +940,7 @@ class TestWorkerProcess(unittest.TestCase):
                 # The traceback of where BrowserUnavailable was raised is noise
                 with self.assertRaises(BrowserFailed) as cm:
                     run_in_browser('recorder', 'unavailable', {})
-                self.assertEqual(str(cm.exception), 'The camoufox metadata worker failed: not today\n\nthe details')
+                self.assertEqual(str(cm.exception), 'The camoucat metadata worker failed: not today\n\nthe details')
         finally:
             close()
         with patch.dict(os.environ, {ENV_VAR: metadata.path_to_env(path)}), self.assertRaisesRegex(BrowserFailed, 'connect'):
@@ -997,7 +997,7 @@ class TestWorkerProcess(unittest.TestCase):
 
     def test_metadata_env_for_jobs(self) -> None:
         plugin = MagicMock()
-        plugin.uses_camoufox_worker = False
+        plugin.uses_camoucat_worker = plugin.uses_camoufox_worker = False
         plugin.is_configured.return_value = True
         worker = SessionWorker()
 
@@ -1008,11 +1008,39 @@ class TestWorkerProcess(unittest.TestCase):
             with patch.object(worker, 'launch_in_background', side_effect=launch) as launcher:
                 self.assertEqual(metadata.env_for_metadata_jobs(), {})
                 launcher.assert_not_called()
+                # The name from before the browser was renamed from camoufox
                 plugin.uses_camoufox_worker = True
                 self.assertEqual(metadata.env_for_metadata_jobs(), {ENV_VAR: 'the-path'})
                 launcher.assert_called_once()
+                plugin.uses_camoucat_worker, plugin.uses_camoufox_worker = True, False
+                self.assertEqual(metadata.env_for_metadata_jobs(), {ENV_VAR: 'the-path'})
+
             with patch.object(worker, 'launch_in_background', side_effect=OSError('no workers today')), patch('sys.stderr'):
                 self.assertEqual(metadata.env_for_metadata_jobs(), {})
+
+    def test_metadata_uses_camoucat_worker(self) -> None:
+        from calibre.web.automate import uses_camoucat_worker
+
+        class Base:
+            uses_camoucat_worker = False
+
+        class Legacy(Base):
+            uses_camoufox_worker = True
+
+        class Both(Base):
+            uses_camoucat_worker = uses_camoufox_worker = True
+
+        class OffNew(Both):
+            uses_camoucat_worker = False
+
+        class OffOld(Both):
+            uses_camoufox_worker = False
+
+        for cls, expected in ((Base, False), (Legacy, True), (Both, True), (OffNew, False), (OffOld, False), (object, False)):
+            self.assertIs(uses_camoucat_worker(cls()), expected, cls.__name__)
+        p = OffNew()
+        p.uses_camoufox_worker = True  # ty: ignore[unresolved-attribute]
+        self.assertTrue(uses_camoucat_worker(p))
 
     def test_metadata_live_module(self) -> None:
         live = MagicMock()
@@ -1071,7 +1099,7 @@ class TestLauncher(unittest.TestCase):
         self.stderr = io.StringIO()
         self.patches = (
             installed_download_deps(),
-            patch.object(download_deps, 'use_camoufox', self.use_camoufox),
+            patch.object(download_deps, 'use_camoucat', self.use_camoucat),
             patch('calibre.web.automate.browser.Browser', LaunchedBrowser),
             patch.object(metadata, 'state', None),
             patch.object(metadata, 'launcher', None),
@@ -1085,7 +1113,7 @@ class TestLauncher(unittest.TestCase):
         for p in reversed(self.patches):
             p.__exit__(None, None, None)
 
-    def use_camoufox(self, allow_prerelease: bool = False) -> tuple[download_deps.Install, MagicMock]:
+    def use_camoucat(self, allow_prerelease: bool = False) -> tuple[download_deps.Install, MagicMock]:
         self.installs += 1
         self.install_gate.wait(10)
         if self.install_error is not None:
@@ -1165,7 +1193,7 @@ class TestLauncher(unittest.TestCase):
 
     def test_metadata_launcher_installing(self) -> None:
         self.install_gate.clear()
-        installer = download_deps.camoufox_installer
+        installer = download_deps.camoucat_installer
 
         async def t() -> None:
             await metadata.impl_setup_browser(INPUT_DATA)
@@ -1205,7 +1233,7 @@ class TestLauncher(unittest.TestCase):
     def test_metadata_launcher_old_calibre(self) -> None:
         # calibre < 9.19 has no InstallFailed and no install progress, as this
         # module is loaded into older calibre versions from the calibre website
-        old = SimpleNamespace(use_camoufox=self.use_camoufox, camoufox_installer=SimpleNamespace())
+        old = SimpleNamespace(use_camoufox=self.use_camoucat, camoufox_installer=SimpleNamespace())
         self.install_error = OSError(28, 'No space left on device')
 
         async def t() -> None:

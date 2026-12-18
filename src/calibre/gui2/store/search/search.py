@@ -226,7 +226,7 @@ class SearchDialog(QDialog, Ui_Dialog):
         if not query.strip():
             error_dialog(self, _('No query'), _('You must enter a title, author or keyword to search for.'), show=True)
             return
-        if not self.confirm_camoufox_download():
+        if not self.confirm_camoucat_download():
             return
         self.searching = True
         self.search.setText(self.STOP_TEXT)
@@ -254,25 +254,26 @@ class SearchDialog(QDialog, Ui_Dialog):
         self.checker.start(100)
         self.pi.startAnimation()
 
-    def confirm_camoufox_download(self) -> bool:
-        """Ask the user for permission to download the Camoufox browser, if any
+    def confirm_camoucat_download(self) -> bool:
+        """Ask the user for permission to download the Camoucat browser, if any
         of the selected stores need it and it is not already installed. The user
         can instead choose to not search those stores. Returns False if the user
         cancelled, in which case nothing should be searched."""
-        from calibre.gui2.camoufox_prompt import Choice, ask_to_download_camoufox
+        from calibre.gui2.camoucat_prompt import Choice, ask_to_download_camoucat
+        from calibre.web.automate import uses_camoucat_worker
 
         names = sorted(
-            (n for n, cbox in self.store_checks.items() if cbox.isChecked() and (store := self.gui.istores.get(n)) is not None and store.uses_camoufox_worker),
+            (n for n, cbox in self.store_checks.items() if cbox.isChecked() and (store := self.gui.istores.get(n)) is not None and uses_camoucat_worker(store)),
             key=lambda x: x.lower(),
         )
         if not names:
             return True
         n = len(names)
-        choice = ask_to_download_camoufox(
+        choice = ask_to_download_camoucat(
             self,
             ngettext(
-                'The store <b>{0}</b> needs the Camoufox web browser to search, as its website blocks other automated access.',
-                'The stores <b>{0}</b> need the Camoufox web browser to search, as their websites block other automated access.',
+                'The store <b>{0}</b> needs the Camoucat web browser to search, as its website blocks other automated access.',
+                'The stores <b>{0}</b> need the Camoucat web browser to search, as their websites block other automated access.',
                 n,
             ).format(prepare_string_for_xml(', '.join(names))),
             ngettext('Or you can skip the store that needs it, for now.', 'Or you can skip the stores that need it, for now.', n),

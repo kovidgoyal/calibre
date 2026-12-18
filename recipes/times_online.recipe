@@ -78,7 +78,7 @@ class times(BasicNewsRecipe):
         'The Times, founded in 1785 as the Daily Universal Register, is the oldest national daily newspaper '
         'in the UK and holds an important place as the “paper of record” on public life, from politics and world '
         'affairs to business and sport. Needs an account with The Times, and articles behind the paywall contain '
-        'only their opening paragraphs unless it has a subscription. Uses the camoufox browser, which is '
+        'only their opening paragraphs unless it has a subscription. Uses the Camoucat browser, which is '
         'downloaded on first use, as thetimes.com blocks every lighter way of fetching its articles.'
     )
     needs_subscription = True
