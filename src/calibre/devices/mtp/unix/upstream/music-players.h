@@ -2794,6 +2794,8 @@
     {"Kyocera", 0x0482, "C6740N", 0x0a73, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://sourceforge.net/p/libmtp/feature-requests/220/ */
     {"Kyocera", 0x0482, "Duraforce XD", 0x0a9a, DEVICE_FLAGS_ANDROID_BUGS},
+    /* https://sourceforge.net/p/libmtp/discussion/535190/ */
+    {"Kyocera", 0x0482, "E4811 Dura Extreme+", 0x0ade, DEVICE_FLAGS_ANDROID_BUGS},
 
     /*
      * Hewlett-Packard
@@ -2899,10 +2901,10 @@
     {"Garmin", 0x091e, "Venu 2 Plus", 0x4f0b, DEVICE_FLAGS_ANDROID_BUGS}, {"Garmin", 0x091e, "Fenix 7s", 0x4f41, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/95 */
     {"Garmin", 0x091e, "Fenix 7 Sapphire Solar", 0x4f42, DEVICE_FLAGS_ANDROID_BUGS},
-    /* https://github.com/libmtp/libmtp/issues/211 */
-    {"Garmin", 0x091e, "Euduro 2", 0x4f43, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/164 */
-    {"Garmin", 0x091e, "Fenix 7", 0x4f43, DEVICE_FLAGS_ANDROID_BUGS},
+    /* https://github.com/libmtp/libmtp/issues/211 */
+    /* https://github.com/libmtp/libmtp/issues/434 */
+    {"Garmin", 0x091e, "Fenix 7X/tactix 7/quatix 7X Solar/Enduro 2", 0x4f43, DEVICE_FLAGS_ANDROID_BUGS},
     {"Garmin", 0x091e, "Descent Mk2s (APAC)", 0x4f5a, DEVICE_FLAGS_ANDROID_BUGS}, /* APAC version */
     /* https://sourceforge.net/p/libmtp/support-requests/299/ */
     {"Garmin", 0x091e, "EPIX 2", 0x4f67, DEVICE_FLAGS_ANDROID_BUGS},
@@ -2921,6 +2923,8 @@
     {"Garmin", 0x091e, "Edge Explore 2", 0x5049, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://sourceforge.net/p/libmtp/bugs/1920/ */
     {"Garmin", 0x091e, "Tactix 7", 0x5027, DEVICE_FLAGS_ANDROID_BUGS},
+    /* https://github.com/libmtp/libmtp/issues/423 */
+    {"Garmin", 0x091e, "Etrex SE", 0x5069, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/403 */
     {"Garmin", 0x091e, "Etrex Solar", 0x506a, DEVICE_FLAGS_ANDROID_BUGS}, {"Garmin", 0x091e, "Descent Mk3/Mk3i - 43mm", 0x507e, DEVICE_FLAGS_ANDROID_BUGS},
     {"Garmin", 0x091e, "Descent Mk3i - 51mm", 0x507f, DEVICE_FLAGS_ANDROID_BUGS}, {"Garmin", 0x091e, "Forerunner 265", 0x50a1, DEVICE_FLAGS_ANDROID_BUGS},
@@ -2938,18 +2942,23 @@
     {"Garmin", 0x091e, "Fenix 7s Pro Sapphire Solar", 0x5116, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/194 */
     {"Garmin", 0x091e, "Fenix 7 Pro Solar", 0x5117, DEVICE_FLAGS_ANDROID_BUGS},
+    /* https://github.com/libmtp/libmtp/issues/440 */
+    {"Garmin", 0x091e, "Vivoactive 5", 0x514a, DEVICE_FLAGS_ANDROID_BUGS},
     /*  https://github.com/libmtp/libmtp/issues/386 */
     {"Garmin", 0x091e, "Edge 1050", 0x5158, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/300 */
     {"Garmin", 0x091e, "Fenix8", 0x51b6, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/251 */
     {"Garmin", 0x091e, "Fenix 8 AMOLED", 0x51b8, DEVICE_FLAGS_ANDROID_BUGS}, {"Garmin", 0x091e, "Fenix 8 Solar Sapphire", 0x51b5, DEVICE_FLAGS_ANDROID_BUGS},
+    {"Garmin", 0x091e, "Fenix 9 Pro", 0x5359, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/207 */
     {"Garmin", 0x091e, "Tactix 7 AMOLED", 0x51be, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/305 */
     {"Garmin", 0x091e, "Forerunner 970", 0x51d5, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/302 */
-    {"Garmin", 0x091e, "Forerunner 570", 0x51de, DEVICE_FLAGS_ANDROID_BUGS}, {"Garmin", 0x091e, "Venu X1", 0x51fb, DEVICE_FLAGS_ANDROID_BUGS},
+    {"Garmin", 0x091e, "Forerunner 570", 0x51de, DEVICE_FLAGS_ANDROID_BUGS}, {"Garmin", 0x091e, "Enduro 3", 0x51df, DEVICE_FLAGS_ANDROID_BUGS},
+    /* https://github.com/libmtp/libmtp/issues/433 */
+    {"Garmin", 0x091e, "Descent G2", 0x51ec, DEVICE_FLAGS_ANDROID_BUGS}, {"Garmin", 0x091e, "Venu X1", 0x51fb, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/303 */
     {"Garmin", 0x091e, "Vivoactive 6", 0x5211, DEVICE_FLAGS_ANDROID_BUGS},
     /* https://github.com/libmtp/libmtp/issues/426 */
