@@ -44,7 +44,7 @@ class Stage2(Command):
         self.info('Starting builds for all platforms, this will take a while...')
 
         session = ['layout vertical']
-        platforms = 'linux64', 'linuxarm64', 'osx', 'win'
+        platforms = 'linux64', 'linuxarm64', 'osx', 'win64', 'winarm64'
         for x in platforms:
             cmd = (
                 f'''{sys.executable} -c "import subprocess; subprocess.Popen(['{sys.executable}', './setup.py', '{x}']).wait() != 0 and'''
