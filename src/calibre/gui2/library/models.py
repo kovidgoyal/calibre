@@ -433,7 +433,7 @@ class BooksModel(QAbstractTableModel):  # {{{
         self.zero_page_cache = {}
         if db:
             style_map = {'bold': self.bold_font, 'bi': self.bi_font, 'italic': self.italic_font}
-            self.styled_columns = {k: style_map.get(v, None) for k, v in db.new_api.pref('styled_columns', {}).items()}
+            self.styled_columns = {k: style_map.get(v) for k, v in db.new_api.pref('styled_columns', {}).items()}
         self.alignment_map = {}
         self.ids_to_highlight_set = set()
         self.current_highlighted_idx = None

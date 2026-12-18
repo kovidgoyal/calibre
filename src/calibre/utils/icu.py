@@ -370,7 +370,7 @@ def normalize(text: object, mode: str = 'NFC') -> str:
 def contractions(col: _icu.Collator | None = None) -> frozenset[str]:
     global _cmap
     col = col or collator()
-    ans = _cmap.get(col, None)
+    ans = _cmap.get(col)
     if ans is None:
         ans = col.contractions()
         ans = frozenset(filter(None, ans))

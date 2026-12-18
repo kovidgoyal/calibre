@@ -109,8 +109,8 @@ class USER_DEFINED(USBMS):
         e = self.settings().extra_customization
         if not e[self.OPT_SWAP_MAIN_AND_CARD]:
             return drives
-        main = drives.get('main', None)
-        carda = drives.get('carda', None)
+        main = drives.get('main')
+        carda = drives.get('carda')
         if main and carda:
             drives['main'] = carda
             drives['carda'] = main
@@ -134,8 +134,8 @@ class USER_DEFINED(USBMS):
         e = self.settings().extra_customization
         if not e[self.OPT_SWAP_MAIN_AND_CARD]:
             return names
-        main = names.get('main', None)
-        card = names.get('carda', None)
+        main = names.get('main')
+        card = names.get('carda')
 
         if main is not None and card is not None:
             names['main'] = card

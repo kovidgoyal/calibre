@@ -188,7 +188,7 @@ class Fields:
         for field in self.fields:
             field.finalize()
             if field.instructions:
-                func = parsers.get(field.name, None)
+                func = parsers.get(field.name)
                 if func is not None:
                     func(field, field_parsers[field.name], log)
                 elif field.name not in unknown_fields:

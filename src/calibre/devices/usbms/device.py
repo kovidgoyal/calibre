@@ -522,7 +522,7 @@ class Device(DeviceConfig, DevicePlugin):
         self._main_prefix = main_drive + os.sep
 
         def get_card_prefix(c: str) -> str | None:
-            ans = drives.get(c, None)
+            ans = drives.get(c)
             if ans is not None:
                 ans += os.sep
             return ans

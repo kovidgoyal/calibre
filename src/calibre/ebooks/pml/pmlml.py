@@ -354,7 +354,7 @@ class PMLMLizer:
             text.append(r'\p')
 
         # Process basic PML tags.
-        pml_tag = TAG_MAP.get(tag, None)
+        pml_tag = TAG_MAP.get(tag)
         if pml_tag and pml_tag not in tag_stack + tags:
             text.append(rf'\{pml_tag}')
             tags.append(pml_tag)

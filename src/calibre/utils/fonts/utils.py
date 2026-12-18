@@ -303,7 +303,7 @@ def decode_name_record(recs: Sequence[NameRecord]) -> str | None:
             except ValueError:
                 continue
         elif platform_id == 2:
-            codec = {0: 'ascii', 1: 'utf-16-be', 2: 'iso-8859-1'}.get(encoding_id, None)
+            codec = {0: 'ascii', 1: 'utf-16-be', 2: 'iso-8859-1'}.get(encoding_id)
             if codec is None:
                 continue
             try:
@@ -311,7 +311,7 @@ def decode_name_record(recs: Sequence[NameRecord]) -> str | None:
             except ValueError:
                 continue
         elif platform_id == 3:
-            codec = {1: 16, 10: 32}.get(encoding_id, None)
+            codec = {1: 16, 10: 32}.get(encoding_id)
             if codec is None:
                 continue
             try:

@@ -1470,7 +1470,7 @@ class Amazon(Source):
         if idomain is not None:
             domain = idomain
 
-        isbn = check_isbn(identifiers.get('isbn', None))
+        isbn = check_isbn(identifiers.get('isbn'))
         if asin is not None:
             return [asin], 'aps', domain, True
         if isbn is not None:

@@ -40,7 +40,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
 
     pheader = PdbHeaderReader(stream)
 
-    MetadataReader = MREADER.get(pheader.ident, None)
+    MetadataReader = MREADER.get(pheader.ident)
 
     if MetadataReader is None:
         t = pheader.title
@@ -56,7 +56,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
 
     pheader = PdbHeaderReader(stream)
 
-    MetadataWriter = MWRITER.get(pheader.ident, None)
+    MetadataWriter = MWRITER.get(pheader.ident)
 
     if MetadataWriter:
         MetadataWriter(stream, mi)

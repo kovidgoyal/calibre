@@ -451,7 +451,7 @@ class KOBO(USBMS):
                 assert self._main_prefix is not None
                 # print('Normalized FileName: ' + path)
 
-                idx = bl_cache.get(lpath, None)
+                idx = bl_cache.get(lpath)
                 if idx is not None:
                     bl_cache[lpath] = None
                     if ImageID is not None:
@@ -2042,8 +2042,8 @@ class KOBOTOUCH(KOBO):
     def sort_drives(self, drives: dict[str, str]) -> dict[str, str]:
         if len(drives) < 2:
             return drives
-        main = drives.get('main', None)
-        carda = drives.get('carda', None)
+        main = drives.get('main')
+        carda = drives.get('carda')
         if main and carda and not self.is_main_drive(main):
             drives['main'] = carda
             drives['carda'] = main
@@ -2265,7 +2265,7 @@ class KOBOTOUCH(KOBO):
                         except Exception:
                             debug_print(f"KoboTouch:update_booklist - Cannot convert date - DateCreated='{DateCreated}'")
 
-                idx = bl_cache.get(lpath, None)
+                idx = bl_cache.get(lpath)
                 if idx is not None:  # and not (accessibility == 1 and isdownloaded == 'false'):
                     if show_debug:
                         self.debug_index = idx

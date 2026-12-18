@@ -53,9 +53,9 @@ class ShowBookDetailsAction(InterfaceAction):
         self.qaction.triggered.connect(self.show_book_info)
 
     def show_book_info(self, *args: object, **kwargs: Unpack[ShowBookInfoKwargs]) -> None:
-        library_path = kwargs.get('library_path', None)
-        book_id = kwargs.get('book_id', None)
-        library_id = kwargs.get('library_id', None)
+        library_path = kwargs.get('library_path')
+        book_id = kwargs.get('book_id')
+        library_id = kwargs.get('library_id')
         locked = kwargs.get('locked', False)
         index = self.gui.library_view.currentIndex()
         if self.gui.current_view() is not self.gui.library_view and not library_path:

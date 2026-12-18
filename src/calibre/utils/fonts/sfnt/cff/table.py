@@ -125,7 +125,7 @@ class Charset(list):
             self.append(b'.notdef')
             fmt = unpack_from(b'>B', raw, offset)[0]
             offset += 1
-            f = {0: self.parse_fmt0, 1: self.parse_fmt1, 2: partial(self.parse_fmt1, is_two_byte=True)}.get(fmt, None)
+            f = {0: self.parse_fmt0, 1: self.parse_fmt1, 2: partial(self.parse_fmt1, is_two_byte=True)}.get(fmt)
             if f is None:
                 raise UnsupportedFont(f'This font uses unsupported charset table format: {fmt}')
             f(raw, offset, strings, num_glyphs, is_CID)

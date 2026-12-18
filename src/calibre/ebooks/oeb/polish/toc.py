@@ -577,7 +577,7 @@ def from_xpaths(container: Container, xpaths: Iterable[str], prefer_title: bool 
         all_ids = set(root.xpath('//*/@id'))
 
         for item in root.iterdescendants(etree.Element):
-            lvl = item_level_map.get(item, None)
+            lvl = item_level_map.get(item)
             if lvl is None:
                 continue
             text = elem_to_toc_text(item, prefer_title)

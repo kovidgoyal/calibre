@@ -322,7 +322,7 @@ class Metadata:
         _data = object.__getattribute__(self, '_data')
         if field in SIMPLE_SET:
             if val is None:
-                val = copy.copy(NULL_VALUES.get(field, None))
+                val = copy.copy(NULL_VALUES.get(field))
             _data[field] = val
         elif field in TOP_LEVEL_IDENTIFIERS:
             field, val = self._clean_identifier(field, cast('str | None', val))  # identifiers are strings
@@ -332,7 +332,7 @@ class Metadata:
                 identifiers[field] = val
         elif field == 'identifiers':
             if not val:
-                val = copy.copy(NULL_VALUES.get('identifiers', None))
+                val = copy.copy(NULL_VALUES.get('identifiers'))
             self.set_identifiers(cast('dict[str, str]', val))
         elif field == 'language':
             langs = []
@@ -673,7 +673,7 @@ class Metadata:
 
         def copy_not_none(dest: Metadata, src: Metadata, attr: str) -> None:
             v = getattr(src, attr, None)
-            if v is not None and v != NULL_VALUES.get(attr, None):
+            if v is not None and v != NULL_VALUES.get(attr):
                 setattr(dest, attr, copy.deepcopy(v))
 
         unknown = _('Unknown')

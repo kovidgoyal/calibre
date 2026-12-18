@@ -296,7 +296,7 @@ class Edelweiss(Source):
             'controlName=/uc/listviews/controls/ListView_data.ascx&itemID=0&resultType=32&dashboardType=8&itemType=1&dataType=products&keywordSearch&'
         )
         keywords = []
-        isbn = check_isbn(identifiers.get('isbn', None))
+        isbn = check_isbn(identifiers.get('isbn'))
         if isbn is not None:
             keywords.append(isbn)
         elif title:

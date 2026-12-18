@@ -1223,7 +1223,7 @@ class FileList(QTreeWidget, OpenWithHandler):
         category = str(item.data(0, CATEGORY_ROLE) or '')
         mime = str(item.data(0, MIME_ROLE) or '')
         name = str(item.data(0, NAME_ROLE) or '')
-        syntax = {'text': 'html', 'styles': 'css'}.get(category, None)
+        syntax = {'text': 'html', 'styles': 'css'}.get(category)
         self.edit_file.emit(name, syntax, mime)
 
     def request_edit(self, name: str) -> None:

@@ -33,7 +33,7 @@ def base64_decode(raw: str | bytes) -> bytes:
             elif zero <= byt <= nine:
                 num = byt - zero + 52
             else:
-                num = {plus: 62, slash: 63, equal: 64}.get(byt, None)
+                num = {plus: 62, slash: 63, equal: 64}.get(byt)
                 if num is None:
                     # Ignore this byte
                     continue

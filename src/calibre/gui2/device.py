@@ -910,7 +910,7 @@ class DeviceManager(Thread):  # {{{
         d = self.dynamic_plugins.get(name, None)
         if d:
             return getattr(d, method)(*args, **kwargs)
-        return kwargs.get('default', None)
+        return kwargs.get('default')
 
     # The dynamic plugin methods below must be called on the GUI thread. They
     # will switch to the device thread before calling the plugin.
@@ -1636,7 +1636,7 @@ class DeviceMixin:  # {{{
                     self.location_manager.free[1]: 'carda',
                     self.location_manager.free[2]: 'cardb',
                 }
-                on_card = space.get(max(space.keys()), None)
+                on_card = space.get(max(space.keys()))
                 self.upload_books(files, names, metadata, on_card=on_card, memory=(files, remove))
                 self.status_bar.show_message(_('Sending catalogs to device.'), 5000)
 
@@ -1711,7 +1711,7 @@ class DeviceMixin:  # {{{
                     self.location_manager.free[1]: 'carda',
                     self.location_manager.free[2]: 'cardb',
                 }
-                on_card = space.get(max(space.keys()), None)
+                on_card = space.get(max(space.keys()))
                 try:
                     total_size = sum(os.stat(f).st_size for f in files)
                 except Exception:

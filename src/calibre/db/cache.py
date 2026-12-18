@@ -3058,7 +3058,7 @@ class Cache:
         result = []
         rmap = {key_func(v): k for k, v in table.id_map.items()}
         for aut in authors:
-            aid = rmap.get(key_func(aut), None)
+            aid = rmap.get(key_func(aut))
             result.append(author_to_author_sort(aut) if aid is None else table.asort_map[aid])
         return ' & '.join(_f for _f in result if _f)
 
@@ -3589,7 +3589,7 @@ class Cache:
         tag_map = {icu_lower(v): k for k, v in self._get_id_map('tags').items()}
         tag = icu_lower(tag.strip())
         mht = icu_lower(must_have_tag.strip()) if must_have_tag else None
-        tag_id, mht_id = tag_map.get(tag, None), tag_map.get(mht, None)
+        tag_id, mht_id = tag_map.get(tag), tag_map.get(mht)
         ans = set()
         if mht_id is None and mht:
             return ans
@@ -3602,7 +3602,7 @@ class Cache:
                     amap = {icu_lower(v): k for k, v in self._get_id_map('authors').items()}
                     books = None
                     for author in must_have_authors:
-                        abooks = self._books_for_field('authors', amap.get(icu_lower(author), None))  # ty: ignore[invalid-argument-type]
+                        abooks = self._books_for_field('authors', amap.get(icu_lower(author)))  # ty: ignore[invalid-argument-type]
                         books = abooks if books is None else books.intersection(abooks)
                         if not books:
                             break

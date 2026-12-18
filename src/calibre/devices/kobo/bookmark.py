@@ -102,7 +102,7 @@ class Bookmark:  # {{{
                 # file_contentID_part = quote(file_contentID_part)
                 chapter_contentID = book_contentID_part + '!' + opf_reference + '!' + file_contentID_part
                 debug_print(f"Kobo::Bookmark::get_bookmark_data - getting kepub chapter chapter_contentID='{chapter_contentID}'")
-                kepub_chapter = kepub_chapters.get(chapter_contentID, None)
+                kepub_chapter = kepub_chapters.get(chapter_contentID)
                 if kepub_chapter is not None:
                     chapter_title = kepub_chapter['chapter_title']
                     current_chapter = kepub_chapter['chapter_index']

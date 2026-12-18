@@ -118,7 +118,7 @@ def finalize(shortcuts: Mapping[str, Shortcut], custom_keys_map: Mapping[str, Se
     keys_map: defaultdict[str, list[Shortcut]] = defaultdict(list)
     # First pass map key sequences to shortcuts
     for unique_name, shortcut in shortcuts.items():
-        custom_keys = custom_keys_map.get(unique_name, None)
+        custom_keys = custom_keys_map.get(unique_name)
         if custom_keys is None:
             candidates = shortcut['default_keys']
             shortcut['set_to_default'] = True

@@ -253,7 +253,7 @@ class MTP_DEVICE(MTPDeviceBase):
             parent = fs_map[pid]
             path.append(cast('str', parent.get('name', '')))
             pid = parent.get('parent_id', 0)
-            if fs_map.get(pid, None) is parent:
+            if fs_map.get(pid) is parent:
                 break  # An object is its own parent
 
         rpath = tuple(reversed(path))
@@ -385,7 +385,7 @@ class MTP_DEVICE(MTPDeviceBase):
         assert dev is not None
         dd = dev.data
         for s in dd.get('storage', []):
-            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(s.get('id', -1), None)
+            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(s.get('id', -1))
             if i is not None:
                 ans[i] = s['capacity']
         return ans[0], ans[1], ans[2]
@@ -398,7 +398,7 @@ class MTP_DEVICE(MTPDeviceBase):
         ans = [0, 0, 0]
         dd = dev.data
         for s in dd.get('storage', []):
-            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(s.get('id', -1), None)
+            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(s.get('id', -1))
             if i is not None:
                 ans[i] = s['free_space']
         return ans[0], ans[1], ans[2]

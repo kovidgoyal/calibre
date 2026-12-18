@@ -141,7 +141,7 @@ def build_exth(
             exth.write(b'EBOK')
             nrecs += 1
     else:
-        ids = {0x101: b'NWPR', 0x103: b'MAGZ'}.get(mobi_doctype, None)
+        ids = {0x101: b'NWPR', 0x103: b'MAGZ'}.get(mobi_doctype)
         if ids:
             exth.write(pack(b'>II', 501, 12))
             exth.write(ids)

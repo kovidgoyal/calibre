@@ -496,7 +496,7 @@ class ANDROID(USBMS):
         except Exception:
             vid, pid, bcd = -1, -1, -1
         if (vid, pid, bcd) == (0x0E79, 0x1408, 0x0222):
-            letter_a = drives.get('carda', None)
+            letter_a = drives.get('carda')
             if letter_a is not None:
                 drives['carda'] = drives['main']
                 drives['main'] = letter_a

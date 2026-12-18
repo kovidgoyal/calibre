@@ -45,7 +45,7 @@ def from_headings(body: HtmlElement, log: Log, namespace: DOCXNamespace, num_lev
         return ans
 
     for item in all_heading_nodes:
-        lvl = plvl = item_level_map.get(item, None)
+        lvl = plvl = item_level_map.get(item)
         if lvl is None:
             continue
         parent = None

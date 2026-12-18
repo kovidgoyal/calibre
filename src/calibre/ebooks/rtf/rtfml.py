@@ -270,11 +270,11 @@ class RTFMLizer:
                 text += f'{block_start} SPECIAL_IMAGE-{src}-REPLACE_ME {block_end}'
                 self.note_content(src)
 
-        single_tag = SINGLE_TAGS.get(tag, None)
+        single_tag = SINGLE_TAGS.get(tag)
         if single_tag:
             text += single_tag
 
-        rtf_tag = TAGS.get(tag, None)
+        rtf_tag = TAGS.get(tag)
         if rtf_tag and rtf_tag not in tag_stack:
             tag_count += 1
             text += f'{{{rtf_tag}\n'

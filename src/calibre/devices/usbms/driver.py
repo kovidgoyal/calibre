@@ -233,9 +233,9 @@ class USBMS(CLI, Device):
 
         if not isinstance(dinfo, dict):
             dinfo = {}
-        if dinfo.get('device_store_uuid', None) is None:
+        if dinfo.get('device_store_uuid') is None:
             dinfo['device_store_uuid'] = str(uuid.uuid4())
-        if dinfo.get('device_name', None) is None:
+        if dinfo.get('device_name') is None:
             dinfo['device_name'] = self.get_gui_name()
         if name is not None:
             dinfo['device_name'] = name
@@ -392,7 +392,7 @@ class USBMS(CLI, Device):
                     lpath = os.path.join(path, filename).partition(self.normalize_path(prefix))[2]
                     lpath = lpath.removeprefix(os.sep)
                     lpath = lpath.replace('\\', '/')
-                    idx = bl_cache.get(lpath, None)
+                    idx = bl_cache.get(lpath)
                     if idx is not None:
                         bl_cache[lpath] = None
                         book = bl[idx]

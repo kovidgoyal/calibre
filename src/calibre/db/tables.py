@@ -379,7 +379,7 @@ class ManyToOneTable(Table):
                     return {item_names[0]: iid}
             return {item_names[0]: None}
         rmap = {icu_lower(v) if isinstance(v, str) else v: k for k, v in self.id_map.items()}
-        return {name: rmap.get(icu_lower(name) if isinstance(name, str) else name, None) for name in item_names}
+        return {name: rmap.get(icu_lower(name) if isinstance(name, str) else name) for name in item_names}
 
     def remove_books(self, book_ids: Iterable[int], db: DB) -> set[int]:
         clean = set()

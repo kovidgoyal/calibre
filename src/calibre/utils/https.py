@@ -27,7 +27,7 @@ class HTTPSConnection(http.client.HTTPSConnection):
         cafile = kwargs.pop('cert_file', None)
         capath = kwargs.pop('cadir', None)
         if cafile is None and capath is None:
-            kwargs['context'] = ssl._create_unverified_context()
+            kwargs['context'] = ssl._create_unverified_context()  # ruff: ignore[suspicious-unverified-context-usage]
         elif capath:  # prefer capath as it performs better
             kwargs['context'] = ssl.create_default_context(capath=capath)
         else:

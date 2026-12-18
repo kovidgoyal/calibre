@@ -305,9 +305,9 @@ class MTP_DEVICE(BASE):
                 prints('Failed to load existing driveinfo.calibre file, with error:')
                 traceback.print_exc()
                 dinfo = {}
-        if dinfo.get('device_store_uuid', None) is None:
+        if dinfo.get('device_store_uuid') is None:
             dinfo['device_store_uuid'] = str(uuid.uuid4())
-        if dinfo.get('device_name', None) is None:
+        if dinfo.get('device_name') is None:
             dinfo['device_name'] = self.current_friendly_name
         if name is not None:
             dinfo['device_name'] = name
@@ -341,7 +341,7 @@ class MTP_DEVICE(BASE):
         return (self._carda_id, self._cardb_id)
 
     def set_driveinfo_name(self, location_code: str, name: str) -> None:
-        sid = {'main': self._main_id, 'A': self._carda_id, 'B': self._cardb_id}.get(location_code, None)
+        sid = {'main': self._main_id, 'A': self._carda_id, 'B': self._cardb_id}.get(location_code)
         if sid is None:
             return
         storage = self.filesystem_cache.storage(sid)
@@ -389,7 +389,7 @@ class MTP_DEVICE(BASE):
         for mtp_file in all_books:
             count += 1
             relpath = mtp_file.mtp_relpath
-            idx = relpath_cache.get(relpath, None)
+            idx = relpath_cache.get(relpath)
             # lpath preserves the case reported by the device, comparisons use
             # the lower cased mtp_relpath
             lpath = '/'.join(mtp_file.full_path[1:])

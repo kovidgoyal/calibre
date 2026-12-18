@@ -65,7 +65,7 @@ class Extension:
         self.inc_dirs = d['inc_dirs'] = absolutize(kwargs.get('inc_dirs', []))
         self.lib_dirs = d['lib_dirs'] = absolutize(kwargs.get('lib_dirs', []))
         self.extra_objs = d['extra_objs'] = absolutize(kwargs.get('extra_objs', []))
-        self.error = d['error'] = kwargs.get('error', None)
+        self.error = d['error'] = kwargs.get('error')
         self.libraries = d['libraries'] = kwargs.get('libraries', [])
         self.cflags = d['cflags'] = kwargs.get('cflags', [])
         self.uses_icu = 'icuuc' in self.libraries
