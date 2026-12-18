@@ -480,8 +480,8 @@ class WAYTEQ(USBMS):
     def windows_sort_drives(self, drives: dict[str, str]) -> dict[str, str]:
         if len(drives) < 2:
             return drives
-        main = drives.get('main', None)
-        carda = drives.get('carda', None)
+        main = drives.get('main')
+        carda = drives.get('carda')
         if main and carda:
             drives['main'] = carda
             drives['carda'] = main
@@ -500,8 +500,8 @@ class WAYTEQ(USBMS):
     def osx_sort_names(self, names: dict[str, str]) -> dict[str, str]:
         if len(names) < 2:
             return names
-        main = names.get('main', None)
-        card = names.get('carda', None)
+        main = names.get('main')
+        card = names.get('carda')
 
         if main is not None and card is not None:
             names['main'] = card

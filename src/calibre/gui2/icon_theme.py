@@ -217,7 +217,7 @@ def read_theme_from_folder(path: str) -> Report:
     def g(x: str, defval: str = '') -> str:
         return metadata.get(x, defval)
 
-    theme = Theme(g('title'), g('author'), safe_int(metadata.get('version', -1)), g('description'), g('license', 'Unknown'), metadata.get('url', None))
+    theme = Theme(g('title'), g('author'), safe_int(metadata.get('version', -1)), g('description'), g('license', 'Unknown'), metadata.get('url'))
 
     ans = Report(path, name_map, extra, missing, theme, number)
     try:

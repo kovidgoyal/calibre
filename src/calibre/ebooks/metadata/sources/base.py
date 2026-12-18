@@ -174,7 +174,7 @@ def load_caches(dump: dict[str, CachesDump]) -> None:
 
     plugins = list(metadata_plugins(['identify']))
     for p in plugins:
-        cache = dump.get(p.name, None)
+        cache = dump.get(p.name)
         if cache:
             p.load_caches(cache)
 

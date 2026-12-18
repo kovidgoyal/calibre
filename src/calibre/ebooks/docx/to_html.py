@@ -332,7 +332,7 @@ class Convert:
     def read_styles(self, relationships_by_type: dict[str, str]) -> None:
 
         def get_name(rtype: str, defname: str) -> str | None:
-            name = relationships_by_type.get(rtype, None)
+            name = relationships_by_type.get(rtype)
             if name is None:
                 cname = self.docx.document_name.split('/')
                 cname[-1] = defname

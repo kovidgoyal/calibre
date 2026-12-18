@@ -146,7 +146,7 @@ class FB2Input(InputFormatPlugin):
         cites = {a.get('link_cite'): a for a in result.xpath('//a[@link_cite]') if not a.get('href', '')}
         all_ids = set(result.xpath('//*/@id'))
         for cite, a in cites.items():
-            note = notes.get(cite, None)
+            note = notes.get(cite)
             if note:
                 c = 1
                 while f'cite{c}' in all_ids:

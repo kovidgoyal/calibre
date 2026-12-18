@@ -394,7 +394,7 @@ def offload() -> None:
                 if mod is None:
                     eintr_retry_call(conn.send, res)
                     continue
-                f = func_cache.get((mod, func), None)
+                f = func_cache.get((mod, func))
                 if f is None:
                     try:
                         m = importlib.import_module(mod)

@@ -1033,7 +1033,7 @@ class CreateCustomColumn(QDialog):
                 display_dict['default_value'] = int(doubled)
         elif col_type == 'bool':
             if default_val:
-                tv = {_('Yes'): True, _('No'): False}.get(default_val, None)
+                tv = {_('Yes'): True, _('No'): False}.get(default_val)
                 if tv is None:
                     self.simple_error(_('Invalid default value'), _('The default value must be "Yes" or "No"'))
                     return

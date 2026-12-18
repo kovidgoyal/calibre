@@ -153,7 +153,7 @@ _title_pats: dict[str | None, re.Pattern[str]] = {}
 
 
 def get_title_sort_pat(lang: str | None = None) -> re.Pattern[str]:
-    ans = _title_pats.get(lang, None)
+    ans = _title_pats.get(lang)
     if ans is not None:
         return ans
     q = lang

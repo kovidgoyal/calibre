@@ -112,7 +112,7 @@ class TextureChooser(QDialog):
 
         if initial:
             existing = {str(i.data(Qt.ItemDataRole.UserRole) or ''): i for i in (self.images.item(c) for c in range(self.images.count())) if i is not None}
-            item = existing.get(initial, None)
+            item = existing.get(initial)
             if item is not None:
                 item.setSelected(True)
                 QTimer.singleShot(100, partial(il.scrollToItem, item))

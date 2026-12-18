@@ -62,7 +62,7 @@ xpath_cache: dict[str, etree.XPath] = {}
 
 
 def XPath(expr: str) -> etree.XPath:
-    ans = xpath_cache.get(expr, None)
+    ans = xpath_cache.get(expr)
     if ans is None:
         xpath_cache[expr] = ans = etree.XPath(expr, namespaces=NS_MAP)
     return ans
@@ -604,7 +604,7 @@ def find_used_namespaces(elem: _Element) -> set[str | None]:
 
 def find_preferred_prefix(namespace: str, elems: Iterable[_Element]) -> str | None:
     for elem in elems:
-        ans = {v: k for k, v in elem.nsmap.items()}.get(namespace, None)
+        ans = {v: k for k, v in elem.nsmap.items()}.get(namespace)
         if ans is not None:
             return ans
         return find_preferred_prefix(namespace, elem.iterchildren(etree.Element))

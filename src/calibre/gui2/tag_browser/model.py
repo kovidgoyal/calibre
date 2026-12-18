@@ -1226,7 +1226,7 @@ class TagsModel(QAbstractItemModel):  # {{{
                         else:
                             if i < len(components) - 1:
                                 original_name = tag_sep.join(components[: i + 1])
-                                t = intermediate_nodes.get((original_name, child_key), None)
+                                t = intermediate_nodes.get((original_name, child_key))
                                 if t is None:
                                     t = copy.copy(tag)
                                     t.original_name = original_name
@@ -2041,11 +2041,11 @@ class TagsModel(QAbstractItemModel):  # {{{
             # so, remove the old name because it would be a duplicate. This can
             # happen if two items in the item_category were renamed to the same
             # name.
-            if ucat.get(new_name, None) == item_category:
+            if ucat.get(new_name) == item_category:
                 if ucat.pop(item_name, None) is not None:
                     # Only update the user_cats when something changes
                     user_cats[k] = [(n, c, 0) for n, c in ucat.items()]
-            elif ucat.get(item_name, None) == item_category:
+            elif ucat.get(item_name) == item_category:
                 # If the old name/item_category exists, rename it to the new
                 # name using del/add
                 del ucat[item_name]

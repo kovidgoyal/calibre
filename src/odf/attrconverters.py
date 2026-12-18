@@ -1551,11 +1551,11 @@ class AttrConverters:
         """Based on the element, figures out how to check/convert the attribute value
         All values are converted to string
         """
-        conversion = attrconverters.get((attribute, element.qname), None)
+        conversion = attrconverters.get((attribute, element.qname))
         if conversion is not None:
             return conversion(attribute, value, element)
         else:
-            conversion = attrconverters.get((attribute, None), None)
+            conversion = attrconverters.get((attribute, None))
             if conversion is not None:
                 return conversion(attribute, value, element)
         return str(value)

@@ -276,7 +276,7 @@ class GoogleBooks(Source):
         except ImportError:
             from urllib import urlencode  # type: ignore
         BASE_URL = 'https://books.google.com/books/feeds/volumes?'
-        isbn = check_isbn(identifiers.get('isbn', None))
+        isbn = check_isbn(identifiers.get('isbn'))
         q = ''
         if isbn is not None:
             q += ('ISBN:' if capitalize_isbn else 'isbn:') + isbn
@@ -425,7 +425,7 @@ class GoogleBooks(Source):
 
         if identifiers is None:
             identifiers = {}
-        isbn = check_isbn(identifiers.get('isbn', None))
+        isbn = check_isbn(identifiers.get('isbn'))
         q: list[str] = []
         strip_punc_pat = regex.compile(r'[\p{C}|\p{M}|\p{P}|\p{S}|\p{Z}]+', regex.UNICODE)
         google_ids: list[str] = []

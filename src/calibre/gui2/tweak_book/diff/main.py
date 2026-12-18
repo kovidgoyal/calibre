@@ -521,7 +521,7 @@ class Diff(Dialog):
             return True
 
         def kwargs(name: str) -> DiffKwargs:
-            return {'context': self.context, 'beautify': self.beautify, 'ignore_whitespace': self.ignore_whitespace, 'syntax': syntax_map.get(name, None)}
+            return {'context': self.context, 'beautify': self.beautify, 'ignore_whitespace': self.ignore_whitespace, 'syntax': syntax_map.get(name)}
 
         if isinstance(changed_names, dict):
             for name, other_name in sorted(changed_names.items(), key=lambda x: numeric_sort_key(x[0])):

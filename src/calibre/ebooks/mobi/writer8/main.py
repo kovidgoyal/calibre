@@ -177,7 +177,7 @@ class KF8Writer:
             for rule in sheet.rules.of_type(RuleType.IMPORT):
                 if rule.href:
                     href = item.abshref(rule.href)
-                    idx = sheets.get(href, None)
+                    idx = sheets.get(href)
                     if idx is not None:
                         idx = to_ref(idx)
                         rule.href = f'kindle:flow:{idx}?mime=text/css'
@@ -189,7 +189,7 @@ class KF8Writer:
 
             for link in XPath('//h:link[@href]')(root):
                 href = item.abshref(link.get('href'))
-                idx = sheets.get(href, None)
+                idx = sheets.get(href)
                 if idx is not None:
                     idx = to_ref(idx)
                     link.set('href', f'kindle:flow:{idx}?mime=text/css')
@@ -251,7 +251,7 @@ class KF8Writer:
             for img in XPath('//h:img[@src]')(root):
                 src = img.get('src')
                 abshref = item.abshref(src)
-                idx = images.get(abshref, None)
+                idx = images.get(abshref)
                 if idx is not None:
                     img.set('src', f'kindle:flow:{to_ref(idx)}?mime=image/svg+xml')
 

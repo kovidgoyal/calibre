@@ -676,7 +676,7 @@ class XMLCache:
         ext = os.path.splitext(path)[1]
         if ext:
             ext = ext[1:].lower()
-            mime = MIME_MAP.get(ext, None)
+            mime = MIME_MAP.get(ext)
             if mime is None:
                 mime = guess_type('a.' + ext)[0]
             if mime is not None:

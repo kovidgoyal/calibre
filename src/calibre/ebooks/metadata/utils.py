@@ -72,7 +72,7 @@ def normalize_languages(opf_languages: Iterable[str], mi_languages: Iterable[str
 
     def norm(x: DictionaryLocale) -> str:
         lc = x.langcode
-        cc = x.countrycode or cc_map.get(lc, None)
+        cc = x.countrycode or cc_map.get(lc)
         lc = lang_as_iso639_1(lc) or lc
         if cc:
             lc += '-' + cc

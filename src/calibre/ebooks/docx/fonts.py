@@ -98,7 +98,7 @@ class Family:
             'modern': 'monospace',
             'decorative': 'fantasy',
             'script': 'cursive',
-        }.get(self.generic_family, None)
+        }.get(self.generic_family)
         self.css_generic_family = self.css_generic_family or self.panose_name or 'serif'
 
 

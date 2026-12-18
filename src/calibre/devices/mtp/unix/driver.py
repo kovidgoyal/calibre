@@ -340,7 +340,7 @@ class MTP_DEVICE(MTPDeviceBase):
             parent = fs_map[pid]
             path.append(cast('str', parent.get('name', '')))
             pid = parent.get('parent_id', 0)
-            if fs_map.get(pid, None) is parent:
+            if fs_map.get(pid) is parent:
                 break  # An object is its own parent
         rpath = tuple(reversed(path))
         ok = not self.is_folder_ignored(self._currently_getting_sid, rpath)
@@ -399,7 +399,7 @@ class MTP_DEVICE(MTPDeviceBase):
         ans = [0, 0, 0]
         assert self.dev is not None
         for s in self.dev.storage_info:
-            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(cast('int', s['id']), None)
+            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(cast('int', s['id']))
             if i is not None:
                 ans[i] = cast('int', s['capacity'])
         return ans[0], ans[1], ans[2]
@@ -411,7 +411,7 @@ class MTP_DEVICE(MTPDeviceBase):
         dev.update_storage_info()
         ans = [0, 0, 0]
         for s in dev.storage_info:
-            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(cast('int', s['id']), None)
+            i = {self._main_id: 0, self._carda_id: 1, self._cardb_id: 2}.get(cast('int', s['id']))
             if i is not None:
                 ans[i] = cast('int', s['freespace_bytes'])
         return ans[0], ans[1], ans[2]

@@ -131,7 +131,7 @@ def check_fonts(container: Container) -> list[BaseError]:
             href = next(iter_urls(rule), None)
             if href is not None:
                 fname = container.href_to_name(href, name)
-                font_name = font_map.get(fname, None)
+                font_name = font_map.get(fname)
                 if font_name is None:
                     continue
                 families = parse_font_family(rule.style.get_value('font-family'))

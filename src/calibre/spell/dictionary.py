@@ -158,13 +158,13 @@ default_preferred_locales = {'eng': default_en_locale, 'deu': 'de-DE', 'spa': 'e
 
 
 def best_locale_for_language(langcode: str) -> DictionaryLocale | None:
-    best_locale = dprefs['preferred_locales'].get(langcode, default_preferred_locales.get(langcode, None))
+    best_locale = dprefs['preferred_locales'].get(langcode, default_preferred_locales.get(langcode))
     if best_locale is not None:
         return parse_lang_code(best_locale)
 
 
 def preferred_dictionary(locale: DictionaryLocale) -> str | None:
-    return {parse_lang_code(k): v for k, v in dprefs['preferred_dictionaries'].items()}.get(locale, None)
+    return {parse_lang_code(k): v for k, v in dprefs['preferred_dictionaries'].items()}.get(locale)
 
 
 def remove_dictionary(dictionary: Dictionary) -> None:

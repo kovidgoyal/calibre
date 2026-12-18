@@ -561,7 +561,7 @@ class SMART_DEVICE_APP(DeviceConfig, DevicePlugin):
 
         if not isinstance(dinfo, dict):
             dinfo = {}
-        if dinfo.get('device_store_uuid', None) is None:
+        if dinfo.get('device_store_uuid') is None:
             dinfo['device_store_uuid'] = str(uuid.uuid4())
         if dinfo.get('device_name') is None:
             dinfo['device_name'] = self.get_gui_name()

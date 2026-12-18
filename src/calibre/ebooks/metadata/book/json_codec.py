@@ -100,7 +100,7 @@ def encode_is_multiple(fm: dict[str, object]) -> None:
     if fm.get('is_multiple'):
         # migrate is_multiple back to a character
         fm['is_multiple2'] = fm.get('is_multiple', {})
-        dt = fm.get('datatype', None)
+        dt = fm.get('datatype')
         if dt == 'composite':
             fm['is_multiple'] = ','
         else:
@@ -111,7 +111,7 @@ def encode_is_multiple(fm: dict[str, object]) -> None:
 
 
 def decode_is_multiple(fm: dict[str, object]) -> None:
-    im = fm.get('is_multiple2', None)
+    im = fm.get('is_multiple2')
     if im:
         fm['is_multiple'] = im
         del fm['is_multiple2']
@@ -119,7 +119,7 @@ def decode_is_multiple(fm: dict[str, object]) -> None:
         # Must migrate the is_multiple from char to dict
         im = fm.get('is_multiple', {})
         if im:
-            dt = fm.get('datatype', None)
+            dt = fm.get('datatype')
             if dt == 'composite':
                 im = {'cache_to_list': ',', 'ui_to_list': ',', 'list_to_ui': ', '}
             # display is a dict, cast as an assert would need restructuring this elif chain
@@ -196,7 +196,7 @@ class JsonCodec:
 
     def raw_to_book(self, json_book: dict[str, object], book_class: Callable[[str, str], Metadata], prefix: str) -> Metadata | None:
         try:
-            book = book_class(prefix, cast('str', json_book.get('lpath', None)))  # device books always have an lpath
+            book = book_class(prefix, cast('str', json_book.get('lpath')))  # device books always have an lpath
             for key, val in json_book.items():
                 meta = self.decode_metadata(key, val)
                 if key == 'user_metadata':

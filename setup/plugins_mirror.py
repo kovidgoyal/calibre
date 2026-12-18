@@ -497,7 +497,7 @@ def fetch_plugin(old_index, entry):
     url, name = parse_plugin_zip_url(raw)
     if url is None:
         raise ValueError(f'Failed to find zip file URL for entry: {entry!r}')
-    plugin = lm_map.get(entry.thread_id, None)
+    plugin = lm_map.get(entry.thread_id)
 
     if plugin is not None:
         # Previously downloaded plugin

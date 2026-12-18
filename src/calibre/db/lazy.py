@@ -387,7 +387,7 @@ class ProxyMetadata(Metadata):
         sa(self, '_user_metadata', db.field_metadata)
 
     def __getattribute__(self, field: str) -> object:
-        getter = getters.get(field, None)
+        getter = getters.get(field)
         if getter is not None:
             return getter(ga(self, '_db'), ga(self, '_book_id'), ga(self, '_cache'))
         if field in SIMPLE_GET:

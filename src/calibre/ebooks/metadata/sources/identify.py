@@ -646,19 +646,19 @@ def urls_from_identifiers(identifiers: Mapping[str, str], sort_results: bool = F
                 add(plugin.get_book_url_name(id_type, id_val, url), id_type, id_val, url)
         except Exception:
             pass
-    isbn = identifiers.get('isbn', None)
+    isbn = identifiers.get('isbn')
     if isbn:
         add(isbn, 'isbn', isbn, 'https://www.worldcat.org/isbn/' + isbn)
-    doi = identifiers.get('doi', None)
+    doi = identifiers.get('doi')
     if doi:
         add('DOI', 'doi', doi, 'https://dx.doi.org/' + doi.replace('|', ','))
-    arxiv = identifiers.get('arxiv', None)
+    arxiv = identifiers.get('arxiv')
     if arxiv:
         add('arXiv', 'arxiv', arxiv, 'https://arxiv.org/abs/' + arxiv)
-    oclc = identifiers.get('oclc', None)
+    oclc = identifiers.get('oclc')
     if oclc:
         add('OCLC', 'oclc', oclc, 'https://www.worldcat.org/oclc/' + oclc)
-    issn = check_issn(identifiers.get('issn', None))
+    issn = check_issn(identifiers.get('issn'))
     if issn:
         add(issn, 'issn', issn, 'https://www.worldcat.org/issn/' + issn)
     q = {'http', 'https', 'file'}

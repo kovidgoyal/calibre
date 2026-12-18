@@ -93,7 +93,7 @@ class ByteCode(dict):
         return bytes(d)
 
     def write_int(self, value: int, encoding: str = 'cff') -> bytes:
-        four_byte_op = {'cff': 29, 't1': 255}.get(encoding, None)
+        four_byte_op = {'cff': 29, 't1': 255}.get(encoding)
 
         if -107 <= value <= 107:
             code = bytes(bytearray([value + 139]))

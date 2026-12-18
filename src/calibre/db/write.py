@@ -326,7 +326,7 @@ def get_db_id(
     """Get the db id for the value val. If val does not exist in the db it is
     inserted into the db."""
     kval = kmap(val)
-    item_id = rid_map.get(kval, None)
+    item_id = rid_map.get(kval)
     if item_id is None:
         if is_authors:
             aus = author_to_author_sort(cast('str', val))  # author names are always str

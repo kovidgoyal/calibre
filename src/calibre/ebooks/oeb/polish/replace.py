@@ -323,7 +323,7 @@ def rationalize_folders(container: Container, folder_type_map: dict[str, str]) -
         if name.startswith('META-INF/'):
             continue
         category = mt_to_category(container, container.mime_map[name])
-        folder = folder_type_map.get(category, None)
+        folder = folder_type_map.get(category)
         if folder is not None:
             bn = posixpath.basename(name)
             new_name = posixpath.join(folder, bn)

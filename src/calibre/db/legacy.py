@@ -956,7 +956,7 @@ class LibraryDatabase:
     def delete_tags(self, tags: Iterable[str]) -> None:
         with self.new_api.write_lock:
             tag_map = {icu_lower(v): k for k, v in self.new_api._get_id_map('tags').items()}
-            tag_ids = (tag_map.get(icu_lower(tag), None) for tag in tags)
+            tag_ids = (tag_map.get(icu_lower(tag)) for tag in tags)
             tag_ids = tuple(tid for tid in tag_ids if tid is not None)
             if tag_ids:
                 self.new_api._remove_items('tags', tag_ids)
@@ -1106,7 +1106,7 @@ class LibraryDatabase:
         field = self.custom_field_name(label, num)
         existing = self.new_api.get_id_map(field)
         rmap = {icu_lower(v): k for k, v in existing.items()}
-        item_id = rmap.get(icu_lower(item), None)
+        item_id = rmap.get(icu_lower(item))
         if item_id is None:
             return []
         return list(self.new_api.remove_items(field, (item_id,)))
@@ -1424,7 +1424,7 @@ for func, field in {
 LibraryDatabase.all_tags = lambda self: list(self.all_tag_names())
 LibraryDatabase.get_all_identifier_types = lambda self: list(self.new_api.fields['identifiers'].table.all_identifier_types())
 LibraryDatabase.get_authors_with_ids = lambda self: [[aid, adata['name'], adata['sort'], adata['link']] for aid, adata in self.new_api.author_data().items()]
-LibraryDatabase.get_author_id = lambda self, author: {icu_lower(v): k for k, v in self.new_api.get_id_map('authors').items()}.get(icu_lower(author), None)
+LibraryDatabase.get_author_id = lambda self, author: {icu_lower(v): k for k, v in self.new_api.get_id_map('authors').items()}.get(icu_lower(author))
 
 for field in ('tags', 'series', 'publishers', 'ratings', 'languages'):
 

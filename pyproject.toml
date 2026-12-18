@@ -180,6 +180,7 @@ select = [
     'pytest-use-fixtures-without-arguments',
     'pytest-warns-with-multiple-statements',
     ## flake8-simplify
+    'dict-get-with-none-default',
     'double-negation',
     'duplicate-isinstance-call',
     'expr-and-false',

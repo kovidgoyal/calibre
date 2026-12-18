@@ -720,7 +720,7 @@ def process_category_node(
                 else:
                     if i < len(components) - 1:  # Non-leaf node
                         original_name = tag_sep.join(components[: i + 1])
-                        inode = intermediate_nodes.get((tag.category, original_name), None)
+                        inode = intermediate_nodes.get((tag.category, original_name))
                         if inode is None:
                             t = copy(tag)
                             t.original_name, t.count = original_name, 0

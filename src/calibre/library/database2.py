@@ -1863,7 +1863,7 @@ class LibraryDatabase2(LibraryDatabase, SchemaUpgrade, CustomColumns):
                     'languages': self.get_languages_with_ids,
                     'rating': self.get_ratings_with_ids,
                 }
-                func = funcs.get(category, None)
+                func = funcs.get(category)
                 if func:
                     list = func()
                 else:
