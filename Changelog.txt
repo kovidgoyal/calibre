@@ -23,6 +23,92 @@
 # - title by author
 # }}}
 
+{{{ 9.21.0 2026-12-18
+
+:: new features
+
+- [major] calibre now has native builds for Windows on ARM64
+
+- Cover grid: Add an option to render covers so they look more book like with a spine rounding and shadows in Preferences->Look & feel->Cover grid
+
+- [2190925] Allow choosing the separator between the levels of hierarchical categories, for example " / " for values such as BISAC subject headings
+
+  The separator can be chosen per category in Preferences->Look & feel->Tag browser->Hierarchy and searching.
+
+- [1986618] E-book viewer: Re-anchor highlights whose text has moved after the book was edited, and flag highlights whose text can no longer be found
+
+- [1859313] Bulk metadata edit: Search & replace: Allow running a sequence of saved search/replaces in one go, with a preview
+
+- DjVu: Read covers from DjVu files, without needing any external tools. DJVU Input now joins paragraphs split by page breaks and hyphenated words
+
+- [2191512] Content server: Virtual libraries in the sidebar now act as real virtual libraries, so the Tag browser and searching stay restricted to them
+
+- [2190831] Comments editor and Book details popup: Add a find bar
+
+- AI: Add a backend for the free NVIDIA hosted models API
+
+- PDF Input: Put headings found by the reflow into the Table of Contents and do not put page breaks between adjacent headings
+
+- [1049878] FB2 Output: Convert internal links, such as links to footnotes, and tables, instead of dropping them
+
+- [2051304] DOCX Input: Support restarting footnote numbering in every section and number endnotes independently of footnotes
+
+- [2191718] Edit book: Compare books: Add an option to ignore whitespace differences
+
+- [2191722] Add a tweak to sort and group authors by name in the Tag browser
+
+- [1982653] Cover generation: Shrink the text to fit
+
+- [1902971] Match books dialog: Search the whole library instead of only the current Virtual library
+
+- [1965788] Book list: When editing a date cell, Tab and Shift+Tab move between the parts of the date
+
+- Content server: Keep cover thumbnails across server restarts and generate them concurrently for faster browsing
+
+- Get books: Add the Fireside Folio store
+
+- macOS: calibre now requires macOS 15 (Sequoia) or newer
+
+:: bug fixes
+
+- Fix several path traversal vulnerabilities, including DOCX files with linked images being able to read arbitrary files
+
+- E-book viewer: Read aloud: Recover when the audio device is lost, for example when a Bluetooth headset goes to sleep, and fix some Piper voices being mispronounced
+
+- macOS: Fix the font selection dialog being broken on macOS 27
+
+- E-book viewer: Fix long taps not working on some touchscreens
+
+- Embedding metadata: Remove fields that were cleared in calibre from the book file for DOCX, ODT, MOBI, RTF, PDF, HTMLZ and TXTZ files
+
+- Edit book: Many fixes for the Compress images, Remove unused CSS, Manage fonts, Check spelling and Accessibility tools
+
+- Edit book: Update links in media overlays and srcset attributes when renaming files
+
+- Conversion: Fix EXIF orientation of JPEG images being lost when rescaling them and animated images losing their animation when resized
+
+- EPUB Output: Keep the original format of images when rescaling them, fixing WebP images being saved as JPEG
+
+- [1936010] Kobo driver: Show a helpful error when the device database is corrupted instead of a UnicodeDecodeError
+
+- MTP driver: Delete the .sdr sidecar folder when deleting books from Kindles
+
+- Tag mapper: Fix rules not being applied to some of the tags produced by Split or Replace rules
+
+- Searching: Fix various issues with searches for values containing quotes, regular expressions and identifiers
+
+- News download: Fix a repeated or duplicate article causing all later articles in a section to be dropped
+
+- Template language: Fix various bugs in template functions
+
+- calibredb: Fix various bugs and improve validation of input in many commands
+
+- CHM Input: Use a new pure Python CHM reader instead of the unmaintained chmlib
+
+:: improved recipes
+- The Hindu
+}}}
+
 {{{ 9.20.0 2026-12-04
 
 :: new features
