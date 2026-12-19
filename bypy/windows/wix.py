@@ -54,6 +54,20 @@ def create_installer(env, compression_level='9'):
     else:
         x64_label = ' 64bit' if is64bit else ''
         wix_util_ca, installer_version = 'Wix4UtilCA_X86', '300'
+    # The AddToPath component uses the key path of the x64 installer for both
+    # x64 and ARM64 so that it has the same GUID in both. The ARM64 installer
+    # also contains the AddToPath component of the 9.21 ARM64 installer, which
+    # used an ARM64 specific key path, so that upgrading from it does not remove
+    # calibre from PATH.
+    add_to_path_key_suffix = ' 64bit' if is64bit else ''
+    legacy_add_to_path_component = ''
+    if is_arm64:
+        legacy_add_to_path_component = (
+            '        <Component Id="LegacyArm64AddToPath" Feature="FAddToPath">\n'
+            '            <RegistryValue Root="HKCU" Key="Software\\Microsoft\\{app} ARM64" Name="system_path_updated"'
+            ' Type="integer" Value="1" KeyPath="yes" />\n'
+            '        </Component>'
+        ).format(app=calibre_constants['appname'])
     arch_launch_condition = ''
     if is64bit:
         if is_arm64:
@@ -78,6 +92,8 @@ def create_installer(env, compression_level='9'):
         wix_util_ca=wix_util_ca,
         installer_version=installer_version,
         arch_launch_condition=arch_launch_condition,
+        add_to_path_key_suffix=add_to_path_key_suffix,
+        legacy_add_to_path_component=legacy_add_to_path_component,
         compression=dcl,
         app_components=components,
         main_app_uid=calibre_constants['MAIN_APP_UID'],
