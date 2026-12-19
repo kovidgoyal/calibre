@@ -13,6 +13,7 @@ from qt.core import QComboBox, QCompleter, QDialog, QIcon, QInputDialog, QLabel,
 from calibre import prints
 from calibre.gui2 import error_dialog, question_dialog
 from calibre.gui2.dialogs.bulk_search_replace import (
+    CaseChangers,
     InvalidIdentifierString,
     ReplaceMode,
     SearchMode,
@@ -20,10 +21,7 @@ from calibre.gui2.dialogs.bulk_search_replace import (
     SearchReplaceSpec,
     SequenceDialog,
     TextReplacer,
-    case_changers,
     field_values,
-    match_mode_names,
-    replace_mode_names,
     run_search_replaces,
     search_replace_fields,
 )
@@ -37,6 +35,7 @@ from polyglot.builtins import error_message
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from enum import IntEnum
 
     from qt.core import QCheckBox, QDoubleSpinBox, QSpinBox
 
@@ -45,14 +44,13 @@ if TYPE_CHECKING:
 
 
 class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
-    book_1_text: QLineEdit
     db: LibraryDatabase
     ids: list[int]
     run_sequence: Callable[[], None] | None
 
-    functions = case_changers()
-    match_modes = match_mode_names()
-    replace_modes = replace_mode_names()
+    functions = CaseChangers
+    match_modes = SearchMode
+    replace_modes = ReplaceMode
 
     def __init__(self, parent: QWidget | None = None) -> None:
         QScrollArea.__init__(self, parent)
@@ -160,12 +158,13 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
             pass
         self.src_ident.addItems(ident_types)
 
-        self.search_mode.addItems(self.match_modes)
+        self.search_mode.addItems(self.match_modes.names())
         self.search_mode.setCurrentIndex(dynamic.get('s_r_search_mode', 0))
-        self.replace_mode.addItems(self.replace_modes)
+        self.replace_mode.addItems(self.replace_modes.names())
         self.replace_mode.setCurrentIndex(0)
 
-        self.replace_func.addItems(sorted(self.functions.keys()))
+        for name, cc in sorted((v, self.functions(k)) for k, v in enumerate(self.functions.names())):
+            self.replace_func.addItem(name, cc)
         self.search_mode.currentIndexChanged.connect(self.search_mode_changed)
         self.search_field.currentIndexChanged.connect(self.search_field_changed)
         self.destination_field.currentIndexChanged.connect(self.destination_field_changed)
@@ -241,6 +240,11 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
         if idx is None:
             idx = self.destination_field.currentIndex()
         return str(self.destination_field.itemData(idx) or '')
+
+    def cc_itemdata(self, idx: int | None) -> CaseChangers:
+        if idx is None:
+            idx = self.replace_func.currentIndex()
+        return self.replace_func.itemData(idx) or CaseChangers.NO_CHANGE
 
     def display_bounds_changed(self, i: int) -> None:
         self.search_field_changed(self.search_field.currentIndex())
@@ -351,15 +355,15 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
         return SearchReplaceSpec(
             search_field=self.sf_itemdata(None),
             search_for=self.search_for.text(),
-            search_mode=SearchMode(max(0, self.search_mode.currentIndex())),
+            search_mode=self.match_modes(max(0, self.search_mode.currentIndex())),
             template=self.template.text(),
             src_ident=self.src_ident.currentText(),
             case_sensitive=self.case_sensitive.isChecked(),
             replace_with=self.replace_with.text(),
-            replace_func=self.replace_func.currentText(),
+            replace_func=self.cc_itemdata(None),
             destination_field=self.df_itemdata(None),
             dst_ident=self.dst_ident.text(),
-            replace_mode=ReplaceMode(max(0, self.replace_mode.currentIndex())),
+            replace_mode=self.replace_modes(max(0, self.replace_mode.currentIndex())),
             split_result=self.comma_separated.isChecked(),
         )
 
@@ -495,24 +499,11 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
                 return
             new = False
 
-        query = {}
+        query = self.current_spec().__dict__
         query['name'] = name
-        query['search_field'] = str(self.search_field.currentText())
-        query['search_mode'] = str(self.search_mode.currentText())
-        query['s_r_template'] = str(self.template.text())
-        query['s_r_src_ident'] = str(self.src_ident.currentText())
-        query['search_for'] = str(self.search_for.text())
-        query['case_sensitive'] = self.case_sensitive.isChecked()
-        query['replace_with'] = str(self.replace_with.text())
-        query['replace_func'] = str(self.replace_func.currentText())
-        query['destination_field'] = str(self.destination_field.currentText())
-        query['s_r_dst_ident'] = str(self.dst_ident.text())
-        query['replace_mode'] = str(self.replace_mode.currentText())
-        query['comma_separated'] = self.comma_separated.isChecked()
         query['results_count'] = self.results_count.value()
         query['starting_from'] = self.starting_from.value()
         query['multiple_separator'] = str(self.multiple_separator.text())
-
         self.queries[name] = query
         self.queries.commit()
 
@@ -555,28 +546,51 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
             except Exception:
                 attr.setValue(0)
 
-        def set_index(attr: QComboBox, key: str) -> None:
+        def set_index(attr: QComboBox, key: str, enum: type[IntEnum] | None = None) -> None:
+            if enum:
+                try:
+                    attr.setCurrentIndex(int(item[key]))
+                except Exception:
+                    pass
+                else:
+                    return
             try:
                 attr.setCurrentIndex(attr.findText(item[key]))
             except Exception:
                 attr.setCurrentIndex(0)
 
-        set_index(self.search_mode, 'search_mode')
+        set_index(self.search_mode, 'search_mode', self.match_modes)
         set_index(self.search_field, 'search_field')
-        set_text(self.template, 's_r_template')
+        if 'template' in item:
+            set_text(self.template, 'template')
+        else:
+            set_text(self.template, 's_r_template')
 
-        set_index(self.src_ident, 's_r_src_ident')
-        set_text(self.dst_ident, 's_r_dst_ident')
+        if 'src_ident' in item:
+            set_index(self.src_ident, 'src_ident')
+        else:
+            set_index(self.src_ident, 's_r_src_ident')
+        if 'dst_ident' in item:
+            set_text(self.dst_ident, 'dst_ident')
+        else:
+            set_text(self.dst_ident, 's_r_dst_ident')
         set_text(self.search_for, 'search_for')
         set_checked(self.case_sensitive, 'case_sensitive')
         set_text(self.replace_with, 'replace_with')
-        set_index(self.replace_func, 'replace_func')
         set_index(self.destination_field, 'destination_field')
-        set_index(self.replace_mode, 'replace_mode')
-        set_checked(self.comma_separated, 'comma_separated')
+        set_index(self.replace_mode, 'replace_mode', self.replace_modes)
+        if 'split_result' in item:
+            set_checked(self.comma_separated, 'split_result')
+        else:
+            set_checked(self.comma_separated, 'comma_separated')
         set_value(self.results_count, 'results_count')
         set_value(self.starting_from, 'starting_from')
         set_text(self.multiple_separator, 'multiple_separator')
+
+        try:
+            self.replace_func.setCurrentIndex(max(0, self.replace_func.findData(self.functions(item['replace_func']))))
+        except Exception:
+            set_index(self.replace_func, 'replace_func')
 
     def reset_query_fields(self) -> None:
         # Don't reset the search mode. The user will probably want to use it

@@ -63,33 +63,47 @@ class SearchMode(IntEnum):
     CHARACTER = 0
     REGEX = 1
 
+    @staticmethod
+    def names() -> list[str]:
+        return [_('Character match'), _('Regular expression')]
+
 
 class ReplaceMode(IntEnum):
     REPLACE = 0
     PREPEND = 1
     APPEND = 2
 
-
-def case_changers() -> dict[str, Callable[[str], str]]:
-    # The keys are user visible and are the values stored in saved
-    # search/replace definitions
-    return {
-        '': lambda x: x,
-        _('Lower Case'): icu_lower,
-        _('Upper Case'): icu_upper,
-        _('Title Case'): titlecase,
-        _('Capitalize'): capitalize,
-    }
+    @staticmethod
+    def names() -> list[str]:
+        return [_('Replace field'), _('Prepend to field'), _('Append to field')]
 
 
-def match_mode_names() -> list[str]:
-    # Indexed by SearchMode
-    return [_('Character match'), _('Regular expression')]
+class CaseChangers(IntEnum):
+    NO_CHANGE = 0
+    LOWER = 1
+    UPPER = 2
+    TITLE = 3
+    CAPITALIZE = 4
 
+    @staticmethod
+    def names() -> list[str]:
+        return [
+            '',
+            _('Lower Case'),
+            _('Upper Case'),
+            _('Title Case'),
+            _('Capitalize'),
+        ]
 
-def replace_mode_names() -> list[str]:
-    # Indexed by ReplaceMode
-    return [_('Replace field'), _('Prepend to field'), _('Append to field')]
+    @staticmethod
+    def funcs() -> list[Callable[[str], str]]:
+        return [
+            lambda x: x,
+            icu_lower,
+            icu_upper,
+            titlecase,
+            capitalize,
+        ]
 
 
 def field_display_name(field: str) -> str:
@@ -148,7 +162,7 @@ class SearchReplaceSpec:
     src_ident: str = ''
     case_sensitive: bool = False
     replace_with: str = ''
-    replace_func: str = ''
+    replace_func: CaseChangers = CaseChangers.NO_CHANGE
     # The empty string means the same as the source field
     destination_field: str = ''
     dst_ident: str = ''
@@ -176,6 +190,10 @@ def spec_from_saved_query(name: str, query: Mapping[str, object], fm: FieldMetad
     before it is applied.
     """
 
+    # Test if the saved query is a serialiszed SearchReplaceSpec
+    if set(SearchReplaceSpec.__dataclass_fields__.keys()).issubset(query.keys()):
+        return SearchReplaceSpec(**{k: query[k] for k in SearchReplaceSpec.__dataclass_fields__.keys()})  # ty: ignore[invalid-argument-type]
+
     def fail(msg: str) -> InvalidSearchReplace:
         return InvalidSearchReplace(_('The saved search/replace "{0}" is invalid: {1}').format(name, msg))
 
@@ -200,7 +218,7 @@ def spec_from_saved_query(name: str, query: Mapping[str, object], fm: FieldMetad
         except ValueError:
             raise fail(_('unknown value "{0}" for {1}').format(val, key)) from None
 
-    search_mode = SearchMode(index_of('search_mode', match_mode_names(), SearchMode.CHARACTER))
+    search_mode = SearchMode(index_of('search_mode', SearchMode.names(), SearchMode.CHARACTER))
     all_fields, writable_fields = search_replace_fields(fm)
     allowed_sources = writable_fields if search_mode is SearchMode.CHARACTER else all_fields
     search_field = field_from_display_name(text('search_field'))
@@ -209,16 +227,14 @@ def spec_from_saved_query(name: str, query: Mapping[str, object], fm: FieldMetad
     if search_field not in allowed_sources:
         raise fail(_('the field "{}" does not exist or cannot be searched').format(search_field))
     destination_field = field_from_display_name(text('destination_field'))
-    replace_mode = ReplaceMode(index_of('replace_mode', replace_mode_names(), ReplaceMode.REPLACE))
+    replace_mode = ReplaceMode(index_of('replace_mode', ReplaceMode.names(), ReplaceMode.REPLACE))
     if search_mode is SearchMode.CHARACTER:
         # Destination and replace mode are not available in character mode
         destination_field = ''
         replace_mode = ReplaceMode.REPLACE
     elif destination_field and destination_field not in writable_fields:
         raise fail(_('the field "{}" does not exist or cannot be changed').format(destination_field))
-    replace_func = text('replace_func')
-    if replace_func not in case_changers():
-        raise fail(_('unknown value "{0}" for {1}').format(replace_func, 'replace_func'))
+    replace_func = CaseChangers(index_of('replace_func', CaseChangers.names(), CaseChangers.NO_CHANGE))
     return SearchReplaceSpec(
         search_field=search_field,
         search_for=text('search_for'),
@@ -290,10 +306,7 @@ class TextReplacer:
                     self.pat = regex.compile(spec.search_for, flags)
         except regex.error as e:
             raise InvalidSearchReplace(error_message(e)) from e
-        changers = case_changers()
-        if spec.replace_func not in changers:
-            raise InvalidSearchReplace(_('Unknown case change function: {}').format(spec.replace_func))
-        self.case_changer = changers[spec.replace_func]
+        self.case_changer = CaseChangers.funcs()[spec.replace_func]
 
     def replacement(self, match: RegexMatch) -> str:
         rtext = self.spec.replace_with
@@ -638,7 +651,7 @@ class TestSearchReplace(unittest.TestCase):
     def test_single_operations(self) -> None:
         o = self.op(search_field='title', search_for='title', replace_with='Book')
         self.assertEqual(o.field_value(self.mi), 'The Book')
-        o = self.op(search_field='title', search_for='title', replace_with='book', replace_func=_('Upper Case'))
+        o = self.op(search_field='title', search_for='title', replace_with='book', replace_func=CaseChangers.UPPER)
         self.assertEqual(o.field_value(self.mi), 'THE BOOK')
         o = self.op(search_field='title', search_for='title', replace_with='Book', case_sensitive=True)
         self.assertEqual(o.field_value(self.mi), 'The Title')
@@ -664,7 +677,7 @@ class TestSearchReplace(unittest.TestCase):
     def test_sequence(self) -> None:
         ops = [
             self.op(search_field='title', search_for='The ', replace_with=''),
-            self.op(search_field='title', search_for='title', replace_with='name', replace_func=_('Upper Case')),
+            self.op(search_field='title', search_for='title', replace_with='name', replace_func=CaseChangers.UPPER),
             self.op(search_field='tags', search_for='sci-fi', replace_with='science fiction'),
         ]
         changes = run_search_replaces(ops, self.mi, self.fm)
@@ -674,12 +687,12 @@ class TestSearchReplace(unittest.TestCase):
     def test_saved_queries(self) -> None:
         q = {
             'search_field': 'title_sort',
-            'search_mode': match_mode_names()[SearchMode.REGEX],
+            'search_mode': SearchMode.names()[SearchMode.REGEX],
             'search_for': 'a',
             'replace_with': 'b',
             'replace_func': '',
             'destination_field': '',
-            'replace_mode': replace_mode_names()[ReplaceMode.APPEND],
+            'replace_mode': ReplaceMode.names()[ReplaceMode.APPEND],
             'comma_separated': False,
             'case_sensitive': True,
         }
