@@ -181,8 +181,8 @@ Follow these steps to find the problem:
     * If you are connecting a 2024 Kindle or newer or an Android device, and are on macOS or Linux,
       read the note under :ref:`android_usb`.
     * On macOS if you get permission errors when connecting a device to calibre, you can
-      fix that by looking under :guilabel:`System Preferences > Security and
-      Privacy > Privacy > Files and Folders`.
+      fix that by looking under :guilabel:`System Settings > Privacy &
+      Security > Files and Folders`.
     * Make sure you are running the latest version of calibre (currently
       |version|). The latest version can always be downloaded from :website:`the calibre
       website <download>`.  You can tell what
@@ -229,8 +229,8 @@ over the net. First perform the following steps in calibre
 
 The Content server allows you to read books directly in Safari itself. In
 addition, there are many apps for your iDevice that can connect to the calibre
-Content server. Examples include: Marvin, Mapleread,
-`Sutra <https://sutra-reader.com/calibre-reader.html>`_ and iBooks itself.
+Content server. Examples include: `Readest <https://readest.com>`__, KyBook 3,
+Mapleread and `Sutra <https://sutra-reader.com/calibre-reader.html>`_.
 
 Using the Content server
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -246,7 +246,7 @@ right IP address to use.
 
 You will see a list of books in Safari, tap on any book and you will be given
 the option to either download it, or read it in the browser itself. If you
-choose to download it, Safari will ask you if you want to open it with iBooks.
+choose to download it, Safari will ask you if you want to open it with Apple Books.
 
 Many reading apps support browsing the calibre library directly via its `OPDS <https://opds.io/>`__ support.
 In such apps you can go to the online catalog screen and add the IP address of
@@ -262,7 +262,8 @@ application on it. There are many free and paid e-book reading applications for
 Android: Some examples (in no particular order):
 `FBReader <https://play.google.com/store/apps/details?id=org.geometerplus.zlibrary.ui.android&hl=en>`_,
 `Moon+ <https://play.google.com/store/apps/details?id=com.flyersoft.moonreader&hl=en>`_,
-`Mantano <https://play.google.com/store/apps/details?id=com.mantano.reader.android.lite&hl=en>`_,
+`KOReader <https://koreader.rocks>`_,
+`Readest <https://readest.com>`__,
 `Aldiko <https://play.google.com/store/apps/details?id=com.aldiko.android&hl=en>`_,
 `Sutra <https://sutra-reader.com/calibre-reader.html>`_,
 `Kindle <https://play.google.com/store/apps/details?id=com.amazon.kindle&feature=related_apps>`_.
@@ -330,11 +331,6 @@ Can I access my calibre books using the web browser in my Kindle or other readin
 
 calibre has a *Content server* that exports the books in calibre as a web page. See :doc:`server` for details.
 
-Some devices, like the Kindle (1/2/DX), do not allow you to access port 8080 (the default port on which the content
-server runs). In that case, change the port in the calibre Preferences to 80. (On some operating systems,
-you may not be able to run the server on a port number less than 1024 because of security settings. In
-this case the simplest solution is to adjust your router to forward requests on port 80 to port 8080).
-
 Also some devices do not have browsers advanced enough to run the app-like
 interface used by the Content server. For such devices, you can simply add
 ``/mobile`` to the server URL to get a simplified, non-JavaScript interface.
@@ -356,10 +352,10 @@ do the following:
   * calibre will then be able to use GMX to send the mail.
   * If you are sending to your Kindle, remember to update the email preferences
     on your Amazon Kindle page to allow email sent from your GMX email
-    address. Also note that Amazon does not allow email delivery of AZW3 and
-    new style (KF8) MOBI files. Finally, Amazon recently started sending
-    confirmation emails that you have to click on back to your GMX account
-    before the book is actually delivered.
+    address. Also note that Amazon no longer accepts MOBI or AZW3 files by
+    email, send EPUB instead, see :ref:`amazon_mobi_email`. Finally, Amazon
+    may send confirmation emails that you have to click on back to your GMX
+    account before the book is actually delivered.
 
 Even after doing this, you may have problems. One common source of problems is that some poorly designed antivirus
 programs block calibre from opening a connection to send email. Try adding an exclusion for calibre in your
@@ -443,24 +439,18 @@ Covers for books I send to my e-ink Kindle show up momentarily and then are repl
 This happens because of an Amazon bug. They try to download a cover for the
 book from their servers and when that fails, they replace the existing cover
 that calibre created with a generic cover. For details see `this forum thread
-<https://www.mobileread.com/forums/showthread.php?t=329945>`_. As of version
-4.17, calibre has a workaround, where if you connect the Kindle to calibre
-after the covers have been destroyed by Amazon, calibre will restore them
-automatically. So in order to see the covers on your Kindle, you have to:
+<https://www.mobileread.com/forums/showthread.php?t=329945>`_. calibre has a
+workaround, where if you connect the Kindle to calibre after the covers have
+been destroyed by Amazon, calibre will restore them automatically. So in order
+to see the covers on your Kindle, you have to:
 
   1) Send the book to the Kindle with calibre
   2) Disconnect the Kindle and wait for Amazon to destroy the cover
   3) Reconnect the Kindle to calibre
 
-Note that this workaround only works for books sent with calibre 4.17 or later.
 Alternately, simply keep your Kindle in airplane mode, you don't really want
 Amazon knowing every book you read anyway. I encourage you to contact Amazon
 customer support and complain loudly about this bug. Maybe Amazon will listen.
-
-.. note::
-
-   If the workaround is not working for you make sure your Kindle firmware
-   is at least version 5.12.5, released in April 2020.
 
 Covers for books sent to my Kindle ColorSoft and newer do not show up in the book list?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -670,10 +660,9 @@ then import it on another computer. First let's see how to export the data:
     libraries, settings and calibre plugins.
 
 
-.. note:: This import/export functionality is only available from calibre
-    version 2.47 onwards. If you have an older version of calibre, or if you
-    encounter problems with the import/export, you can just copy over your
-    calibre library folder manually, as described in the next paragraph.
+.. note:: If you encounter problems with the import/export, you can just copy
+    over your calibre library folder manually, as described in the next
+    paragraph.
 
     Simply copy the calibre library folder from the old to the new computer. You can
     find out what the library folder is by clicking the calibre icon in the
@@ -760,6 +749,8 @@ Miscellaneous
   :local:
 
 
+.. _amazon_mobi_email:
+
 Amazon is stopping email delivery of MOBI files?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -811,9 +802,9 @@ Why does calibre show only some of my fonts on macOS?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 calibre embeds fonts in e-book files it creates. E-book files support embedding
-only TrueType and OpenType (.ttf and .otf) fonts. Most fonts on macOS systems
-are in .dfont format, thus they cannot be embedded. calibre shows only TrueType
-and OpenType fonts found on your system. You can obtain many such fonts on the
+only TrueType and OpenType (.ttf and .otf) fonts. Many fonts on macOS systems
+are in .ttc (font collection) or .dfont format, thus they cannot be embedded.
+calibre shows only TrueType and OpenType fonts found on your system. You can obtain many such fonts on the
 web. Simply download the .ttf/.otf files and add them to the Library/Fonts
 folder in your home folder.
 
@@ -829,8 +820,8 @@ There can be several causes for this:
       Safe mode and see if it works. A known culprit is the `Sunshine
       <https://github.com/LizardByte/Sunshine>`__ screen sharing software.
 
-    * If you get an error about a Python function terminating unexpectedly after upgrading calibre, first uninstall calibre, then delete the folders (if they exist)
-      :file:`C:\\Program Files\\Calibre` and :file:`C:\\Program Files\\Calibre2`. Now re-install and you should be fine.
+    * If you get an error about a Python function terminating unexpectedly after upgrading calibre, first uninstall calibre, then delete the folder (if it exists)
+      :file:`C:\\Program Files\\Calibre2`. Now re-install and you should be fine.
     * If you get an error in the :guilabel:`Welcome wizard` on an initial run of calibre, try choosing a folder like :file:`C:\\library` as the calibre library (calibre sometimes
       has trouble with library locations if the path contains non-English characters, or only numbers, etc.)
     * Try running it as administrator (Right click on the icon and select :guilabel:`Run as administrator`)
@@ -862,10 +853,6 @@ There are several possible things I know of, that can cause this:
     * You are using a Wacom branded USB mouse/tablet. There is an incompatibility between
       Wacom drivers and the graphics toolkit calibre uses. Try using a non-Wacom
       mouse.
-
-    * On some 64 bit versions of Windows there are security software/settings
-      that prevent 64-bit calibre from working properly. If you are using the 64-bit
-      version of calibre try switching to the 32-bit version.
 
     * If the crash happens when you are trying to copy text from the calibre
       E-book viewer, it is most likely caused by some clipboard
@@ -927,17 +914,14 @@ calibre is not starting/crashing on macOS?
 
 One common cause of failures on macOS is the use of accessibility technologies
 that are incompatible with the graphics toolkit calibre uses.  Try turning off
-VoiceOver if you have it on. Also go to System Preferences->Accessibility
-and turn off the setting for enabling access for assistive devices in
-all the tabs. Another cause can be some third party apps that modify system
+VoiceOver if you have it on. Also go to :guilabel:`System Settings > Privacy
+& Security > Accessibility` and turn off access for any apps listed there.
+Another cause can be some third party apps that modify system
 behavior, such as Smart Scroll and Default Folder X.
 
 You can obtain debug output about why calibre is not starting by running `Console.app`. Debug output will
-be printed to it. If the debug output contains a line that looks like::
-
-    Qt: internal: -108: Error ATSUMeasureTextImage text/qfontengine_mac.mm
-
-then the problem is probably a corrupted font cache. You can clear the cache by following these
+be printed to it. If the debug output mentions fonts, the problem is probably a corrupted font cache.
+You can clear the cache by following these
 `instructions <https://typefaceapp.com/help/troubleshooting/macos-font-cache>`_. If that doesn't
 solve it, look for a corrupted font file on your system, in ~/Library/Fonts or the like. An easy way to
 check for corrupted fonts in macOS is to start the "Font Book" application, select all fonts and then in the File
@@ -947,10 +931,10 @@ I get only a black or white screen when running the calibre E-book viewer?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 This will be because of an incompatibility between Qt WebEngine, which the
-viewer uses to render and the GPU drivers on your system. First try
-upgrading the GPU drivers. If that does not help, you can try turning off
-hardware acceleration in Qt WebEngine via Preferences->Tweaks->Control GPU
-usage in Qt WebEngine.
+viewer uses to render and the GPU drivers on your system. By default, calibre
+does not use the GPU in Qt WebEngine. If you have turned it on via
+:guilabel:`Preferences->Advanced->Tweaks->Control GPU usage in Qt WebEngine`,
+turn it off again. Otherwise, try upgrading the GPU drivers.
 
 
 I downloaded the installer, but it is not working?
@@ -958,7 +942,7 @@ I downloaded the installer, but it is not working?
 
 Downloading from the Internet can sometimes result in a corrupted download. If the calibre installer you downloaded is not opening, try downloading it again. If re-downloading it does not work, download it from `an alternate location <https://github.com/kovidgoyal/calibre/releases/latest>`_. If the installer still doesn't work, then something on your computer is preventing it from running.
 
-    * Try temporarily disabling your antivirus program (Microsoft Security Essentials, or Kaspersky or Norton or McAfee or whatever). This is most likely the culprit if the upgrade process is hanging in the middle.
+    * Try temporarily disabling your antivirus program (Microsoft Defender, or Kaspersky or Norton or McAfee or whatever). This is most likely the culprit if the upgrade process is hanging in the middle.
     * Similarly, if the installer is failing/rolling back and you have Microsoft PowerToys running, quit it.
     * If you have installed to a non-standard location, try running the installer as Administrator
     * Try rebooting your computer and running a registry cleaner like `Wise registry cleaner <https://www.wisecleaner.com>`_.
@@ -1012,8 +996,8 @@ A permission denied error can occur because of many possible reasons, none of th
 
   * You can get permission denied errors if you are using an SD card with write protect enabled.
   * On macOS if you get permission errors when connecting a device to calibre, you can
-    fix that by looking under :guilabel:`System Preferences > Security and
-    Privacy > Privacy > Files and Folders`.
+    fix that by looking under :guilabel:`System Settings > Privacy &
+    Security > Files and Folders`.
   * If you, or some program you used changed the file permissions of the files in question to read only.
   * If there is a filesystem error on the device which caused your operating system to mount the filesystem in read only mode or mark a particular file as read only pending recovery.
   * If the files have their owner set to a user other than you.
@@ -1099,11 +1083,10 @@ First, you must install calibre onto your Linux server. If your server is using
 a modern Linux distribution, you should have no problems installing calibre onto it.
 
 .. note::
-    calibre needs GLIBC >= 2.31 and libstdc++ >= 6.0.28. If you have an older
-    server, you will either need to compile these from source, or use calibre
-    3.48 which requires GLIBC >= 2.17 or 2.85.1 which requires GLIBC >= 2.13 or
-    calibre 1.48 which requires only GLIBC >= 2.10. In addition, although the
-    calibre command line utilities do not need a running X server, some of them
+    The calibre binaries need reasonably recent versions of system libraries
+    such as GLIBC and libstdc++. The calibre installer checks for these
+    automatically and will tell you if your system is too old. In addition,
+    although the calibre command line utilities do not need a running X server, some of them
     do require the X server libraries to be installed on your system. This is
     because of Qt, which is used for various image processing tasks, and links
     against these libraries. If you get an ImportError about some Qt modules,
