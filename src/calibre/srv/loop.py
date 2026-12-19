@@ -18,7 +18,7 @@ from calibre.constants import iswindows
 from calibre.ptempfile import TemporaryDirectory
 from calibre.srv.errors import JobQueueFull
 from calibre.srv.jobs import JobsManager
-from calibre.srv.opts import Options
+from calibre.srv.opts import Options, normalize_listen_on
 from calibre.srv.pool import PluginPool, ThreadPool
 from calibre.srv.utils import (
     DESIRED_SEND_BUFFER_SIZE,
@@ -491,7 +491,8 @@ class ServerLoop:
         self.jobs_manager = JobsManager(self.opts, self.log)
         self.access_log = access_log
 
-        ba = (self.opts.listen_on, int(self.opts.port))
+        # Options from the command line are not normalized
+        ba = (normalize_listen_on(self.opts.listen_on), int(self.opts.port))
         if not ba[0]:
             # AI_PASSIVE does not work with host of '' or None
             ba = (get_fallback_server_addr(), ba[1])

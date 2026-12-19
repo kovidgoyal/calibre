@@ -127,6 +127,55 @@ class LoopTest(BaseTest):
             loop.close_control_connection()
             loop.log.close()
 
+    def test_listen_on_normalization(self) -> None:
+        "Test that quotes and whitespace around listen_on are removed and invalid values detected"
+        from calibre.srv.opts import Options, normalize_listen_on, parse_config_file, validate_listen_on
+
+        for raw, expected in {
+            None: None,
+            '': None,
+            '  ': None,
+            '""': None,
+            '::': '::',
+            '"::"': '::',
+            " '127.0.0.1' ": '127.0.0.1',
+            '"\'::\'"': '::',
+            '"::': '"::',
+            '"': '"',
+        }.items():
+            self.ae(normalize_listen_on(raw), expected, repr(raw))
+        self.ae(Options(listen_on='"::"').listen_on, '::')
+        with TemporaryDirectory() as tdir:
+            path = os.path.join(tdir, 'server-config.txt')
+            with open(path, 'w') as f:
+                f.write('listen_on "0.0.0.0"\n')
+            self.ae(parse_config_file(path).listen_on, '0.0.0.0')
+
+        for valid in (None, '', '::', '"::"', '0.0.0.0', '127.0.0.1', 'fe80::1%1', 'localhost'):
+            self.assertIsNone(validate_listen_on(valid), repr(valid))
+        # Only use values that fail the syntax check, so that no slow DNS lookups are made
+        for invalid in ('"::', '"::"x', 'not an address', 'a..b', '-a', 'a' * 64):
+            self.assertIsNotNone(validate_listen_on(invalid), repr(invalid))
+
+    def test_quoted_listen_on_binds(self) -> None:
+        "Test that the server binds when listen_on has surrounding quotes and was not normalized, as from the command line"
+        from calibre.srv.http_response import create_http_handler
+        from calibre.srv.loop import ServerLoop
+        from calibre.srv.opts import Options
+
+        opts = Options(port=0)
+        opts.listen_on = '"127.0.0.1"'
+        loop = ServerLoop(create_http_handler(lambda data: ''), opts=opts, log=ServerLog(level=ServerLog.ERROR))
+        try:
+            loop.initialize_socket()
+            assert loop.socket is not None
+            self.ae(loop.socket.getsockname()[0], '127.0.0.1')
+        finally:
+            if loop.socket is not None:
+                loop.socket.close()
+            loop.close_control_connection()
+            loop.log.close()
+
     @skipIf(True, 'Disabled as it is failing on the build server, need to investigate')
     def test_bonjour(self) -> None:
         "Test advertising via BonJour"

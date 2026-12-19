@@ -161,8 +161,8 @@ raw_options = (
     None,
     _(
         'The default is to listen on all available IPv6 and IPv4 interfaces. You can change this to, for'
-        ' example, "127.0.0.1" to only listen for IPv4 connections from the local machine, or'
-        ' to "0.0.0.0" to listen to all incoming IPv4 connections.'
+        ' example, 127.0.0.1 to only listen for IPv4 connections from the local machine, or'
+        ' to 0.0.0.0 to listen to all incoming IPv4 connections. Enter the address without quotes.'
     ),
     _('Fallback to auto-detected interface'),
     'fallback_to_detected_interface',
@@ -337,6 +337,52 @@ class Options:
     def __init__(self, **kwargs: Unpack[OptionsKwargs]) -> None:
         for opt in options.values():
             setattr(self, opt.name, kwargs.get(opt.name, opt.default))
+        self.listen_on = normalize_listen_on(self.listen_on)
+
+
+def normalize_listen_on(val: str | None) -> str | None:
+    """
+    Remove surrounding whitespace and quotes from the listen_on value. Users
+    sometimes enter the address in quotes, as in the option's documentation,
+    which would otherwise cause binding to fail.
+    """
+    if not val:
+        return None
+    val = val.strip()
+    while len(val) > 1 and val[0] == val[-1] and val[0] in '"\'':
+        val = val[1:-1].strip()
+    return val or None
+
+
+def validate_listen_on(val: str | None) -> str | None:
+    """
+    Check that val is something the server can bind to. Returns None if it is
+    valid, otherwise an error message suitable for showing to the user. Can
+    block while resolving host names.
+    """
+    import ipaddress
+    import re
+    import socket
+
+    val = normalize_listen_on(val)
+    if not val:
+        return None
+    try:
+        ipaddress.ip_address(val)
+    except ValueError:
+        pass
+    else:
+        return None
+    # Check the syntax before resolving, as resolving names containing
+    # characters not allowed in host names can take a long time to fail
+    label = r'[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?'
+    if len(val) > 253 or re.fullmatch(rf'{label}(?:\.{label})*\.?', val) is None:
+        return _('{0} is not a valid IP address or host name').format(val)
+    try:
+        socket.getaddrinfo(val, None, socket.AF_UNSPEC, socket.SOCK_STREAM, 0, socket.AI_PASSIVE)
+    except (OSError, UnicodeError) as err:
+        return _('{0} is not a valid IP address or host name, with error: {1}').format(val, err)
+    return None
 
 
 def opt_to_cli_help(opt: Option) -> str:

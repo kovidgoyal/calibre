@@ -50,7 +50,7 @@ from calibre.srv.code import custom_list_template as default_custom_list_templat
 from calibre.srv.embedded import custom_list_template, search_the_net_urls
 from calibre.srv.library_broker import load_gui_libraries
 from calibre.srv.loop import IncompleteSSLConfig, InvalidSSLConfig, check_ssl_config, create_ssl_context, parse_trusted_ips
-from calibre.srv.opts import change_settings, options, server_config
+from calibre.srv.opts import change_settings, options, server_config, validate_listen_on
 from calibre.srv.users import UserManager, create_user_data, validate_password, validate_username
 from calibre.utils.icu import primary_sort_key
 from calibre.utils.localization import _, ngettext
@@ -1518,6 +1518,11 @@ class ConfigWidget(ConfigWidgetBase):
             except Exception as e:
                 error_dialog(self, _('Invalid trusted IPs'), str(e), show=True)
                 return False
+        listen_on = cast('str | None', settings['listen_on'])
+        if listen_on and (err := validate_listen_on(listen_on)):
+            error_dialog(self, _('Invalid interface to listen on'), err, show=True)
+            self.tabs_widget.setCurrentWidget(self.advanced_tab)
+            return False
 
         if not self.custom_list_tab.commit():
             return False
