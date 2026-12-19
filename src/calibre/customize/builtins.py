@@ -806,6 +806,7 @@ from calibre.devices.smart_device_app.driver import SMART_DEVICE_APP
 from calibre.devices.sne.driver import SNE
 from calibre.devices.teclast.driver import ARCHOS7O, IPAPYRUS, NEWSMY, PICO, SOVOS, STASH, SUNSTECH_EB700, TECLAST_K3, WEXLER
 from calibre.devices.user_defined.driver import USER_DEFINED
+from calibre.devices.vivlio.driver import VIVLIO
 
 # Order here matters. The first matched device is the one used.
 plugins += [
@@ -825,6 +826,7 @@ plugins += [
     MIBUK,
     JETBOOK_COLOR,
     SHINEBOOK,
+    VIVLIO,
     POCKETBOOK360,
     POCKETBOOK301,
     POCKETBOOK602,
