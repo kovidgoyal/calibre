@@ -9,13 +9,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import partial
 from itertools import count
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, TypedDict, cast
 from urllib.parse import urlparse
 
 from lxml import etree
 from lxml.etree import Comment
 
-from calibre import prepare_string_for_xml
 from calibre.customize.ui import plugin_for_input_format
 from calibre.ebooks.oeb.base import EPUB, OEB_DOCS, OEB_STYLES, OPF, SMIL, XHTML, XHTML_NS, XLINK, rewrite_links, urlunquote
 from calibre.ebooks.oeb.base import XPath as _XPath
@@ -25,6 +24,7 @@ from calibre.ebooks.oeb.polish.container import Container as ContainerBase
 from calibre.ebooks.oeb.polish.cover import find_cover_image, find_cover_image_in_page, find_cover_page
 from calibre.ebooks.oeb.polish.toc import from_xpaths, get_landmarks, get_toc
 from calibre.ebooks.oeb.polish.utils import guess_type
+from calibre.ebooks.oeb.spine_fallback import image_page_html, spine_redirects
 from calibre.library.page_count import calculate_number_of_workers, get_length
 from calibre.srv.metadata import encode_datetime
 from calibre.utils.date import EPOCH
@@ -40,7 +40,7 @@ from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Callable, Iterator, MutableMapping
+    from collections.abc import Callable, Iterator, Mapping, MutableMapping
     from collections.abc import Set as AbstractSet
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     type LinkToMap = dict[str, dict[str, set[str]]]
     type ProcessResult = tuple[LinkToMap, dict[str, HtmlData], set[str], dict]
 
-RENDER_VERSION = 1
+RENDER_VERSION = 2
 
 
 class Spineless(ValueError):
@@ -209,26 +209,10 @@ def find_epub_cover(container: ContainerBase) -> tuple[str | None, str | None]:
 
 
 def create_cover_page(container: ContainerBase, input_fmt: str, is_comic: bool, book_metadata: Metadata | None = None) -> tuple[str | None, str | None]:
-    templ = '''
-    <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
-    <head><style>
-    html, body, img { height: 100vh; display: block; margin: 0; padding: 0; border-width: 0; }
-    img {
-        width: 100%%; height: 100%%;
-        object-fit: contain;
-        margin-left: auto; margin-right: auto;
-        max-width: 100vw; max-height: 100vh;
-        top: 50vh; transform: translateY(-50%%);
-        position: relative;
-    }
-    body.cover-fill img { object-fit: fill; }
-    </style></head><body><img src="%s"/></body></html>
-    '''
-
     if input_fmt == 'epub':
         titlepage_name, raster_cover_name = find_epub_cover(container)
         if raster_cover_name and titlepage_name:
-            raw = templ % prepare_string_for_xml(container.name_to_href(raster_cover_name, titlepage_name), True)
+            raw = image_page_html(container.name_to_href(raster_cover_name, titlepage_name))
             with container.open(titlepage_name, 'wb') as f:
                 f.write(raw.encode('utf-8'))
     else:
@@ -240,7 +224,7 @@ def create_cover_page(container: ContainerBase, input_fmt: str, is_comic: bool, 
         item = container.generate_item(name='titlepage.html', id_prefix='titlepage')
         titlepage_name = container.href_to_name(item.get('href'), container.opf_name)
         assert titlepage_name is not None  # generate_item() creates the href from a valid name
-        raw = templ % prepare_string_for_xml(container.name_to_href(raster_cover_name, titlepage_name), True)
+        raw = image_page_html(container.name_to_href(raster_cover_name, titlepage_name))
         with container.open(titlepage_name, 'wb') as f:
             f.write(raw.encode('utf-8'))
         spine = container.opf_xpath('//opf:spine')[0]
@@ -439,6 +423,7 @@ def transform_html(
     link_to_map: LinkToMap,
     virtualized_names: set[str],
     present_names: AbstractSet[str],
+    redirects: Mapping[str, str],
 ) -> None:
     link_xpath = XPath('//h:*[@href and (self::h:a or self::h:area)]')
     svg_link_xpath = XPath('//svg:a')
@@ -485,7 +470,7 @@ def transform_html(
     transform_inline_styles(container, name, transform_sheet=transform_sheet, transform_style=transform_declaration)
 
     if virtualize_resources:
-        virtualize_html(container, name, link_uid, link_to_map, virtualized_names, present_names)
+        virtualize_html(container, name, link_uid, link_to_map, virtualized_names, present_names, redirects)
     else:
 
         def handle_link(a: etree._Element, attr: str = 'href') -> None:
@@ -499,8 +484,7 @@ def transform_html(
                     a.set(attr, 'javascript:void(0)')
                     parts = href.split('|')
                     if len(parts) > 1:
-                        parts = decode_url(parts[1])
-                        lname, lfrag = parts[0], parts[1]
+                        lname, lfrag = redirect_link(redirects, *decode_url(parts[1]))
                         link_to_map.setdefault(lname, {}).setdefault(lfrag or '', set()).add(name)
                         a.set('data-' + link_uid, json.dumps({'name': lname, 'frag': lfrag}, ensure_ascii=False))
                 elif href.startswith('missing:'):
@@ -522,7 +506,13 @@ def transform_html(
 
 
 def virtualize_html(
-    container: ContainerBase, name: str, link_uid: str, link_to_map: LinkToMap, virtualized_names: set[str], present_names: AbstractSet[str]
+    container: ContainerBase,
+    name: str,
+    link_uid: str,
+    link_to_map: LinkToMap,
+    virtualized_names: set[str],
+    present_names: AbstractSet[str],
+    redirects: Mapping[str, str],
 ) -> bool:
 
     changed = set()
@@ -544,7 +534,7 @@ def virtualize_html(
             except IndexError:
                 pass
             else:
-                lname, lfrag = parts[0], parts[1]
+                lname, lfrag = redirect_link(redirects, *parts)
                 link_to_map.setdefault(lname, {}).setdefault(lfrag or '', set()).add(name)
                 a.set('data-' + link_uid, json.dumps({'name': lname, 'frag': lfrag}, ensure_ascii=False))
         elif href:
@@ -572,7 +562,67 @@ def virtualize_html(
 __smil_file_names__ = ''
 
 
-def process_book_file(virtualize_resources: bool, link_uid: str, container: ContainerBase, present_names: AbstractSet[str], name: str | None) -> ProcessResult:
+def get_spine_redirects(container: ContainerBase, spineq: AbstractSet[str]) -> dict[str, str]:
+    """Map the names of non-HTML files, such as images, that have been
+    replaced in the spine by their HTML fallback to the names of their
+    replacements, so that links to them can be redirected. See
+    EPUBInput.replace_non_html_spine_items()."""
+    items_with_fallback = container.opf_xpath('//opf:manifest/opf:item[@fallback and @id and @href]')
+    if not items_with_fallback:
+        return {}
+    by_id = {cast('str', item.get('id')): item for item in container.manifest_items}
+
+    def lookup(item_id: str) -> tuple[str, str | None] | None:
+        item = by_id.get(item_id)
+        return None if item is None else (item.get('media-type') or '', item.get('fallback'))
+
+    def id_to_name(item_id: str) -> str | None:
+        item = by_id.get(item_id)
+        return None if item is None else container.href_to_name(item.get('href'), container.opf_name)
+
+    candidates: dict[str, tuple[str, str]] = {}
+    for item in items_with_fallback:
+        name = container.href_to_name(item.get('href'), container.opf_name)
+        if name:
+            candidates[cast('str', item.get('id'))] = name, item.get('media-type') or ''
+    return spine_redirects(candidates, lookup, id_to_name, spineq)
+
+
+def redirect_link(redirects: Mapping[str, str], name: str, frag: str) -> tuple[str, str]:
+    target = redirects.get(name)
+    # Fragments in links to images are meaningless
+    return (name, frag) if target is None else (target, '')
+
+
+def redirect_destinations(redirects: Mapping[str, str], toc: dict, landmarks: list[dict[str, str | None]], page_list: list[dict]) -> None:
+    """Redirect Table of Contents, landmarks and page list entries pointing
+    to files that were replaced in the spine to their replacements."""
+
+    def redirect(node: dict) -> None:
+        dest = node.get('dest')
+        if dest:
+            node['dest'], node['frag'] = redirect_link(redirects, dest, node.get('frag') or '')
+
+    def process_toc_node(node: dict) -> None:
+        redirect(node)
+        for child in node.get('children', ()):
+            process_toc_node(child)
+
+    process_toc_node(toc)
+    for x in landmarks:
+        redirect(x)
+    for x in page_list:
+        redirect(x)
+
+
+def process_book_file(
+    virtualize_resources: bool,
+    link_uid: str,
+    container: ContainerBase,
+    present_names: AbstractSet[str],
+    redirects: Mapping[str, str],
+    name: str | None,
+) -> ProcessResult:
     link_to_map: LinkToMap = {}
     html_data: dict[str, HtmlData] = {}
     smil_map: dict = {__smil_file_names__: []}
@@ -587,7 +637,7 @@ def process_book_file(virtualize_resources: bool, link_uid: str, container: Cont
                 'has_maths': check_for_maths(root),
                 'anchor_map': anchor_map(root),
             }
-            transform_html(container, name, virtualize_resources, link_uid, link_to_map, virtualized_names, present_names)
+            transform_html(container, name, virtualize_resources, link_uid, link_to_map, virtualized_names, present_names, redirects)
         elif mt in OEB_STYLES:
             transform_style_sheet(container, name, link_uid, virtualize_resources, virtualized_names, present_names)
         elif mt == 'image/svg+xml':
@@ -646,7 +696,11 @@ def process_exploded_book(
         toc = from_xpaths(container, ['//h:h1', '//h:h2', '//h:h3']).to_dict(count())
     spine = [name for name, is_linear in container.spine_names]
     spineq = frozenset(spine)
-    landmarks = [l for l in get_landmarks(container) if l['dest'] in spineq]
+    landmarks = get_landmarks(container)
+    redirects = get_spine_redirects(container, spineq)
+    if redirects:
+        redirect_destinations(redirects, toc, landmarks, page_list)
+    landmarks = [l for l in landmarks if l['dest'] in spineq]
 
     if not spineq:
         raise Spineless('Book is empty, no content in spine')
@@ -684,7 +738,7 @@ def process_exploded_book(
     names_that_need_work = tuple(n for n, mt in container.mime_map.items() if needs_work(mt))
     num_workers = calculate_number_of_workers(names_that_need_work, container, max_workers)
     results = []
-    f = partial(process_book_file, virtualize_resources, book_render_data['link_uid'], container, present_names)
+    f = partial(process_book_file, virtualize_resources, book_render_data['link_uid'], container, present_names, redirects)
     if num_workers < 2:
         results.extend(map(f, names_that_need_work))
     elif forked_map_is_supported:

@@ -93,6 +93,32 @@ class StylizerTest(unittest.TestCase):
         assert isinstance(ans, etree._Element)
         return ans
 
+    def test_img_size(self) -> None:
+        s = self.stylizer(
+            '<img id="a" src="img/a.png" class="a"/><img id="b" src="img/a.png" class="b"/>'
+            '<img id="c" src="img/a.png" class="c"/><img id="d" src="img/a.png" class="d"/><img id="e" src="img/a.png" class="e"/>',
+            '''
+            img { width: 300pt; height: 300pt }
+            .a { object-fit: contain }
+            .b { object-fit: scale-down }
+            .d { height: auto }
+            .e { width: 30pt; height: 30pt; object-fit: scale-down }
+            ''',
+        )
+
+        def size(eid: str, width: float, height: float) -> tuple[int, int]:
+            w, h = s.style(self.elem(s, eid)).img_size(width, height)
+            return round(w), round(h)
+
+        self.assertEqual(size('a', 100, 200), (150, 300))
+        self.assertEqual(size('a', 200, 100), (300, 150))
+        # scale-down does not enlarge the image, 100px is 72pt at the 100 dpi of the default profile
+        self.assertEqual(size('b', 100, 200), (72, 144))
+        self.assertEqual(size('e', 100, 200), (15, 30))
+        # Without object-fit the image is stretched to fill the box
+        self.assertEqual(size('c', 100, 200), (300, 300))
+        self.assertEqual(size('d', 100, 200), (300, 600))
+
     def test_cascade(self) -> None:
         s = self.stylizer(
             '<p id="a" class="Note">a</p><p id="1x">b</p><p id="c" class="2y">c</p><p id="d" style="color: green; mso-x: y">d</p>'

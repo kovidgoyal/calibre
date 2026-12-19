@@ -34,8 +34,10 @@ from calibre.ebooks.oeb.base import (
     OPF2_NS,
     OPF2_NSMAP,
     PAGE_MAP_MIME,
+    SVG,
     SVG_MIME,
     XHTML_MIME,
+    XLINK,
     XMLDECL_RE,
     DirContainer,
     OEBBook,
@@ -50,6 +52,7 @@ from calibre.ebooks.oeb.base import (
     xml2text,
     xpath,
 )
+from calibre.ebooks.oeb.spine_fallback import html_fallback, spine_redirects
 from calibre.ebooks.oeb.writer import OEBWriter
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.cleantext import clean_xml_chars
@@ -372,6 +375,67 @@ class OEBReader:
                 self.logger.warn(f'Spine-referenced file {item.href!r} not in spine')
             spine.add(item, linear=False)
 
+    def _fallback_lookup(self, item_id: str) -> tuple[str, str | None] | None:
+        item = self.oeb.manifest.ids.get(item_id)
+        return None if item is None else (item.media_type, item.fallback)
+
+    def _spine_fallback(self, item: Manifest.Item) -> Manifest.Item | None:
+        """The HTML fallback for a spine item that is not an HTML document,
+        such as an image, if it has one that is not already in the spine. EPUB
+        files have such items replaced by the EPUB Input plugin already."""
+        if not item.fallback:
+            return None
+        fallback_id = html_fallback(item.id, self._fallback_lookup)
+        if fallback_id is None:
+            return None
+        fallback = self.oeb.manifest.ids[fallback_id]
+        if fallback in self.oeb.spine.items or not isinstance(fallback.data, etree._Element):
+            return None
+        return fallback
+
+    def _redirect_links_to_replaced_spine_items(self) -> None:
+        """Redirect links and Table of Contents entries pointing to files
+        such as images, that were replaced in the spine by their HTML
+        fallback, to the fallback."""
+        manifest = self.oeb.manifest
+        candidates = {item.id: (item.href, item.media_type) for item in manifest if item.fallback}
+        if not candidates:
+            return
+
+        def id_to_href(item_id: str) -> str | None:
+            item = manifest.ids.get(item_id)
+            return None if item is None else item.href
+
+        spine = self.oeb.spine
+        redirects = spine_redirects(candidates, self._fallback_lookup, id_to_href, {item.href for item in spine})
+        if not redirects:
+            return
+        for node in self.oeb.toc.iter():
+            if node.href and (target := redirects.get(urldefrag(node.href)[0])) is not None:
+                node.href = target
+        for page in self.oeb.pages:
+            if (target := redirects.get(urldefrag(page.href)[0])) is not None:
+                page.href = target
+        xlink = XLINK('href')
+        svg_link = SVG('a')
+        for item in spine:
+            root = item.data
+            if not isinstance(root, etree._Element):
+                continue
+            for a in self._link_xpath(root):
+                attr = xlink if a.tag == svg_link else 'href'
+                href = a.get(attr)
+                if not href or href.startswith('#'):
+                    continue
+                try:
+                    path = urldefrag(item.abshref(urlnormalize(href)))[0]
+                except ValueError:  # Malformed URL
+                    continue
+                if (target := redirects.get(path)) is not None:
+                    a.set(attr, item.relhref(target))
+
+    _link_xpath = XPath('//h:a[@href]|//h:area[@href]|//svg:a[@xl:href]')
+
     def _spine_from_opf(self, opf: etree._Element) -> None:
         spine = self.oeb.spine
         manifest = self.oeb.manifest
@@ -394,6 +458,9 @@ class OEBReader:
             elif root_tag and root_tag.endswith('}html'):
                 item.media_type = XHTML_MIME
                 spine.add(item, elem.get('linear'))
+            elif (fallback := self._spine_fallback(item)) is not None:
+                self.logger.info(f'Replacing the spine item {item.href} with its fallback: {fallback.href}')
+                spine.add(fallback, elem.get('linear'))
             else:
                 self.oeb.log.warn(f'The item {item.href} is not a XML document. Removing it from spine.')
         if len(spine) == 0:
@@ -803,6 +870,7 @@ class OEBReader:
         item = self._find_ncx(opf)
         self._toc_from_opf(opf, item)
         self._pages_from_opf(opf, item)
+        self._redirect_links_to_replaced_spine_items()
         # self._ensure_cover_image()
 
 

@@ -785,6 +785,16 @@ class Style:
             answ = (float(width) / height) * ansh
         elif h == 'auto' and w != 'auto':
             ansh = (float(height) / width) * answ
+        elif w != 'auto' and h != 'auto' and width > 0 and height > 0 and answ > 0 and ansh > 0:
+            fit = self._style.get('object-fit')
+            if fit in ('contain', 'scale-down'):
+                # The image is scaled to fit inside the box, preserving its aspect ratio
+                scale = min(answ / width, ansh / height)
+                if fit == 'scale-down':
+                    natural_width = self._unit_convert(f'{width}px')
+                    if isinstance(natural_width, (int, float)):
+                        scale = min(scale, natural_width / width)
+                answ, ansh = width * scale, height * scale
         return answ, ansh
 
     @property

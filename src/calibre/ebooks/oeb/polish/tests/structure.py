@@ -144,6 +144,70 @@ class Structure(BaseTest):
                 self.assertEqual(manifest['version'], RENDER_VERSION)
                 self.assertEqual(manifest['accessibility_metadata'], metadata)
 
+    def test_non_html_spine_items(self) -> None:
+        # EPUB 3 allows images in the spine, with a fallback chain ending in
+        # an HTML document, see https://bugs.launchpad.net/calibre/+bug/2193463
+        import json
+        from pathlib import Path
+
+        from calibre.ebooks.conversion.plumber import Plumber, create_oebbook
+        from calibre.srv.render_book import render
+
+        def page(body: str) -> str:
+            return f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>{body}</body></html>'
+
+        nav = (
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>'
+            '<li><a href="a.png">A</a></li><li><a href="p.xhtml">P</a></li><li><a href="b.png#x">B</a></li></ol></nav></body></html>'
+        )
+        c = self.create_epub(
+            [
+                cmi('nav.xhtml', nav, 'nav'),
+                cmi('a.png'),
+                cmi('fb.xhtml', page('<img src="a.png"/>')),
+                cmi('p.xhtml', page('<p><a href="b.png">b</a> <a href="a.png#x">a</a> <img src="b.png"/></p>')),
+                cmi('b.png'),
+                cmi('c.png'),
+            ],
+            spine=('a.png', 'p.xhtml', 'b.png', 'c.png', 'a.png'),
+        )
+        for item in c.opf_xpath('//opf:manifest/opf:item'):
+            if item.get('id') == 'a.png':
+                item.set('fallback', 'fb.xhtml')
+            elif item.get('id') == 'c.png':  # fallback already in the spine
+                item.set('fallback', 'p.xhtml')
+        c.dirty(c.opf_name)
+        path = Path(self.tdir) / 'spine-images.epub'
+        c.commit(str(path))
+
+        # The viewer, the EPUB Input plugin replaces the images in the spine
+        output = path.with_suffix('')
+        output.mkdir()
+        render(str(path), str(output))
+        manifest = json.loads((output / 'calibre-book-manifest.json').read_bytes())
+        self.assertEqual(['fb.xhtml', 'p.xhtml', 'b.xhtml', 'c.xhtml'], manifest['spine'])
+        for name in manifest['spine']:
+            self.assertTrue(manifest['files'][name]['is_html'], name)
+        self.assertEqual([('fb.xhtml', ''), ('p.xhtml', ''), ('b.xhtml', '')], [(x['dest'], x['frag']) for x in manifest['toc']['children']])
+        ltm = manifest['link_to_map']
+        self.assertIn('p.xhtml', ltm['b.xhtml'][''])
+        self.assertIn('p.xhtml', ltm['fb.xhtml'][''])
+        self.assertNotIn('b.png', ltm)
+        self.assertNotIn('a.png', ltm)
+        wrapper = (output / 'b.xhtml').read_text()
+        self.assertIn('["data-calibre-src","b.png"]', wrapper.replace(' ', ''))
+
+        # Conversion of books not processed by the EPUB Input plugin, images
+        # are replaced by their fallback only
+        plumber = Plumber(c.name_to_abspath(c.opf_name), os.path.join(self.tdir, 'out.epub'), c.log)
+        plumber.setup_options()
+        oeb = create_oebbook(c.log, c.name_to_abspath(c.opf_name), plumber.opts)
+        self.assertEqual(['fb.xhtml', 'p.xhtml'], [x.href for x in oeb.spine])
+        self.assertEqual(['fb.xhtml', 'p.xhtml'], [x.href for x in oeb.toc])
+        p = oeb.manifest.hrefs['p.xhtml'].data
+        self.assertEqual(['b.png', 'fb.xhtml'], p.xpath('//*[local-name()="a"]/@href'))
+        self.assertEqual(['b.png'], p.xpath('//*[local-name()="img"]/@src'))
+
     def create_epub(
         self,
         manifest: Sequence[ManifestItem],

@@ -344,9 +344,11 @@ class EPUBInput(InputFormatPlugin):
                 raise ValueError('EPUB files with DTBook markup are not supported')
 
         not_for_spine = set()
+        manifest_by_id: dict[str, _Element] = {}
         for y in opf.itermanifest():
             id_ = y.get('id', None)
             if id_:
+                manifest_by_id[id_] = y
                 mt = y.get('media-type', None)
                 if mt in {
                     'application/vnd.adobe-page-template+xml',
@@ -363,6 +365,8 @@ class EPUBInput(InputFormatPlugin):
                     not_for_spine.add(id_)
                     y.set('media-type', 'application/font')
 
+        self.replace_non_html_spine_items(opf, manifest_by_id, log)
+
         seen = set()
         for x in list(opf.iterspine()):
             ref = x.get('idref', None)
@@ -378,6 +382,77 @@ class EPUBInput(InputFormatPlugin):
             nopf.write(opf.render())
 
         return os.path.abspath('content.opf')
+
+    def replace_non_html_spine_items(self, opf: OPF, manifest_by_id: dict[str, _Element], log: Log) -> None:
+        """Replace spine items that are not HTML documents, such as images,
+        with their HTML fallback, or a generated page displaying the image if
+        there is no fallback. EPUB 3 allows such spine items, however, the rest
+        of calibre only supports HTML documents in the spine. Hyperlinks and
+        Table of Contents entries are redirected to the replacements using the
+        manifest fallback, see spine_redirects(). Must be run with the
+        hrefs in the OPF relative to the current directory."""
+        from calibre.ebooks.oeb.base import urlunquote
+        from calibre.ebooks.oeb.spine_fallback import can_wrap, html_fallback, image_page_href, image_page_html, needs_replacement
+
+        spine = opf.iterspine()
+        to_replace: list[tuple[_Element, _Element]] = []
+        for itemref in spine:
+            item = manifest_by_id.get(itemref.get('idref') or '')
+            if item is not None and needs_replacement(item.get('media-type') or '', bool(item.get('fallback'))):
+                to_replace.append((itemref, item))
+        if not to_replace:
+            return
+
+        def lookup(item_id: str) -> tuple[str, str | None] | None:
+            item = manifest_by_id.get(item_id)
+            return None if item is None else (item.get('media-type') or '', item.get('fallback'))
+
+        spine_ids = {x.get('idref') for x in spine}
+        used_hrefs = {(x.get('href') or '').lower() for x in opf.itermanifest()}
+
+        def href_exists(href: str) -> bool:
+            return href.lower() in used_hrefs or os.path.lexists(urlunquote(href))
+
+        id_counter = 0
+        replaced: dict[str, str] = {}
+        for itemref, item in to_replace:
+            item_id = itemref.get('idref') or ''
+            if item_id in replaced:  # duplicate entries in the spine are removed later
+                itemref.set('idref', replaced[item_id])
+                continue
+            href = item.get('href') or ''
+            media_type = item.get('media-type') or ''
+            fallback_id = html_fallback(item_id, lookup)
+            if fallback_id is not None and fallback_id not in spine_ids:
+                log(f'Replacing the spine item {href} with its fallback: {manifest_by_id[fallback_id].get("href")}')
+                itemref.set('idref', fallback_id)
+                spine_ids.add(fallback_id)
+                replaced[item_id] = fallback_id
+                continue
+            # The fallback, if any, is already in the spine, so wrap the image instead
+            if not can_wrap(media_type) or not href or href.startswith(('/', '../')) or ':' in href:
+                log.warn(f'The spine item {href} is not an HTML document and has no usable HTML fallback')
+                continue
+            page_href = image_page_href(href, href_exists)
+            used_hrefs.add(page_href.lower())
+            basename = posixpath.basename(href)
+            html = image_page_html(basename, title=urlunquote(posixpath.splitext(basename)[0]))
+            with open(urlunquote(page_href), 'wb') as f:
+                f.write(html.encode('utf-8'))
+            page_id = 'calibre_image_page'
+            while page_id in manifest_by_id:
+                id_counter += 1
+                page_id = f'calibre_image_page{id_counter}'
+            page_item = item.makeelement(item.tag, attrib={'id': page_id, 'href': page_href, 'media-type': 'application/xhtml+xml'})
+            page_item.tail = item.tail
+            item.addnext(page_item)
+            manifest_by_id[page_id] = page_item
+            # Use the fallback mechanism to record the replacement so that links to the image can be redirected
+            item.set('fallback', page_id)
+            itemref.set('idref', page_id)
+            spine_ids.add(page_id)
+            replaced[item_id] = page_id
+            log(f'Replacing the spine item {href} with a page displaying it')
 
     def unkepubify(self, path: str, opf: str, log: Log) -> None:
         from calibre.ebooks.oeb.polish.container import Container
