@@ -33,40 +33,43 @@ class VIVLIO(EB600):
     FORMATS = ['epub', 'fb2', 'mobi', 'prc', 'pdf', 'djvu', 'rtf', 'chm', 'txt', 'doc', 'docx', 'html', 'tcr']
     DRM_FORMATS = ['prc', 'mobi', 'html', 'pdf', 'txt']
 
-    # Vivlio devices use the same USB vendor IDs as PocketBook:
-    # - 0x1F85: Netronix/PocketBook (older devices)
-    # - 0x0525: Philips/NXP (PocketBook 602 family)
-    # - 0x0489: PocketBook 622 family
-    # - 0x18D1: Google Inc. (newer PocketBook/Vivlio devices)
-    # - 0xFFFE: PocketBook 626/1040 family (InkPad X / Vivlio InkPad 4)
-    VENDOR_ID = [0x1F85, 0x0525, 0x0489, 0x18D1, 0xFFFE]
-
-    # Product IDs covering all known Vivlio models (PocketBook equivalents):
-    # 0x1688 - PocketBook 360 / EB600 base
-    # 0xA4A5 - PocketBook 360+/602/902
-    # 0x6A42 - PocketBook Touch HD
-    # 0xE107, 0xCFF1 - PocketBook 622/623
-    # 0xA004 - PocketBook 701
-    # 0x0001 - PocketBook 740 (InkPad 3) / 626 / 1040 (InkPad X/4)
-    # 0x6053, 0x6033, 0x6052, 0x8000 - Tolino-compatible IDs also seen on some Vivlio firmware
-    PRODUCT_ID = [
-        0x1688,
-        0xA4A5,
-        0x6A42,
-        0xE107,
-        0xCFF1,
-        0xA004,
-        0x0001,
-        0x6053,
-        0x6033,
-        0x6052,
-        0x8000,
-    ]
-    # Let can_handle do the discrimination instead of a hard BCD pre-filter
+    # Vivlio devices are PocketBook hardware and share its USB IDs. Only the
+    # (vid, pid, bcd) combinations below correspond to Vivlio/Tea branded
+    # models (PocketBook equivalents); each entry carries the bcd list of
+    # the PocketBook driver handling the same hardware:
+    # - 0x1F85/0x1688: PocketBook 360 / EB600 base (Vivlio Light)
+    # - 0x0525/0xA4A5: PocketBook 602/902 family
+    # - 0x0489/0xE107, 0xCFF1: PocketBook 622/623 (Touch Lux 5)
+    # - 0x18D1/0xA004: PocketBook 701
+    # - 0x18D1/0x0001: PocketBook 740 (InkPad 3)
+    # - 0xFFFE/0x0001: PocketBook 626/1040 (InkPad X / InkPad 4)
+    VENDOR_ID = {
+        0x1F85: {0x1688: [0x110]},
+        0x0525: {0xA4A5: [0x0324, 0x0330, 0x0399]},
+        0x0489: {0xE107: [0x0326], 0xCFF1: [0x0326]},
+        0x18D1: {0xA004: [0x0224], 0x0001: [0x0101]},
+        0xFFFE: {0x0001: [0x0230, 0x0101]},
+    }
+    # bcd filtering is done per (vid, pid) via the VENDOR_ID dict above
     BCD = None
 
-    # Vivlio devices may report any of these vendor name strings
+    # Whole USB manufacturer/product strings reported by Vivlio/Tea devices.
+    # Match these exactly: prefix or substring matching would also claim
+    # unrelated devices such as TEAC or TEAM (Team Group).
     VENDOR_NAME = ['VIVLIO', 'TEA']
+
+    # Upload folder per (vid, pid), matching the PocketBook driver that
+    # handles the same hardware so existing devices keep their folder:
+    # - 0x0525/0xA4A5 and 0x18D1/0xA004: 'books' (POCKETBOOK602/POCKETBOOK701)
+    # - 0x18D1/0x0001: 'books' (POCKETBOOK740)
+    # - 0xFFFE/0x0001: 'Books' (POCKETBOOK626)
+    # Everything else uploads to the root folder, like EB600/POCKETBOOK360/622.
+    UPLOAD_DIR_BY_ID = {
+        (0x0525, 0xA4A5): 'books',
+        (0x18D1, 0xA004): 'books',
+        (0x18D1, 0x0001): 'books',
+        (0xFFFE, 0x0001): 'Books',
+    }
 
     # Windows PnP volume identifiers seen on Vivlio/PocketBook devices
     WINDOWS_MAIN_MEM = WINDOWS_CARD_A_MEM = [
@@ -96,30 +99,23 @@ class VIVLIO(EB600):
         # device_info is (vid, pid, bcd, manufacturer, product, serial).
         # Vivlio and PocketBook share VID/PID, so we discriminate on the
         # manufacturer/product strings: only claim devices that positively
-        # identify as Vivlio or Tea. Everything else falls through to the
-        # PocketBook/Android/Tolino drivers, which are functionally identical
-        # (same EB600/USBMS base class).
-        manufacturer = (device_info[3] or '').upper()
-        product = (device_info[4] or '').upper()
-        for s in (manufacturer, product):
-            if 'VIVLIO' in s or s.startswith('TEA'):
-                return True
-        return False
+        # identify as Vivlio or Tea with a whole-string match. Everything
+        # else falls through to the PocketBook/Android/Tolino drivers, which
+        # are functionally identical (same EB600/USBMS base class). On
+        # Windows, if the USB info query fails both strings are empty, so
+        # the device falls through there as well.
+        manufacturer = (device_info[3] or '').strip().upper()
+        product = (device_info[4] or '').strip().upper()
+        return manufacturer in cls.VENDOR_NAME or product in cls.VENDOR_NAME
 
     def post_open_callback(self) -> None:
-        # Set the ebook upload directory based on the detected product ID,
-        # matching the PocketBook equivalents:
-        # - vid 0x18D1 / pid 0x0001 (InkPad 3, PB740): 'books'
-        # - vid 0xFFFE / pid 0x0001 (InkPad X/4, PB1040): 'Books'
+        # Set the ebook upload directory based on the detected (vid, pid),
+        # keeping the folder used by the PocketBook driver for the same
+        # hardware.
         device_info = self.device_being_opened
         vid = device_info[0] if device_info is not None else 0
         pid = device_info[1] if device_info is not None else 0
-        if vid == 0xFFFE and pid == 0x0001:
-            self.ebook_dir_for_upload = 'Books'
-        elif vid == 0x18D1 and pid == 0x0001:
-            self.ebook_dir_for_upload = 'books'
-        else:
-            self.ebook_dir_for_upload = self.EBOOK_DIR_MAIN
+        self.ebook_dir_for_upload = self.UPLOAD_DIR_BY_ID.get((vid, pid), self.EBOOK_DIR_MAIN)
 
     def get_main_ebook_dir(self, for_upload: bool = False) -> str | list[str]:
         if for_upload:
