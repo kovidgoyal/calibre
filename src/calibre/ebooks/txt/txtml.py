@@ -357,6 +357,60 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('use_alt_text_for_images', True, 3))
             self.assertIn(r' B R \]', text)
 
+        def test_markdown_table(self) -> None:
+            def md_lines(html: str) -> list[str]:
+                text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
+                return [l.rstrip() for l in text.splitlines() if l.strip()]
+
+            self.assertEqual(
+                md_lines(
+                    '<table><caption>Cap</caption><tfoot><tr><td>F</td><td colspan="2">G</td></tr></tfoot>'
+                    '<thead><tr><th>City</th><th>Pop</th><th>N</th></tr></thead>'
+                    '<tbody><tr><td rowspan="2">A|B</td><td><b>1</b></td><td><p>x</p><p>y</p></td></tr>'
+                    '<tr><td>2</td><td style="display:none">hidden</td><td>C<table><tr><td>i1</td><td>i2</td></tr></table></td></tr></tbody>'
+                    '</table><p>After</p>'
+                ),
+                [
+                    'Cap',
+                    '| City | Pop   | N       |',
+                    '| ---- | ----- | ------- |',
+                    r'| A\|B | **1** | x y     |',
+                    '|      | 2     | C i1 i2 |',
+                    '| F    | G     |         |',
+                    'After',
+                ],
+            )
+            # Without th cells there is no header row, so an empty one is used
+            self.assertEqual(
+                md_lines('<blockquote><table><tr><td>a</td></tr><tr><td>b</td><td>c</td></tr></table></blockquote>'),
+                [
+                    '>',
+                    '> |     |     |',
+                    '> | --- | --- |',
+                    '> | a   |     |',
+                    '> | b   | c   |',
+                ],
+            )
+            # Block level syntax is not used inside cells, rowspans end with
+            # their row group and tables in lists are indented
+            self.assertEqual(
+                md_lines(
+                    '<blockquote><table><tbody><tr><td rowspan="3"><h2>H</h2><ul><li>l1</li><li>l2</li></ul><hr/><p>x</p><p>y</p></td>'
+                    '<td rowspan="²">b</td></tr></tbody><tfoot><tr><td>F</td><td>G</td></tr></tfoot></table></blockquote>'
+                    '<ul><li>item<table><tr><th>t</th></tr></table></li></ul>'
+                ),
+                [
+                    '>',
+                    '> |             |     |',
+                    '> | ----------- | --- |',
+                    '> | H l1 l2 x y | b   |',
+                    '> | F           | G   |',
+                    '+ item',
+                    '\t| t   |',
+                    '\t| --- |',
+                ],
+            )
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))

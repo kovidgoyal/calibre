@@ -30,6 +30,7 @@ class MarkdownMLizer(OEB2HTML):
         self.in_pre = False
         self.list: list = []
         self.blockquotes = 0
+        self.in_table = False
         self.remove_space_after_newline = False
         self.base_hrefs = [item.href for item in oeb_book.spine]
         self.map_resources(oeb_book)
@@ -111,10 +112,127 @@ class MarkdownMLizer(OEB2HTML):
             new_text.append('    ' + l)
         return '\n'.join(new_text)
 
-    def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None) -> list[str]:
+    def convert_text(self, txt: str) -> str:
+        if self.in_pre:
+            return self.prepare_string_for_pre(txt)
+        if self.in_code:
+            return self.remove_newlines(txt)
+        return self.prepare_string_for_markdown(self.remove_newlines(txt))
+
+    def is_hidden(self, elem: _Element, stylizer: Stylizer) -> bool:
+        style = stylizer.style(elem)
+        return style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden'
+
+    def xhtml_children(self, elem: _Element, stylizer: Stylizer, *names: str) -> list[_Element]:
+        wanted = {XHTML(name) for name in names}
+        return [child for child in elem if child.tag in wanted and not self.is_hidden(child, stylizer)]
+
+    def dump_table_cell(self, cell: _Element, stylizer: Stylizer) -> str:
+        # Table cells must fit on a single line and literal pipes must be
+        # escaped so they are not treated as cell separators. GFM handles \|
+        # even inside code spans and links. Block level Markdown syntax cannot
+        # be used inside cells, see the in_table checks in dump_text().
+        saved = self.remove_space_after_newline, self.blockquotes
+        self.remove_space_after_newline, self.blockquotes = True, 0
+        try:
+            txt = ''.join(self.dump_text(cell, stylizer, with_tail=False))
+        finally:
+            self.remove_space_after_newline, self.blockquotes = saved
+        return re.sub(r'\s+', ' ', txt).strip().replace('|', r'\|')
+
+    def dump_table(self, table: _Element, stylizer: Stylizer, bq: str) -> str:
+        """
+        Render a table as a GitHub Flavored Markdown pipe table. Only a single
+        header row is supported by the syntax, so it is used when the first row
+        comes from thead or consists solely of th cells, otherwise an empty
+        header row is output. Spanned cells are filled with empty cells to keep
+        the columns aligned. Tables nested inside a table cell or a pre block
+        cannot be represented and are flattened into the surrounding text.
+        """
+
+        def span(cell: _Element, name: str) -> int:
+            # Like browsers, use the leading digits, falling back to the
+            # default of 1 for missing or invalid values
+            m = re.match(r'\s*(\d+)', cell.get(name, ''), flags=re.ASCII)
+            return max(1, min(int(m.group(1)), 1000)) if m else 1
+
+        def fill_spanned(row: list[str], spans: dict[int, int], upto: int) -> None:
+            # Add empty cells up to upto and for columns covered by a rowspan
+            # from a previous row
+            while len(row) < upto or spans.get(len(row), 0) > 0:
+                if spans.get(len(row), 0) > 0:
+                    spans[len(row)] -= 1
+                row.append('')
+
+        flatten = self.in_table or self.in_pre
+        # Tables inside list items are indented to keep them in the list item
+        prefix = '\t' * len(self.list) + bq
+        was_in_table, self.in_table = self.in_table, True
+        try:
+            caption = ''
+            # Row groups, rowspans do not extend past the end of their group
+            head: list[_Element] = []
+            body: list[list[_Element]] = []
+            foot: list[list[_Element]] = []
+            implicit_body: list[_Element] | None = None
+            for child in self.xhtml_children(table, stylizer, 'caption', 'thead', 'tbody', 'tfoot', 'tr'):
+                if child.tag == XHTML('tr'):
+                    if implicit_body is None:
+                        implicit_body = []
+                        body.append(implicit_body)
+                    implicit_body.append(child)
+                    continue
+                implicit_body = None
+                if child.tag == XHTML('caption'):
+                    caption = self.dump_table_cell(child, stylizer)
+                elif child.tag == XHTML('thead') and not head:
+                    head = self.xhtml_children(child, stylizer, 'tr')
+                else:
+                    (foot if child.tag == XHTML('tfoot') else body).append(self.xhtml_children(child, stylizer, 'tr'))
+
+            rows: list[list[str]] = []
+            first_row_is_header = bool(head)
+            for group in [head] + body + foot:
+                spans: dict[int, int] = {}  # column -> number of rows still covered by a rowspan
+                for tr in group:
+                    row: list[str] = []
+                    cells = self.xhtml_children(tr, stylizer, 'td', 'th')
+                    if not rows and not head:
+                        first_row_is_header = bool(cells) and all(c.tag == XHTML('th') for c in cells)
+                    for cell in cells:
+                        fill_spanned(row, spans, len(row))
+                        rowspan = span(cell, 'rowspan')
+                        for c in range(span(cell, 'colspan')):
+                            if rowspan > 1:
+                                spans[len(row)] = rowspan - 1
+                            row.append(self.dump_table_cell(cell, stylizer) if c == 0 else '')
+                    fill_spanned(row, spans, max((col + 1 for col, n in spans.items() if n > 0), default=0))
+                    rows.append(row)
+        finally:
+            self.in_table = was_in_table
+
+        if flatten:
+            return ' ' + ' '.join(filter(None, [caption] + [c for row in rows for c in row])) + ' '
+        ncols = max(map(len, rows), default=0)
+        out = ['\n']
+        if caption:
+            out.append(f'\n{prefix}{caption}\n')
+        if ncols:
+            if not first_row_is_header:
+                rows.insert(0, [])
+            rows = [row + [''] * (ncols - len(row)) for row in rows]
+            widths = [max(3, *(len(row[c]) for row in rows)) for c in range(ncols)]
+            rows.insert(1, ['-' * w for w in widths])
+            for row in rows:
+                out.append('\n' + prefix + '| ' + ' | '.join(cell.ljust(w) for cell, w in zip(row, widths)) + ' |')
+        out.append('\n\n')
+        return ''.join(out)
+
+    def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None, *, with_tail: bool = True) -> list[str]:
         """
         @elem: The element in the etree that we are working on.
         @stylizer: The style information attached to the element.
+        @with_tail: Whether to include the text following the element.
         """
 
         # We can only processes tags. If there isn't a tag return any text.
@@ -132,8 +250,8 @@ class MarkdownMLizer(OEB2HTML):
         attribs = elem.attrib
 
         # Ignore anything that is set to not be displayed.
-        if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
-            if hasattr(elem, 'tail') and elem.tail:
+        if self.is_hidden(elem, stylizer):
+            if with_tail and elem.tail:
                 return [elem.tail]
             return ['']
 
@@ -144,10 +262,16 @@ class MarkdownMLizer(OEB2HTML):
                 text.append('\n\n' * ems)
 
         bq = '> ' * self.blockquotes
-        # Block level elements
+        if tag == 'table':
+            text.append(self.dump_table(elem, stylizer, bq))
+            if with_tail and elem.tail:
+                text.append(self.convert_text(elem.tail))
+            return text
+        # Block level elements. Inside table cells, block level syntax such as
+        # headings, quotes, rules and list markers cannot be used.
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div'):
             h_tag = ''
-            if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+            if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and not self.in_table:
                 h_tag = '#' * int(tag[1]) + ' '
             text.append('\n' + bq + h_tag)
             tags.append('\n')
@@ -168,7 +292,7 @@ class MarkdownMLizer(OEB2HTML):
         if tag == 'br':
             text.append('  \n')
             self.remove_space_after_newline = True
-        if tag == 'blockquote':
+        if tag == 'blockquote' and not self.in_table:
             self.blockquotes += 1
             tags.append('>')
             text.append('> ' * self.blockquotes)
@@ -182,7 +306,7 @@ class MarkdownMLizer(OEB2HTML):
                 text.append('\n')
                 tags.append('pre')
                 self.in_pre = True
-        elif tag == 'hr':
+        elif tag == 'hr' and not self.in_table:
             text.append('\n* * *')
             tags.append('\n')
         elif tag == 'a':
@@ -213,6 +337,8 @@ class MarkdownMLizer(OEB2HTML):
             # Add the list to our lists of lists so we can track
             # nested lists.
             self.list.append({'name': tag, 'num': 0})
+        elif tag == 'li' and self.in_table:
+            text.append(' ')
         elif tag == 'li':
             # Get the last list from our list of lists
             li: dict
@@ -237,15 +363,8 @@ class MarkdownMLizer(OEB2HTML):
                 text.append(str(li['num']) + '. ')
 
         # Process tags that contain text.
-        if hasattr(elem, 'text') and elem.text:
-            txt = elem.text
-            if self.in_pre:
-                txt = self.prepare_string_for_pre(txt)
-            elif self.in_code:
-                txt = self.remove_newlines(txt)
-            else:
-                txt = self.prepare_string_for_markdown(self.remove_newlines(txt))
-            text.append(txt)
+        if elem.text:
+            text.append(self.convert_text(elem.text))
 
         # Recurse down into tags within the tag we are in.
         for item in elem:
@@ -280,14 +399,7 @@ class MarkdownMLizer(OEB2HTML):
                 text.append('\n\n' * ems)
 
         # Add the text that is outside of the tag.
-        if hasattr(elem, 'tail') and elem.tail:
-            tail = elem.tail
-            if self.in_pre:
-                tail = self.prepare_string_for_pre(tail)
-            elif self.in_code:
-                tail = self.remove_newlines(tail)
-            else:
-                tail = self.prepare_string_for_markdown(self.remove_newlines(tail))
-            text.append(tail)
+        if with_tail and elem.tail:
+            text.append(self.convert_text(elem.tail))
 
         return text
