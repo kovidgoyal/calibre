@@ -5,8 +5,9 @@ Device driver for Vivlio e-readers.
 
 Vivlio devices are PocketBook-based e-readers sold under the Vivlio brand
 in France (and under the Tea brand previously). They share the same USB
-vendor/product IDs as PocketBook devices but report "VIVLIO" or "TEA" as
-the USB manufacturer string.
+vendor/product IDs as PocketBook devices but may report "VIVLIO" or "TEA"
+as the USB manufacturer or product string. The tested Vivlio Light (PB629)
+reports manufacturer "Obreey" and product "Vivlio".
 """
 
 import re
@@ -22,10 +23,7 @@ if TYPE_CHECKING:
 class VIVLIO(EB600):
     name = 'Vivlio e-reader Device Interface'
     gui_name = 'Vivlio'
-    description = _(
-        'Communicate with Vivlio (and Tea) e-readers: Light, Light HD, Touch Lux 5, '
-        'Touch HD Plus, InkPad 3, InkPad 4, Color, InkPad Color 3, Muse.'
-    )
+    description = _('Communicate with Vivlio (and Tea) e-readers.')
     author = 'Vivlio SAS'
     supported_platforms = ['windows', 'osx', 'linux']
 
@@ -33,36 +31,23 @@ class VIVLIO(EB600):
     FORMATS = ['epub', 'fb2', 'mobi', 'prc', 'pdf', 'djvu', 'rtf', 'chm', 'txt', 'doc', 'docx', 'html', 'tcr']
     DRM_FORMATS = ['prc', 'mobi', 'html', 'pdf', 'txt']
 
-    # Vivlio devices are PocketBook hardware and share its USB IDs. Only the
-    # (vid, pid, bcd) combinations below correspond to Vivlio/Tea branded
-    # models (PocketBook equivalents); each entry carries the bcd list of
-    # the PocketBook driver handling the same hardware:
-    # - 0x1F85/0x1688: PocketBook 360 / EB600 base (Vivlio Light)
-    # - 0x0525/0xA4A5: PocketBook 602/902 family
-    # - 0x0489/0xE107, 0xCFF1: PocketBook 622/623 (Touch Lux 5)
-    # - 0x18D1/0xA004: PocketBook 701
-    # - 0x18D1/0x0001: PocketBook 740 (InkPad 3)
-    # - 0xFFFE/0x0001: PocketBook 626/1040 (InkPad X / InkPad 4)
-    VENDOR_ID = {
-        0x1F85: {0x1688: [0x110]},
-        0x0525: {0xA4A5: [0x0324, 0x0330, 0x0399]},
-        0x0489: {0xE107: [0x0326], 0xCFF1: [0x0326]},
-        0x18D1: {0xA004: [0x0224], 0x0001: [0x0101]},
-        0xFFFE: {0x0001: [0x0230, 0x0101]},
-    }
-    # bcd filtering is done per (vid, pid) via the VENDOR_ID dict above
-    BCD = None
+    # Only the combination captured from the tested Vivlio Light (PB629)
+    # is listed. Add other combinations only when they have been captured
+    # from real Vivlio hardware, rather than inferred from PocketBook models.
+    VENDOR_ID = {0xFFFE: {0x0001: [0x0101]}}
 
-    # Whole USB manufacturer/product strings reported by Vivlio/Tea devices.
-    # Match these exactly: prefix or substring matching would also claim
-    # unrelated devices such as TEAC or TEAM (Team Group).
+    # Whole USB manufacturer/product strings used for positive identification.
+    # The tested Light reports Obreey/Vivlio, so its product string claims it.
+    # Match exactly: prefix or substring matching would also claim unrelated
+    # devices such as TEAC or TEAM (Team Group).
     VENDOR_NAME = ['VIVLIO', 'TEA']
 
     # Upload folder per (vid, pid), matching the PocketBook driver that
-    # handles the same hardware so existing devices keep their folder:
+    # handles the same hardware. These compatibility entries do not broaden
+    # detection: VENDOR_ID above remains the only detection gate.
     # - 0x0525/0xA4A5 and 0x18D1/0xA004: 'books' (POCKETBOOK602/POCKETBOOK701)
     # - 0x18D1/0x0001: 'books' (POCKETBOOK740)
-    # - 0xFFFE/0x0001: 'Books' (POCKETBOOK626)
+    # - 0xFFFE/0x0001: 'Books' (POCKETBOOK626, including the tested Light)
     # Everything else uploads to the root folder, like EB600/POCKETBOOK360/622.
     UPLOAD_DIR_BY_ID = {
         (0x0525, 0xA4A5): 'books',
@@ -98,10 +83,11 @@ class VIVLIO(EB600):
     def can_handle(cls, device_info: USBDeviceInfo, debug: bool = False) -> bool:
         # device_info is (vid, pid, bcd, manufacturer, product, serial).
         # Vivlio and PocketBook share VID/PID, so we discriminate on the
-        # manufacturer/product strings: only claim devices that positively
-        # identify as Vivlio or Tea with a whole-string match. Everything
-        # else falls through to the PocketBook/Android/Tolino drivers, which
-        # are functionally identical (same EB600/USBMS base class). On
+        # manufacturer/product strings after the scanner has checked the
+        # restricted VENDOR_ID mapping. Only complete VIVLIO/TEA names are
+        # accepted; the tested Light is claimed by its product string
+        # (manufacturer Obreey, product Vivlio). Everything else falls
+        # through to the existing PocketBook/Android/Tolino drivers. On
         # Windows, if the USB info query fails both strings are empty, so
         # the device falls through there as well.
         manufacturer = (device_info[3] or '').strip().upper()

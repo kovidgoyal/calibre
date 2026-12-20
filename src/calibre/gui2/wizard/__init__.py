@@ -322,12 +322,11 @@ class PocketBookInkpad3(PocketBook):
 
 class Vivlio(PocketBook360):
     manufacturer = 'Vivlio'
-    untranslated_name, name = gettext('Vivlio e-readers (Light, Touch Lux, InkPad, Color, Muse)')
+    untranslated_name, name = gettext('Vivlio Light (PB629)')
     id = 'vivlio'
-    # The lineup spans 6" 600x800 up to 10.3" high-resolution screens, so use
-    # the InkPad 3 profile rather than the 6" 600x800 cybook_opus one: images
-    # are then not downscaled for the larger models.
-    output_profile = 'pocketbook_inkpad3'
+    # The tested Light has a 6" 758x1024 screen at 212 DPI, matching the
+    # existing PocketBook Lux profile.
+    output_profile = 'pocketbook_lux'
 
 
 class iPhone(Device):
