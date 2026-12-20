@@ -20,7 +20,7 @@ from lxml import etree
 from lxml.etree import XPath as _XPath
 
 from calibre import as_unicode
-from calibre.ebooks.oeb.base import OEB_STYLES, XHTML, rewrite_links, urldefrag, urlnormalize
+from calibre.ebooks.oeb.base import OEB_STYLES, XHTML, XHTML_MIME, rewrite_links, urldefrag, urlnormalize
 from calibre.ebooks.oeb.base import XPNSMAP as NAMESPACES
 from calibre.ebooks.oeb.polish.split import do_split, split_at_body_children
 from calibre.utils.localization import _
@@ -202,7 +202,7 @@ class Split:
                 seen.add(item.data)
         if self.existing_nav is not None and self.existing_nav not in seen:
             seen.add(self.existing_nav)
-            from calibre.ebooks.oeb.base import XHTML_MIME, Manifest
+            from calibre.ebooks.oeb.base import Manifest
 
             # The nav is not in the manifest, its links are relative to its own href
             self.current_item = Manifest.Item(self.oeb, 'calibre_existing_nav', self.nav_href, XHTML_MIME, data=self.existing_nav)
