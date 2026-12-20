@@ -401,13 +401,63 @@ def find_tests() -> unittest.TestSuite:
                 ),
                 [
                     '>',
-                    '> |             |     |',
-                    '> | ----------- | --- |',
-                    '> | H l1 l2 x y | b   |',
-                    '> | F           | G   |',
+                    '> |                 |     |',
+                    '> | --------------- | --- |',
+                    '> | **H** l1 l2 x y | b   |',
+                    '> | F               | G   |',
                     '+ item',
                     '\t| t   |',
                     '\t| --- |',
+                ],
+            )
+
+        def test_markdown_emphasis(self) -> None:
+            def md_lines(html: str) -> list[str]:
+                text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3))
+                return [l.rstrip() for l in text.splitlines() if l.strip()]
+
+            # Emphasis does not span blocks, is never empty and is kept away from whitespace
+            self.assertEqual(
+                md_lines(
+                    '<div style="font-weight:bold">x<p>a</p><ul><li>l</li></ul><blockquote><p>q</p></blockquote>y</div>'
+                    '<p>A<b></b>B<i> </i>C <b>bold </b>text<span style="font-weight:bold">s</span><b>t</b></p>'
+                ),
+                [
+                    '**x**',
+                    '**a**',
+                    '+ **l**',
+                    '>',
+                    '> **q**',
+                    '**y**',
+                    'AB C **bold** text**st**',
+                ],
+            )
+            # Nesting with links and code, emphasis markers are literal in code
+            self.assertEqual(
+                md_lines(
+                    '<p><a href="http://x.com"><b>l</b> k</a> <b>x <code>y</code></b> <code>a<b>b</b></code> <i>i <b>b</b></i></p>'
+                    '<h2><i>T</i></h2><table><tr><th><i>h</i></th></tr></table>'
+                ),
+                [
+                    '[**l** k](http://x.com) **x `y`** `ab` *i **b***',
+                    '## *T*',
+                    '| *h* |',
+                    '| --- |',
+                ],
+            )
+            # Emphasis outside a link is not closed inside its text, text after
+            # comments is escaped, empty code is dropped and bold is only
+            # omitted in headings when inherited from them
+            self.assertEqual(
+                md_lines(
+                    '<p><b><a href="http://x.com">t<div>u</div></a></b> <b>x<!-- c -->y*z <code></code></b></p>'
+                    '<h1>a <span style="font-weight:normal">n <span style="font-weight:bold">b</span></span></h1>'
+                ),
+                [
+                    '**[t',
+                    'u',
+                    r'](http://x.com) xy\*z**',
+                    '# a n **b**',
                 ],
             )
 

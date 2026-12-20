@@ -22,6 +22,10 @@ if TYPE_CHECKING:
     from calibre.ebooks.oeb.base import Manifest, OEBBook
 
 
+# Elements that produce Markdown block structure. Emphasis cannot span these.
+BLOCK_TAGS = frozenset(('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'blockquote', 'pre', 'hr', 'ul', 'ol', 'li', 'table'))
+
+
 class MarkdownMLizer(OEB2HTML):
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to Markdown formatted TXT...')
@@ -35,8 +39,21 @@ class MarkdownMLizer(OEB2HTML):
         self.base_hrefs = [item.href for item in oeb_book.spine]
         self.map_resources(oeb_book)
 
+        # Whether bold/italic is wanted for the current text, and the emphasis
+        # markers actually output and not yet closed, innermost last. Markers
+        # are only opened or closed immediately before text, so they are never
+        # empty, adjacent emphasized elements are merged and markers can be
+        # kept away from whitespace. They are also closed at block boundaries
+        # since Markdown emphasis cannot span blocks.
         self.style_bold = False
         self.style_italic = False
+        self.open_emphasis: list[str] = []
+        # The number of open markers that were opened outside the current link
+        # and so must not be closed inside its link text
+        self.emphasis_floor = 0
+        # Inside headings and th cells, which are bold by default, bold
+        # inherited from them is not marked up
+        self.in_bold_block = False
 
         txt = self.mlize_spine(oeb_book)
 
@@ -57,6 +74,7 @@ class MarkdownMLizer(OEB2HTML):
             body = root.find(XHTML('body'))
             assert body is not None
             output += self.dump_text(body, stylizer)
+            self.close_emphasis(output)
             output.append('\n\n')
         return ''.join(output)
 
@@ -119,6 +137,64 @@ class MarkdownMLizer(OEB2HTML):
             return self.remove_newlines(txt)
         return self.prepare_string_for_markdown(self.remove_newlines(txt))
 
+    def sync_emphasis(self, text: list[str]) -> None:
+        # Make the open emphasis markers match the wanted emphasis. Emphasis
+        # markers are literal text inside code, so nothing is done there.
+        if self.in_pre or self.in_code:
+            return
+        wanted = {'*': self.style_italic, '**': self.style_bold}
+        if unwanted := [m for m in self.open_emphasis[self.emphasis_floor :] if not wanted[m]]:
+            self.close_emphasis(text, unwanted[0])
+        for marker, want in wanted.items():
+            if want and marker not in self.open_emphasis:
+                text.append(marker)
+                self.open_emphasis.append(marker)
+
+    def close_emphasis(self, text: list[str], marker: str | None = None) -> None:
+        """
+        Close the open emphasis markers, innermost first, down to and including
+        marker, or all of them if marker is None. Markers opened outside the
+        current link are not closed. Markers that are still wanted are reopened
+        before the next text. Closing markers must not be preceded by
+        whitespace, so they are placed before any trailing whitespace.
+        """
+        closable = self.open_emphasis[self.emphasis_floor :]
+        if not closable or (marker is not None and marker not in closable):
+            return
+        trailing: list[str] = []
+        while text:
+            stripped = text[-1].rstrip()
+            if stripped == text[-1]:
+                break
+            trailing.append(text.pop()[len(stripped) :])
+            if stripped:
+                text.append(stripped)
+                break
+        while len(self.open_emphasis) > self.emphasis_floor:
+            m = self.open_emphasis.pop()
+            text.append(m)
+            if m == marker:
+                break
+        text.extend(reversed(trailing))
+
+    def emit(self, text: list[str], txt: str) -> None:
+        # Output text, updating the emphasis markers after leading whitespace
+        if not txt:
+            return
+        content = txt.lstrip()
+        if content and not self.in_pre and not self.in_code:
+            if leading := txt[: len(txt) - len(content)]:
+                text.append(leading)
+            self.sync_emphasis(text)
+            text.append(content)
+        else:
+            text.append(txt)
+
+    def emit_break(self, text: list[str], txt: str) -> None:
+        # Output text that starts or ends a block, emphasis cannot span it
+        self.close_emphasis(text)
+        text.append(txt)
+
     def is_hidden(self, elem: _Element, stylizer: Stylizer) -> bool:
         style = stylizer.style(elem)
         return style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden'
@@ -135,7 +211,11 @@ class MarkdownMLizer(OEB2HTML):
         saved = self.remove_space_after_newline, self.blockquotes
         self.remove_space_after_newline, self.blockquotes = True, 0
         try:
-            txt = ''.join(self.dump_text(cell, stylizer, with_tail=False))
+            parts = self.dump_text(cell, stylizer, with_tail=False)
+            # Unlike the bold/italic flags, open markers are not restored, as
+            # they must not continue past the end of the cell
+            self.close_emphasis(parts)
+            txt = ''.join(parts)
         finally:
             self.remove_space_after_newline, self.blockquotes = saved
         return re.sub(r'\s+', ' ', txt).strip().replace('|', r'\|')
@@ -228,22 +308,34 @@ class MarkdownMLizer(OEB2HTML):
         out.append('\n\n')
         return ''.join(out)
 
-    def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None, *, with_tail: bool = True) -> list[str]:
+    def dump_text(
+        self,
+        elem: _Element,
+        stylizer: Stylizer,
+        page: Manifest.Item | None = None,
+        *,
+        with_tail: bool = True,
+        out: list[str] | None = None,
+    ) -> list[str]:
         """
         @elem: The element in the etree that we are working on.
         @stylizer: The style information attached to the element.
         @with_tail: Whether to include the text following the element.
+        @out: The list to append the output to, a new list if None. This is
+        returned. Descendants are written to the same list so that emphasis
+        markers can be adjusted after the text they follow is output.
         """
+        text: list[str] = [] if out is None else out
 
         # We can only processes tags. If there isn't a tag return any text.
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                return [elem.tail]
-            return ['']
+                self.emit(text, self.convert_text(elem.tail))
+            return text
 
         # Setup our variables.
-        text = []
+        saved_emphasis_floor: int | None = None
         style = stylizer.style(elem)
         tags = []
         tag = barename(elem.tag)
@@ -252,20 +344,20 @@ class MarkdownMLizer(OEB2HTML):
         # Ignore anything that is set to not be displayed.
         if self.is_hidden(elem, stylizer):
             if with_tail and elem.tail:
-                return [elem.tail]
-            return ['']
+                self.emit(text, self.convert_text(elem.tail))
+            return text
 
         # Soft scene breaks.
         if 'margin-top' in style.cssdict() and style['margin-top'] != 'auto':
             ems = int(round(float(style.marginTop) / style.fontSize) - 1)
             if ems >= 1:
-                text.append('\n\n' * ems)
+                self.emit_break(text, '\n\n' * ems)
 
         bq = '> ' * self.blockquotes
         if tag == 'table':
-            text.append(self.dump_table(elem, stylizer, bq))
+            self.emit_break(text, self.dump_table(elem, stylizer, bq))
             if with_tail and elem.tail:
-                text.append(self.convert_text(elem.tail))
+                self.emit(text, self.convert_text(elem.tail))
             return text
         # Block level elements. Inside table cells, block level syntax such as
         # headings, quotes, rules and list markers cannot be used.
@@ -273,20 +365,28 @@ class MarkdownMLizer(OEB2HTML):
             h_tag = ''
             if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and not self.in_table:
                 h_tag = '#' * int(tag[1]) + ' '
-            text.append('\n' + bq + h_tag)
+            self.emit_break(text, '\n' + bq + h_tag)
             tags.append('\n')
             self.remove_space_after_newline = True
 
         if style['font-style'] == 'italic' or tag in ('i', 'em'):
             if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'cite'):
                 if self.style_italic == False:  # ruff: ignore[true-false-comparison]
-                    text.append('*')
                     tags.append('*')
                     self.style_italic = True
-        if style['font-weight'] in ('bold', 'bolder') or tag in ('b', 'strong'):
-            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th'):
+        is_bold = style['font-weight'] in ('bold', 'bolder')
+        bold_block_tags = ('th',) if self.in_table else ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th')
+        was_in_bold_block = self.in_bold_block
+        if tag in bold_block_tags:
+            self.in_bold_block = is_bold
+        elif self.in_bold_block and is_bold:
+            # Bold that is only inherited from the heading/th is not marked up
+            parent = elem.getparent()
+            is_bold = parent is None or stylizer.style(parent)['font-weight'] not in ('bold', 'bolder')
+        if is_bold or tag in ('b', 'strong'):
+            # In table cells headings have no Markdown syntax, so use bold
+            if tag not in bold_block_tags:
                 if self.style_bold == False:  # ruff: ignore[true-false-comparison]
-                    text.append('**')
                     tags.append('**')
                     self.style_bold = True
         if tag == 'br':
@@ -297,17 +397,19 @@ class MarkdownMLizer(OEB2HTML):
             tags.append('>')
             text.append('> ' * self.blockquotes)
         elif tag == 'code':
-            if not self.in_pre and not self.in_code:
+            if not self.in_pre and not self.in_code and str(elem.xpath('string()')):
+                # Emphasis markers inside code are literal, so open them outside
+                self.sync_emphasis(text)
                 text.append('`')
                 tags.append('`')
                 self.in_code = True
         elif tag == 'pre':
             if not self.in_pre:
-                text.append('\n')
+                self.emit_break(text, '\n')
                 tags.append('pre')
                 self.in_pre = True
         elif tag == 'hr' and not self.in_table:
-            text.append('\n* * *')
+            self.emit_break(text, '\n* * *')
             tags.append('\n')
         elif tag == 'a':
             # Only write links with absolute (external) urls and email links
@@ -321,6 +423,9 @@ class MarkdownMLizer(OEB2HTML):
                     remove_space = self.remove_space_after_newline
                     title = self.remove_newlines(title)
                     self.remove_space_after_newline = remove_space
+                self.sync_emphasis(text)
+                # Emphasis opened inside the link text must be closed inside it
+                saved_emphasis_floor, self.emphasis_floor = self.emphasis_floor, len(self.open_emphasis)
                 text.append('[')
                 tags.append('](' + attribs['href'] + title + ')')
         elif tag == 'img':
@@ -328,10 +433,10 @@ class MarkdownMLizer(OEB2HTML):
                 remove_space = self.remove_space_after_newline
                 alt = self.prepare_string_for_markdown(self.remove_newlines(attribs.get('alt', '')))
                 self.remove_space_after_newline = remove_space
-                text.append(f'![{alt}]({attribs["src"]})')
+                self.emit(text, f'![{alt}]({attribs["src"]})')
             elif self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
-                    text.append(self.prepare_string_for_markdown(self.remove_newlines(alt)))
+                    self.emit(text, self.prepare_string_for_markdown(self.remove_newlines(alt)))
         elif tag in ('ol', 'ul'):
             tags.append(tag)
             # Add the list to our lists of lists so we can track
@@ -347,7 +452,7 @@ class MarkdownMLizer(OEB2HTML):
             else:
                 li = {'name': 'ul', 'num': 0}
             # Add a new line to start the item
-            text.append('\n')
+            self.emit_break(text, '\n')
             # Add indent if we have nested lists.
             list_count = len(self.list)
             # We only care about indenting nested lists.
@@ -364,11 +469,15 @@ class MarkdownMLizer(OEB2HTML):
 
         # Process tags that contain text.
         if elem.text:
-            text.append(self.convert_text(elem.text))
+            self.emit(text, self.convert_text(elem.text))
 
         # Recurse down into tags within the tag we are in.
         for item in elem:
-            text += self.dump_text(item, stylizer)
+            if isinstance(item.tag, str) and barename(item.tag) in BLOCK_TAGS:
+                # Close emphasis here rather than in the child, so that it
+                # can be placed before trailing whitespace
+                self.close_emphasis(text)
+            self.dump_text(item, stylizer, out=text)
 
         # Close all open tags.
         tags.reverse()
@@ -376,30 +485,40 @@ class MarkdownMLizer(OEB2HTML):
             if t in ('pre', 'ul', 'ol', '>'):
                 if t == 'pre':
                     self.in_pre = False
-                    text.append('\n')
+                    self.emit_break(text, '\n')
                 elif t == '>':
                     self.blockquotes -= 1
                 elif t in ('ul', 'ol'):
                     if self.list:
                         self.list.pop()
-                    text.append('\n')
+                    self.emit_break(text, '\n')
+            elif t == '**':
+                # The marker is closed before the next text, see sync_emphasis()
+                self.style_bold = False
+            elif t == '*':
+                self.style_italic = False
+            elif t == '\n':
+                self.emit_break(text, t)
             else:
-                if t == '**':
-                    self.style_bold = False
-                elif t == '*':
-                    self.style_italic = False
-                elif t == '`':
+                if t == '`':
                     self.in_code = False
-                text.append(f'{t}')
+                elif saved_emphasis_floor is not None and t.startswith(']('):
+                    self.close_emphasis(text)
+                    self.emphasis_floor = saved_emphasis_floor
+                text.append(t)
+        if tag in BLOCK_TAGS:
+            self.close_emphasis(text)
 
         # Soft scene breaks.
         if 'margin-bottom' in style.cssdict() and style['margin-bottom'] != 'auto':
             ems = round((float(style.marginBottom) / style.fontSize) - 1)
             if ems >= 1:
-                text.append('\n\n' * ems)
+                self.emit_break(text, '\n\n' * ems)
+
+        self.in_bold_block = was_in_bold_block
 
         # Add the text that is outside of the tag.
         if with_tail and elem.tail:
-            text.append(self.convert_text(elem.tail))
+            self.emit(text, self.convert_text(elem.tail))
 
         return text
