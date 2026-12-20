@@ -13,6 +13,7 @@ from calibre.utils.localization import _
 from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Callable
     from optparse import Values
 
@@ -447,13 +448,10 @@ class EPUBOutput(OutputFormatPlugin):
                     continue
                 self.log.debug('Encrypting font:', uri)
                 with open(path, 'r+b') as f:
+                    # Fonts shorter than 1024 bytes are obfuscated in their entirety
                     data = f.read(1024)
-                    if len(data) >= 1024:
-                        data = bytearray(data)
-                        f.seek(0)
-                        f.write(bytes(bytearray(data[i] ^ key[i % 16] for i in range(1024))))
-                    else:
-                        self.log.warn('Font', path, 'is invalid, ignoring')
+                    f.seek(0)
+                    f.write(bytes(x ^ key[i % 16] for i, x in enumerate(data)))
                 if not isinstance(uri, str):
                     uri = uri.decode('utf-8')
                 fonts.append(
@@ -794,3 +792,34 @@ class KEPUBOutput(OutputFormatPlugin):
             epub_output.convert(oeb, output_path, input_plugin, opts, log)
         finally:
             del epub_output.container_callback
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    import uuid
+
+    from calibre.ebooks.conversion.plugins.epub_input import ADOBE_OBFUSCATION, decrypt_font_data
+    from calibre.utils.logging import DevNull
+
+    class EPUBOutputTest(unittest.TestCase):
+        def test_encrypt_fonts(self) -> None:
+            book_uuid = str(uuid.uuid4())
+            fonts = {'fonts/small.ttf': bytes(range(256)) * 3, 'fonts/large.ttf': bytes(range(256)) * 5}
+            plugin = EPUBOutput(None)
+            plugin.log = DevNull()
+            with TemporaryDirectory() as tdir:
+                os.mkdir(os.path.join(tdir, 'fonts'))
+                for uri, data in fonts.items():
+                    with open(os.path.join(tdir, uri), 'wb') as f:
+                        f.write(data)
+                encryption = plugin.encrypt_fonts(list(fonts), tdir, book_uuid) or ''
+                for uri, data in fonts.items():
+                    self.assertIn(f'URI="{uri}"', encryption)
+                    with open(os.path.join(tdir, uri), 'rb') as f:
+                        obfuscated = f.read()
+                    self.assertEqual(len(obfuscated), len(data))
+                    self.assertNotEqual(obfuscated[:1024], data[:1024])
+                    self.assertEqual(obfuscated[1024:], data[1024:])
+                    self.assertEqual(decrypt_font_data(uuid.UUID(book_uuid).bytes, obfuscated, ADOBE_OBFUSCATION), data)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(EPUBOutputTest)
