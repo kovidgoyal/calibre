@@ -497,6 +497,36 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(decode_txt(b'a\x80b\xa4', 'big5', autodetected=True), 'a\ufffdb\ufffd')
             self.assertEqual(decode_txt(b'\xa4\x7fa', 'big5', autodetected=True), '\ufffd\x7fa')
 
+        def test_non_ascii_space_indent(self) -> None:
+            from calibre.ebooks.txt.processor import remove_indents, separate_paragraphs_print_formatted
+
+            txt = '\u3000\u3000第一段的第一行\n第一段的第二行\n\u3000\u3000第二段\n\u3000第三段\n\xa0\xa0Fourth\n'
+            self.assertEqual(
+                separate_paragraphs_print_formatted(txt),
+                '\n\u3000\u3000第一段的第一行\n第一段的第二行\n\n\u3000\u3000第二段\n\n\u3000第三段\n\n\xa0\xa0Fourth\n',
+            )
+            self.assertEqual(remove_indents('\u3000\u3000第二段\n \u3000第三段\n\xa0\xa0Fourth'), '第二段\n第三段\nFourth')
+
+        def test_indents_preserve_line_boundaries(self) -> None:
+            from calibre.ebooks.txt.processor import remove_indents, separate_paragraphs_print_formatted
+
+            for sep in '\n\x1c\x1d\x1e\x1f\x85\u2028\u2029':
+                with self.subTest(separator=repr(sep)):
+                    txt = f'One\n{sep}{sep}Two\n{sep}Three'
+                    self.assertEqual(remove_indents(txt), txt)
+                    self.assertEqual(separate_paragraphs_print_formatted(txt), txt)
+                    for indent in ('\u3000', '\xa0\xa0'):
+                        txt = f'One\n{indent}{sep}Two\nThree'
+                        self.assertEqual(separate_paragraphs_print_formatted(txt), txt)
+            for empty_line in ('\u3000', '\u3000\u3000', '\xa0\xa0\xa0', ' \u3000 ', '\u3000\u3000\u2029'):
+                with self.subTest(empty_line=repr(empty_line)):
+                    txt = f'One\n{empty_line}\nTwo'
+                    self.assertEqual(separate_paragraphs_print_formatted(txt), txt)
+            self.assertEqual(separate_paragraphs_print_formatted('One\n   \nTwo'), 'One\n\n   \nTwo')
+            # Historically Remove indents also strips these ASCII characters.
+            self.assertEqual(remove_indents('One\n\r\f\v\t Two'), 'One\nTwo')
+            self.assertEqual(separate_paragraphs_print_formatted('One\n\tTwo\n \tThree'), 'One\n\n\tTwo\n\n \tThree')
+
         def test_preserve_spaces(self) -> None:
             from calibre.ebooks.txt.processor import preserve_spaces
 

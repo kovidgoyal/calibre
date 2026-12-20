@@ -8,6 +8,8 @@ import os
 import re
 from typing import TYPE_CHECKING
 
+import regex
+
 from calibre import prepare_string_for_xml
 from calibre.ebooks.conversion.preprocess import DocAnalysis
 from calibre.ebooks.metadata.opf2 import OPFCreator
@@ -238,8 +240,11 @@ def separate_paragraphs_single_line(txt: str) -> str:
 
 
 def separate_paragraphs_print_formatted(txt: str) -> str:
-    txt = re.sub(r'(?miu)^(?P<indent>\t+|[ ]{2,})(?=.)', lambda mo: '\n{}'.format(mo.group('indent')), txt)
-    return txt
+    # Keep existing ASCII indents, even on space-only lines. For new
+    # indents, require text on the same line: a line of Unicode spaces
+    # is not the beginning of the following paragraph. regex's Unicode
+    # whitespace omits the ASCII separators that str.isspace() recognizes.
+    return regex.sub(r'(?m)^(?=(?:\t| {2}).|(?:\u3000|\h{2})\h*[^\s\x1c-\x1f])', '\n', txt)
 
 
 def separate_hard_scene_breaks(txt: str) -> str:
@@ -274,7 +279,7 @@ def remove_indents(txt: str) -> str:
     """
     Remove whitespace at the beginning of each line.
     """
-    return re.sub(r'^[\r\t\f\v ]+', '', txt, flags=re.MULTILINE)
+    return regex.sub(r'(?m)^[\h\r\f\v]+', '', txt)
 
 
 def opf_writer(path: str, opf_name: str, manifest: Iterable[tuple[str, str | None]], spine: Iterable[str], mi: Metadata) -> None:
