@@ -31,8 +31,9 @@ def rendered_text(r):
         text = sel.toString()
     finally:
         sel.removeAllRanges()
-        for x in saved:
-            sel.addRange(x)
+        # RapydScript does not declare loop variables inside finally blocks,
+        # which causes a ReferenceError in strict mode, so use forEach
+        saved.forEach(def (x): sel.addRange(x);)
     # Selection.toString() is empty when the document is not rendered
     return text or r.toString()
 
