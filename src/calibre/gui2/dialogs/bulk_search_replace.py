@@ -43,7 +43,7 @@ from calibre.gui2.widgets2 import Dialog
 from calibre.utils.icu import capitalize, sort_key
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import upper as icu_upper
-from calibre.utils.localization import _
+from calibre.utils.localization import _, __
 from calibre.utils.titlecase import titlecase
 from polyglot.builtins import error_message
 
@@ -57,6 +57,11 @@ if TYPE_CHECKING:
 
 TEMPLATE_FIELD = '{template}'
 SEQUENCE_PREF = 'bulk-edit-search-replace-sequence'
+SAVED_ID_SUFFIX = '_id'
+
+
+# The member names of the enums below are stored in saved search/replace
+# definitions, so they must not be renamed.
 
 
 class SearchMode(IntEnum):
@@ -70,26 +75,84 @@ class ReplaceMode(IntEnum):
     APPEND = 2
 
 
-def case_changers() -> dict[str, Callable[[str], str]]:
-    # The keys are user visible and are the values stored in saved
-    # search/replace definitions
-    return {
-        '': lambda x: x,
-        _('Lower Case'): icu_lower,
-        _('Upper Case'): icu_upper,
-        _('Title Case'): titlecase,
-        _('Capitalize'): capitalize,
-    }
+class CaseChange(IntEnum):
+    NONE = 0
+    LOWER = 1
+    UPPER = 2
+    TITLE = 3
+    CAPITALIZE = 4
+
+
+# The untranslated display names, indexed by the corresponding enum
+MATCH_MODE_NAMES = (__('Character match'), __('Regular expression'))
+REPLACE_MODE_NAMES = (__('Replace field'), __('Prepend to field'), __('Append to field'))
+CASE_CHANGE_NAMES = ('', __('Lower Case'), __('Upper Case'), __('Title Case'), __('Capitalize'))
+
+
+def translated(names: Sequence[str]) -> list[str]:
+    # Translating the empty string would return the translation catalog header
+    return [_(x) if x else '' for x in names]
 
 
 def match_mode_names() -> list[str]:
     # Indexed by SearchMode
-    return [_('Character match'), _('Regular expression')]
+    return translated(MATCH_MODE_NAMES)
 
 
 def replace_mode_names() -> list[str]:
     # Indexed by ReplaceMode
-    return [_('Replace field'), _('Prepend to field'), _('Append to field')]
+    return translated(REPLACE_MODE_NAMES)
+
+
+def case_change_names() -> list[str]:
+    # Indexed by CaseChange
+    return translated(CASE_CHANGE_NAMES)
+
+
+def case_change_function(cc: CaseChange) -> Callable[[str], str]:
+    match cc:
+        case CaseChange.NONE:
+            return lambda x: x
+        case CaseChange.LOWER:
+            return icu_lower
+        case CaseChange.UPPER:
+            return icu_upper
+        case CaseChange.TITLE:
+            return titlecase
+        case CaseChange.CAPITALIZE:
+            return capitalize
+
+
+class InvalidSavedValue(ValueError):
+    def __init__(self, key: str, value: object) -> None:
+        super().__init__(f'unknown value {value!r} for {key}')
+        self.key, self.value = key, value
+
+
+def saved_enum_value[E: IntEnum](query: Mapping[str, object], key: str, enum_type: type[E], untranslated_names: Sequence[str]) -> E | None:
+    """
+    Return the value of the enum stored under key in a saved search/replace,
+    or None if it is not present. Older saved search/replaces only store the
+    display name, translated into the interface language in use when they were
+    saved, which is used if the locale independent {key}_id entry is absent.
+    Raises InvalidSavedValue if the stored value is invalid.
+    """
+    id_key = key + SAVED_ID_SUFFIX
+    val = query.get(id_key)
+    if val is not None:
+        if isinstance(val, str) and val in enum_type.__members__:
+            return enum_type[val]
+        raise InvalidSavedValue(id_key, val)
+    val = query.get(key)
+    if val is None:
+        return None
+    if isinstance(val, str):
+        # Match the untranslated names as well, so that display names saved
+        # with an English interface keep working in other languages
+        for names in (translated(untranslated_names), untranslated_names):
+            if val in names:
+                return enum_type(list(names).index(val))
+    raise InvalidSavedValue(key, val)
 
 
 def field_display_name(field: str) -> str:
@@ -148,7 +211,7 @@ class SearchReplaceSpec:
     src_ident: str = ''
     case_sensitive: bool = False
     replace_with: str = ''
-    replace_func: str = ''
+    replace_func: CaseChange = CaseChange.NONE
     # The empty string means the same as the source field
     destination_field: str = ''
     dst_ident: str = ''
@@ -193,14 +256,14 @@ def spec_from_saved_query(name: str, query: Mapping[str, object], fm: FieldMetad
             raise fail(_('the value for {} is not true or false').format(key))
         return val
 
-    def index_of(key: str, names: Sequence[str], default: int) -> int:
-        val = text(key) if key in query else names[default]
+    def enum_value[E: IntEnum](key: str, enum_type: type[E], untranslated_names: Sequence[str], default: E) -> E:
         try:
-            return list(names).index(val)
-        except ValueError:
-            raise fail(_('unknown value "{0}" for {1}').format(val, key)) from None
+            ans = saved_enum_value(query, key, enum_type, untranslated_names)
+        except InvalidSavedValue as e:
+            raise fail(_('unknown value "{0}" for {1}').format(e.value, e.key)) from None
+        return default if ans is None else ans
 
-    search_mode = SearchMode(index_of('search_mode', match_mode_names(), SearchMode.CHARACTER))
+    search_mode = enum_value('search_mode', SearchMode, MATCH_MODE_NAMES, SearchMode.CHARACTER)
     all_fields, writable_fields = search_replace_fields(fm)
     allowed_sources = writable_fields if search_mode is SearchMode.CHARACTER else all_fields
     search_field = field_from_display_name(text('search_field'))
@@ -209,16 +272,14 @@ def spec_from_saved_query(name: str, query: Mapping[str, object], fm: FieldMetad
     if search_field not in allowed_sources:
         raise fail(_('the field "{}" does not exist or cannot be searched').format(search_field))
     destination_field = field_from_display_name(text('destination_field'))
-    replace_mode = ReplaceMode(index_of('replace_mode', replace_mode_names(), ReplaceMode.REPLACE))
+    replace_mode = enum_value('replace_mode', ReplaceMode, REPLACE_MODE_NAMES, ReplaceMode.REPLACE)
     if search_mode is SearchMode.CHARACTER:
         # Destination and replace mode are not available in character mode
         destination_field = ''
         replace_mode = ReplaceMode.REPLACE
     elif destination_field and destination_field not in writable_fields:
         raise fail(_('the field "{}" does not exist or cannot be changed').format(destination_field))
-    replace_func = text('replace_func')
-    if replace_func not in case_changers():
-        raise fail(_('unknown value "{0}" for {1}').format(replace_func, 'replace_func'))
+    replace_func = enum_value('replace_func', CaseChange, CASE_CHANGE_NAMES, CaseChange.NONE)
     return SearchReplaceSpec(
         search_field=search_field,
         search_for=text('search_for'),
@@ -234,6 +295,33 @@ def spec_from_saved_query(name: str, query: Mapping[str, object], fm: FieldMetad
         split_result=flag('comma_separated', True),
         name=name,
     )
+
+
+def saved_query_from_spec(spec: SearchReplaceSpec) -> dict[str, object]:
+    """
+    The inverse of spec_from_saved_query(). The modes and case change function
+    are stored both as locale independent {key}_id entries and as translated
+    display names, the latter so that older calibre versions can still read
+    the saved search/replace.
+    """
+    return {
+        'name': spec.name,
+        'search_field': field_display_name(spec.search_field),
+        'search_mode': match_mode_names()[spec.search_mode],
+        'search_mode' + SAVED_ID_SUFFIX: spec.search_mode.name,
+        's_r_template': spec.template,
+        's_r_src_ident': spec.src_ident,
+        'search_for': spec.search_for,
+        'case_sensitive': spec.case_sensitive,
+        'replace_with': spec.replace_with,
+        'replace_func': case_change_names()[spec.replace_func],
+        'replace_func' + SAVED_ID_SUFFIX: spec.replace_func.name,
+        'destination_field': field_display_name(spec.destination_field),
+        's_r_dst_ident': spec.dst_ident,
+        'replace_mode': replace_mode_names()[spec.replace_mode],
+        'replace_mode' + SAVED_ID_SUFFIX: spec.replace_mode.name,
+        'comma_separated': spec.split_result,
+    }
 
 
 def field_values(mi: Metadata, field: str, fm: FieldMetadata, template: str = '', ident_type: str = '') -> list[str]:
@@ -290,10 +378,7 @@ class TextReplacer:
                     self.pat = regex.compile(spec.search_for, flags)
         except regex.error as e:
             raise InvalidSearchReplace(error_message(e)) from e
-        changers = case_changers()
-        if spec.replace_func not in changers:
-            raise InvalidSearchReplace(_('Unknown case change function: {}').format(spec.replace_func))
-        self.case_changer = changers[spec.replace_func]
+        self.case_changer = case_change_function(spec.replace_func)
 
     def replacement(self, match: RegexMatch) -> str:
         rtext = self.spec.replace_with
@@ -638,7 +723,7 @@ class TestSearchReplace(unittest.TestCase):
     def test_single_operations(self) -> None:
         o = self.op(search_field='title', search_for='title', replace_with='Book')
         self.assertEqual(o.field_value(self.mi), 'The Book')
-        o = self.op(search_field='title', search_for='title', replace_with='book', replace_func=_('Upper Case'))
+        o = self.op(search_field='title', search_for='title', replace_with='book', replace_func=CaseChange.UPPER)
         self.assertEqual(o.field_value(self.mi), 'THE BOOK')
         o = self.op(search_field='title', search_for='title', replace_with='Book', case_sensitive=True)
         self.assertEqual(o.field_value(self.mi), 'The Title')
@@ -664,7 +749,7 @@ class TestSearchReplace(unittest.TestCase):
     def test_sequence(self) -> None:
         ops = [
             self.op(search_field='title', search_for='The ', replace_with=''),
-            self.op(search_field='title', search_for='title', replace_with='name', replace_func=_('Upper Case')),
+            self.op(search_field='title', search_for='title', replace_with='name', replace_func=CaseChange.UPPER),
             self.op(search_field='tags', search_for='sci-fi', replace_with='science fiction'),
         ]
         changes = run_search_replaces(ops, self.mi, self.fm)
@@ -691,6 +776,50 @@ class TestSearchReplace(unittest.TestCase):
         self.assertTrue(spec.case_sensitive)
         for key, val in (('search_field', '#nonexistent'), ('search_mode', 'nonsense'), ('destination_field', 'formats'), ('case_sensitive', 'x')):
             self.assertRaises(InvalidSearchReplace, spec_from_saved_query, 'q', {**q, key: val}, self.fm)
+
+    def test_saved_query_round_trip(self) -> None:
+        import json
+
+        specs = (
+            SearchReplaceSpec(search_field='title', search_for='a.c', replace_with='X', replace_func=CaseChange.LOWER, name='c'),
+            SearchReplaceSpec(
+                search_field='sort',
+                search_for='^(.)',
+                search_mode=SearchMode.REGEX,
+                case_sensitive=True,
+                replace_with=r'\1',
+                replace_func=CaseChange.CAPITALIZE,
+                destination_field='tags',
+                replace_mode=ReplaceMode.PREPEND,
+                split_result=False,
+                name='r',
+            ),
+        )
+        for spec in specs:
+            q = json.loads(json.dumps(saved_query_from_spec(spec)))
+            loaded = spec_from_saved_query(spec.name, q, self.fm)
+            self.assertEqual(loaded, spec)
+            self.assertIs(type(loaded.search_mode), SearchMode)
+            self.assertIs(type(loaded.replace_mode), ReplaceMode)
+            self.assertIs(type(loaded.replace_func), CaseChange)
+            # The locale independent values take precedence over the display
+            # names, which change with the interface language
+            q.update(search_mode='x', replace_mode='y', replace_func='z')
+            self.assertEqual(spec_from_saved_query(spec.name, q, self.fm), spec)
+            for key in ('search_mode_id', 'replace_mode_id', 'replace_func_id'):
+                self.assertRaises(InvalidSearchReplace, spec_from_saved_query, 'q', {**q, key: 'nonsense'}, self.fm)
+            # A null id falls back to the display name
+            legacy = saved_query_from_spec(spec)
+            self.assertEqual(spec_from_saved_query(spec.name, {**legacy, 'search_mode_id': None}, self.fm), spec)
+        # Display names saved with an English interface are always understood
+        q = {'search_field': 'title', 'search_for': 'a', 'search_mode': 'Regular expression', 'replace_func': 'Upper Case', 'replace_mode': 'Append to field'}
+        spec = spec_from_saved_query('q', q, self.fm)
+        self.assertEqual((spec.search_mode, spec.replace_func, spec.replace_mode), (SearchMode.REGEX, CaseChange.UPPER, ReplaceMode.APPEND))
+        # A character match, replace mode search/replace must not be applied
+        # as a regex or append to the field after being loaded
+        self.mi.title = 'abc a.c'
+        loaded = spec_from_saved_query('c', saved_query_from_spec(specs[0]), self.fm)
+        self.assertEqual(SearchReplace(loaded, self.fm).field_value(self.mi), 'abc x')
 
 
 def find_tests() -> unittest.TestSuite:

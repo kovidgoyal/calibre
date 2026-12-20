@@ -6,6 +6,7 @@ The search and replace widget used by the bulk metadata edit dialog.
 """
 
 from collections import defaultdict
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from qt.core import QComboBox, QCompleter, QDialog, QIcon, QInputDialog, QLabel, QLineEdit, QMenu, QScrollArea, Qt, QWidget
@@ -13,18 +14,25 @@ from qt.core import QComboBox, QCompleter, QDialog, QIcon, QInputDialog, QLabel,
 from calibre import prints
 from calibre.gui2 import error_dialog, question_dialog
 from calibre.gui2.dialogs.bulk_search_replace import (
+    CASE_CHANGE_NAMES,
+    MATCH_MODE_NAMES,
+    REPLACE_MODE_NAMES,
+    CaseChange,
     InvalidIdentifierString,
+    InvalidSavedValue,
     ReplaceMode,
     SearchMode,
     SearchReplace,
     SearchReplaceSpec,
     SequenceDialog,
     TextReplacer,
-    case_changers,
+    case_change_names,
     field_values,
     match_mode_names,
     replace_mode_names,
     run_search_replaces,
+    saved_enum_value,
+    saved_query_from_spec,
     search_replace_fields,
 )
 from calibre.gui2.dialogs.search_replace_ui import Ui_SearchReplaceWidget
@@ -36,7 +44,8 @@ from calibre.utils.localization import _
 from polyglot.builtins import error_message
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
+    from enum import IntEnum
 
     from qt.core import QCheckBox, QDoubleSpinBox, QSpinBox
 
@@ -50,7 +59,6 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
     ids: list[int]
     run_sequence: Callable[[], None] | None
 
-    functions = case_changers()
     match_modes = match_mode_names()
     replace_modes = replace_mode_names()
 
@@ -160,12 +168,16 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
             pass
         self.src_ident.addItems(ident_types)
 
-        self.search_mode.addItems(self.match_modes)
+        for sm in SearchMode:
+            self.search_mode.addItem(self.match_modes[sm], sm)
         self.search_mode.setCurrentIndex(dynamic.get('s_r_search_mode', 0))
-        self.replace_mode.addItems(self.replace_modes)
+        for rm in ReplaceMode:
+            self.replace_mode.addItem(self.replace_modes[rm], rm)
         self.replace_mode.setCurrentIndex(0)
 
-        self.replace_func.addItems(sorted(self.functions.keys()))
+        cc_names = case_change_names()
+        for cc in sorted(CaseChange, key=lambda cc: sort_key(cc_names[cc])):
+            self.replace_func.addItem(cc_names[cc], cc)
         self.search_mode.currentIndexChanged.connect(self.search_mode_changed)
         self.search_field.currentIndexChanged.connect(self.search_field_changed)
         self.destination_field.currentIndexChanged.connect(self.destination_field_changed)
@@ -241,6 +253,12 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
         if idx is None:
             idx = self.destination_field.currentIndex()
         return str(self.destination_field.itemData(idx) or '')
+
+    def current_enum[E: IntEnum](self, combo: QComboBox, enum_type: type[E]) -> E:
+        ans = combo.currentData()
+        # The combo box has no current item (index -1) only while it is being
+        # populated, use the same default as the first item in that case
+        return ans if isinstance(ans, enum_type) else enum_type(0)
 
     def display_bounds_changed(self, i: int) -> None:
         self.search_field_changed(self.search_field.currentIndex())
@@ -351,15 +369,15 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
         return SearchReplaceSpec(
             search_field=self.sf_itemdata(None),
             search_for=self.search_for.text(),
-            search_mode=SearchMode(max(0, self.search_mode.currentIndex())),
+            search_mode=self.current_enum(self.search_mode, SearchMode),
             template=self.template.text(),
             src_ident=self.src_ident.currentText(),
             case_sensitive=self.case_sensitive.isChecked(),
             replace_with=self.replace_with.text(),
-            replace_func=self.replace_func.currentText(),
+            replace_func=self.current_enum(self.replace_func, CaseChange),
             destination_field=self.df_itemdata(None),
             dst_ident=self.dst_ident.text(),
-            replace_mode=ReplaceMode(max(0, self.replace_mode.currentIndex())),
+            replace_mode=self.current_enum(self.replace_mode, ReplaceMode),
             split_result=self.comma_separated.isChecked(),
         )
 
@@ -495,20 +513,7 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
                 return
             new = False
 
-        query = {}
-        query['name'] = name
-        query['search_field'] = str(self.search_field.currentText())
-        query['search_mode'] = str(self.search_mode.currentText())
-        query['s_r_template'] = str(self.template.text())
-        query['s_r_src_ident'] = str(self.src_ident.currentText())
-        query['search_for'] = str(self.search_for.text())
-        query['case_sensitive'] = self.case_sensitive.isChecked()
-        query['replace_with'] = str(self.replace_with.text())
-        query['replace_func'] = str(self.replace_func.currentText())
-        query['destination_field'] = str(self.destination_field.currentText())
-        query['s_r_dst_ident'] = str(self.dst_ident.text())
-        query['replace_mode'] = str(self.replace_mode.currentText())
-        query['comma_separated'] = self.comma_separated.isChecked()
+        query = saved_query_from_spec(replace(self.current_spec(), name=name))
         query['results_count'] = self.results_count.value()
         query['starting_from'] = self.starting_from.value()
         query['multiple_separator'] = str(self.multiple_separator.text())
@@ -561,7 +566,15 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
             except Exception:
                 attr.setCurrentIndex(0)
 
-        set_index(self.search_mode, 'search_mode')
+        def set_enum(attr: QComboBox, key: str, enum_type: type[IntEnum], untranslated_names: Sequence[str]) -> None:
+            try:
+                val = saved_enum_value(item, key, enum_type, untranslated_names)
+            except InvalidSavedValue as e:
+                prints(f'Ignoring invalid value in saved search/replace {item_name!r}: {e}')
+                val = None
+            attr.setCurrentIndex(0 if val is None else max(0, attr.findData(val)))
+
+        set_enum(self.search_mode, 'search_mode', SearchMode, MATCH_MODE_NAMES)
         set_index(self.search_field, 'search_field')
         set_text(self.template, 's_r_template')
 
@@ -570,9 +583,9 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
         set_text(self.search_for, 'search_for')
         set_checked(self.case_sensitive, 'case_sensitive')
         set_text(self.replace_with, 'replace_with')
-        set_index(self.replace_func, 'replace_func')
+        set_enum(self.replace_func, 'replace_func', CaseChange, CASE_CHANGE_NAMES)
         set_index(self.destination_field, 'destination_field')
-        set_index(self.replace_mode, 'replace_mode')
+        set_enum(self.replace_mode, 'replace_mode', ReplaceMode, REPLACE_MODE_NAMES)
         set_checked(self.comma_separated, 'comma_separated')
         set_value(self.results_count, 'results_count')
         set_value(self.starting_from, 'starting_from')
