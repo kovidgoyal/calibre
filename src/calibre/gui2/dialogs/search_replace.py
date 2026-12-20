@@ -59,9 +59,6 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
     ids: list[int]
     run_sequence: Callable[[], None] | None
 
-    match_modes = match_mode_names()
-    replace_modes = replace_mode_names()
-
     def __init__(self, parent: QWidget | None = None) -> None:
         QScrollArea.__init__(self, parent)
         self.setupUi(self)
@@ -168,11 +165,14 @@ class SearchReplaceWidget(QScrollArea, Ui_SearchReplaceWidget):
             pass
         self.src_ident.addItems(ident_types)
 
+        match_modes = match_mode_names()
         for sm in SearchMode:
-            self.search_mode.addItem(self.match_modes[sm], sm)
+            self.search_mode.addItem(match_modes[sm], sm)
         self.search_mode.setCurrentIndex(dynamic.get('s_r_search_mode', 0))
+
+        replace_modes = replace_mode_names()
         for rm in ReplaceMode:
-            self.replace_mode.addItem(self.replace_modes[rm], rm)
+            self.replace_mode.addItem(replace_modes[rm], rm)
         self.replace_mode.setCurrentIndex(0)
 
         cc_names = case_change_names()
