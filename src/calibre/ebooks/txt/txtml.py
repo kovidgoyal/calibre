@@ -50,6 +50,7 @@ HEADING_TAGS = [
 
 SPACE_TAGS = [
     'td',
+    'th',
     'br',
 ]
 
@@ -327,6 +328,11 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(lines, ['foo', 'bar', 'baz', 'xy', 'z'])
             lines = [l.strip() for l in convert(html, ('remove_paragraph_spacing', True, 3)).splitlines() if l.strip()]
             self.assertEqual(lines, ['foo', 'bar', 'baz', 'xy', 'z'])
+
+        def test_txt_table_header_cells(self) -> None:
+            html = '<html><body><table><tr><th>City</th><th>Population</th></tr><tr><td>Example</td><td>1000</td></tr></table></body></html>'
+            lines = [l.strip() for l in convert(html).splitlines() if l.strip()]
+            self.assertEqual(lines, ['City Population', 'Example 1000'])
 
         def test_txt_plus_after_tab(self) -> None:
             html = '<html><body><p>+358 123</p><p>A&#9;+ B</p></body></html>'
