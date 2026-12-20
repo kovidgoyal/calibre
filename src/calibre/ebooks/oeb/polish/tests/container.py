@@ -549,12 +549,13 @@ class ContainerTests(BaseTest):
             files = {name: zf.read(name) for name in zf.namelist()}
         with TemporaryDirectory('-polish-unparseable') as tdir:
             for name in ('content.opf', 'META-INF/container.xml', 'META-INF/encryption.xml'):
-                path = os.path.join(tdir, os.path.basename(name) + '.epub')
-                with ZipFile(path, 'w') as zf:
-                    for fname, data in (files | {name: b'not xml'}).items():
-                        zf.writestr(fname, data)
-                with self.assertRaises(InvalidBook, msg=name):
-                    get_container(path)
+                for i, bad in enumerate((b'not xml', b'')):
+                    path = os.path.join(tdir, f'{os.path.basename(name)}-{i}.epub')
+                    with ZipFile(path, 'w') as zf:
+                        for fname, data in (files | {name: bad}).items():
+                            zf.writestr(fname, data)
+                    with self.assertRaises(InvalidBook, msg=f'{name}: {bad!r}'):
+                        get_container(path)
 
     def test_folder_type_map_case(self) -> None:
         book = get_simple_book()

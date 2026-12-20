@@ -865,13 +865,22 @@ class Container(ContainerBase):  # {{{
         self.parsed_cache[name] = obj
         self.dirty(name)
 
+    def parsed_package_file(self, name: str, exc_type: type[InvalidBook] = InvalidBook) -> _Element:
+        """Return the parsed lxml tree for a package file such as the OPF or
+        META-INF/container.xml, raising exc_type if the file is empty or is
+        not XML."""
+        try:
+            ans = self.parsed(name)
+        except etree.XMLSyntaxError as err:
+            raise exc_type(f'{name} could not be parsed: {err}') from err
+        if not isinstance(ans, etree._Element):
+            raise exc_type(f'{name} could not be parsed')
+        return ans
+
     @property
     def opf(self) -> _Element:
         "The parsed OPF file"
-        ans = self.parsed(self.opf_name)
-        if not isinstance(ans, etree._Element):
-            raise InvalidBook(f'The OPF file {self.opf_name} could not be parsed')
-        return ans
+        return self.parsed_package_file(self.opf_name)
 
     @property
     def mi(self) -> Metadata:
@@ -1509,7 +1518,10 @@ class EpubContainer(Container):
         if not exists(container_path):
             raise InvalidEpub('No META-INF/container.xml in epub')
         with open(container_path, 'rb') as cf:
-            container = safe_xml_fromstring(cf.read())
+            try:
+                container = safe_xml_fromstring(cf.read())
+            except etree.XMLSyntaxError as err:
+                raise InvalidEpub(f'META-INF/container.xml could not be parsed: {err}') from err
         if not isinstance(container, etree._Element):
             raise InvalidEpub('META-INF/container.xml could not be parsed')
         opf_files = container.xpath(
@@ -1543,8 +1555,7 @@ class EpubContainer(Container):
         is_opf = current_name == self.opf_name
         super().rename(current_name, new_name)
         if is_opf:
-            croot = self.parsed('META-INF/container.xml')
-            assert isinstance(croot, etree._Element)
+            croot = self.parsed_package_file('META-INF/container.xml', InvalidEpub)
             for elem in croot.xpath(
                 (
                     r'child::ocf:rootfiles/ocf:rootfile'
@@ -1558,8 +1569,7 @@ class EpubContainer(Container):
             self.dirty('META-INF/container.xml')
         if current_name in self.obfuscated_fonts:
             self.obfuscated_fonts[new_name] = self.obfuscated_fonts.pop(current_name)
-            enc = self.parsed('META-INF/encryption.xml')
-            assert isinstance(enc, etree._Element)
+            enc = self.parsed_package_file('META-INF/encryption.xml', InvalidEpub)
             for cr in enc.xpath('//*[local-name()="CipherReference" and @URI]'):
                 if self.href_to_name(cr.get('URI')) == current_name:
                     cr.set('URI', self.name_to_href(new_name))
@@ -1586,8 +1596,7 @@ class EpubContainer(Container):
             self.obfuscated_fonts.clear()
         if name in self.obfuscated_fonts:
             self.obfuscated_fonts.pop(name, None)
-            enc = self.parsed('META-INF/encryption.xml')
-            assert isinstance(enc, etree._Element)
+            enc = self.parsed_package_file('META-INF/encryption.xml', InvalidEpub)
             for em in enc.xpath('//*[local-name()="EncryptionMethod" and @Algorithm]'):
                 alg = em.get('Algorithm')
                 if alg not in {ADOBE_OBFUSCATION, IDPF_OBFUSCATION}:
@@ -1621,9 +1630,7 @@ class EpubContainer(Container):
 
     def iter_encryption_entries(self) -> Iterator[tuple[_Element, _Element | None]]:
         if 'META-INF/encryption.xml' in self.name_path_map:
-            enc = self.parsed('META-INF/encryption.xml')
-            if not isinstance(enc, etree._Element):
-                raise InvalidEpub('META-INF/encryption.xml could not be parsed')
+            enc = self.parsed_package_file('META-INF/encryption.xml', InvalidEpub)
             for em in enc.xpath('//*[local-name()="EncryptionMethod" and @Algorithm]'):
                 try:
                     cr = em.getparent().xpath('descendant::*[local-name()="CipherReference" and @URI]')[0]
