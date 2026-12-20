@@ -16,6 +16,7 @@ from calibre.ptempfile import PersistentTemporaryDirectory
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -140,6 +141,19 @@ class ComicInput(InputFormatPlugin):
         ('linearize_tables', False, OptionRecommendation.HIGH),
     }
 
+    def resolve_collection_path(self, tdir: str, name: str) -> str | None:
+        """Return the path to the file name from comics.txt in the extracted collection at tdir, or None if it is outside tdir"""
+        from calibre.utils.filenames import is_path_inside, path_from_root
+
+        try:
+            fname = path_from_root(tdir, name)
+        except ValueError:
+            return None
+        # Guard against symlinks pointing outside the collection
+        if os.path.lexists(fname) and not is_path_inside(os.path.realpath(tdir), os.path.realpath(fname)):
+            return None
+        return fname
+
     def get_comics_from_collection(self, stream: IO[bytes]) -> list[list[str]]:
         from calibre.libunzip import extract as zipextract
 
@@ -164,10 +178,13 @@ class ComicInput(InputFormatPlugin):
                 if not line:
                     continue
                 name, title = line.partition(':')[0], line.partition(':')[-1]
-                fname = os.path.join(tdir, *name.split('/'))
-                if not os.access(fname, os.R_OK):
+                fname = self.resolve_collection_path(tdir, name)
+                if fname is None or not os.access(fname, os.R_OK):
                     # For backwards compatibility, also accept names with # replaced by _
-                    fname = os.path.join(tdir, *name.replace('#', '_').split('/'))
+                    fname = self.resolve_collection_path(tdir, name.replace('#', '_'))
+                if fname is None:
+                    self.log.warning(f'The comic {name} listed in comics.txt is not inside the collection, ignoring it')
+                    continue
                 if not title:
                     title = os.path.basename(fname).rpartition('.')[0]
                 if os.access(fname, os.R_OK):
@@ -380,3 +397,42 @@ class ComicInput(InputFormatPlugin):
         with open(path, 'wb') as f:
             f.write(wrapper.encode('utf-8'))
         return path
+
+
+def find_tests() -> unittest.TestSuite:
+    import io
+    import tempfile
+    import unittest
+    import zipfile
+
+    from calibre.utils.logging import DevNull
+
+    class ComicCollectionTest(unittest.TestCase):
+        def test_collection_path_traversal(self) -> None:
+            with tempfile.TemporaryDirectory() as tdir:
+                outside = os.path.join(tdir, 'outside.cbz')
+                with open(outside, 'wb') as f:
+                    f.write(b'secret')
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, 'w') as zf:
+                    zf.writestr('sub/good.cbz', b'good')
+                    lines = ['sub/good.cbz:Good', f'{outside}:Abs', 'C:/x.cbz', 'C:x.cbz']
+                    lines += ['../' * n + os.path.relpath(outside, '/') for n in range(1, 20)]
+                    zf.writestr('comics.txt', '\n'.join(lines))
+                buf.seek(0)
+                buf.name = 'test.cbc'
+                plugin = ComicInput(None)
+                plugin.log = DevNull()
+                comics = plugin.get_comics_from_collection(buf)
+                self.assertEqual([c[0] for c in comics], ['Good'])
+                with open(comics[0][1], 'rb') as f:
+                    self.assertEqual(f.read(), b'good')
+                shutil.rmtree(os.path.dirname(os.path.dirname(comics[0][1])), ignore_errors=True)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(ComicCollectionTest)
+
+
+if __name__ == '__main__':
+    from calibre.utils.run_tests import run_tests
+
+    run_tests(find_tests)

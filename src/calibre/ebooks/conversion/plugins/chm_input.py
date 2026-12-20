@@ -8,6 +8,7 @@ from typing import IO, TYPE_CHECKING
 from calibre.constants import filesystem_encoding
 from calibre.customize.conversion import InputFormatPlugin
 from calibre.ptempfile import TemporaryDirectory
+from calibre.utils.filenames import path_from_root
 from calibre.utils.localization import _
 from polyglot.builtins import as_bytes
 
@@ -65,7 +66,11 @@ class CHMInput(InputFormatPlugin):
             if odi:
                 debug_dump = os.path.join(odi, 'input')
             mainname = self._chmtohtml(tdir, chm_name, no_images, log, debug_dump=debug_dump)
-            mainpath = os.path.join(tdir, mainname)
+            try:
+                mainpath = path_from_root(tdir, mainname)
+            except ValueError:
+                log.warn(f'The HHC file {mainname!r} is outside the CHM file, ignoring it')
+                mainpath = os.path.join(tdir, '_calibre_missing_.hhc')
 
             try:
                 metadata = get_metadata_from_reader(self._chm_reader)
@@ -142,7 +147,11 @@ class CHMInput(InputFormatPlugin):
             log.warn('No HHC file found in CHM, using the default topic as the first HTML file')
             from calibre.ebooks.oeb.base import TOC
 
-            return os.path.join(os.path.dirname(hhcpath), self._chm_reader.relpath_to_first_html_file()), TOC()
+            first = self._chm_reader.relpath_to_first_html_file()
+            try:
+                return path_from_root(os.path.dirname(hhcpath), first), TOC()
+            except ValueError:
+                raise ValueError(f'The default topic {first!r} is outside the CHM file') from None
         hhcdata = hhcdata.decode(encoding)
         hhcdata = xml_to_unicode(hhcdata, verbose=True, strip_encoding_pats=True, resolve_entities=True)[0]
         hhcroot = safe_html_fromstring(hhcdata)

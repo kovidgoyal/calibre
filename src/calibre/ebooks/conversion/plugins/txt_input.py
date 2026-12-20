@@ -470,6 +470,22 @@ def find_tests() -> unittest.TestSuite:
                 ['id2024-review', 'chapter-one', 'id_1', 'missing', 'id7_1', 'id_2', 'id_1', 'id7_1', 'id_2', 'chapter-one', 'id2024-review', 'id7'],
             )
 
+        def test_polyglot_text_images_stay_inside_base_dir(self) -> None:
+            import os
+            import tempfile
+
+            from calibre.ebooks.txt.processor import get_images_from_polyglot_text
+
+            with tempfile.TemporaryDirectory() as tdir:
+                base = os.path.join(tdir, 'base')
+                os.makedirs(os.path.join(base, 'img'))
+                for path in (os.path.join(base, 'img', 'a.png'), os.path.join(tdir, 'outside.png')):
+                    with open(path, 'wb') as f:
+                        f.write(b'x')
+                outside = os.path.join(tdir, 'outside.png')
+                txt = f'![a](img/a.png) ![b](../outside.png) ![c](img/../../outside.png) ![d]({outside})'
+                self.assertEqual(get_images_from_polyglot_text(txt, base, 'md'), {'img/a.png'})
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(TXTInputTest)
 
 

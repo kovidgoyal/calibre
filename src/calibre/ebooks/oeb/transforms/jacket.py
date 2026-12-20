@@ -531,15 +531,31 @@ def linearize_jacket(oeb: OEBBook) -> None:
             break
 
 
-def referenced_images(root: _Element) -> Iterator[tuple[_Element, str]]:
+def is_local_raster_image(path: str) -> bool:
+    "Return True iff path is a regular file whose contents are a raster image"
+    from calibre.utils.imghdr import what
 
+    if not os.path.isfile(path):
+        return False
+    try:
+        fmt = what(path)
+    except OSError:
+        return False
+    return fmt not in (None, 'svg')
+
+
+def referenced_images(root: _Element) -> Iterator[tuple[_Element, str]]:
+    # The comments can contain references to local images, see the comments
+    # editor. Only embed actual raster images, to prevent comments set by
+    # untrusted users (for example via the content server) from leaking
+    # arbitrary files into converted books.
     for img in XPath('//h:img[@src]')(root):
         src = img.get('src')
         if src.startswith('file://'):
             path = src[7:]
             if iswindows and path.startswith('/'):
                 path = path[1:]
-            if os.path.exists(path):
+            if is_local_raster_image(path):
                 yield img, path
 
 

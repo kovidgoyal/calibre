@@ -90,6 +90,10 @@ class HTMLInput(InputFormatPlugin):
         # realpath so /var and /private/var compare equal on macOS
         self.root_dir_of_input = os.path.normcase(get_long_path_name(os.path.abspath(os.path.realpath(os.path.abspath(basedir)))).rstrip(os.sep) + os.sep)
 
+    def is_inside_root_dir_of_input(self, path: str) -> bool:
+        q = os.path.normcase(get_long_path_name(os.path.abspath(os.path.realpath(path))))
+        return q.startswith(self.root_dir_of_input)
+
     def convert(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> OEBBook:
         opts = options
         self._is_case_sensitive = None
@@ -183,6 +187,16 @@ class HTMLInput(InputFormatPlugin):
 
         filelist = get_filelist(htmlpath, basedir, opts, log)
         filelist = [f for f in filelist if not f.is_binary]
+        if not opts.allow_local_files_outside_root:
+            # Links in the HTML files are followed to find more HTML files,
+            # ensure they are inside the document root.
+            allowed = []
+            for f in filelist:
+                if self.is_inside_root_dir_of_input(f.path):
+                    allowed.append(f)
+                else:
+                    log.warn(f'Not adding {f.path} as it is outside the document root: {self.root_dir_of_input}')
+            filelist = allowed
         htmlfile_map = {}
         for f in filelist:
             path = f.path
@@ -300,11 +314,10 @@ class HTMLInput(InputFormatPlugin):
         if not link:
             return None, None
         link = os.path.abspath(os.path.realpath(link))
-        q = os.path.normcase(get_long_path_name(link))
-        if not q.startswith(self.root_dir_of_input):
+        if not self.is_inside_root_dir_of_input(link):
             if not self.opts.allow_local_files_outside_root:
-                if os.path.exists(q):
-                    self.log.warn(f'Not adding {q} as it is outside the document root: {self.root_dir_of_input}')
+                if os.path.exists(link):
+                    self.log.warn(f'Not adding {link} as it is outside the document root: {self.root_dir_of_input}')
                 return None, None
         return link, frag
 

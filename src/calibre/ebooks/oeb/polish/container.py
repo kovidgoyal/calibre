@@ -56,7 +56,7 @@ from calibre.ebooks.oeb.polish.parsing import decode_xml
 from calibre.ebooks.oeb.polish.parsing import parse as parse_html_tweak
 from calibre.ebooks.oeb.polish.utils import OEB_FONTS, CommentFinder, PositionFinder, adjust_mime_for_epub, guess_type, insert_self_closing, parse_css
 from calibre.ptempfile import PersistentTemporaryDirectory, PersistentTemporaryFile, TemporaryDirectory
-from calibre.utils.filenames import hardlink_file, make_long_path_useable, nlinks_file, retry_on_fail
+from calibre.utils.filenames import hardlink_file, is_path_inside, make_long_path_useable, nlinks_file, retry_on_fail
 from calibre.utils.ipc.simple_worker import WorkerError, fork_job
 from calibre.utils.localization import _
 from calibre.utils.logging import default_log
@@ -1342,6 +1342,8 @@ class Container(ContainerBase):  # {{{
             self.commit_item(name)
         self.parsed_cache.pop(name, False)
         path = self.name_to_abspath(name)
+        if not is_path_inside(self.root, path):
+            raise ValueError(f'The name {name!r} refers to a file outside the book')
         base = os.path.dirname(path)
         if not os.path.exists(base):
             os.makedirs(base)

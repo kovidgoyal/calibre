@@ -262,6 +262,8 @@ class EPUBInput(InputFormatPlugin):
                 if k.endswith(attr):
                     return v
 
+        from calibre.utils.filenames import is_existing_subpath, path_from_root
+
         try:
             with open('META-INF/container.xml', 'rb') as f:
                 root = safe_xml_fromstring(f.read())
@@ -271,8 +273,11 @@ class EPUBInput(InputFormatPlugin):
                     path = attr(r, 'full-path')
                     if not path:
                         continue
-                    path = os.path.join(os.getcwd(), *path.split('/'))
-                    if os.path.exists(path):
+                    try:
+                        path = path_from_root(os.getcwd(), path)
+                    except ValueError:
+                        continue
+                    if is_existing_subpath(path, os.getcwd()):
                         return path
         except Exception:
             import traceback
@@ -519,8 +524,12 @@ class EPUBInput(InputFormatPlugin):
         from calibre.ebooks.oeb.base import EPUB_NS, NCX, NCX_MIME, XHTML, serialize, urlnormalize, urlunquote
         from calibre.ebooks.oeb.polish.parsing import parse
         from calibre.ebooks.oeb.polish.toc import first_child
+        from calibre.utils.filenames import is_existing_subpath
         from calibre.utils.xml_parse import safe_xml_fromstring
 
+        if not is_existing_subpath(nav_path, os.getcwd()):
+            log.warn(f'Ignoring EPUB 3 nav document {nav_path!r} as it is outside the book')
+            return
         with open(nav_path, 'rb') as f:
             raw = f.read()
         raw = xml_to_unicode(raw, strip_encoding_pats=True, assume_utf8=True)[0]
