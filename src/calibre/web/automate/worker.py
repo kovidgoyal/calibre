@@ -17,6 +17,7 @@ from typing import IO, TYPE_CHECKING, Any, NamedTuple, TypedDict, cast
 
 from calibre.constants import islinux, ismacos, iswindows
 from calibre.ptempfile import base_dir
+from calibre.utils.ipc import is_peer_same_user
 from calibre.utils.serialize import msgpack_dumps, msgpack_loads
 
 if iswindows:
@@ -66,12 +67,22 @@ class SingleObjectProtocol(asyncio.Protocol):
         self.expected_length: int | None = None
         self.task: asyncio.Task[None] | None = None
         self._buffer = bytearray()
+        self.rejected = False
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         # asyncio.Protocol is always used with a bi-directional transport
         self.transport = cast('asyncio.Transport', transport)
+        # On Windows the transport is a named pipe with no socket
+        sock = transport.get_extra_info('socket')
+        if sock is not None and not is_peer_same_user(sock.fileno()):
+            # Abstract unix sockets have no filesystem permissions, so any
+            # local user can connect to them. Reject connections from other users.
+            self.rejected = True
+            self.transport.abort()
 
     def data_received(self, data: bytes) -> None:
+        if self.rejected:
+            return
         self._buffer.extend(data)
         if self.expected_length is None and len(self._buffer) > 3:
             header = self._buffer[:4]
@@ -84,6 +95,8 @@ class SingleObjectProtocol(asyncio.Protocol):
             self.task = asyncio.create_task(self._process_and_respond(complete_data))
 
     def eof_received(self) -> bool:
+        if self.rejected:
+            return False
         if self.task is None:
             payload = {'exception': 'Complete message not received from client'}
             assert self.transport is not None

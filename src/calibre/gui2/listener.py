@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 from qt.core import QAbstractSocket, QLocalServer, pyqtSignal, sip
 
-from calibre.constants import iswindows
-from calibre.utils.ipc import gui_socket_address, socket_address
+from calibre.constants import islinux, iswindows
+from calibre.utils.ipc import gui_socket_address, is_peer_same_user, peer_uid, socket_address
 
 if TYPE_CHECKING:
     import unittest
@@ -61,6 +61,13 @@ class Listener(QLocalServer):
             s = self.nextPendingConnection()
             if s is None:
                 break
+            if not is_peer_same_user(int(s.socketDescriptor())):
+                # Abstract unix sockets have no filesystem permissions, so
+                # any local user can connect to them. Reject connections from
+                # other users.
+                s.abort()
+                s.deleteLater()
+                continue
             cid = next(self.connection_id)
             self.pending_messages[cid] = b''
             s.readyRead.connect(partial(self.on_ready_read, cid, s))
@@ -160,6 +167,14 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(0, p.wait())
             p = start_pipe_worker('from calibre.gui2.listener import winkill_main; winkill_main(hang=True)')
             self.assertEqual(17, p.wait())
+
+        @unittest.skipUnless(islinux, 'SO_PEERCRED is Linux only')
+        def test_listener_peer_uid(self) -> None:
+            a, b = socket.socketpair(socket.AF_UNIX)
+            with closing(a), closing(b):
+                self.assertEqual(peer_uid(a.fileno()), os.getuid())
+                a.getsockname()  # ensure fd still open and owned by a
+                self.assertTrue(is_peer_same_user(a.fileno()))
 
         def test_listener_ipc(self) -> None:
             from calibre.utils.ipc.simple_worker import start_pipe_worker

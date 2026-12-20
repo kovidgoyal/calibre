@@ -1049,6 +1049,7 @@ def quicklook_service(path_to_socket: str) -> None:
 
     from calibre.constants import debug
     from calibre.ptempfile import reset_base_dir
+    from calibre.utils.ipc import is_peer_same_user
     from calibre.utils.safe_atexit import remove_file_atexit, reset_after_fork
 
     debug(False)
@@ -1061,6 +1062,11 @@ def quicklook_service(path_to_socket: str) -> None:
         s.listen(16)
         while True:
             c, addr = s.accept()
+            if not is_peer_same_user(c.fileno()):
+                # Abstract unix sockets have no filesystem permissions, so any
+                # local user can connect to them. Reject connections from other users.
+                c.close()
+                continue
             c.setblocking(True)
             os.set_inheritable(c.fileno(), True)
             if child_pid := os.fork():  # parent

@@ -3,6 +3,9 @@
 
 import errno
 import os
+import socket
+import struct
+import sys
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
@@ -22,6 +25,34 @@ def eintr_retry_call[**P, R](func: Callable[P, R], *args: P.args, **kwargs: P.kw
             if getattr(e, 'errno', None) == errno.EINTR:
                 continue
             raise
+
+
+def peer_uid(fd: int) -> int:
+    "Return the uid of the process on the other end of the connected unix socket fd. Linux only."
+    # socket.socket(fileno=fd) would take ownership of fd, so use a dup
+    with socket.fromfd(fd, socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        creds = s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i'))
+    _pid, uid, _gid = struct.unpack('3i', creds)
+    return uid
+
+
+def is_peer_same_user(fd: int) -> bool:
+    """
+    Check that the process connected to the unix socket fd belongs to the
+    current user. On Linux, abstract unix sockets have no filesystem
+    permissions, so any local user can connect to them. On other platforms
+    named pipes or filesystem sockets are used, whose access is controlled by
+    their creator, so this always returns True.
+    """
+    if not islinux:
+        return True
+    if fd < 0:
+        return False
+    try:
+        return peer_uid(fd) == os.getuid()
+    except OSError as e:
+        print(f'Failed to get credentials of IPC peer, rejecting connection: {e}', file=sys.stderr)
+        return False
 
 
 @lru_cache
