@@ -46,7 +46,28 @@ def txtz_formatting_for_extension(file_ext: str) -> str | None:
     return TXTZ_FORMATTING_FOR_EXTENSION.get(file_ext.lower().lstrip('.'))
 
 
-def decode_txt(raw: bytes, encoding: str) -> str:
+BIG5_EXTENSIONS_ERROR_HANDLER = 'calibre-big5-extensions'
+
+
+def big5_extensions_error_handler(exc: UnicodeError) -> tuple[str, int]:
+    # uchardet reports Big5 for text that uses common Big5 extensions, such as
+    # Windows CP950 (e.g. 裏 and €) or Big5-HKSCS. Decode only the byte pairs that
+    # strict Big5 rejects, preferring HKSCS then CP950, which is how the WHATWG
+    # Big5 decoder used by browsers handles them. Valid Big5 bytes keep their
+    # existing Python big5 mappings.
+    if not isinstance(exc, UnicodeDecodeError):
+        raise exc
+    pair = exc.object[exc.start : exc.start + 2]
+    if len(pair) == 2:
+        for codec in ('big5hkscs', 'cp950'):
+            try:
+                return pair.decode(codec), exc.start + 2
+            except UnicodeDecodeError:
+                continue
+    return '\ufffd', exc.end
+
+
+def decode_txt(raw: bytes, encoding: str, autodetected: bool = False) -> str:
     # Remove BOM from start of txt as its presence can confuse markdown
     import codecs
 
@@ -63,7 +84,14 @@ def decode_txt(raw: bytes, encoding: str) -> str:
         if raw.startswith(bom):
             raw = raw[len(bom) :]
             break
-    return raw.decode(encoding, 'replace')
+    errors = 'replace'
+    if autodetected and codecs.lookup(encoding).name == 'big5':
+        try:
+            codecs.lookup_error(BIG5_EXTENSIONS_ERROR_HANDLER)
+        except LookupError:
+            codecs.register_error(BIG5_EXTENSIONS_ERROR_HANDLER, big5_extensions_error_handler)
+        errors = BIG5_EXTENSIONS_ERROR_HANDLER
+    return raw.decode(encoding, errors)
 
 
 class TXTInput(InputFormatPlugin):
@@ -288,7 +316,7 @@ class TXTInput(InputFormatPlugin):
         if not ienc or ienc == 'ascii':
             ienc = 'utf-8'
             log.debug(f'No input encoding specified and could not auto detect using {ienc}')
-        txt = decode_txt(txt, ienc)
+        txt = decode_txt(txt, ienc, autodetected=not options.input_encoding)
 
         # Replace entities
         txt = xml_replace_entities(txt)
@@ -447,6 +475,27 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(decode_txt(raw, enc.rpartition('-')[0]), 'Hello world.')
             self.assertEqual(decode_txt(text.encode('utf-8'), 'utf-8'), 'Hello world.')
             self.assertEqual(decode_txt(text.encode('utf-8'), 'cp1252'), 'Hello world.')
+
+        def test_detected_big5_extensions(self) -> None:
+            # 裏 and € are CP950 extensions, ‧ and ～ are valid Big5 bytes that keep
+            # their Big5 mappings
+            text = '哈利‧波特走進屋裏，價錢是十€，～'
+            raw = text.encode('cp950')
+            expected = text.replace('‧', '•').replace('～', '∼')
+            self.assertEqual(decode_txt(raw, 'big5', autodetected=True), expected)
+            # Explicitly specified encodings are used as is
+            self.assertIn('\ufffd', decode_txt(raw, 'big5'))
+            self.assertEqual(decode_txt(raw, 'cp950', autodetected=True), text)
+            # 嘅 and 㗎 are HKSCS extensions
+            text = '佢嘅嘢㗎'
+            self.assertEqual(decode_txt(text.encode('big5hkscs'), 'big5', autodetected=True), text)
+            # Valid Big5 is unchanged, F9FE follows HKSCS and invalid or truncated
+            # sequences are still replaced, without swallowing the following ASCII
+            text = '地球♁，太陽☉。'
+            self.assertEqual(decode_txt(text.encode('big5'), 'big5', autodetected=True), text)
+            self.assertEqual(decode_txt(b'\xf9\xfe', 'big5', autodetected=True), '\uffed')
+            self.assertEqual(decode_txt(b'a\x80b\xa4', 'big5', autodetected=True), 'a\ufffdb\ufffd')
+            self.assertEqual(decode_txt(b'\xa4\x7fa', 'big5', autodetected=True), '\ufffd\x7fa')
 
         def test_preserve_spaces(self) -> None:
             from calibre.ebooks.txt.processor import preserve_spaces
