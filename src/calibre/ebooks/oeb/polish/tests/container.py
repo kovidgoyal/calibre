@@ -13,6 +13,7 @@ from lxml import etree
 from calibre import CurrentDir
 from calibre.ebooks.oeb.polish.container import OCF_NS, clone_container
 from calibre.ebooks.oeb.polish.container import get_container as _gc
+from calibre.ebooks.oeb.polish.errors import InvalidBook
 from calibre.ebooks.oeb.polish.replace import rationalize_folders, remove_links_to, rename_files
 from calibre.ebooks.oeb.polish.split import do_split, merge, split, split_at_body_children
 from calibre.ebooks.oeb.polish.tests.base import BaseTest, get_simple_book, get_split_book
@@ -542,6 +543,18 @@ class ContainerTests(BaseTest):
                 self.assertTrue(os.path.exists('.git/xxx'))
                 self.assertTrue(os.path.exists('images/test-container.xyz'))
                 self.assertFalse(os.path.exists('images/cover.jpg'))
+
+    def test_unparseable_package_files(self) -> None:
+        with ZipFile(P('quick_start/eng.epub', allow_user_override=False)) as zf:
+            files = {name: zf.read(name) for name in zf.namelist()}
+        with TemporaryDirectory('-polish-unparseable') as tdir:
+            for name in ('content.opf', 'META-INF/container.xml', 'META-INF/encryption.xml'):
+                path = os.path.join(tdir, os.path.basename(name) + '.epub')
+                with ZipFile(path, 'w') as zf:
+                    for fname, data in (files | {name: b'not xml'}).items():
+                        zf.writestr(fname, data)
+                with self.assertRaises(InvalidBook, msg=name):
+                    get_container(path)
 
     def test_folder_type_map_case(self) -> None:
         book = get_simple_book()

@@ -869,7 +869,8 @@ class Container(ContainerBase):  # {{{
     def opf(self) -> _Element:
         "The parsed OPF file"
         ans = self.parsed(self.opf_name)
-        assert isinstance(ans, etree._Element)
+        if not isinstance(ans, etree._Element):
+            raise InvalidBook(f'The OPF file {self.opf_name} could not be parsed')
         return ans
 
     @property
@@ -1509,6 +1510,8 @@ class EpubContainer(Container):
             raise InvalidEpub('No META-INF/container.xml in epub')
         with open(container_path, 'rb') as cf:
             container = safe_xml_fromstring(cf.read())
+        if not isinstance(container, etree._Element):
+            raise InvalidEpub('META-INF/container.xml could not be parsed')
         opf_files = container.xpath(
             (
                 r'child::ocf:rootfiles/ocf:rootfile'
@@ -1619,7 +1622,8 @@ class EpubContainer(Container):
     def iter_encryption_entries(self) -> Iterator[tuple[_Element, _Element | None]]:
         if 'META-INF/encryption.xml' in self.name_path_map:
             enc = self.parsed('META-INF/encryption.xml')
-            assert isinstance(enc, etree._Element)
+            if not isinstance(enc, etree._Element):
+                raise InvalidEpub('META-INF/encryption.xml could not be parsed')
             for em in enc.xpath('//*[local-name()="EncryptionMethod" and @Algorithm]'):
                 try:
                     cr = em.getparent().xpath('descendant::*[local-name()="CipherReference" and @URI]')[0]
