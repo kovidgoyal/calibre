@@ -439,6 +439,39 @@ class Structure(BaseTest):
         # Split points inside a wrapper, cannot be split at body children
         self.assertEqual(expected, convert(f'<div class="wrapper">{flat}</div>'))
 
+    def test_split_fixes_links_in_existing_nav(self) -> None:
+        # Links in the nav of the input book that point into a split file must
+        # be rewritten relative to the nav, not to some other content file
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.utils.logging import DevNull
+
+        body = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><style>h2 {{ page-break-before: always }}</style></head><body>{}</body></html>'
+        nav = (
+            b'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>'
+            b'<nav epub:type="toc"><ol><li><a href="../text/a.html">A</a></li><li><a href="../text/c.html">C</a></li></ol></nav>'
+            b'<nav epub:type="lot"><ol><li><a href="../text/a.html#b">Table B</a></li><li><a href="../text/c.html">Table C</a></li></ol></nav>'
+            b'</body></html>'
+        )
+        epub = create_epub(
+            [
+                cmi('text/a.html', body.format('<h1>A</h1><p>a</p><h2 id="b">B</h2><p>b</p>')),
+                cmi('text/c.html', body.format('<h1>C</h1><p>c</p>')),
+                cmi('nav/nav.html', nav, 'nav'),
+            ],
+            spine=('text/a.html', 'text/c.html'),
+        )
+        src = os.path.join(self.tdir, 'split-nav.epub')
+        with open(src, 'wb') as f:
+            f.write(epub.getvalue())
+        out = os.path.join(self.tdir, 'split-nav-out.epub')
+        plumber = Plumber(src, out, DevNull())
+        plumber.merge_ui_recommendations([('epub_version', '3', 3), ('no_default_epub_cover', True, 3)])
+        plumber.run()
+        c = get_container(out, tdir=os.path.join(self.tdir, 'split-nav-out'))
+        self.assertEqual(['text/a_split_000.html', 'text/a_split_001.html', 'text/c.html'], [name for name, is_linear in c.spine_names])
+        lot = c.parsed('nav/nav.html').xpath('//*[@epub:type="lot"]//*[local-name()="a"]/@href', namespaces={'epub': EPUB_NS})
+        self.assertEqual(['../text/a_split_001.html#b', '../text/c.html'], lot)
+
     def test_guide_reference_without_type(self) -> None:
         # Guide references with no type must not cause a crash, see
         # https://bugs.launchpad.net/bugs/2170400

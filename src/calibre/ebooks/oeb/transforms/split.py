@@ -202,17 +202,10 @@ class Split:
                 seen.add(item.data)
         if self.existing_nav is not None and self.existing_nav not in seen:
             seen.add(self.existing_nav)
-            from calibre.ebooks.oeb.base import rel_href
+            from calibre.ebooks.oeb.base import XHTML_MIME, Manifest
 
-            class FakeManifestItem:
-                href = self.nav_href
-
-                def abshref(self) -> str:
-                    return self.href
-
-                def relhref(self, href: str) -> str:
-                    return rel_href(self.href, href)
-
+            # The nav is not in the manifest, its links are relative to its own href
+            self.current_item = Manifest.Item(self.oeb, 'calibre_existing_nav', self.nav_href, XHTML_MIME, data=self.existing_nav)
             rewrite_links(self.existing_nav, self.rewrite_links)
 
     def rewrite_links(self, url: str) -> str:
