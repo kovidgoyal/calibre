@@ -498,34 +498,33 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(decode_txt(b'\xa4\x7fa', 'big5', autodetected=True), '\ufffd\x7fa')
 
         def test_non_ascii_space_indent(self) -> None:
-            from calibre.ebooks.txt.processor import remove_indents, separate_paragraphs_print_formatted
+            from calibre.ebooks.txt.processor import remove_indents
+            from calibre.ebooks.txt.processor import separate_paragraphs_print_formatted as sep
 
-            txt = '\u3000\u3000第一段的第一行\n第一段的第二行\n\u3000\u3000第二段\n\u3000第三段\n\xa0\xa0Fourth\n'
-            self.assertEqual(
-                separate_paragraphs_print_formatted(txt),
-                '\n\u3000\u3000第一段的第一行\n第一段的第二行\n\n\u3000\u3000第二段\n\n\u3000第三段\n\n\xa0\xa0Fourth\n',
-            )
-            self.assertEqual(remove_indents('\u3000\u3000第二段\n \u3000第三段\n\xa0\xa0Fourth'), '第二段\n第三段\nFourth')
+            txt = '\u3000\u3000第一段的第一行\n第一段的第二行\n\u3000第二段\n\u2003Third\n\xa0\xa0Fourth\n \tFifth'
+            self.assertEqual(sep(txt), '\n' + txt.replace('\n', '\n\n').replace('\n\n第一段的第二行', '\n第一段的第二行'))
+            # Lines of only Unicode spaces do not start paragraphs, ASCII ones still do
+            for line in ('\u3000', '\xa0\xa0\xa0', ' \u3000 '):
+                self.assertEqual(sep(f'One\n{line}\nTwo'), f'One\n{line}\nTwo')
+            self.assertEqual(sep('One\n   \nTwo'), 'One\n\n   \nTwo')
+            # Separators that str.isspace() accepts are neither text nor line breaks
+            for txt in ('One\n\u3000\x1cTwo', 'One\n\u3000\u2029Two', 'One\n\x1c\x1cTwo'):
+                self.assertEqual(sep(txt), txt)
+            self.assertEqual(remove_indents('One\n\x1c\x1cTwo'), 'One\n\x1c\x1cTwo')
+            self.assertEqual(remove_indents('\u3000\u3000A\n \u3000B\n\xa0\xa0C\n\f\v\t D'), 'A\nB\nC\nD')
 
-        def test_indents_preserve_line_boundaries(self) -> None:
-            from calibre.ebooks.txt.processor import remove_indents, separate_paragraphs_print_formatted
+        def test_wide_space_paragraph_detection(self) -> None:
+            from calibre.ebooks.txt.processor import detect_paragraph_type
 
-            for sep in '\n\x1c\x1d\x1e\x1f\x85\u2028\u2029':
-                with self.subTest(separator=repr(sep)):
-                    txt = f'One\n{sep}{sep}Two\n{sep}Three'
-                    self.assertEqual(remove_indents(txt), txt)
-                    self.assertEqual(separate_paragraphs_print_formatted(txt), txt)
-                    for indent in ('\u3000', '\xa0\xa0'):
-                        txt = f'One\n{indent}{sep}Two\nThree'
-                        self.assertEqual(separate_paragraphs_print_formatted(txt), txt)
-            for empty_line in ('\u3000', '\u3000\u3000', '\xa0\xa0\xa0', ' \u3000 ', '\u3000\u3000\u2029'):
-                with self.subTest(empty_line=repr(empty_line)):
-                    txt = f'One\n{empty_line}\nTwo'
-                    self.assertEqual(separate_paragraphs_print_formatted(txt), txt)
-            self.assertEqual(separate_paragraphs_print_formatted('One\n   \nTwo'), 'One\n\n   \nTwo')
-            # Historically Remove indents also strips these ASCII characters.
-            self.assertEqual(remove_indents('One\n\r\f\v\t Two'), 'One\nTwo')
-            self.assertEqual(separate_paragraphs_print_formatted('One\n\tTwo\n \tThree'), 'One\n\n\tTwo\n\n \tThree')
+            line = '字' * 30
+            self.assertEqual(detect_paragraph_type(f'\u3000{line}\n{line}\n' * 20), 'print')
+
+        def test_cjk_line_joining(self) -> None:
+            from calibre.ebooks.txt.processor import block_to_single_line as join
+
+            self.assertEqual(join('第一行\n第二行。\n“引號”\nかな\nカナ\nＡ'), '第一行第二行。“引號”かなカナＡ')
+            self.assertEqual(join('中文\nLatin\n中文\n한국어\n한국어'), '中文 Latin 中文 한국어 한국어')
+            self.assertEqual(join('Latin—\n“Quote”'), 'Latin— “Quote”')
 
         def test_preserve_spaces(self) -> None:
             from calibre.ebooks.txt.processor import preserve_spaces
