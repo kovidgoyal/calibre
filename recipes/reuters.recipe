@@ -36,7 +36,9 @@ class Reuters(BasicNewsRecipe):
 
     # reuters.com is behind an anti-bot service that answers every lighter way
     # of asking for a page, the mobile API included, with a 401 and an
-    # interstitial, see calibre.web.automate.bot_check
+    # interstitial, see calibre.web.automate.bot_check. The real browser is
+    # answered the same way until the interstitial's scripts have scored it,
+    # which is why the 401 is one of the statuses retry_bot_checks() retries.
     browser_type = 'camoufox'
     # No delay between requests, deliberately: any delay at all makes calibre
     # download on a single thread, and a browser that navigates to every

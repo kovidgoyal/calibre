@@ -4,10 +4,11 @@
 """
 Wait out the interstitial page a bot check answers the first request with.
 
-Several news sites, economist.com and nytimes.com among them, put an anti-bot
-service in front of their pages. A browser the service has not scored yet is
-answered with an interstitial rather than with the page that was asked for. The
-interstitial arrives as an HTTP 403 while its own scripts, still running in the
+Several news sites, economist.com, nytimes.com and reuters.com among them, put
+an anti-bot service in front of their pages. A browser the service has not
+scored yet is answered with an interstitial rather than with the page that was
+asked for. The interstitial arrives as an HTTP 403, or with some services, such
+as the DataDome reuters.com uses, an HTTP 401, while its own scripts, still running in the
 tab, do the scoring and then reload the page, so a request that gets one is
 simply made again, by which time the check has normally been passed once and for
 all for the whole browser.
@@ -36,10 +37,11 @@ from urllib.error import URLError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-# The statuses an interstitial is served with: 403 is what the bot check itself
-# answers with and 429 is what a service that thinks we are asking too often
+# The statuses an interstitial is served with: 403 is what most bot checks
+# answer with, 401 is what DataDome answers with on some sites, reuters.com
+# among them, and 429 is what a service that thinks we are asking too often
 # sends, which waiting a few seconds is also the right response to.
-BOT_CHECK_STATUSES = frozenset({403, 429})
+BOT_CHECK_STATUSES = frozenset({401, 403, 429})
 # Total attempts per request, so one original and the rest retries
 BOT_CHECK_RETRIES = 4
 BOT_CHECK_DELAY = 5  # seconds, long enough for the check's scripts to finish

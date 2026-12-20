@@ -286,6 +286,10 @@ class TestRecipeBotCheck(unittest.TestCase):
         br = retry_bot_checks(FakeBrowser([403, 403]), delay=0)
         self.assertEqual(br.open('u'), 'the page at u')
         self.assertEqual(br.attempts, 3)
+        # DataDome, in front of reuters.com, serves its interstitial as a 401
+        br = retry_bot_checks(FakeBrowser([401]), delay=0)
+        self.assertEqual(br.open('u'), 'the page at u')
+        self.assertEqual(br.attempts, 2)
 
     def test_recipes_bot_check_other_errors(self) -> None:
         "An error that is not a bot check is not retried, and neither is the last one"
