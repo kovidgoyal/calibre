@@ -320,6 +320,13 @@ class PocketBookInkpad3(PocketBook):
     output_profile = 'pocketbook_inkpad3'
 
 
+class Vivlio(PocketBook360):
+    manufacturer = 'Vivlio'
+    untranslated_name = name = 'Vivlio Light'
+    id = 'vivlio'
+    output_profile = 'pocketbook_lux'
+
+
 class iPhone(Device):
     untranslated_name = name = 'iPhone/iPad/iPod Touch'
     output_format = 'EPUB'

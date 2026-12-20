@@ -326,9 +326,27 @@ class TestKindle(TempDirTest):
         self.assertEqual(read('other.jpg'), b'unrelated')
 
 
+class TestVivlio(unittest.TestCase):
+    def detects(self, driver: type[USBMS], product: str | None, bcd: int = 0x0101) -> bool:
+        from calibre.devices.scanner import USBDevice
+
+        with patch('calibre.devices.interface.iswindows', False):
+            return driver(None).is_usb_connected([USBDevice(0xFFFE, 0x0001, bcd, 'Obreey', product, '')])[0]
+
+    def test_vivlio_detection(self) -> None:
+        from calibre.devices.misc import POCKETBOOK626, VIVLIO
+
+        # Real USB strings from a Vivlio Light (PB629)
+        self.assertTrue(self.detects(VIVLIO, 'Vivlio'))
+        for product in ('', None, 'PocketBook 626', 'Vivlio Light'):
+            self.assertFalse(self.detects(VIVLIO, product), product)
+            self.assertTrue(self.detects(POCKETBOOK626, product), product)
+        self.assertFalse(self.detects(VIVLIO, 'Vivlio', bcd=0x0230))
+
+
 def find_tests() -> unittest.TestSuite:
     ans = unittest.TestSuite()
-    for tc in (TestScanFiles, TestBookDate, TestBooks, TestKindle):
+    for tc in (TestScanFiles, TestBookDate, TestBooks, TestKindle, TestVivlio):
         ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(tc))
     return ans
 

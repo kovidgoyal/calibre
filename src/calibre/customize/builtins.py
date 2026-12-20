@@ -793,6 +793,7 @@ from calibre.devices.misc import (
     SWEEX,
     TREKSTOR,
     VELOCITYMICRO,
+    VIVLIO,
     WAYTEQ,
     WOXTER,
 )
@@ -908,6 +909,7 @@ plugins += [
     EX124G,
     WAYTEQ,
     WOXTER,
+    VIVLIO,  # must be before POCKETBOOK626 as they share USB ids
     POCKETBOOK626,
     SONYDPTS1,
     BOEYE_BEX,

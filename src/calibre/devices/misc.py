@@ -9,6 +9,7 @@ from calibre.devices.usbms.driver import USBMS
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    from calibre.devices.interface import USBDeviceInfo
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -550,6 +551,20 @@ class POCKETBOOK626(USBMS):
 
     VENDOR_NAME = ['USB_2.0']
     WINDOWS_MAIN_MEM = WINDOWS_CARD_A_MEM = ['USB_FLASH_DRIVER']
+
+
+class VIVLIO(POCKETBOOK626):
+    # Vivlio readers are rebranded PocketBooks sharing their USB ids, so we
+    # identify them by the USB product string. The Vivlio Light (PB629)
+    # reports manufacturer Obreey and product Vivlio.
+    name = 'Vivlio Device Interface'
+    gui_name = 'Vivlio'
+    description = _('Communicate with Vivlio readers')
+    VENDOR_ID = {0xFFFE: {0x0001: [0x0101]}}
+
+    @classmethod
+    def can_handle(cls, device_info: USBDeviceInfo, debug: bool = False) -> bool:
+        return (device_info[4] or '').strip().upper() == 'VIVLIO'
 
 
 class SONYDPTS1(USBMS):
