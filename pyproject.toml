@@ -96,7 +96,7 @@ dev = [
     "ruff >= 0.17.7",
     "types-lxml >= 2026.2.16",
     "ty >= 0.0.108",
-    "rapydscript-ng >= 0.8.7",
+    "rapydscript-ng >= 0.8.8",
     "clang-format >= 23.1.5",
 ]
 
