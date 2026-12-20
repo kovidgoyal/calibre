@@ -305,19 +305,19 @@ class PocketBookPro912(PocketBook):
 class PocketBookLux(PocketBook):
     untranslated_name, name = gettext('PocketBook Lux (1-5) and Basic 4')
     id = 'pocketbooklux'
-    short_name = 'pocketbook_lux'
+    output_profile = 'pocketbook_lux'
 
 
 class PocketBookHD(PocketBook):
     untranslated_name = name = 'PocketBook PocketBook HD Touch (1-3)'
     id = 'pocketbookhd'
-    short_name = 'pocketbook_hd'
+    output_profile = 'pocketbook_hd'
 
 
 class PocketBookInkpad3(PocketBook):
     untranslated_name, name = gettext('PocketBook Inkpad 3 (Pro) and X')
     id = 'pocketbookinkpad3'
-    short_name = 'pocketbook_inkpad3'
+    output_profile = 'pocketbook_inkpad3'
 
 
 class iPhone(Device):
