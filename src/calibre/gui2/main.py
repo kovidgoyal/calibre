@@ -558,7 +558,7 @@ def run_gui_(opts: Values, args: list[str], app: Application, gui_debug: str | N
         assert _main_ref is not None
         debugfile = _main_ref.gui_debug
         assert debugfile is not None
-        from calibre.gui2 import open_local_file
+        from calibre.gui2.dialogs.debug_log import show_debug_log
 
         if iswindows:
             # detach the stdout/stderr/stdin handles
@@ -570,7 +570,7 @@ def run_gui_(opts: Values, args: list[str], app: Application, gui_debug: str | N
                 f.seek(0)
                 f.truncate()
                 f.write(raw)
-        open_local_file(debugfile)
+        show_debug_log(debugfile)
     if runner.main:
         sip.delete(runner.main)
         runner.main = None
