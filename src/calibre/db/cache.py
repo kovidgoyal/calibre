@@ -1597,6 +1597,9 @@ class Cache:
             self.backend.prefs.set_namespaced(namespace, name, val)
             return
         self.backend.prefs.set(name, val)
+        if name in ('categories_using_hierarchy', 'categories_hierarchy_separators'):
+            # Composite columns can use the hierarchy separators in templates
+            self._clear_composite_caches()
         if name in ('grouped_search_terms', 'virtual_libraries', 'categories_using_hierarchy', 'categories_hierarchy_separators'):
             # Hierarchical searches use the hierarchy separators
             self._clear_search_caches()

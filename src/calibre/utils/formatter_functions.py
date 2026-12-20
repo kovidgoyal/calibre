@@ -1854,7 +1854,8 @@ containing "FICTION / Fantasy". When the separator is not a period, items that d
 not form a clean hierarchy, such as ones with empty components, are returned as
 a single component. With a period, an item is split only at periods
 that have a character other than a period or a space on both sides, so for
-example "A.B..C" is split into "A" and "B..C".
+example "A.B..C" is split into "A" and "B..C". To use the separator configured
+for a field in the Tag browser, see :ref:`subitems_field`.
 
 Examples:
 [LIST]
@@ -1873,8 +1874,6 @@ Examples:
 '''
         )
 
-    period_pattern = re.compile(r'(?<=[^\.\s])\.(?=[^\.\s])', re.UNICODE)
-
     def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
         if len(args) == 3:
             val, start_index, end_index = args
@@ -1887,32 +1886,140 @@ Examples:
             raise ValueError(_('Incorrect number of arguments for function {0}').format('subitems'))
         if not val:
             return ''
-        si = int(start_index)
-        ei = int(end_index)
-        has_seps = sep in val
-        items = [v.strip() for v in val.split(',') if v.strip()]
-        rv = set()
-        if sep == '.':
-            split_item = self.period_pattern.split
-        else:
-            from calibre.db.categories import hierarchy_components
+        return subitems_of((v.strip() for v in val.split(',')), int(start_index), int(end_index), sep)
 
-            split_item = partial(hierarchy_components, sep=sep)
-        for item in items:
-            if has_seps and sep in item:
-                components = split_item(item)
-            else:
-                components = [item]
-            try:
-                if ei == 0:
-                    t = sep.join(components[si:]).strip()
-                else:
-                    t = sep.join(components[si:ei]).strip()
-                if t:
-                    rv.add(t)
-            except Exception:
-                pass
-        return ', '.join(sorted(rv, key=sort_key))
+
+SUBITEMS_PERIOD_PATTERN = re.compile(r'(?<=[^\.\s])\.(?=[^\.\s])', re.UNICODE)
+
+
+def subitems_of(items: Iterable[str], start_index: int, end_index: int, sep: str) -> str:
+    """
+    Return the sorted, comma-separated list of the components from
+    start_index to end_index of the hierarchical items, whose components are
+    separated by sep. An end_index of zero means the end of the item.
+    """
+    if sep == '.':
+        split_item = SUBITEMS_PERIOD_PATTERN.split
+    else:
+        from calibre.db.categories import hierarchy_components
+
+        split_item = partial(hierarchy_components, sep=sep)
+    rv = set()
+    for item in items:
+        if not item:
+            continue
+        components = split_item(item) if sep in item else [item]
+        t = sep.join(components[start_index : end_index or None]).strip()
+        if t:
+            rv.add(t)
+    return ', '.join(sorted(rv, key=sort_key))
+
+
+def configured_hierarchy_separator(func: FormatterFunction, formatter: Formatter, mi: Metadata, lookup_name: str) -> tuple[str, str]:
+    """
+    Return the field key of lookup_name and the hierarchy separator configured
+    for that field in the library, or the empty string if the field is not
+    hierarchical. Raises ValueError if the field is unknown.
+    """
+    db = func.get_database(mi, formatter=formatter).new_api
+    fm = db.field_metadata
+    name = lookup_name.strip()
+    # Lookup names are lowercase, except for user categories
+    key = fm.search_term_to_field_key(name if name in fm else name.lower())
+    if not isinstance(key, str) or key not in fm:
+        raise ValueError(_("Function {0}: Unknown field '{1}'").format(func.name, name))
+    return key, db.hierarchy_separators().get(key, '')
+
+
+class BuiltinSubitemsField(BuiltinFormatterFunction):
+    name = 'subitems_field'
+    arg_count = 3
+    category = LIST_MANIPULATION
+    text_datatypes = frozenset(('text', 'series', 'enumeration', 'composite'))
+
+    def __doc__getter__(self) -> TranslatedStringWithRaw:
+        return translate_ffml(
+            r'''
+``subitems_field(lookup_name, start_index, end_index)`` -- like
+:ref:`subitems`, but works on the items in the field ``lookup_name`` and uses
+the hierarchy separator configured for that field.[/] The separator is set in
+the Tag browser for categories that are displayed hierarchically. If the field
+is not displayed hierarchically then the period is used, as in ``subitems()``.
+The field must contain text, for example ``tags``, ``series``, or a text,
+enumerated, series, or composite custom column. Lists such as ``tags`` are split
+using the field's own list separator. This function works only in the GUI and
+the content server. If you want to use it in save-to-disk or send-to-device
+templates then you must make a custom `Column built from other columns`, use the
+function in that column's template, and use that column's value in your
+save/send templates.
+
+Examples, assuming a ``#genre`` column displayed hierarchically with the
+separator " / " (space, slash, space) and containing "FICTION / Fantasy / Urban, History / Military":
+[LIST]
+[*]``subitems_field('#genre', 0, 1)`` returns "FICTION, History"
+[*]``subitems_field('#genre', 0, 2)`` returns "FICTION / Fantasy, History / Military"
+[*]``subitems_field('#genre', -1, 0)`` returns "Military, Urban"
+[/LIST]
+'''
+        )
+
+    def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
+        lookup_name, start_index, end_index = args
+        si, ei = int(start_index), int(end_index)
+        field, sep = configured_hierarchy_separator(self, formatter, mi, lookup_name)
+        fm = mi.metadata_for_field(field)
+        if field not in mi.all_field_keys() or fm is None:
+            raise ValueError(_("Function {0}: Unknown field '{1}'").format(self.name, lookup_name))
+        if fm['datatype'] not in self.text_datatypes:
+            raise ValueError(_("Function {0}: field '{1}' does not contain text").format(self.name, lookup_name))
+        val = mi.get(field, None)
+        if not val:
+            return ''
+        if isinstance(val, str):
+            items: Iterable[str] = val.split(fm['is_multiple']['cache_to_list']) if fm['is_multiple'] else (val,)
+        elif isinstance(val, (list, tuple)):
+            items = (str(v) for v in val)
+        else:
+            raise TypeError(_("Function {0}: field '{1}' does not contain text").format(self.name, lookup_name))
+        return subitems_of((v.strip() for v in items), si, ei, sep or '.')
+
+
+class BuiltinHierarchySeparator(BuiltinFormatterFunction):
+    name = 'hierarchy_separator'
+    arg_count = 1
+    category = DB_FUNCS
+
+    def __doc__getter__(self) -> TranslatedStringWithRaw:
+        return translate_ffml(
+            r'''
+``hierarchy_separator(lookup_name)`` -- returns the separator between the levels
+of the hierarchical items in the field ``lookup_name``, or the empty string if
+the field is not displayed hierarchically in the Tag browser.[/] The separator
+is set in the Tag browser for each hierarchical category. Spaces around the
+separator are significant when it is used in a program, but are removed if the
+separator is the result of the template. This function works only in the GUI and the content
+server. Examples:
+[LIST]
+[*]Test if the ``#genre`` column is hierarchical:
+[CODE]
+program: if hierarchy_separator('#genre') then 'yes' else 'no' fi
+[/CODE]
+[*]Return the top level of the first item of ``tags``, using the period if
+``tags`` is not hierarchical:
+[CODE]
+program:
+    sep = ifempty(hierarchy_separator('tags'), '.');
+    list_split(list_item($tags, 0, ','), sep, 'level');
+    level_0
+[/CODE]
+[/LIST]
+See also :ref:`subitems_field`.
+'''
+        )
+
+    def evaluate(self, formatter: Formatter, kwargs: Kwargs, mi: Metadata, locals: Locals, *args: str) -> Result:
+        (lookup_name,) = args
+        return configured_hierarchy_separator(self, formatter, mi, lookup_name)[1]
 
 
 class BuiltinFormatDate(BuiltinFormatterFunction):

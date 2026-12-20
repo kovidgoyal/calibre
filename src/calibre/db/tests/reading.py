@@ -1396,6 +1396,49 @@ class ReadingTest(BaseTest):
         t("program: subitems('A//B', 0, 1, '/')", 'A//B')
         self.assertTrue(SafeFormat().safe_format("program: subitems($tags, 0, 1, '')", {}, 'TEMPLATE ERROR', mi).startswith('TEMPLATE ERROR'))
 
+        # subitems_field() and hierarchy_separator() use the separator configured for the field
+        cache.set_field('tags', {1: ['FICTION / Fantasy / Urban', 'History / Military', 'A.B']})
+        cache.set_field('series', {1: 'Saga / Part'})
+        cache.set_field('#authors', {1: ['X / Y', 'Z']})
+        cache.set_field('#tags', {1: ()})
+        cache.set_pref('categories_using_hierarchy', ['tags', 'series', '#authors'])
+        cache.set_pref('categories_hierarchy_separators', {'tags': ' / ', '#authors': ' / '})
+        pmi = cache.get_proxy_metadata(1)
+
+        def pt(template: str, expected: str) -> None:
+            self.assertEqual(SafeFormat().safe_format(template, {}, 'TEMPLATE ERROR', pmi, database=cache), expected, template)
+
+        pt("program: subitems_field('tags', 0, 1)", 'A.B, FICTION, History')
+        pt("program: subitems_field('tags', 0, 2)", 'A.B, FICTION / Fantasy, History / Military')
+        pt("program: subitems_field('tag', -1, 0)", 'A.B, Military, Urban')
+        pt("program: subitems_field('#authors', 1, 0)", 'Y')
+        pt("program: subitems_field('series', 0, 1)", 'Saga / Part')
+        pt("{:'subitems_field('series', 0, 1)'}", 'Saga / Part')
+        pt("program: subitems_field('title', 0, 1)", 'Title Two')
+        pt("program: subitems_field('#tags', 0, 1)", '')
+        pt("program: '[' & hierarchy_separator('tags') & ']'", '[ / ]')
+        pt("program: hierarchy_separator('series')", '.')
+        pt("program: hierarchy_separator('authors')", '')
+        pt("program: hierarchy_separator(' Tags ')", '/')
+        pt("program: subitems_field('#Authors', 1, 0)", 'Y')
+        cache.set_pref('categories_using_hierarchy', ['series'])
+        pt("program: subitems_field('tags', 0, 1)", 'A, FICTION / Fantasy / Urban, History / Military')
+        pt("program: hierarchy_separator('tags')", '')
+        for template in ("subitems_field('nonexistent', 0, 1)", "subitems_field('pubdate', 0, 1)", "hierarchy_separator('nonexistent')"):
+            self.assertTrue(SafeFormat().safe_format('program: ' + template, {}, 'TEMPLATE ERROR', pmi, database=cache).startswith('TEMPLATE ERROR'), template)
+        # The library is needed to know the separator
+        self.assertTrue(SafeFormat().safe_format("program: hierarchy_separator('tags')", {}, 'TEMPLATE ERROR', mi).startswith('TEMPLATE ERROR'))
+
+        # Composite columns are recomputed when the separators change
+        cache.create_custom_column('comp', 'Comp', 'composite', False, display={'composite_template': "{:'subitems_field('tags', 0, 1)'}"})
+        cache.close()
+        cache = self.init_cache()
+        self.assertEqual('A, FICTION / Fantasy / Urban, History / Military', cache.field_for('#comp', 1))
+        cache.set_pref('categories_using_hierarchy', ['tags'])
+        self.assertEqual('A.B, FICTION, History', cache.field_for('#comp', 1))
+        cache.set_pref('categories_hierarchy_separators', {})
+        self.assertEqual('A, FICTION / Fantasy / Urban, History / Military', cache.field_for('#comp', 1))
+
     # }}}
 
     def test_search_uses_templates(self) -> None:  # {{{

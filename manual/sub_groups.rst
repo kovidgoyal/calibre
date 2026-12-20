@@ -132,6 +132,9 @@ Useful template functions
 
 If the column uses a separator other than the period, give it as the fourth
 argument, as in ``{#genre:subitems(0,1, / )||/}`` or, in General Program Mode,
-``subitems($#genre, 0, 1, ' / ')``.
+``subitems($#genre, 0, 1, ' / ')``. In the GUI and the content server, for
+example in the template of a column built from other columns, you can instead
+use :ref:`ff_subitems_field`, which uses the separator configured for the
+column, as in ``subitems_field('#genre', 0, 1)``.
 
 See :ref:`The template language <templatelangcalibre>` for more information about templates and the :ref:`ff_subitems` function.
