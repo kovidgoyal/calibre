@@ -417,7 +417,10 @@ def find_tests() -> unittest.TestSuite:
                 with zipfile.ZipFile(buf, 'w') as zf:
                     zf.writestr('sub/good.cbz', b'good')
                     lines = ['sub/good.cbz:Good', f'{outside}:Abs', 'C:/x.cbz', 'C:x.cbz']
-                    lines += ['../' * n + os.path.relpath(outside, '/') for n in range(1, 20)]
+                    # Path of outside relative to the root of its drive (relpath() fails on
+                    # Windows when the CWD drive differs from the temp dir drive)
+                    rel_outside = os.path.splitdrive(outside)[1].replace(os.sep, '/').lstrip('/')
+                    lines += ['../' * n + rel_outside for n in range(1, 20)]
                     zf.writestr('comics.txt', '\n'.join(lines))
                 buf.seek(0)
                 buf.name = 'test.cbc'
