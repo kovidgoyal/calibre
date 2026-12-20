@@ -46,7 +46,7 @@ def txtz_formatting_for_extension(file_ext: str) -> str | None:
     return TXTZ_FORMATTING_FOR_EXTENSION.get(file_ext.lower().lstrip('.'))
 
 
-def decode_txt(raw: bytes, encoding: str) -> str:
+def decode_txt(raw: bytes, encoding: str, *, autodetected: bool = False) -> str:
     # Remove BOM from start of txt as its presence can confuse markdown
     import codecs
 
@@ -63,7 +63,23 @@ def decode_txt(raw: bytes, encoding: str) -> str:
         if raw.startswith(bom):
             raw = raw[len(bom) :]
             break
-    return raw.decode(encoding, 'replace')
+    text = raw.decode(encoding, 'replace')
+    if not (autodetected and encoding == 'big5' and '\ufffd' in text):
+        return text
+    # uchardet also calls Windows-950 text Big5. Only fall back if the full
+    # input decodes without replacement; never reinterpret a valid Big5 file.
+    try:
+        windows = raw.decode('cp950')
+    except UnicodeDecodeError:
+        return text
+    # Some byte sequences are also valid Hong Kong extensions with a different
+    # meaning. If both interpretations are viable, do not guess between them.
+    try:
+        if raw.decode('big5hkscs') != windows:
+            return text
+    except UnicodeDecodeError:
+        pass
+    return windows
 
 
 class TXTInput(InputFormatPlugin):
@@ -288,7 +304,7 @@ class TXTInput(InputFormatPlugin):
         if not ienc or ienc == 'ascii':
             ienc = 'utf-8'
             log.debug(f'No input encoding specified and could not auto detect using {ienc}')
-        txt = decode_txt(txt, ienc)
+        txt = decode_txt(txt, ienc, autodetected=not options.input_encoding and file_ext in {'txt', 'text'})
 
         # Replace entities
         txt = xml_replace_entities(txt)
@@ -447,6 +463,21 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(decode_txt(raw, enc.rpartition('-')[0]), 'Hello world.')
             self.assertEqual(decode_txt(text.encode('utf-8'), 'utf-8'), 'Hello world.')
             self.assertEqual(decode_txt(text.encode('utf-8'), 'cp1252'), 'Hello world.')
+
+        def test_detected_big5_extensions(self) -> None:
+            def decode(raw: bytes) -> str:
+                return decode_txt(raw, 'big5', autodetected=True)
+
+            for text in ('他走進屋裏，恒心下碁。', '價錢是十€。'):
+                raw = text.encode('cp950')
+                self.assertEqual(decode(raw), text)
+                self.assertEqual(decode_txt(raw, 'big5'), raw.decode('big5', 'replace'))
+            # These bytes are valid Big5, with different mappings in cp950.
+            text = '地球♁，太陽☉。'
+            self.assertEqual(decode(text.encode('big5')), text)
+            # The trailing character has different CP950 and HKSCS meanings.
+            for raw in ('甲裏'.encode('cp950') + b'\xf9\xfe', b'\xf9\xd8\xff'):
+                self.assertEqual(decode(raw), raw.decode('big5', 'replace'))
 
         def test_preserve_spaces(self) -> None:
             from calibre.ebooks.txt.processor import preserve_spaces
