@@ -134,6 +134,12 @@ class Jacket(Base):
     book.
     """
 
+    def __init__(self, allow_local_images: bool = True) -> None:
+        # When False, images referenced via file:// URLs in the metadata are
+        # not embedded, used when the metadata comes from untrusted users,
+        # for example, conversions started via the content server.
+        self.allow_local_images = allow_local_images
+
     def insert_metadata(self, mi: Metadata) -> None:
         self.log('Inserting metadata into book...')
 
@@ -173,6 +179,10 @@ class Jacket(Base):
         self.oeb.spine.insert(0, jacket, True)
         self.oeb.inserted_metadata_jacket = jacket
         for img, path in referenced_images(root):
+            if not self.allow_local_images:
+                self.oeb.log.warn(f'Not embedding referenced local image {path} into jacket as local images are not allowed')
+                extract(img)
+                continue
             self.oeb.log(f'Embedding referenced image {path} into jacket')
             ext = path.rpartition('.')[-1].lower()
             item_id, href = self.oeb.manifest.generate('jacket_image', 'jacket_img.' + ext)
@@ -594,5 +604,46 @@ def find_tests() -> unittest.TestSuite:
             remove_first()
             self.assertNotIn('first.png', oeb.manifest.hrefs)
             self.assertIn('other.png', oeb.manifest.hrefs)
+
+        def test_local_images_in_comments(self) -> None:
+            import io
+            import tempfile
+
+            from PIL import Image
+
+            from calibre.customize.ui import output_profiles
+            from calibre.utils.logging import DevNull
+
+            profile = next(iter(output_profiles()))
+            with tempfile.TemporaryDirectory() as tdir:
+                img_path = os.path.join(tdir, 'local.png')
+                buf = io.BytesIO()
+                Image.new('RGB', (2, 2)).save(buf, 'PNG')
+                with open(img_path, 'wb') as f:
+                    f.write(buf.getvalue())
+                not_image = os.path.join(tdir, 'secret.png')
+                with open(not_image, 'wb') as f:
+                    f.write(b'not an image')
+                prefix = 'file:///' if iswindows else 'file://'
+
+                def jacket_images(allow_local_images: bool) -> tuple[list[str], list[str]]:
+                    oeb = OEBBook(DevNull())
+                    html = f'<html xmlns="{XHTML_NS}"><head><title>t</title></head><body><p>x</p></body></html>'
+                    oeb.spine.add(oeb.manifest.add('i0', 'd0.html', XHTML_MIME, data=html))
+                    mi = Metadata('title')
+                    mi.comments = f'<p>c<img src="{prefix}{img_path}"/><img src="{prefix}{not_image}"/></p>'
+                    opts = Values({'insert_metadata': True, 'output_profile': profile, 'smarten_punctuation': False})
+                    Jacket(allow_local_images=allow_local_images)(oeb, opts, mi)
+                    root = oeb.spine[0].data
+                    assert isinstance(root, etree._Element)
+                    srcs = [x.get('src') for x in XPath('//h:img')(root)]
+                    return srcs, [x.href for x in oeb.manifest if x.href.startswith('jacket_img')]
+
+                srcs, hrefs = jacket_images(True)
+                self.assertEqual(hrefs, ['jacket_img.png'])
+                self.assertEqual(srcs, ['jacket_img.png', prefix + not_image])
+                srcs, hrefs = jacket_images(False)
+                self.assertEqual(hrefs, [])
+                self.assertEqual(srcs, [prefix + not_image])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(JacketTest)

@@ -138,10 +138,14 @@ class Plumber:
         override_input_metadata: bool = False,
         for_regex_wizard: bool = False,
         view_kepub: bool = False,
+        allow_local_jacket_images: bool = True,
     ) -> None:
         """
         :param input: Path to input file.
         :param output: Path to output file/folder
+        :param allow_local_jacket_images: If False, images referenced via
+            file:// URLs in the metadata (comments) are not embedded in the
+            metadata jacket. Used when the metadata is not trusted.
         """
         if isinstance(input, bytes):
             input = input.decode(filesystem_encoding)
@@ -155,6 +159,7 @@ class Plumber:
         self.ui_reporter = report_progress
         self.abort_after_input_dump = abort_after_input_dump
         self.override_input_metadata = override_input_metadata
+        self.allow_local_jacket_images = allow_local_jacket_images
 
         # Pipeline options {{{
         # Initialize the conversion options that are independent of input and
@@ -1430,7 +1435,7 @@ class Plumber:
 
         from calibre.ebooks.oeb.transforms.jacket import Jacket
 
-        Jacket()(self.oeb, self.opts, self.user_metadata)
+        Jacket(allow_local_images=self.allow_local_jacket_images)(self.oeb, self.opts, self.user_metadata)
         pr(0.37)
         self.flush()
 

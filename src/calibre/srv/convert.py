@@ -148,7 +148,9 @@ def convert_book(path_to_ebook: str, opf_path: str, cover_path: str | None, outp
         status_file.flush()
 
     output_path = os.path.abspath('output.' + output_fmt.lower())
-    plumber = Plumber(path_to_ebook, output_path, log, report_progress=notification, override_input_metadata=True)
+    # The metadata can be edited by remote users, so do not allow it to embed
+    # arbitrary local images readable by the server into the jacket
+    plumber = Plumber(path_to_ebook, output_path, log, report_progress=notification, override_input_metadata=True, allow_local_jacket_images=False)
     plumber.merge_ui_recommendations(server_recs)
     plumber.merge_ui_recommendations(recs)
     plumber.run()
