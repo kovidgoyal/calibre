@@ -2,7 +2,7 @@
 # License: GPL v3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 from __python__ import hash_literals
 
-from book_list.theme import css_for_variables, set_ui_colors, theme_variables
+from book_list.theme import css_for_variables, refresh_themed_icons, set_ui_colors, theme_variables, themed_icon_url
 from session import all_settings
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_true, test
@@ -108,4 +108,31 @@ def dark_theme_css_uses_shared_variables():
         })
         assert_css_and_dom_use_variables(variables, css, style)
         assert_equal(style.colorScheme, 'dark')
+    with_empty_session(run)
+
+
+@test
+def user_icon_urls_follow_color_scheme():
+    def run(sd):
+        sd.set('book_list_color_scheme', 'dark')
+        assert_equal(themed_icon_url('/icon/_a%20b.png'), '/icon/_a%20b.png?theme=dark')
+        assert_equal(themed_icon_url('/pfx/icon/_a.png?sz=32'), '/pfx/icon/_a.png?sz=32&theme=dark')
+        assert_equal(themed_icon_url('/icon/_a.png', 'light'), '/icon/_a.png?theme=light')
+        # Built-in icons have no theme variants
+        assert_equal(themed_icon_url('/icon/tags.png'), '/icon/tags.png')
+
+        img = document.createElement('img')
+        builtin = document.createElement('img')
+        img.setAttribute('src', themed_icon_url('/icon/_a.png'))
+        builtin.setAttribute('src', '/icon/tags.png')
+        document.body.appendChild(img)
+        document.body.appendChild(builtin)
+        try:
+            sd.set('book_list_color_scheme', 'light')
+            refresh_themed_icons()
+            assert_equal(img.getAttribute('src'), '/icon/_a.png?theme=light')
+            assert_equal(builtin.getAttribute('src'), '/icon/tags.png')
+        finally:
+            img.remove()
+            builtin.remove()
     with_empty_session(run)

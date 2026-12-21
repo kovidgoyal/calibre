@@ -248,6 +248,25 @@ def apply_book_list_theme():
         set_css(document.body, background_color=get_color('window-background'), color=get_color('window-foreground'))
     except Exception:
         pass
+    refresh_themed_icons()
+
+
+def themed_icon_url(url, scheme):
+    # User icons from the Tag browser can have variants for light and dark
+    # themes, the server picks the one matching the theme parameter. Pass
+    # scheme when building many URLs to avoid looking it up for each one.
+    if '/icon/_' not in url:
+        return url
+    return url + ('&' if '?' in url else '?') + 'theme=' + (scheme or color_scheme())
+
+
+def refresh_themed_icons():
+    scheme = color_scheme()
+    for img in document.querySelectorAll('img[src*="/icon/_"]'):
+        src = img.getAttribute('src')
+        nsrc = src.replace(/([?&]theme=)[a-z]+/, '$1' + scheme)
+        if nsrc is not src:
+            img.setAttribute('src', nsrc)
 
 
 def bind_book_list_color_scheme_listener():

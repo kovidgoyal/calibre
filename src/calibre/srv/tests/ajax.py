@@ -18,6 +18,7 @@ from calibre.srv.tests.base import LibraryBaseTest
 from calibre.srv.utils import encode_name
 from calibre.utils.localization import _
 from calibre.utils.resources import get_image_path as I
+from calibre.utils.themed_icons import remove_themed_icon_files, theme_variant_names
 from polyglot.binary import as_base64_bytes
 
 if TYPE_CHECKING:
@@ -479,7 +480,11 @@ class ContentTest(LibraryBaseTest):
             try:
                 os.makedirs(icon_dir, exist_ok=True)
                 with open(I('lt.png'), 'rb') as src, open(icon_path, 'wb') as f:
-                    f.write(src.read())
+                    light_data = src.read()
+                    f.write(light_data)
+                with open(I('ok.png'), 'rb') as src, open(theme_variant_names(icon_path)[2], 'wb') as f:
+                    dark_data = src.read()
+                    f.write(dark_data)
                 category_icons = dict(old_category_icons)
                 category_icons['#enum'] = icon_name
                 gprefs['tags_browser_category_icons'] = category_icons
@@ -499,6 +504,41 @@ class ContentTest(LibraryBaseTest):
                 r, icon_data = request(fields['#enum']['custom_icon_url'])
                 self.ae(r.status, OK)
                 self.assertTrue(icon_data)
+                # Theme variants of user icons
+                for query, expected in (('', light_data), ('&theme=light', light_data), ('&theme=dark', dark_data), ('&theme=bad', light_data)):
+                    r, raw = request(fields['#enum']['custom_icon_url'] + '?sz=full' + query)
+                    self.ae(r.status, OK)
+                    self.ae(raw, expected, query)
+                scaled = {}
+                for theme in ('light', 'dark'):
+                    r, scaled[theme] = request(fields['#enum']['custom_icon_url'] + '?sz=32&theme=' + theme)
+                    self.ae(r.status, OK)
+                self.assertNotEqual(scaled['light'], scaled['dark'])
+                r, raw = request(fields['#enum']['custom_icon_url'] + '?sz=32')
+                self.ae(raw, scaled['light'])
+                self.ae(r.getheader('Cache-Control'), 'no-cache, must-revalidate')
+                # Requesting a variant by name finds the variant for the requested theme
+                dark_url = '/icon/_' + quote(theme_variant_names(icon_name)[2])
+                for query, expected in (('', dark_data), ('&theme=light', light_data), ('&theme=dark', dark_data)):
+                    r, raw = request(dark_url + '?sz=full' + query)
+                    self.ae(raw, expected, query)
+                # Only light and dark variants, without a plain file, as can be
+                # the case for template icons placed by the user
+                old_mtime = os.stat(icon_path).st_mtime_ns
+                os.replace(icon_path, theme_variant_names(icon_path)[1])
+                for query, expected in (('&theme=light', light_data), ('&theme=dark', dark_data)):
+                    r, raw = request(fields['#enum']['custom_icon_url'] + '?sz=full' + query)
+                    self.ae(raw, expected, query)
+                r, raw = request(fields['#enum']['custom_icon_url'] + '?sz=full')
+                self.ae(r.status, NOT_FOUND)
+                # Replacing an icon is picked up by the scaled icon cache
+                os.replace(theme_variant_names(icon_path)[2], icon_path)
+                os.utime(icon_path, ns=(old_mtime + 10**9, old_mtime + 10**9))
+                r, raw = request(fields['#enum']['custom_icon_url'] + '?sz=32')
+                self.ae(raw, scaled['dark'])
+                # The theme is ignored for built-in icons
+                r, raw = request('/icon/ok.png?sz=full&theme=dark')
+                self.ae(raw, dark_data)
                 self.ae(fields['#date']['name'], 'My Date')
                 self.ae(fields['#date']['kind'], 'date')
                 self.ae(fields['#date']['custom_icon_url'], '')
@@ -545,10 +585,8 @@ class ContentTest(LibraryBaseTest):
             finally:
                 gprefs['tags_browser_category_icons'] = old_category_icons
                 srv_metadata.icon_map.cache_clear()
-                try:
-                    os.remove(icon_path)
-                except OSError:
-                    pass
+                cleanup_failures = remove_themed_icon_files(icon_path)
+            self.ae(cleanup_failures, [])
 
     # }}}
 

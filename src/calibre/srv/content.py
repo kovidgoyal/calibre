@@ -38,6 +38,7 @@ from calibre.utils.resources import get_image_path as I
 from calibre.utils.resources import get_path as P
 from calibre.utils.shared_file import share_open
 from calibre.utils.speedups import ReadOnlyFileBuffer
+from calibre.utils.themed_icons import themed_icon_paths
 from polyglot.binary import as_hex_unicode, from_base64_bytes
 
 if TYPE_CHECKING:
@@ -414,12 +415,28 @@ def icon(ctx: Context, rd: RequestData, which: str) -> IO[bytes]:
             sz = 48
     if which in {'', '_'}:
         raise HTTPNotFound()
+    cache_name = which
     if which.startswith('_'):
         base = os.path.join(config_dir, 'tb_icons')
         try:
             path = path_from_root(base, which[1:], reject_colon=True)
         except ValueError:
             raise HTTPNotFound('Naughty, naughty!')
+        theme = rd.query.get('theme')
+        if theme in ('dark', 'light'):
+            # User icons can have variants for light and dark themes, see
+            # calibre.utils.themed_icons. Use the one for the requested theme.
+            if themed := themed_icon_paths(path).for_theme(theme == 'dark'):
+                path = themed
+        # User icons can be replaced, or gain theme variants, at any time, so
+        # have browsers revalidate them (the ETag makes that cheap) and key
+        # the scaled icon cache on the file actually used and its mtime.
+        rd.outheaders['Cache-Control'] = 'no-cache, must-revalidate'
+        try:
+            mtime = os.stat(path).st_mtime_ns
+        except OSError:
+            raise HTTPNotFound()
+        cache_name = '_' + os.path.relpath(path, base).replace(os.sep, '/') + f'-{mtime}'
     else:
         base = P('images', allow_user_override=False)
         try:
@@ -431,7 +448,7 @@ def icon(ctx: Context, rd: RequestData, which: str) -> IO[bytes]:
             return share_open(path, 'rb')
         except OSError:
             raise HTTPNotFound()
-    cached = os.path.join(rd.tdir, 'icons', f'{sz}-{which}.png')
+    cached = os.path.join(rd.tdir, 'icons', f'{sz}-{cache_name}.png')
     with lock_for_path(cached):
         try:
             return share_open(cached, 'rb')

@@ -17,6 +17,7 @@ from book_list.saved_virtual_libraries import (
     sync_saved_virtual_libraries, user_virtual_libraries_allowed
 )
 from book_list.saved_virtual_library_dialog import show_saved_virtual_library_dialog
+from book_list.theme import themed_icon_url
 from book_list.ui import show_panel
 from dom import add_extra_css, clear, svgicon
 from utils import parse_url_params
@@ -222,7 +223,7 @@ def create_sidebar():
         return E.span('', class_='cs-nav-icon')
 
     def nav_image_icon(icon_url, fallback_icon):
-        img = E.img(src=icon_url, alt='', class_='cs-nav-icon cs-nav-icon-image')
+        img = E.img(src=themed_icon_url(icon_url), alt='', class_='cs-nav-icon cs-nav-icon-image')
         img.onerror = def ():
             img.onerror = None
             if img.parentNode:
