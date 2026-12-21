@@ -1016,6 +1016,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.utils.xml_parse import find_tests
 
         a(find_tests())
+        from calibre.utils.themed_icons import find_tests
+
+        a(find_tests())
         from calibre.gui2.viewer.annotations import find_tests
 
         a(find_tests())

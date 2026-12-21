@@ -50,6 +50,7 @@ from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, calibre_langcode_to_name, ngettext
 from calibre.utils.resources import get_path as P
 from calibre.utils.search_query_parser import ParseException, SearchQueryParser
+from calibre.utils.themed_icons import themed_icon_paths
 from calibre_extensions.imageops import load_from_data_without_gil
 
 if TYPE_CHECKING:
@@ -135,17 +136,7 @@ class ColumnColor:  # {{{
 
 
 def themed_icon_name(icon_dir: str, icon_name: str) -> str | None:
-    root, ext = os.path.splitext(icon_name)
-    # Remove any theme from the icon name
-    root = root.removesuffix('-for-dark-theme').removesuffix('-for-light-theme')
-    # Check if the correct themed icon exists.
-    theme_suffix = '-for-dark-theme' if is_dark_theme() else '-for-light-theme'
-    d = os.path.join(icon_dir, root + theme_suffix + ext)
-    if os.path.exists(d):
-        return d
-    # No themed icon exists. Try the original name
-    d = os.path.join(icon_dir, icon_name)
-    return d if os.path.exists(d) else None
+    return themed_icon_paths(os.path.join(icon_dir, icon_name)).for_theme(is_dark_theme()) or None
 
 
 class ColumnIcon:  # {{{

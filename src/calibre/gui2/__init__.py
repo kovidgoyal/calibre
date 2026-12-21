@@ -1360,6 +1360,20 @@ def choose_files_and_remember_all_files(
     return paths
 
 
+def themed_icon_from_path(path: str) -> QIcon:
+    """
+    Return an icon for the image file at path that automatically switches
+    between the light and dark theme variants of the file, if they exist. See
+    :mod:`calibre.utils.themed_icons` for how variants are named.
+    """
+    from calibre.utils.themed_icons import themed_icon_paths
+
+    t = themed_icon_paths(path)
+    if t.is_themed:
+        return icon_from_paths(t.base, t.light, t.dark)
+    return QIcon(t.primary or path)
+
+
 def is_dark_theme() -> bool:
     app = cast('QApplication', QApplication.instance())
     if app is not None:

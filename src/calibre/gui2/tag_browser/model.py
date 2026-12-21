@@ -4,6 +4,7 @@
 import copy
 import os
 import re
+import sys
 import traceback
 from collections import OrderedDict
 from typing import TYPE_CHECKING, NamedTuple, cast, overload
@@ -14,7 +15,7 @@ from calibre.constants import config_dir
 from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR, Tag, category_display_order, hierarchy_components, sort_authors_by_name_in_category
 from calibre.db.constants import TEMPLATE_ICON_INDICATOR
 from calibre.ebooks.metadata import rating_to_stars
-from calibre.gui2 import config, error_dialog, file_icon_provider, gprefs, question_dialog
+from calibre.gui2 import config, error_dialog, file_icon_provider, gprefs, question_dialog, themed_icon_from_path
 from calibre.gui2.dialogs.confirm_delete import confirm
 from calibre.library.field_metadata import category_icon_map
 from calibre.utils.config import prefs, tweaks
@@ -25,6 +26,7 @@ from calibre.utils.icu import upper as icu_upper
 from calibre.utils.localization import _
 from calibre.utils.search_query_parser import escape_search_value
 from calibre.utils.serialize import json_dumps, json_loads
+from calibre.utils.themed_icons import escape_theme_suffix, remove_themed_icon_files, rename_themed_icon_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Container, Iterable, Mapping, MutableMapping, Sequence
@@ -245,7 +247,7 @@ class TagTreeItem:  # {{{
                 if val_icon is not None:
                     cc = self.value_icon_cache.get(val_icon[0])
                     if cc is None:
-                        cc = QIcon.ic(os.path.join(self.icon_config_dir, val_icon[0]))
+                        cc = themed_icon_from_path(os.path.join(self.icon_config_dir, val_icon[0]))
                         if cc.isNull():
                             cc = self.category_custom_icons.get(tag.category, None)
                         self.value_icon_cache[val_icon[0]] = cc
@@ -507,7 +509,7 @@ class TagsModel(QAbstractItemModel):  # {{{
         self.value_icon_cache: dict[str, QIcon | None] = {}
         self.icon_config_dir = os.path.join(config_dir, 'tb_icons')
         for k, v in self.prefs['tags_browser_category_icons'].items():
-            icon = QIcon(os.path.join(self.icon_config_dir, v))
+            icon = themed_icon_from_path(os.path.join(self.icon_config_dir, v))
             if len(icon.availableSizes()) > 0:
                 self.category_custom_icons[k] = icon
         self.categories_with_ratings = ['authors', 'series', 'publisher', 'tags']
@@ -550,9 +552,9 @@ class TagsModel(QAbstractItemModel):  # {{{
         if old_icon is not None:
             old_path = os.path.join(self.icon_config_dir, old_icon)
             _, ext = os.path.splitext(old_path)
-            new_icon = new_key + ext
+            new_icon = escape_theme_suffix(new_key) + ext
             new_path = os.path.join(self.icon_config_dir, new_icon)
-            os.replace(old_path, new_path)
+            rename_themed_icon_files(old_path, new_path)
             self.set_custom_category_icon(new_key, new_icon)
             self.set_custom_category_icon(old_key, None)
 
@@ -582,11 +584,8 @@ class TagsModel(QAbstractItemModel):  # {{{
 
     def _remove_icon_file(self, file_name: str | None) -> None:
         if file_name is not None:
-            path = os.path.join(self.icon_config_dir, file_name)
-            try:
-                os.remove(path)
-            except Exception:
-                pass
+            for path, err in remove_themed_icon_files(os.path.join(self.icon_config_dir, file_name)):
+                print(f'Failed to remove the Tag browser icon file {path} with error: {err}', file=sys.stderr)
 
     def remove_value_icon(self, key: str, value: str, file_name: str | None) -> None:
         self.value_icons = self.prefs['tags_browser_value_icons']
@@ -609,7 +608,7 @@ class TagsModel(QAbstractItemModel):  # {{{
         d = self.prefs['tags_browser_category_icons']
         if path:
             d[key] = path
-            self.category_custom_icons[key] = QIcon(os.path.join(self.icon_config_dir, path))
+            self.category_custom_icons[key] = themed_icon_from_path(os.path.join(self.icon_config_dir, path))
         else:
             self._remove_icon_file(d.pop(key, None))
             self.category_custom_icons.pop(key, None)

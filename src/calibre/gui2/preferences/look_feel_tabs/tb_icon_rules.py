@@ -3,6 +3,8 @@
 
 import copy
 import os
+import sys
+import traceback
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
@@ -31,15 +33,17 @@ from calibre import sanitize_file_name
 from calibre.constants import config_dir
 from calibre.db.categories import hierarchy_components
 from calibre.db.constants import TEMPLATE_ICON_INDICATOR
-from calibre.gui2 import choose_files, gprefs, pixmap_to_data
+from calibre.gui2 import choose_files, error_dialog, gprefs, themed_icon_from_path
 from calibre.gui2.dialogs.tag_list_editor import block_signals
 from calibre.gui2.dialogs.template_dialog import TemplateDialog
 from calibre.gui2.library.delegates import DelegateCB
 from calibre.gui2.preferences import LazyConfigWidgetBase
 from calibre.gui2.preferences.look_feel_tabs.tb_icon_rules_ui import Ui_Form
+from calibre.gui2.tag_browser import save_themed_icon
 from calibre.utils.formatter import EvalFormatter
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _
+from calibre.utils.themed_icons import remove_themed_icon_files, themed_icon_paths
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
@@ -59,10 +63,6 @@ FOR_CHILDREN_COLUMN = 6
 HEADER_SECTION_COUNT = 7
 
 TEMPLATE_DISPLAY_STRING = '{' + _('template') + '}'
-
-
-def icon_to_bytes(icon: QIcon) -> bytes:
-    return pixmap_to_data(icon.pixmap(QSize(128, 128)), format='PNG')
 
 
 class StateTableWidgetItem(QTableWidgetItem):
@@ -186,7 +186,7 @@ class ValueTableWidgetItem(QTableWidgetItem):
 class IconFileTableWidgetItem(QTableWidgetItem):
     def __init__(self, icon_file: str, value_text: str, table: QTableWidget) -> None:
         super().__init__(icon_file)
-        self._new_icon: bytes | None = None
+        self._new_icon: str | None = None
         self._table = table
         self._is_modified = False
         self.setToolTip(icon_file)
@@ -194,8 +194,8 @@ class IconFileTableWidgetItem(QTableWidgetItem):
             icon = QIcon.cached_icon('blank.png')
         else:
             p = os.path.join(config_dir, 'tb_icons', icon_file)
-            if os.path.exists(p):
-                icon = QIcon.ic(p)
+            if themed_icon_paths(p).primary:
+                icon = themed_icon_from_path(p)
             else:
                 icon = QIcon.cached_icon('dialog_error.png')
                 self.setToolTip(icon_file + '\n' + _("This icon file doesn't exist"))
@@ -203,14 +203,15 @@ class IconFileTableWidgetItem(QTableWidgetItem):
         self._original_icon = icon
 
     @property
-    def new_icon(self) -> bytes | None:
+    def new_icon(self) -> str | None:
         return self._new_icon
 
     @new_icon.setter
-    def new_icon(self, to_what: QIcon) -> None:
-        # to_what is the new icon pixmap
-        self.setIcon(to_what)
-        self._new_icon = icon_to_bytes(to_what)
+    def new_icon(self, to_what: str) -> None:
+        # to_what is the path to the new icon file. Any light/dark theme
+        # variants of it are used as well.
+        self.setIcon(themed_icon_from_path(to_what))
+        self._new_icon = to_what
         self.is_modified = True
 
     @property
@@ -280,7 +281,7 @@ class IconColumnDelegate(QStyledItemDelegate):
         )
         if not path:
             return
-        icon_item.new_icon = QIcon(path[0])
+        icon_item.new_icon = path[0]
         if not icon_item.text():
             category = category_item.lookup_name
             txt = value_item.text()
@@ -390,7 +391,7 @@ class AddItemDialog(QDialog):
         self.pref_name = 'tb_icons_add_item_dialog'
         self.restore_geometry(gprefs, self.pref_name + '-geometry')
         self.setWindowTitle(_('Add icon rule'))
-        self.icon: QIcon | None = None
+        self.icon: str | None = None
 
         gl = QGridLayout()
         self.setLayout(gl)
@@ -411,7 +412,7 @@ class AddItemDialog(QDialog):
         l.addWidget(b)
         self.icon_widget = QLabel()
         self.icon_widget.setPixmap(QIcon.ic('blank.png').pixmap(QSize(16, 16)))
-        l.addWidget(self.icon)
+        l.addWidget(self.icon_widget)
         tb = self.icon_chooser = QToolButton()
         tb.setIcon(QIcon.cached_icon('icon_choose.png'))
         tb.setEnabled(False)
@@ -478,9 +479,9 @@ class AddItemDialog(QDialog):
         if not path:
             self.icon = None
             return
-        self.icon = QIcon(path[0])
+        self.icon = path[0]
         h = self.icon_box.height() - 1
-        self.icon_widget.setPixmap(self.icon.pixmap(QSize(h, h)))
+        self.icon_widget.setPixmap(themed_icon_from_path(self.icon).pixmap(QSize(h, h)))
 
     def accept(self) -> None:
         self.save_geometry(gprefs, self.pref_name + '-geometry')
@@ -887,10 +888,8 @@ class TbIconRulesTab(LazyConfigWidgetBase, Ui_Form):
                     # Need to delete the icon file to clean up
                     icon_file = icon_item.text()
                     path = os.path.join(config_dir, 'tb_icons', icon_file)
-                    try:
-                        os.remove(path)
-                    except Exception:
-                        pass
+                    for failed_path, err in remove_themed_icon_files(path):
+                        print(f'Failed to remove the Tag browser icon file {failed_path} with error: {err}', file=sys.stderr)
                 tbvip[cat_item.lookup_name].pop(value_text, None)
                 continue
 
@@ -905,12 +904,20 @@ class TbIconRulesTab(LazyConfigWidgetBase, Ui_Form):
                     d[0] = icon_item.text()
                     tbvip[cat_item.lookup_name][TEMPLATE_ICON_INDICATOR] = d
                 elif icon_item.new_icon is not None:
-                    p = os.path.join(config_dir, 'tb_icons')
-                    if not os.path.exists(p):
-                        os.makedirs(p)
-                    p = os.path.join(p, icon_item.text())
-                    with open(p, 'wb') as f:
-                        f.write(icon_item.new_icon)
+                    try:
+                        save_themed_icon(icon_item.new_icon, os.path.join(config_dir, 'tb_icons'), icon_item.text())
+                    except Exception as err:
+                        error_dialog(
+                            self,
+                            _('Failed to set icon'),
+                            _('Could not use the icon file {0} with error: {1}').format(icon_item.new_icon, err),
+                            det_msg=traceback.format_exc(),
+                            show=True,
+                        )
+                        if cat_item.is_new:
+                            # Don't create a rule for an icon that doesn't exist
+                            tbvip[cat_item.lookup_name].pop(value_text, None)
+                            continue
 
             if child_item.is_modified:
                 d[1] = child_item.value

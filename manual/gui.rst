@@ -830,6 +830,16 @@ The icon is chosen using the following hierarchy:
 
 Icons are per-user, not per-library, stored in the calibre configuration folder. Icons for item values are stored in the :file:`tb_icons` subfolder. Icons used by templates are in the :file:`template_icons` subfolder of :file:`tb_icons`.
 
+You can use different icons for light and dark themes, both for categories and
+for item values. To do this, put the two icons in the same folder, giving the
+dark theme icon a name ending with ``-for-dark-theme``, for example
+:file:`flower.png` and :file:`flower-for-dark-theme.png`. The light theme icon
+can be named either :file:`flower.png` or :file:`flower-for-light-theme.png`.
+When choosing the icon, select either file and calibre will use both, switching
+between them automatically when the theme changes. Icons returned by templates
+work the same way: put the themed variants in the :file:`template_icons` folder
+and have the template return the plain name, for example ``flower.png``.
+
 
 .. raw:: html epub
 

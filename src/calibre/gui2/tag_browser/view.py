@@ -46,8 +46,8 @@ from calibre.gui2 import (
     choose_files,
     config,
     empty_index,
+    error_dialog,
     gprefs,
-    pixmap_to_data,
     qapplication_or_fail,
     question_dialog,
     rating_font,
@@ -56,6 +56,7 @@ from calibre.gui2 import (
 from calibre.gui2.complete2 import EditWithComplete
 from calibre.gui2.dialogs.confirm_delete import confirm
 from calibre.gui2.dialogs.edit_category_notes import EditNoteDialog
+from calibre.gui2.tag_browser import save_themed_icon
 from calibre.gui2.tag_browser.model import (
     COUNT_ROLE,
     DRAG_IMAGE_ROLE,
@@ -69,6 +70,7 @@ from calibre.gui2.widgets import EnLineEdit
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _
 from calibre.utils.serialize import json_loads
+from calibre.utils.themed_icons import escape_theme_suffix
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -749,7 +751,7 @@ class TagsView(QTreeView):  # {{{
                     icon_file_name = f'{icon_file_name}@@{sanitize_file_name(item_val)}_{item_id}'
                 else:
                     item_val = None
-                icon_file_name += '.png'
+                icon_file_name = escape_theme_suffix(icon_file_name) + '.png'
                 return item_val, icon_file_name
 
             if action == 'set_icon':
@@ -794,27 +796,27 @@ class TagsView(QTreeView):  # {{{
                 item_val, desired_file_name = make_icon_name(key, index, None if index is None else self._model.get_node(index).tag.id)
                 if icon_file_name is None:
                     # User wants to specify a specific icon
+                    icon_file_name = desired_file_name
+                    path = choose_files(
+                        self,
+                        'choose_category_icon',
+                        _('Change icon for: %s') % key,
+                        filters=[('Images', ['png', 'gif', 'jpg', 'jpeg'])],
+                        all_files=False,
+                        select_only_single_file=True,
+                    )
+                    if not path:
+                        return
                     try:
-                        icon_file_name = desired_file_name
-                        path = choose_files(
+                        save_themed_icon(path[0], os.path.join(config_dir, 'tb_icons'), icon_file_name)
+                    except Exception as err:
+                        error_dialog(
                             self,
-                            'choose_category_icon',
-                            _('Change icon for: %s') % key,
-                            filters=[('Images', ['png', 'gif', 'jpg', 'jpeg'])],
-                            all_files=False,
-                            select_only_single_file=True,
+                            _('Failed to set icon'),
+                            _('Could not use the icon file {0} with error: {1}').format(path[0], err),
+                            det_msg=traceback.format_exc(),
+                            show=True,
                         )
-                        if not path:
-                            return
-                        path = path[0]
-                        p = QIcon(path).pixmap(QSize(128, 128))
-                        d = os.path.join(config_dir, 'tb_icons')
-                        if not os.path.exists(d):
-                            os.makedirs(d)
-                        with open(os.path.join(d, icon_file_name), 'wb') as f:
-                            f.write(pixmap_to_data(p, format='PNG'))
-                    except Exception:
-                        traceback.print_exc()
                         return
                 else:
                     # Already have an icon. User wants to change whether it applies to children
