@@ -70,6 +70,7 @@ from calibre.utils.config import prefs, tweaks
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from typing import Concatenate
 
@@ -365,6 +366,32 @@ def cached_emblem(sz: int, cache: dict[str, QPixmap | QIcon | None], name: str, 
         if ans.isNull():
             ans = None
     cache[name] = ans
+    return ans
+
+
+def emblem_rects_on_cover(rect: QRect, sizes: Sequence[tuple[int, int]], esz: int, margin: int, corner: str) -> list[QRect]:
+    # Lay out emblems of the specified (width, height) sizes in the specified
+    # corner of rect, filling up to two columns along the left/right edge.
+    # Emblems are flush with the outer edges of rect. Note that QRect.right()
+    # and QRect.bottom() are one less than the outer edge, so they are not used.
+    sz_with_margin = esz + margin
+    max_per_edge = max(1, rect.height() // sz_with_margin)
+    from_right = corner in ('top_right', 'bottom_right')
+    from_bottom = corner in ('bottom_left', 'bottom_right')
+    ans = []
+    for i, (ew, eh) in enumerate(sizes):
+        col, row = divmod(i, max_per_edge)
+        if col >= 2:
+            break
+        if from_right:
+            x = rect.left() + rect.width() - ew - col * sz_with_margin
+        else:
+            x = rect.left() + col * sz_with_margin
+        if from_bottom:
+            y = rect.top() + rect.height() - eh - row * sz_with_margin
+        else:
+            y = rect.top() + row * sz_with_margin
+        ans.append(QRect(x, y, ew, eh))
     return ans
 
 
@@ -1023,31 +1050,12 @@ class CoverDelegate(QStyledItemDelegate):
             corner_inset = 0
         margin = self.MARGIN
         rect = rect.adjusted(corner_inset, corner_inset, -corner_inset, -corner_inset - margin)
-        available_height = rect.height()
-        sz_with_margin = esz + margin
-        max_per_edge = max(1, available_height // sz_with_margin)
-        corner = self.original_emblem_emboss_position
-        from_right = corner in ('top_right', 'bottom_right')
-        from_bottom = corner in ('bottom_left', 'bottom_right')
+        sizes = [(int(e.width() / e.devicePixelRatio()), int(e.height() / e.devicePixelRatio())) for e in emblems]
         painter.save()
         try:
             painter.setClipRect(rect)
-            for i, emblem in enumerate(emblems):
-                col = i // max_per_edge
-                row = i % max_per_edge
-                if col >= 2:
-                    break
-                if from_right:
-                    x = rect.right() - esz - col * sz_with_margin
-                else:
-                    x = rect.left() + col * sz_with_margin
-                if from_bottom:
-                    y = rect.bottom() - esz - row * sz_with_margin
-                else:
-                    y = rect.top() + row * sz_with_margin
-                ew = int(emblem.width() / emblem.devicePixelRatio())
-                eh = int(emblem.height() / emblem.devicePixelRatio())
-                painter.drawPixmap(QRect(x, y, ew, eh), emblem)
+            for emblem, target in zip(emblems, emblem_rects_on_cover(rect, sizes, esz, margin, self.original_emblem_emboss_position)):
+                painter.drawPixmap(target, emblem)
         finally:
             painter.restore()
 
@@ -1623,3 +1631,43 @@ class GridView(MomentumScrollMixin, QListView):
 
 
 # }}}
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class TestEmblemLayout(unittest.TestCase):
+        def test_emblem_rects_on_cover(self) -> None:
+            cover = QRect(10, 20, 101, 150)
+            esz, margin = 32, 5
+
+            def layout(corner: str, *sizes: tuple[int, int]) -> list[tuple[int, int, int, int]]:
+                return [r.getRect() for r in emblem_rects_on_cover(cover, sizes, esz, margin, corner)]
+
+            # Emblems are flush with every corner of the cover, including when
+            # they are smaller than esz, as happens with non-square icons and
+            # fractional device pixel ratios
+            for size in ((esz, esz), (esz - 1, esz - 3)):
+                w, h = size
+                self.assertEqual(layout('top_left', size), [(10, 20, w, h)])
+                self.assertEqual(layout('top_right', size), [(111 - w, 20, w, h)])
+                self.assertEqual(layout('bottom_left', size), [(10, 170 - h, w, h)])
+                self.assertEqual(layout('bottom_right', size), [(111 - w, 170 - h, w, h)])
+            # Emblems fill the edge, then a second column, then are dropped
+            s = (esz, esz)
+            self.assertEqual(
+                layout('top_right', *([s] * 9)),
+                [
+                    (79, 20, 32, 32),
+                    (79, 57, 32, 32),
+                    (79, 94, 32, 32),
+                    (79, 131, 32, 32),
+                    (42, 20, 32, 32),
+                    (42, 57, 32, 32),
+                    (42, 94, 32, 32),
+                    (42, 131, 32, 32),
+                ],
+            )
+            self.assertEqual(layout('bottom_left', s, s), [(10, 138, 32, 32), (10, 101, 32, 32)])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestEmblemLayout)
