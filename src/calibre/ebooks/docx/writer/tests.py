@@ -850,8 +850,31 @@ class TestDocProps(unittest.TestCase):
             self.assertTrue(plumber.opts.docx_no_cover)
 
 
+class TestEmptyDocument(BaseTest):
+    def convert(self, source: str) -> etree._Element:
+        from calibre.ebooks.conversion.plumber import Plumber
+
+        with TemporaryDirectory() as tdir:
+            base = Path(tdir)
+            src, docx = base / 'input.xhtml', base / 'output.docx'
+            src.write_text(source, encoding='utf-8')
+            plumber = Plumber(str(src), str(docx), DevNull())
+            plumber.merge_ui_recommendations([('docx_no_toc', True, 3), ('docx_no_cover', True, 3)])
+            plumber.run()
+            with ZipFile(docx) as zf:
+                return etree.fromstring(zf.read('word/document.xml'))
+
+    def test_document_without_blocks(self) -> None:
+        html = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>{}</body></html>'
+        for body in ('', '<!-- nothing to see here -->'):
+            with self.subTest(body=body):
+                root = self.convert(html.format(body))
+                self.assertEqual(self.xpath('./w:body/w:p', root), [])
+                self.assertEqual(len(self.xpath('./w:body/w:sectPr', root)), 1)
+
+
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
     return unittest.TestSuite(
-        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps)
+        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestEmptyDocument)
     )
