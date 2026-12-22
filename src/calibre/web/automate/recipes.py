@@ -227,7 +227,9 @@ class State:
         limit is exceeded rather than deadlocking on one of them.
         """
         async with self.tab_lock:
-            live = [s for s in self.sessions.values() if s.page is not None]
+            # A tab that has already closed, for example because it crashed, is
+            # replaced rather than reused, so it does not take up a slot
+            live = [s for s in self.sessions.values() if s.page is not None and not s.page.closed]
             live_count = len(live)
             for session in live:
                 if live_count <= self.max_tabs:
