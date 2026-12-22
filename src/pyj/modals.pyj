@@ -146,11 +146,17 @@ class ModalContainer:
             )
         )
         div.addEventListener('keydown', self.onkeydown.bind(self), {'passive': False})
-        # Track where a press started so that dragging out of the dialog (for
-        # example while selecting text) does not count as a backdrop click
-        self.pointer_down_on_backdrop = False
+        # Track where a press started and ended so that dragging out of the
+        # dialog (for example while selecting text) or into it does not count
+        # as a backdrop click. The browser targets the click at the nearest
+        # common ancestor of the two, which is the backdrop in both cases.
+        self.pointer_down_on_backdrop = self.pointer_up_on_backdrop = False
         div.addEventListener('pointerdown', def (ev):
             self.pointer_down_on_backdrop = ev.target is div
+            self.pointer_up_on_backdrop = False
+        )
+        div.addEventListener('pointerup', def (ev):
+            self.pointer_up_on_backdrop = ev.target is div
         )
         div.addEventListener('click', self.on_backdrop_click.bind(self))
         self.container = div
@@ -317,8 +323,9 @@ class ModalContainer:
             self.clear_current_modal()
 
     def on_backdrop_click(self, event):
-        started_on_backdrop, self.pointer_down_on_backdrop = self.pointer_down_on_backdrop, False
-        if event.target is not self.container or not started_on_backdrop:
+        on_backdrop = self.pointer_down_on_backdrop and self.pointer_up_on_backdrop
+        self.pointer_down_on_backdrop = self.pointer_up_on_backdrop = False
+        if event.target is not self.container or not on_backdrop:
             return
         m = self.current_modal
         if m is not None and m.close_on_backdrop_click and m.show_close:

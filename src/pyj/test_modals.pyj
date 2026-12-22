@@ -108,8 +108,14 @@ def tab_stays_in_dialogs_and_enter_activates_the_focused_button():
 
 
 def click(pressed, released):
+    # Like a browser, target the click at the nearest common ancestor of
+    # where the press started and ended
     pressed.dispatchEvent(new window.PointerEvent('pointerdown', {'bubbles': True, 'cancelable': True}))
-    released.dispatchEvent(new window.MouseEvent('click', {'bubbles': True, 'cancelable': True}))
+    released.dispatchEvent(new window.PointerEvent('pointerup', {'bubbles': True, 'cancelable': True}))
+    target = pressed
+    while not target.contains(released):
+        target = target.parentNode
+    target.dispatchEvent(new window.MouseEvent('click', {'bubbles': True, 'cancelable': True}))
 
 
 @test
@@ -125,6 +131,9 @@ def clicking_the_backdrop_closes_dialogs():
         # A press that starts in the dialog, such as selecting text, and is
         # released over the backdrop does not close it
         click(dialog.firstChild, backdrop)
+        assert_true(is_modal_visible())
+        # Nor does one that starts over the backdrop and is released in it
+        click(backdrop, dialog.firstChild)
         assert_true(is_modal_visible())
         click(backdrop, backdrop)
         assert_false(is_modal_visible())
