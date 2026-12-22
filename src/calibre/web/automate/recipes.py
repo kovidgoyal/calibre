@@ -228,14 +228,15 @@ class State:
         """
         async with self.tab_lock:
             live = [s for s in self.sessions.values() if s.page is not None]
+            live_count = len(live)
             for session in live:
-                if len(live) <= self.max_tabs:
+                if live_count <= self.max_tabs:
                     break
                 if session is keep or session.busy:
                     continue
                 debug(f'Closing the idle camoucat tab of session {session.session_id} to stay within {self.max_tabs} tabs')
                 await session.close()
-                live.remove(session)
+                live_count -= 1
 
     async def page_for(self, session: Session, timeout: float) -> Page:
         """The session's tab, created, or put back, if it does not have one."""
