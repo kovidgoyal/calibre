@@ -1811,10 +1811,20 @@ class TestCamoucatBrowser(unittest.TestCase):
             # platforms (in windows its last, on Linux its in the middle)
             self.assertEqual({e['type'] for e in events}, {'mousedown', 'mouseup', 'contextmenu'})
             self.assertEqual(events[0]['button'], 2)
-            await page.evaluate('window.__reset()')
-            await page.click('#btn', click_count=2, modifiers=('shift', 'alt'))
-            events = await page.evaluate('window.__events')
-            self.assertEqual([e['type'] for e in events], ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick'])
+            # On Windows the two clicks are only a double click if they happen
+            # within the double click time, 500ms by default, which a stall on
+            # a loaded CI machine can exceed, so try again if that happens
+            expected = ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick']
+            for attempt in range(4):
+                if attempt:
+                    # Do not let this attempt continue the clicks of the last one
+                    await asyncio.sleep(1.5)
+                await page.evaluate('window.__reset()')
+                await page.click('#btn', click_count=2, modifiers=('shift', 'alt'))
+                events = await page.evaluate('window.__events')
+                if [e['type'] for e in events] == expected:
+                    break
+            self.assertEqual([e['type'] for e in events], expected)
             self.assertEqual([e['detail'] for e in events], [1, 1, 1, 2, 2, 2, 2])
             self.assertTrue(all(e['shift'] and e['alt'] and not e['ctrl'] for e in events))
 
