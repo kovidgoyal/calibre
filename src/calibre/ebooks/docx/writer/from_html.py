@@ -608,7 +608,8 @@ class Convert:
                 remove_blocks.append((i, block))
         for pos, block in reversed(remove_blocks):
             self.blocks.delete_block_at(pos)
-        self.blocks.all_blocks[0].is_first_block = True
+        if self.blocks.all_blocks:
+            self.blocks.all_blocks[0].is_first_block = True
         self.blocks.apply_page_break_after()
         self.blocks.resolve_language()
         all_blocks = list(all_blocks)
