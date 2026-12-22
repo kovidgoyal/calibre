@@ -198,3 +198,26 @@ def busy_dialogs_are_not_closed_by_clicking_outside():
         assert_false(is_modal_visible())
     finally:
         close_all_modals()
+
+
+@test
+def focus_stays_in_dialogs_that_replace_their_content():
+    mc = create_modal_container()
+    try:
+        create_custom_dialog('Delete book', def (parent, close_modal):
+            parent.appendChild(create_button('OK', action=def ():
+                clear(parent)
+                parent.appendChild(E.div('Deleting, please wait'))
+            ))
+        )
+        ok = mc.dialog.querySelector('.calibre-push-button')
+        ok.focus()
+        mc.content_observer.takeRecords()
+        ok.click()
+        records = mc.content_observer.takeRecords()
+        assert_true(records.length)
+        assert_equal(document.activeElement, document.body)
+        mc.on_content_changed(records)
+        assert_equal(document.activeElement, mc.dialog)
+    finally:
+        close_all_modals()

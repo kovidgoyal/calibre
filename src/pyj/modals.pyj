@@ -209,6 +209,12 @@ class ModalContainer:
         self.modals = []
         self.current_modal = None
         self.previously_focused = None
+        # Dialogs often replace their content, for example with a please
+        # wait message once OK is pressed, which removes the focused control
+        # and leaves focus on the page behind, where key presses such as
+        # Escape and Tab no longer reach the dialog
+        self.content_observer = new window.MutationObserver(self.on_content_changed.bind(self))
+        self.content_observer.observe(div.firstChild.firstChild, {'childList': True, 'subtree': True})
 
     @property
     def modal_container(self):
@@ -322,6 +328,11 @@ class ModalContainer:
             self.restore_focus()
         else:
             self.update()
+
+    def on_content_changed(self, records):
+        active = document.activeElement
+        if self.current_modal is not None and self.container.isConnected and (not active or active is document.body):
+            self.dialog.focus()
 
     def restore_focus(self):
         prev, self.previously_focused = self.previously_focused, None
