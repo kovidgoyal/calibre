@@ -11,7 +11,7 @@ from book_list.library_data import book_after, force_refresh_on_next_load, remov
 from book_list.router import back
 from book_list.ui import show_panel
 from dom import clear
-from modals import create_custom_dialog
+from modals import create_custom_dialog, set_modal_busy
 from read_book.db import get_db
 from utils import safe_set_inner_html
 from widgets import create_button
@@ -34,6 +34,7 @@ def refresh_after_delete(book_id, library_id):
 
 def do_delete_from_library(parent, close_modal, library_id, book_id, title):
     parent.appendChild(E.div(_('Deleting {0} from library, please wait...').format(title)))
+    set_modal_busy(parent)
 
     def oncomplete(end_type, xhr, ev):
         if end_type is 'load' or end_type is 'abort':
@@ -41,6 +42,7 @@ def do_delete_from_library(parent, close_modal, library_id, book_id, title):
             if end_type is 'load':
                 refresh_after_delete(book_id, library_id)
             return
+        set_modal_busy(parent, False)
         clear(parent)
         msg = E.div()
         safe_set_inner_html(msg, write_access_error(_('Failed to delete {0}, with error:').format(title), xhr))

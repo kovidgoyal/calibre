@@ -129,6 +129,9 @@ class Modal:
         self.create_func, self.on_close, self.show_close = create_func, on_close, show_close
         self.onkeydown = onkeydown
         self.close_on_backdrop_click = close_on_backdrop_click
+        # Set while the dialog waits on something, such as a server request,
+        # so that a stray click outside it does not dismiss it
+        self.busy = False
         modal_count += 1
         self.id = modal_count
 
@@ -333,6 +336,12 @@ class ModalContainer:
         if self.current_modal is not None and self.current_modal.id is modal_id:
             self.close_current_modal(event)
 
+    def set_busy(self, modal_id, busy):
+        for m in [self.current_modal].concat(self.modals):
+            if m is not None and m.id is modal_id:
+                m.busy = bool(busy)
+                break
+
     def close_current_modal(self, event):
         if self.current_modal is not None:
             if self.current_modal.on_close is not None and self.current_modal.on_close(event) is True:
@@ -345,7 +354,7 @@ class ModalContainer:
         if event.target is not self.container or not on_backdrop:
             return
         m = self.current_modal
-        if m is not None and m.close_on_backdrop_click and m.show_close:
+        if m is not None and m.close_on_backdrop_click and m.show_close and not m.busy:
             event.preventDefault(), event.stopPropagation()
             self.close_current_modal(event)
 
@@ -538,8 +547,9 @@ def create_progress_dialog(msg, on_close):
     def create_func(parent):
         parent.appendChild(E.div(style='text-align: center; max-width:100%; min-width:0; box-sizing:border-box', pbar, msg_div))
     show_close = on_close is not None
+    modal_id = show_modal(create_func, on_close, show_close)
     # Clicking outside a progress dialog must not abort what it is waiting for
-    modal_id = show_modal(create_func, on_close, show_close, close_on_backdrop_click=False)
+    modal_container.set_busy(modal_id, True)
     return {
         'close': def (): modal_container.hide_modal(modal_id);,
         'update_progress': def (amount, total): pbar.max, pbar.value = total, amount;,
@@ -599,6 +609,16 @@ def is_modal_visible():
 
 def show_modal(create_func, on_close=None, show_close=True, onkeydown=None, close_on_backdrop_click=True):
     return modal_container.show_modal(create_func, on_close, show_close, onkeydown, close_on_backdrop_click)
+
+
+def set_modal_busy(element, busy=True):
+    # Mark the modal containing element, typically the parent passed to the
+    # function that creates its content, as waiting on something, so that
+    # clicking outside it does not close it. Does nothing if the modal has
+    # already been closed.
+    holder = element.closest('[data-modal-id]')
+    if holder and modal_container:
+        modal_container.set_busy(int(holder.dataset.modalId), busy)
 
 
 def close_all_modals():

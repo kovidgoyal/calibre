@@ -6,7 +6,8 @@ from elementmaker import E
 
 from dom import clear, make_link_a_button
 from modals import (
-    close_all_modals, create_custom_dialog, create_modal_container, error_dialog, is_modal_visible, progress_dialog, question_dialog
+    close_all_modals, create_custom_dialog, create_modal_container, error_dialog, is_modal_visible, progress_dialog, question_dialog,
+    set_modal_busy
 )
 from testing import assert_equal, assert_false, assert_true, test
 from widgets import create_button
@@ -179,5 +180,21 @@ def stale_callbacks_do_not_affect_later_dialogs():
         first.close_modal()
         assert_true(is_modal_visible())
         assert_true('Still here' in mc.dialog.textContent)
+    finally:
+        close_all_modals()
+
+
+@test
+def busy_dialogs_are_not_closed_by_clicking_outside():
+    mc = create_modal_container()
+    try:
+        create_custom_dialog('Copy book', def (parent, close_modal):
+            set_modal_busy(parent)
+        )
+        click(mc.container, mc.container)
+        assert_true(is_modal_visible())
+        set_modal_busy(mc.dialog.querySelector('[data-modal-id]').firstChild, False)
+        click(mc.container, mc.container)
+        assert_false(is_modal_visible())
     finally:
         close_all_modals()

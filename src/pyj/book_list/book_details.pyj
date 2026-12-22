@@ -27,7 +27,7 @@ from book_list.views import search_query_for
 from date import format_date
 from dom import add_extra_css, build_rule, clear, ensure_id, svgicon, unique_id
 from file_uploads import update_status_widget, upload_files_widget, upload_status_widget
-from modals import create_custom_dialog, error_dialog, warning_dialog, question_dialog
+from modals import create_custom_dialog, error_dialog, question_dialog, set_modal_busy, warning_dialog
 from read_book.touch import (
     copy_touch, install_handlers, interpret_single_gesture, touch_id, update_touch
 )
@@ -1594,6 +1594,7 @@ def do_copy_to_library(book_id, target_library_id, target_library_name):
         clear(container)
         container.appendChild(E.div(
             _('Contacting calibre to copy book, please wait...')))
+        set_modal_busy(container)
         ajax_send(f'cdb/copy-to-library/{target_library_id}/{current_library_id()}',
                   data, handle_result.bind(None, move, close_func))
 

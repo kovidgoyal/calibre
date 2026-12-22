@@ -12,7 +12,7 @@ from book_list.top_bar import add_button, create_top_bar
 from book_list.ui import set_panel_handler
 from book_list.views import DEFAULT_MODE, get_view_mode, setup_view_mode, populate_book_list_toolbar
 from dom import clear, ensure_id
-from modals import create_custom_dialog, error_dialog
+from modals import create_custom_dialog, error_dialog, set_modal_busy
 from utils import conditional_timeout, safe_set_inner_html
 from widgets import create_button, enable_escape_key, create_pager_widget, create_search_widget
 
@@ -149,6 +149,7 @@ def confirm_delete_all():
 
 
 def delete_all(msg_parent, close_modal):
+    set_modal_busy(msg_parent)
     db = get_db()
     books = list(book_list_data.all_books)
 
