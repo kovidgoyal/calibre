@@ -266,7 +266,7 @@ def show_import_virtual_libraries_dialog(library_id, on_save):
                 create_button(_('Import'), 'plus', do_import, highlight=True),
             ),
         ))
-    )
+    , close_on_backdrop_click = False)
 
 
 def show_saved_virtual_library_dialog(
@@ -344,4 +344,4 @@ def show_saved_virtual_library_dialog(
         setTimeout(def ():
             name_input.focus()
         , 10)
-    )
+    , close_on_backdrop_click = False)

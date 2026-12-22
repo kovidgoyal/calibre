@@ -5,7 +5,9 @@ from __python__ import hash_literals
 from elementmaker import E
 
 from dom import make_link_a_button
-from modals import close_all_modals, create_modal_container, error_dialog, progress_dialog, question_dialog
+from modals import (
+    close_all_modals, create_custom_dialog, create_modal_container, error_dialog, is_modal_visible, progress_dialog, question_dialog
+)
 from testing import assert_equal, assert_false, assert_true, test
 from widgets import create_button
 
@@ -103,3 +105,43 @@ def tab_stays_in_dialogs_and_enter_activates_the_focused_button():
     finally:
         close_all_modals()
         outside.remove()
+
+
+def click(pressed, released):
+    pressed.dispatchEvent(new window.PointerEvent('pointerdown', {'bubbles': True, 'cancelable': True}))
+    released.dispatchEvent(new window.MouseEvent('click', {'bubbles': True, 'cancelable': True}))
+
+
+@test
+def clicking_the_backdrop_closes_dialogs():
+    mc = create_modal_container()
+    backdrop, dialog = mc.container, mc.dialog
+    answers = []
+    try:
+        # A click on the backdrop is the same as the close button: No
+        question_dialog('Delete book', 'Really delete?', def (yes): answers.push(yes);)
+        click(dialog, dialog)
+        assert_true(is_modal_visible())
+        # A press that starts in the dialog, such as selecting text, and is
+        # released over the backdrop does not close it
+        click(dialog.firstChild, backdrop)
+        assert_true(is_modal_visible())
+        click(backdrop, backdrop)
+        assert_false(is_modal_visible())
+        assert_equal(answers, [False])
+
+        # Dialogs where a stray click would lose input can opt out
+        create_custom_dialog('Change password', def (parent, close_modal): pass;, close_on_backdrop_click=False)
+        click(backdrop, backdrop)
+        assert_true(is_modal_visible())
+        close_all_modals()
+
+        # Clicking outside a progress dialog does not abort it
+        aborted = []
+        pd = progress_dialog('Uploading', def (): aborted.push(True);)
+        click(backdrop, backdrop)
+        assert_true(is_modal_visible())
+        assert_equal(aborted, [])
+        pd.close()
+    finally:
+        close_all_modals()

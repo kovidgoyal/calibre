@@ -188,7 +188,7 @@ def insert_image(editor):
                   create_button(_('OK'), action=action.bind(None, True), highlight=True),
             ),
         ))
-    create_custom_dialog(_('Insert image'), dialog, on_close=on_close)
+    create_custom_dialog(_('Insert image'), dialog, on_close=on_close, close_on_backdrop_click=False)
 
 
 def insert_link(title, msg, proceed):
@@ -210,7 +210,7 @@ def insert_link(title, msg, proceed):
                   create_button(_('OK'), action=action.bind(None, True), highlight=True),
             ),
         ))
-    )
+    , close_on_backdrop_click = False)
 
 
 def insert_link_or_image(editor_id, is_image, ok, url, title):
@@ -240,7 +240,7 @@ def set_color(title, msg, proceed):
                   create_button(_('OK'), action=action.bind(None, True), highlight=True),
             ),
         ))
-    )
+    , close_on_backdrop_click = False)
 
 
 def change_color(editor_id, which, ok, color):
