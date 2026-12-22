@@ -206,7 +206,6 @@ class ModalContainer:
         self.modals = []
         self.current_modal = None
         self.previously_focused = None
-        self.hide = self.close_current_modal.bind(self)
 
     @property
     def modal_container(self):
@@ -294,9 +293,17 @@ class ModalContainer:
             self.current_modal = self.modals.shift()
             c = self.modal_container
             try:
-                self.current_modal.create_func(c.firstChild.firstChild, self.hide)
+                # Give each modal its own content area and a close function
+                # bound to it, so that callbacks that run after it is gone,
+                # such as the completion of a server request, cannot clear
+                # or close whatever modal is showing by then
+                m = self.current_modal
+                content = E.div(data_modal_id=m.id + '')
+                c.firstChild.firstChild.appendChild(content)
+                m.create_func(content, self.close_modal.bind(self, m.id))
             except:
                 self.current_modal = None
+                clear(c.firstChild.firstChild)
                 raise
             self.label_dialog()
             if c.style.display is 'none':
@@ -320,6 +327,11 @@ class ModalContainer:
         # from somewhere the modal's actions may have deliberately moved it
         if prev and prev.isConnected and (not active or active is document.body or self.modal_container.contains(active)):
             prev.focus()
+
+    def close_modal(self, modal_id, event):
+        # Close the specified modal, if it is showing, as its close button would
+        if self.current_modal is not None and self.current_modal.id is modal_id:
+            self.close_current_modal(event)
 
     def close_current_modal(self, event):
         if self.current_modal is not None:

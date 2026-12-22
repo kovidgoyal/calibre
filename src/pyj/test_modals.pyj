@@ -4,7 +4,7 @@ from __python__ import hash_literals
 
 from elementmaker import E
 
-from dom import make_link_a_button
+from dom import clear, make_link_a_button
 from modals import (
     close_all_modals, create_custom_dialog, create_modal_container, error_dialog, is_modal_visible, progress_dialog, question_dialog
 )
@@ -158,5 +158,26 @@ def clicking_the_backdrop_closes_dialogs():
         assert_true(is_modal_visible())
         assert_equal(aborted, [])
         pd.close()
+    finally:
+        close_all_modals()
+
+
+@test
+def stale_callbacks_do_not_affect_later_dialogs():
+    mc = create_modal_container()
+    first = {}
+    try:
+        # A dialog dismissed while it waits on a request, whose completion
+        # then tries to close it or show an error in it
+        create_custom_dialog('Deleting', def (parent, close_modal):
+            first.parent, first.close_modal = parent, close_modal
+        )
+        click(mc.container, mc.container)
+        assert_false(is_modal_visible())
+        error_dialog('Unrelated', 'Still here')
+        clear(first.parent)
+        first.close_modal()
+        assert_true(is_modal_visible())
+        assert_true('Still here' in mc.dialog.textContent)
     finally:
         close_all_modals()
