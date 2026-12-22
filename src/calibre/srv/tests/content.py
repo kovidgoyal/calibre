@@ -5,12 +5,14 @@ import http.client
 import json
 import os
 import time
+import zipfile
 from compression import zlib
 from io import BytesIO
 from typing import TYPE_CHECKING
 
 from calibre.ebooks.metadata.epub import get_metadata
 from calibre.ebooks.metadata.opf2 import OPF
+from calibre.ptempfile import TemporaryDirectory
 from calibre.srv.tests.base import LibraryBaseTest
 from calibre.utils.imghdr import identify
 from calibre.utils.resources import get_image_path as I
@@ -314,7 +316,6 @@ class ContentTest(LibraryBaseTest):
         "Test the cache of thumbnails that is kept across server restarts"
         from unittest.mock import patch
 
-        from calibre.ptempfile import TemporaryDirectory
         from calibre.srv import content, thumbnail_cache
         from calibre.srv.content import IMMUTABLE_CACHE_CONTROL
         from calibre.srv.thumbnail_cache import ThumbnailDiskCache
@@ -460,7 +461,17 @@ class ContentTest(LibraryBaseTest):
         from calibre.srv.utils import is_recipe_fmt
         from calibre.utils.serialize import MSGPACK_MIME, msgpack_dumps
 
-        for fmt in ('recipe', 'RECIPE', 'original_recipe', 'downloaded_recipe', 'DOWNLOADED_RECIPE', 'original_downloaded_recipe', '.downloaded_recipe'):
+        bypasses = 'reoriginal_cipe', 'downloaded_reoriginal_cipe', 'x.recipe', 'x.downloaded_recipe', 'rec\u0131pe'
+        for fmt in (
+            'recipe',
+            'RECIPE',
+            'original_recipe',
+            'downloaded_recipe',
+            'DOWNLOADED_RECIPE',
+            'original_downloaded_recipe',
+            '.downloaded_recipe',
+            *bypasses,
+        ):
             self.assertTrue(is_recipe_fmt(fmt), fmt)
         for fmt in ('epub', 'original_epub', 'recipes', 'zip'):
             self.assertFalse(is_recipe_fmt(fmt), fmt)
@@ -476,7 +487,7 @@ class ContentTest(LibraryBaseTest):
                 r = conn.getresponse()
                 return r.status, r.read()
 
-            for fmt in ('recipe', 'original_recipe', 'downloaded_recipe', 'original_downloaded_recipe'):
+            for fmt in ('recipe', 'original_recipe', 'downloaded_recipe', 'original_downloaded_recipe', *bypasses):
                 data = json.dumps({
                     'changes': {'added_formats': [{'ext': fmt, 'data_url': 'data:application/octet-stream;base64,' + as_base64_bytes(b'x').decode()}]},
                     'loaded_book_ids': [1],
@@ -501,6 +512,11 @@ class ContentTest(LibraryBaseTest):
             data = json.dumps({'input_fmt': 'downloaded_recipe', 'output_fmt': 'epub', 'options': {}}).encode('utf-8')
             status, _ = request('/conversion/start/1', data)
             self.ae(status, http.client.FORBIDDEN)
+            for fmt in bypasses:
+                db.add_format(1, fmt, BytesIO(b'x'), run_hooks=False)
+                data = json.dumps({'input_fmt': fmt, 'output_fmt': 'epub', 'options': {}}).encode('utf-8')
+                status, _ = request('/conversion/start/1', data)
+                self.ae(status, http.client.FORBIDDEN, fmt)
             for path in ('/conversion/start/1', '/conversion/status/1'):
                 conn.request('GET', path, headers=auth)
                 r = conn.getresponse()
@@ -514,6 +530,47 @@ class ContentTest(LibraryBaseTest):
             r = conn.getresponse()
             r.read()
             self.ae(r.status, http.client.FORBIDDEN)
+
+    # }}}
+
+    def test_recipes_not_run_from_books(self) -> None:  # {{{
+        "Test that recipes are not run when converting or viewing books, no matter how they are disguised"
+        from calibre.ebooks.conversion.archives import unarchive
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.ebooks.oeb.iterator.book import extract_book
+        from calibre.utils.logging import DevNull
+
+        with TemporaryDirectory() as tdir:
+
+            def path(name: str) -> str:
+                return os.path.join(tdir, name)
+
+            def make_zip(name: str, *members: str) -> str:
+                with zipfile.ZipFile(path(name), 'w') as zf:
+                    for member in members:
+                        zf.writestr(member, '<p>test</p>')
+                return path(name)
+
+            def plumber(src: str, allow_recipes: bool) -> Plumber:
+                return Plumber(src, path('out.epub'), DevNull(), allow_recipes=allow_recipes)
+
+            for i, ext in enumerate(('recipe', 'downloaded_recipe', 'RECIPE')):
+                # Recipes in archives are ignored even when recipes are allowed
+                src = make_zip(f'{i}.zip', 'a.' + ext)
+                self.assertRaisesRegex(ValueError, 'Could not find an e-book', plumber, src, True)
+                self.assertRaisesRegex(ValueError, 'Could not find an e-book', extract_book, src, tdir, DevNull())
+                dest = path(f'x{i}')
+                os.mkdir(dest)
+                self.ae(unarchive(make_zip(f'm{i}.zip', 'a.' + ext, 'b.html'), dest), (os.path.join(dest, 'b.html'), 'html'))
+
+                src = path('b.original_' + ext)
+                with open(src, 'wb') as f:
+                    f.write(b'x')
+                self.ae(plumber(src, True).input_fmt, ext.lower())
+                self.assertRaisesRegex(ValueError, 'code execution', plumber, src, False)
+                self.assertRaisesRegex(ValueError, 'code execution', extract_book, src, tdir, DevNull())
+            # Only a leading original_ is removed
+            self.assertRaisesRegex(ValueError, 'No plugin to handle input format', plumber, path('c.reoriginal_cipe'), True)
 
     # }}}
 
@@ -574,7 +631,6 @@ class ContentTest(LibraryBaseTest):
         from unittest.mock import patch
 
         from calibre import CurrentDir
-        from calibre.ptempfile import TemporaryDirectory
         from calibre.srv import books
 
         with (

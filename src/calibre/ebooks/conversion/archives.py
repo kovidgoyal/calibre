@@ -8,6 +8,8 @@ from calibre import extract, filesystem_encoding, walk
 from calibre.utils.localization import _
 
 ARCHIVE_FMTS = ('zip', 'rar', 'oebzip')
+# Formats that contain python code which is executed when they are converted
+RECIPE_FMTS = ('recipe', 'downloaded_recipe')
 
 
 def unarchive(path: str, tdir: str) -> tuple[str, str]:
@@ -19,6 +21,8 @@ def unarchive(path: str, tdir: str) -> tuple[str, str]:
     fmts = set(available_input_formats())
     fmts -= {'htm', 'html', 'xhtm', 'xhtml'}
     fmts -= set(ARCHIVE_FMTS)
+    # Archives are treated as inert containers of e-books, so never run code from them
+    fmts -= set(RECIPE_FMTS)
 
     for ext in fmts:
         for f in files:

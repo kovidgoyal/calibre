@@ -50,7 +50,8 @@ def extract_book(
     from calibre.utils.logging import default_log
 
     log = log or default_log
-    plumber = Plumber(pathtoebook, tdir, log, view_kepub=view_kepub)
+    # Merely viewing or indexing a book must never execute code from it
+    plumber = Plumber(pathtoebook, tdir, log, view_kepub=view_kepub, allow_recipes=False)
     plumber.setup_options()
     if pathtoebook.lower().endswith('.opf'):
         plumber.opts.dont_package = True
@@ -99,7 +100,7 @@ class EbookIterator(BookmarksMixin):
         self.config = DynamicConfig(name='iterator')
         ext = os.path.splitext(pathtoebook)[1].replace('.', '').lower()
         ext = re.sub(r'(x{0,1})htm(l{0,1})', 'html', ext)
-        self.ebook_ext = ext.replace('original_', '')
+        self.ebook_ext = ext.removeprefix('original_')
 
     def search(self, text: str, index: int, backwards: bool = False) -> int | None:
         from calibre.ebooks.oeb.polish.parsing import parse

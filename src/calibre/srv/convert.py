@@ -149,8 +149,17 @@ def convert_book(path_to_ebook: str, opf_path: str, cover_path: str | None, outp
 
     output_path = os.path.abspath('output.' + output_fmt.lower())
     # The metadata can be edited by remote users, so do not allow it to embed
-    # arbitrary local images readable by the server into the jacket
-    plumber = Plumber(path_to_ebook, output_path, log, report_progress=notification, override_input_metadata=True, allow_local_jacket_images=False)
+    # arbitrary local images readable by the server into the jacket. Similarly, the
+    # book files can be uploaded by remote users, so do not allow running recipes.
+    plumber = Plumber(
+        path_to_ebook,
+        output_path,
+        log,
+        report_progress=notification,
+        override_input_metadata=True,
+        allow_local_jacket_images=False,
+        allow_recipes=False,
+    )
     plumber.merge_ui_recommendations(server_recs)
     plumber.merge_ui_recommendations(recs)
     plumber.run()

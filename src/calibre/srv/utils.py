@@ -14,6 +14,7 @@ from urllib.parse import quote as urlquote
 
 from calibre import prints
 from calibre.constants import iswindows
+from calibre.ebooks.conversion.archives import RECIPE_FMTS
 from calibre.srv.errors import HTTPNotFound
 from calibre.utils.localization import get_translator
 from calibre.utils.logging import ThreadSafeLog
@@ -478,8 +479,11 @@ class Accumulator:  # {{{
 def is_recipe_fmt(fmt: str) -> bool:
     # Recipes are python source code, so they must never be accepted from or
     # processed on behalf of remote clients as they allow code execution
-    fmt = fmt.lower().lstrip('.').removeprefix('original_')
-    return fmt in ('recipe', 'downloaded_recipe')
+    # The conversion pipeline uses only the part after the last period as the
+    # format. Formats are stored upper cased, and some non-ASCII characters
+    # become ASCII when upper cased, for example: ı -> I
+    fmt = fmt.upper().lower().rpartition('.')[-1]
+    return fmt.replace('original_', '') in RECIPE_FMTS
 
 
 def get_db(ctx: Context, rd: RequestData, library_id: str | None) -> Cache:
