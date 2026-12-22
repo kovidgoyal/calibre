@@ -2,6 +2,8 @@
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
 import time
+from urllib.error import HTTPError
+from urllib.parse import urlparse
 
 from setup import Command, is_ci
 
@@ -24,11 +26,13 @@ class BrowserDeps(Command):
             try:
                 return func(*a, **kw)
             except Exception as err:
-                # A failed install is wrapped in InstallFailed, so look at the
-                # original error too. A 403 means a rate limit or an
+                # A 403 from the GitHub API means a rate limit or an
                 # authorization failure, neither of which will resolve itself
-                # in the few seconds we would wait
-                if 403 in (getattr(err, 'code', -1), getattr(err.__cause__, 'code', -1)):
+                # in the few seconds we would wait. Downloading release assets
+                # can fail with a transient 403, which is worth retrying.
+                # A failed install is wrapped in InstallFailed, so look at the
+                # original error too
+                if any(isinstance(e, HTTPError) and e.code == 403 and urlparse(e.url).hostname == 'api.github.com' for e in (err, err.__cause__)):
                     raise
                 if attempt >= self.num_attempts - 1:
                     raise

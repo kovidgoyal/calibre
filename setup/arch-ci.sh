@@ -20,5 +20,6 @@ chown -R ci:users $GITHUB_WORKSPACE
 
 UV_TOOL_BIN_DIR=/usr/local/bin uv tool install rapydscript-ng
 
-# There is no arch package for kgcss, the CSS library
-pip install --break-system-packages --no-deps kgcss
+# There are no arch packages for kgcss, the CSS library, and browserforge, used
+# for browser automation. Keep the browserforge version in sync with pyproject.toml
+pip install --break-system-packages --no-deps kgcss browserforge==2.1.0
