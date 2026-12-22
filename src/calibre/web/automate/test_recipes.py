@@ -436,6 +436,49 @@ class TestRecipeFillField(unittest.TestCase):
         self.assertEqual(page.attempts, 1)
 
 
+class TestRecipeTabEviction(unittest.TestCase):
+    """Which tabs are closed to make room for a new one, without a browser."""
+
+    def test_recipes_evict_idle_tabs(self) -> None:
+        class FakePage:
+            def __init__(self, closed: bool = False) -> None:
+                self.closed = closed
+
+            async def close(self) -> None:
+                self.closed = True
+
+        def evict(max_tabs: int, specs: str) -> str:
+            """Each letter of specs is a session, least recently used first:
+            i is idle, b is busy, d has a tab that has already closed and n has
+            no tab. The last session is the one asking for a new tab. Returns
+            which sessions still have a tab afterwards."""
+            state = recipes.State(None, max_tabs)
+            sessions = []
+            for i, spec in enumerate(specs):
+                s = state.sessions[str(i)] = recipes.Session(str(i))
+                if spec != 'n':
+                    s.page = FakePage(closed=spec == 'd')  # type: ignore[assignment]
+                sessions.append(s)
+
+            async def main() -> None:
+                for s, spec in zip(sessions, specs):
+                    if spec == 'b':
+                        await s.lock.acquire()
+                await state.evict_idle_tabs(sessions[-1])
+
+            asyncio.run(main())
+            return ''.join('o' if s.page is not None else '-' for s in sessions)
+
+        # Every idle tab that is over the limit is closed, not every other one
+        self.assertEqual(evict(1, 'iiiin'), '-----')
+        # Room is left for the tab about to be opened, and busy tabs are kept
+        self.assertEqual(evict(3, 'ibiin'), '-o-o-')
+        # A tab that has already closed does not take a working one's slot
+        self.assertEqual(evict(3, 'ibiidn'), '-o-oo-')
+        # If everything else is busy the limit is exceeded rather than waiting
+        self.assertEqual(evict(1, 'bbn'), 'oo-')
+
+
 @unittest.skipIf(installed_camoucat() is None, 'the camoucat browser is not installed')
 class TestRecipeBrowser(unittest.TestCase):
     """Tests that drive the real browser. Skipped unless it is already installed."""
@@ -838,7 +881,15 @@ class TestRecipeCollection(unittest.TestCase):
 
 def find_tests() -> unittest.TestSuite:
     ans = unittest.TestSuite()
-    for cls in (TestRecipeCollection, TestRecipeBotCheck, TestRecipeWarmupUrls, TestRecipeSubmitFormArguments, TestRecipeFillField, TestRecipeBrowser):
+    for cls in (
+        TestRecipeCollection,
+        TestRecipeBotCheck,
+        TestRecipeWarmupUrls,
+        TestRecipeSubmitFormArguments,
+        TestRecipeFillField,
+        TestRecipeTabEviction,
+        TestRecipeBrowser,
+    ):
         ans.addTest(unittest.defaultTestLoader.loadTestsFromTestCase(cls))
     return ans
 
