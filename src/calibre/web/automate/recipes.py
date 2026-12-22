@@ -231,6 +231,9 @@ class State:
             # replaced rather than reused, so it does not take up a slot
             live = [s for s in self.sessions.values() if s.page is not None and not s.page.closed]
             live_count = len(live)
+            if keep not in live:
+                # keep is about to get a new tab, which needs a slot of its own
+                live_count += 1
             for session in live:
                 if live_count <= self.max_tabs:
                     break
