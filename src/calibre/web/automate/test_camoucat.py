@@ -1283,6 +1283,10 @@ class TestCamoucatBrowser(unittest.TestCase):
             self.assertEqual(await page.evaluate('navigator.platform'), config['navigator.platform'])
             self.assertEqual(await page.evaluate('screen.width'), config['screen.width'])
             self.assertEqual(await page.evaluate('window.outerWidth'), 1280)
+            # the window is no taller than the screen, which is randomly chosen
+            height = min(800, config['screen.availHeight'])
+            self.assertEqual(await page.evaluate('window.outerHeight'), height)
+            self.assertLess(await page.evaluate('window.innerHeight'), height)
             self.assertEqual(await page.evaluate('navigator.language'), 'en-US')
             # The whole point of camoucat: the automation must not be visible
             self.assertIs(await page.evaluate('navigator.webdriver'), False)

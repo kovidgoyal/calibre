@@ -605,11 +605,11 @@ def generate_fingerprint(target_os: str, window: tuple[int, int] | None = None) 
         outer_width, outer_height = window
         screen['screenX'] = (screen.get('screenX') or 0) + (screen['width'] - outer_width) // 2
         screen['screenY'] = (screen['height'] - outer_height) // 2
-        if screen.get('innerWidth'):
-            screen['innerWidth'] = max(outer_width - screen['outerWidth'] + screen['innerWidth'], 0)
-        if screen.get('innerHeight'):
-            screen['innerHeight'] = max(outer_height - screen['outerHeight'] + screen['innerHeight'], 0)
         screen['outerWidth'], screen['outerHeight'] = outer_width, outer_height
+        # Camoucat 159 and newer size the window from the inner size, when there
+        # is one, ignoring the outer size. So leave the inner size unset, to be
+        # whatever is left of the window after the browser toolbars.
+        screen['innerWidth'] = screen['innerHeight'] = 0
     return data
 
 
