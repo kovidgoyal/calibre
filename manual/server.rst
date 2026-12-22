@@ -289,6 +289,13 @@ mode.
 Alternately, you can open a book and keep the browser tab open. As long as the
 tab stays open you can continue reading the book, even when offline.
 
+.. note::
+    Books you open are stored in your browser, so anyone using the same browser
+    profile can read them without logging in, even if the server requires a
+    username and password. On shared computers, use a private browsing window,
+    or delete the stored books when you are done, by clicking
+    :guilabel:`Browse all downloaded books` on the home page.
+
 Managing user accounts from the command-line only
 -----------------------------------------------------
 
