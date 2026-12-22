@@ -45,7 +45,7 @@ def matcher(rule: Rule, separator: str = ',') -> Matcher:
 
     if mt == 'not_one_of':
         if separator:
-            tags = {icu_lower(n(x.strip())) for x in rule['query'].split(',')}
+            tags = {icu_lower(n(x.strip())) for x in rule['query'].split(separator)}
             return lambda x: x not in tags
         return icu_lower(n(rule['query'].strip())).__ne__
 
@@ -96,7 +96,7 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                     if separator and separator in tag:
                         replacement_tags: list[str] = []
                         self_added = False
-                        for rtag in (x.strip() for x in tag.split(',')):
+                        for rtag in (x.strip() for x in tag.split(separator)):
                             if icu_lower(rtag) == ltag:
                                 if not self_added:
                                     ans.append(rtag)
@@ -211,6 +211,8 @@ def find_tests() -> unittest.TestSuite:
                 run(split_remove, '/'.join(t), ','.join(x for x in t if x != 'obsolete'))
             run(rule('replace', '(.+)', r'\g<1>x', 'matches'), 'a', 'a' + 'x' * 20)
             run(rule('upper', 'a, b, c'), 'a, b, c', 'A, B, C', sep='')
+            run(rule('remove', 'a;b', match_type='not_one_of'), 'a;b;c', 'a;b', sep=';')
+            run(rule('replace', 'a', 'b; c'), 'a;d', 'b;c;d', sep=';')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestTagMapper)
 
