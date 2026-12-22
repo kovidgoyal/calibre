@@ -216,8 +216,12 @@ class FB2MLizer:
         output = self.clean_text('\n'.join(output))
 
         if self.link_targets or self.opts.pretty_print:
-            # The images are larger than the default limit for text
-            root = etree.fromstring(output, parser=etree.XMLParser(huge_tree=True, recover=True, no_network=True, resolve_entities=False))
+            # The images are larger than the default limit for text. Parse bytes, not a string, as for safe_xml_fromstring(),
+            # since libxml2 fails with an internal error on long strings that contain characters outside the BMP, such as emoji
+            root = etree.fromstring(
+                output.encode('utf-8'),
+                parser=etree.XMLParser(huge_tree=True, recover=True, no_network=True, resolve_entities=False, encoding='utf-8'),
+            )
             if self.link_targets:
                 self.resolve_links(root)
             output = etree.tostring(root, encoding='unicode', pretty_print=bool(self.opts.pretty_print))
@@ -1098,6 +1102,17 @@ def find_tests() -> unittest.TestSuite:
             (p,) = root.xpath('//*[local-name()="p" and starts-with(., "See")]')
             self.assertIn('missing bold and ext.', ' '.join(''.join(p.itertext()).split()))
             self.assertFalse(list(root.iter(etree.ProcessingInstruction)))
+
+        def test_internal_links_with_long_text_and_emoji(self) -> None:
+            text = 'one two three four five six seven eight nine ten ' * 400
+            files = {'a.html': f'<body><p>See <a href="#h">the heading</a> \U0001f600 {text}</p><h2 id="h">Heading</h2><p>\U0001f600 end</p></body>'}
+            root = convert(files, {})
+            (a,) = root.iter('{*}a')
+            (target,) = root.xpath(f'//*[@id="{a.get("{http://www.w3.org/1999/xlink}href")[1:]}"]')
+            self.assertEqual(''.join(target.itertext()).strip(), 'Heading')
+            body = ''.join(root.xpath('//*[local-name()="body"]')[0].itertext())
+            self.assertEqual(body.count('\U0001f600'), 2)
+            self.assertIn('ten one two', body)
 
         def test_internal_links_with_sections(self) -> None:
             files = {
