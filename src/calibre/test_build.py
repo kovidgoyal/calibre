@@ -536,6 +536,21 @@ class BuildTest(unittest.TestCase):
 
         del readline
 
+    def test_browserforge(self) -> None:
+        from browserforge import Dataset
+
+        from calibre.web.automate.download_deps import BROWSERFORGE2_DATA_FILES, packaged_browserforge_data_dir
+
+        # browserforge 2 bundles its data files, which are not python modules
+        # and so are easily missed when freezing
+        data_dir = packaged_browserforge_data_dir()
+        for name in BROWSERFORGE2_DATA_FILES:
+            self.assertTrue(os.path.isfile(os.path.join(data_dir, name)), f'The browserforge data file {name} is missing from {data_dir}')
+        self.assertEqual({x for x in os.listdir(data_dir) if x.endswith('.json.gz')}, {'fingerprint.json.gz', 'headers.json.gz'})
+        dataset = Dataset.load()
+        self.assertEqual(os.path.normcase(str(dataset.directory)), os.path.normcase(data_dir))
+        self.assertTrue(dataset.tag)
+
     def test_html2text(self) -> None:
         import html2text
 

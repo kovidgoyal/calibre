@@ -813,7 +813,7 @@ class TestDownloadDeps(unittest.TestCase):
         original_patched = dd._patched_data_dir
         try:
             dd._patched_data_dir = ''
-            dd.patch_browserforge_data_files(data_dir)
+            dd.patch_browserforge1_data_files(data_dir)
             for getter, name in dd.BROWSERFORGE_DATA_FILES.items():
                 self.assertEqual(str(getattr(datapoints, getter)()), os.path.join(data_dir, name))
             self.assertEqual(str(headers.get_input_network()), os.path.join(data_dir, 'input-network-definition.zip'))
@@ -828,6 +828,74 @@ class TestDownloadDeps(unittest.TestCase):
                     sys.modules.pop(name, None)
                 else:
                     sys.modules[name] = mod
+
+    def test_download_deps_latest_pypi_wheel_in_series(self) -> None:
+        def files(version: str, yanked: bool = False) -> list[dict[str, Any]]:
+            return [
+                {'packagetype': 'sdist', 'url': f'sdist-{version}'},
+                {'packagetype': 'bdist_wheel', 'url': f'wheel-{version}', 'yanked': yanked, 'digests': {'sha256': 'x'}},
+            ]
+
+        releases = {v: files(v) for v in ('1.2.4', '2.0.0', '2.0.1', '2.0.10', '2.1.0', '20.0.1')}
+        releases['2.0.11'] = files('2.0.11', yanked=True)
+        releases['2.0.12rc1'] = files('2.0.12rc1')
+        releases['2.0.13'] = files('2.0.13')[:1]  # no wheel
+        data = {'info': {'version': '2.1.0'}, 'urls': releases['2.1.0'], 'releases': releases}
+        with unittest.mock.patch.object(dd, 'download_json', return_value=data):
+            self.assertEqual(dd.latest_pypi_wheel('browserforge'), dd.Release('2.1.0', 'wheel-2.1.0', 'x'))
+            self.assertEqual(dd.latest_pypi_wheel('browserforge', series='2.0'), dd.Release('2.0.10', 'wheel-2.0.10', 'x'))
+            self.assertEqual(dd.latest_pypi_wheel('browserforge', series='2').version, '2.1.0')
+            self.assertRaises(ValueError, dd.latest_pypi_wheel, 'browserforge', series='3.0')
+
+    def test_download_deps_browserforge2(self) -> None:
+        try:
+            import browserforge
+            from browserforge.core import generator
+            from browserforge.fingerprints import FingerprintGenerator
+        except ImportError:
+            self.skipTest('browserforge 2 is not installed')
+        packaged = os.path.join(os.path.dirname(os.path.abspath(browserforge.__file__)), 'data')
+        if not os.path.isdir(packaged):
+            self.skipTest('browserforge has no bundled data files')
+        self.assertRegex(dd.installed_browserforge_series(), r'^\d+\.\d+$')
+        installer = dd.BrowserforgeData(bundled=True)
+        self.assertNotEqual(installer.dir_name, dd.BrowserforgeData(bundled=False).dir_name)
+        wheel = os.path.join(self.tdir, 'browserforge.whl')
+        with zipfile.ZipFile(wheel, 'w') as zf:
+            zf.writestr('browserforge/__init__.py', '')
+            zf.writestr('browserforge/data/unwanted.txt', '')
+            for name in dd.BROWSERFORGE2_DATA_FILES:
+                zf.write(os.path.join(packaged, name), 'browserforge/data/' + name)
+        data_dir = os.path.join(self.tdir, 'bf2-data')
+        os.mkdir(data_dir)
+        self.assertFalse(installer.is_complete(data_dir))
+        installer.unpack(wheel, data_dir)
+        self.assertTrue(installer.is_complete(data_dir))
+        self.assertEqual(sorted(os.listdir(data_dir)), sorted(dd.BROWSERFORGE2_DATA_FILES))
+        tag = dd.browserforge2_data_tag(data_dir)
+        self.assertNotEqual(tag, '0')
+        self.assertEqual(tag, dd.browserforge2_data_tag(packaged))
+        self.assertEqual(dd.browserforge2_data_tag(self.tdir), '0')
+
+        original = generator._SHARED
+        try:
+            dd.patch_browserforge2_data_files(data_dir)
+            self.assertEqual(str(generator._SHARED.dataset.directory), data_dir)
+            fp = FingerprintGenerator(browser='firefox', os=('linux',)).generate()
+            self.assertIn('Firefox', fp.navigator.userAgent)
+            # Data files in a format this browserforge cannot read are rejected
+            # without changing the data files in use
+            patched = generator._SHARED
+            with open(os.path.join(data_dir, 'manifest.json'), 'r+') as f:
+                manifest = json.load(f)
+                manifest['format'] = 1000
+                f.seek(0), f.truncate()
+                json.dump(manifest, f)
+            with self.assertRaises(browserforge.DataError):
+                dd.patch_browserforge2_data_files(data_dir)
+            self.assertIs(generator._SHARED, patched)
+        finally:
+            generator._SHARED = original
 
 
 def find_tests() -> unittest.TestSuite:

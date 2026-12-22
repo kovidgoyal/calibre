@@ -258,7 +258,7 @@ def clear_caches() -> int:
     # means reading, and so creating, the cache folder being cleared here,
     # possibly by the uninstaller. Only where things are installed is needed,
     # which the live version cannot usefully change.
-    from calibre.web.automate.download_deps import browserforge_installer, camoucat_installer, system_camoucat
+    from calibre.web.automate.download_deps import BrowserforgeData, camoucat_installer, system_camoucat
 
     failures: list[str] = []
 
@@ -295,7 +295,9 @@ def clear_caches() -> int:
             return True
         return sc is not None and (is_inside(sc.binary, idir) or is_inside(sc.resource_dir, idir))
 
-    for installer, desc in ((camoucat_installer, 'Camoucat browser'), (browserforge_installer, 'browserforge data')):
+    # The data files for browserforge 1 and 2 are installed in different places
+    browserforge_installers = (BrowserforgeData(bundled=False), BrowserforgeData(bundled=True))
+    for installer, desc in ((camoucat_installer, 'Camoucat browser'),) + tuple((x, 'browserforge data') for x in browserforge_installers):
         idir = installer.install_dir
         if installer is camoucat_installer and contains_system_camoucat(idir):
             print(f'Not deleting {idir} as it may contain the system Camoucat browser')

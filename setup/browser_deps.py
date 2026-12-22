@@ -45,5 +45,5 @@ class BrowserDeps(Command):
 
         self.num_attempts = max(1, opts.num_attempts)
         self.info('Camoucat browser:', self.download(camoucat_installer, camoucat_binary, allow_prerelease=opts.allow_prerelease))
-        # browserforge_data() falls back to the data files bundled with apify_fingerprint_datapoints, so retrying it is pointless
+        # browserforge_data() falls back to the data files bundled with browserforge, so retrying it is pointless
         self.info('browserforge data:', browserforge_data(patch_browserforge=False))

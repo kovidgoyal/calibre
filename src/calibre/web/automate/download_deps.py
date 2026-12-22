@@ -27,7 +27,7 @@ through the live version of it, see :func:`live_module`.
 """
 
 # These two are read by calibre.live, see live_module()
-module_version = 2
+module_version = 3
 minimum_calibre_version = (9, 20, 0)
 
 import errno
@@ -122,6 +122,10 @@ BROWSERFORGE_DATA_FILES = {
     'get_input_network': 'input-network-definition.zip',
     'get_fingerprint_network': 'fingerprint-network-definition.zip',
 }
+# browserforge 2 and newer bundle their data files, in a different format, in the
+# browserforge package itself, so the data files are taken from that package's wheel
+BROWSERFORGE_PACKAGE = 'browserforge'
+BROWSERFORGE2_DATA_FILES = ('fingerprint.json.gz', 'headers.json.gz', 'headers-order.json', 'manifest.json')
 
 
 def debug(*a: object) -> None:
@@ -216,14 +220,27 @@ def make_executable(path: str) -> None:
 # }}}
 
 
-def latest_pypi_wheel(package: str, timeout: float = NETWORK_TIMEOUT) -> Release:
-    """The wheel of the latest release of package on PyPI."""
-    data = download_json(f'https://pypi.org/pypi/{package}/json', timeout=timeout)
-    version = data['info']['version']
-    for f in data.get('urls', ()):
+def wheel_in(version: str, files: list[dict[str, Any]]) -> Release | None:
+    for f in files:
         if f.get('packagetype') == 'bdist_wheel' and not f.get('yanked'):
             return Release(version, f['url'], (f.get('digests') or {}).get('sha256', ''))
-    raise ValueError(f'No wheel found for {package} {version} on PyPI')
+    return None
+
+
+def latest_pypi_wheel(package: str, timeout: float = NETWORK_TIMEOUT, series: str = '') -> Release:
+    """The wheel of the latest release of package on PyPI. If series is specified,
+    for example 2.0, the latest non pre-release in that series is used instead."""
+    data = download_json(f'https://pypi.org/pypi/{package}/json', timeout=timeout)
+    if not series:
+        version = data['info']['version']
+        if (ans := wheel_in(version, data.get('urls', ()))) is not None:
+            return ans
+        raise ValueError(f'No wheel found for {package} {version} on PyPI')
+    candidates = [v for v in (data.get('releases') or {}) if re.fullmatch(r'\d+(\.\d+)*', v) and (v == series or v.startswith(series + '.'))]
+    for version in sorted(candidates, key=version_sort_key, reverse=True):
+        if (ans := wheel_in(version, data['releases'][version])) is not None:
+            return ans
+    raise ValueError(f'No wheel found for {package} {series}.x on PyPI')
 
 
 # Version numbers {{{
@@ -1138,19 +1155,58 @@ system_camoufox_version = system_camoucat_version
 # browserforge data {{{
 
 
+def browserforge_bundles_data() -> bool:
+    """True if the installed browserforge is version 2 or newer, which bundles its
+    data files rather than getting them from apify_fingerprint_datapoints. Older
+    calibre builds bundle browserforge 1, which this live module must continue to support."""
+    try:
+        import browserforge
+    except ImportError:
+        return True
+    # browserforge 1 is a namespace package, with no __init__.py
+    return hasattr(browserforge, 'Dataset')
+
+
+def installed_browserforge_series() -> str:
+    """The major and minor version of the installed browserforge 2 or newer, for
+    example, 2.0 or the empty string if not known."""
+    try:
+        import browserforge
+    except ImportError:
+        return ''
+    version = getattr(browserforge, '__version__', '')
+    if not isinstance(version, str) or not (m := re.match(r'(\d+\.\d+)(?:\.|$)', version)):
+        return ''
+    return m.group(1)
+
+
 class BrowserforgeData(Installer):
     display_name = 'the browserforge data files'
 
-    def __init__(self) -> None:
-        super().__init__('browserforge')
+    def __init__(self, bundled: bool | None = None) -> None:
+        # Whether the data files are the ones for browserforge 2 and newer
+        self.bundled = browserforge_bundles_data() if bundled is None else bundled
+        # The two kinds of data files are not interchangeable, so keep them
+        # separate, as both kinds of browserforge could be in use at once by
+        # different calibre installs
+        super().__init__('browserforge', 'browserforge2' if self.bundled else 'browserforge')
+
+    @property
+    def data_files(self) -> tuple[str, ...]:
+        return BROWSERFORGE2_DATA_FILES if self.bundled else tuple(BROWSERFORGE_DATA_FILES.values())
 
     def latest_release(self, **kw: Any) -> Release:  # ruff: ignore[any-type]
-        # The data files are distributed as the apify_fingerprint_datapoints package
-        return latest_pypi_wheel(BROWSERFORGE_DATA_PACKAGE.replace('_', '-'))
+        if not self.bundled:
+            # The data files are distributed as the apify_fingerprint_datapoints package
+            return latest_pypi_wheel(BROWSERFORGE_DATA_PACKAGE.replace('_', '-'))
+        # The format of the data files changes between minor releases of
+        # browserforge, for example, 2.1 cannot be read by 2.0, so stick to the
+        # series of the installed browserforge
+        return latest_pypi_wheel(BROWSERFORGE_PACKAGE, series=installed_browserforge_series())
 
     def unpack(self, downloaded_file: str, dest: str) -> None:
-        prefix = BROWSERFORGE_DATA_PACKAGE + '/data/'
-        wanted = frozenset(BROWSERFORGE_DATA_FILES.values())
+        prefix = (BROWSERFORGE_PACKAGE if self.bundled else BROWSERFORGE_DATA_PACKAGE) + '/data/'
+        wanted = frozenset(self.data_files)
         with zipfile.ZipFile(downloaded_file) as zf:
             for info in zf.infolist():
                 if info.is_dir() or not info.filename.startswith(prefix):
@@ -1164,7 +1220,7 @@ class BrowserforgeData(Installer):
         return version_dir
 
     def is_complete(self, version_dir: str) -> bool:
-        return all(os.path.exists(os.path.join(version_dir, x)) for x in BROWSERFORGE_DATA_FILES.values())
+        return all(os.path.exists(os.path.join(version_dir, x)) for x in self.data_files)
 
 
 browserforge_installer = BrowserforgeData()
@@ -1175,7 +1231,20 @@ _patched_data_dir = ''
 _browserforge_data_locks: dict[str, VersionLock] = {}
 
 
+def browserforge2_data_tag(data_dir: str) -> str:
+    """The tag (release date as YYYY.MM.DD) of the browserforge 2 data files in
+    data_dir or '0' if it cannot be read."""
+    try:
+        with open(os.path.join(data_dir, 'manifest.json'), 'rb') as f:
+            tag = json.loads(f.read()).get('tag')
+    except OSError, ValueError, AttributeError:
+        return '0'
+    return tag if isinstance(tag, str) and tag else '0'
+
+
 def packaged_browserforge_data_version() -> str:
+    if browserforge_installer.bundled:
+        return browserforge2_data_tag(packaged_browserforge_data_dir())
     from importlib.metadata import PackageNotFoundError, version
 
     try:
@@ -1185,7 +1254,11 @@ def packaged_browserforge_data_version() -> str:
 
 
 def packaged_browserforge_data_dir() -> str:
-    import apify_fingerprint_datapoints
+    if browserforge_installer.bundled:
+        import browserforge
+
+        return os.path.join(os.path.dirname(os.path.abspath(browserforge.__file__)), 'data')
+    import apify_fingerprint_datapoints  # ty: ignore[import-not-found]
 
     return os.path.dirname(os.path.abspath(apify_fingerprint_datapoints.get_fingerprint_network()))
 
@@ -1197,45 +1270,71 @@ def constant_path(path: Path) -> Callable[[], Path]:
     return getter
 
 
-def patch_browserforge_data_files(data_dir: str) -> None:
-    """Make browserforge use the data files in data_dir instead of the ones from
+def patch_browserforge1_data_files(data_dir: str) -> None:
+    """Make browserforge 1 use the data files in data_dir instead of the ones from
     the apify_fingerprint_datapoints package.
 
     Does nothing if that package is not installed, since then there is nothing
     to patch.
     """
+    try:
+        import apify_fingerprint_datapoints  # ty: ignore[import-not-found]
+    except ImportError:
+        debug(f'Not patching the browserforge data files as the {BROWSERFORGE_DATA_PACKAGE} package is not installed')
+        return
+    paths = {getter: Path(os.path.join(data_dir, name)) for getter, name in BROWSERFORGE_DATA_FILES.items()}
+    for getter, path in paths.items():
+        setattr(apify_fingerprint_datapoints, getter, constant_path(path))
+    # browserforge imports these functions by value and uses them to build
+    # its Bayesian networks as class attributes at import time, so patch any
+    # already imported browserforge modules as well.
+    headers = sys.modules.get('browserforge.headers.generator')
+    fingerprints = sys.modules.get('browserforge.fingerprints.generator')
+    if headers is not None or fingerprints is not None:
+        from browserforge.bayesian_network import BayesianNetwork
+
+        if headers is not None:
+            for getter in ('get_browser_helper_file', 'get_header_network', 'get_headers_order', 'get_input_network'):
+                setattr(headers, getter, getattr(apify_fingerprint_datapoints, getter))
+            header_generator = headers.HeaderGenerator
+            header_generator.input_generator_network = BayesianNetwork(paths['get_input_network'])
+            header_generator.header_generator_network = BayesianNetwork(paths['get_header_network'])
+        if fingerprints is not None:
+            setattr(fingerprints, 'get_fingerprint_network', apify_fingerprint_datapoints.get_fingerprint_network)
+            fingerprint_generator = fingerprints.FingerprintGenerator
+            fingerprint_generator.fingerprint_generator_network = BayesianNetwork(paths['get_fingerprint_network'])
+
+
+def patch_browserforge2_data_files(data_dir: str) -> None:
+    """Make the FingerprintGenerator and HeaderGenerator classes of browserforge 2
+    use the data files in data_dir instead of the ones bundled with it."""
+    from browserforge import Dataset, Generator
+    from browserforge.core import generator
+
+    # Load the data now so that data files this browserforge cannot read, such
+    # as ones in a newer format, raise an error here rather than when used
+    gen = Generator(Dataset.load(data_dir))
+    # These classes draw from a generator shared between them, created on first
+    # use, there is no public API to choose the data files it uses other than
+    # the BROWSERFORGE_DATA environment variable, which is inherited by child
+    # processes and only read on first use
+    if not hasattr(generator, '_SHARED') or not hasattr(generator, '_SHARED_LOCK'):
+        raise RuntimeError('This version of browserforge does not have a shared generator to patch')
+    with generator._SHARED_LOCK:
+        generator._SHARED = gen
+
+
+def patch_browserforge_data_files(data_dir: str) -> None:
+    """Make browserforge use the data files in data_dir instead of the ones it
+    would use by default."""
     global _patched_data_dir
     with _patch_lock:
         if _patched_data_dir == data_dir:
             return
-        try:
-            import apify_fingerprint_datapoints
-        except ImportError:
-            debug(f'Not patching the browserforge data files as the {BROWSERFORGE_DATA_PACKAGE} package is not installed')
-            # Nothing more can be done for this data_dir, so dont warn about it again
-            _patched_data_dir = data_dir
-            return
-        paths = {getter: Path(os.path.join(data_dir, name)) for getter, name in BROWSERFORGE_DATA_FILES.items()}
-        for getter, path in paths.items():
-            setattr(apify_fingerprint_datapoints, getter, constant_path(path))
-        # browserforge imports these functions by value and uses them to build
-        # its Bayesian networks as class attributes at import time, so patch any
-        # already imported browserforge modules as well.
-        headers = sys.modules.get('browserforge.headers.generator')
-        fingerprints = sys.modules.get('browserforge.fingerprints.generator')
-        if headers is not None or fingerprints is not None:
-            from browserforge.bayesian_network import BayesianNetwork
-
-            if headers is not None:
-                for getter in ('get_browser_helper_file', 'get_header_network', 'get_headers_order', 'get_input_network'):
-                    setattr(headers, getter, getattr(apify_fingerprint_datapoints, getter))
-                header_generator = headers.HeaderGenerator
-                header_generator.input_generator_network = BayesianNetwork(paths['get_input_network'])
-                header_generator.header_generator_network = BayesianNetwork(paths['get_header_network'])
-            if fingerprints is not None:
-                setattr(fingerprints, 'get_fingerprint_network', apify_fingerprint_datapoints.get_fingerprint_network)
-                fingerprint_generator = fingerprints.FingerprintGenerator
-                fingerprint_generator.fingerprint_generator_network = BayesianNetwork(paths['get_fingerprint_network'])
+        if browserforge_installer.bundled:
+            patch_browserforge2_data_files(data_dir)
+        else:
+            patch_browserforge1_data_files(data_dir)
         _patched_data_dir = data_dir
 
 
@@ -1244,22 +1343,23 @@ def browserforge_data(patch_browserforge: bool = True) -> str:
     downloading them if needed.
 
     If patch_browserforge is True and the downloaded data files are newer than the
-    ones bundled with the apify_fingerprint_datapoints package, browserforge is
-    made to use the downloaded ones. To be effective this must be done before
-    browserforge is imported, however, already imported browserforge modules are
-    patched as well, on a best effort basis.
+    ones bundled with browserforge (or with the apify_fingerprint_datapoints package
+    for browserforge 1), browserforge is made to use the downloaded ones. For
+    browserforge 1 this should be done before browserforge is imported, however,
+    already imported browserforge modules are patched as well, on a best effort basis.
     """
     try:
         install, lock = browserforge_installer.use()
     except Exception:
-        # The data files bundled with apify_fingerprint_datapoints are a
-        # perfectly usable fallback
+        # The data files bundled with browserforge (or
+        # apify_fingerprint_datapoints) are a perfectly usable fallback
         debug('Failed to download the browserforge data files with error:')
         traceback.print_exc()
         return packaged_browserforge_data_dir()
     if _browserforge_data_locks.setdefault(install.version, lock) is not lock:
         lock.release()
-    if patch_browserforge and is_newer(install.version, packaged_browserforge_data_version()):
+    downloaded_version = browserforge2_data_tag(install.path) if browserforge_installer.bundled else install.version
+    if patch_browserforge and is_newer(downloaded_version, packaged_browserforge_data_version()):
         try:
             patch_browserforge_data_files(install.path)
         except Exception:

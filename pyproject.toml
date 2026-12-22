@@ -58,9 +58,7 @@ dependencies = [
     "tzlocal == 5.4.5",
 	"pystache == 0.6.8",
 
-    "apify_fingerprint_datapoints == 0.16.0",  # needed for browserforge
-	"click == 8.5.1",  # needed for browserforge
-	"browserforge == 1.2.4",  # needed for camoucat
+	"browserforge == 2.1.0",  # needed for camoucat
 ]
 
 [project.urls]
