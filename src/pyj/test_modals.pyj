@@ -135,6 +135,12 @@ def clicking_the_backdrop_closes_dialogs():
         # Nor does one that starts over the backdrop and is released in it
         click(backdrop, dialog.firstChild)
         assert_true(is_modal_visible())
+        # A press the browser cancels is forgotten, so a later click with no
+        # press of its own does not close the dialog
+        for name in ('pointerdown', 'pointerup', 'pointercancel'):
+            backdrop.dispatchEvent(new window.PointerEvent(name, {'bubbles': True}))
+        backdrop.dispatchEvent(new window.MouseEvent('click', {'bubbles': True, 'cancelable': True}))
+        assert_true(is_modal_visible())
         click(backdrop, backdrop)
         assert_false(is_modal_visible())
         assert_equal(answers, [False])

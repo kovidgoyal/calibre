@@ -158,6 +158,11 @@ class ModalContainer:
         div.addEventListener('pointerup', def (ev):
             self.pointer_up_on_backdrop = ev.target is div
         )
+        div.addEventListener('pointercancel', def (ev):
+            # A press the browser took over, for scrolling for instance, does
+            # not produce a click, so do not let it linger
+            self.pointer_down_on_backdrop = self.pointer_up_on_backdrop = False
+        )
         div.addEventListener('click', self.on_backdrop_click.bind(self))
         self.container = div
         document.body.appendChild(div)
