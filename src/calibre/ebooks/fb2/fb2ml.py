@@ -18,7 +18,7 @@ from calibre.constants import __appname__, __version__
 from calibre.ebooks.oeb.base import urlnormalize
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.localization import lang_as_iso639_1
-from calibre.utils.xml_parse import safe_xml_fromstring
+from calibre.utils.xml_parse import prepare_for_parsing, safe_xml_fromstring
 from polyglot.binary import as_base64_unicode
 
 if TYPE_CHECKING:
@@ -216,12 +216,11 @@ class FB2MLizer:
         output = self.clean_text('\n'.join(output))
 
         if self.link_targets or self.opts.pretty_print:
-            # The images are larger than the default limit for text. Parse bytes, not a string, as for safe_xml_fromstring(),
-            # since libxml2 fails with an internal error on long strings that contain characters outside the BMP, such as emoji
-            root = etree.fromstring(
-                output.encode('utf-8'),
-                parser=etree.XMLParser(huge_tree=True, recover=True, no_network=True, resolve_entities=False, encoding='utf-8'),
-            )
+            # The images are larger than the default limit for text, so huge_tree is needed. Parse UTF-8 bytes, not a string, as
+            # some libxml2 builds fail with an internal error on long strings containing characters outside the BMP, such as emoji,
+            # see https://bugs.launchpad.net/lxml/+bug/2125756
+            raw, encoding = prepare_for_parsing(output)
+            root = etree.fromstring(raw, parser=etree.XMLParser(huge_tree=True, recover=True, no_network=True, resolve_entities=False, encoding=encoding))
             if self.link_targets:
                 self.resolve_links(root)
             output = etree.tostring(root, encoding='unicode', pretty_print=bool(self.opts.pretty_print))
@@ -1104,11 +1103,14 @@ def find_tests() -> unittest.TestSuite:
             self.assertFalse(list(root.iter(etree.ProcessingInstruction)))
 
         def test_internal_links_with_long_text_and_emoji(self) -> None:
+            # Only fails without the bytes parsing in fb2mlize_spine() with affected libxml2 builds, such as the one in calibre 9.21 on Windows
             text = 'one two three four five six seven eight nine ten ' * 400
             files = {'a.html': f'<body><p>See <a href="#h">the heading</a> \U0001f600 {text}</p><h2 id="h">Heading</h2><p>\U0001f600 end</p></body>'}
             root = convert(files, {})
             (a,) = root.iter('{*}a')
-            (target,) = root.xpath(f'//*[@id="{a.get("{http://www.w3.org/1999/xlink}href")[1:]}"]')
+            href = a.get('{http://www.w3.org/1999/xlink}href') or ''
+            self.assertTrue(href.startswith('#'))
+            (target,) = root.xpath(f'//*[@id="{href[1:]}"]')
             self.assertEqual(''.join(target.itertext()).strip(), 'Heading')
             body = ''.join(root.xpath('//*[local-name()="body"]')[0].itertext())
             self.assertEqual(body.count('\U0001f600'), 2)
