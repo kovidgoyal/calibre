@@ -193,6 +193,11 @@ class ReadingTest(BaseTest):
         with Tweak('gui_pubdate_display_format', 'MMM'), Tweak('sort_dates_using_visible_fields', True):
             c2 = self.init_cache()
             ae([3, 2, 1], c2.multisort([('pubdate', True)]))
+        # A leap day must sort when the visible format has no year
+        ae(cache.set_field('pubdate', {1: p('2024-2-29'), 2: p('2023-3-1'), 3: p('2022-1-3')}), {1, 2, 3})
+        with Tweak('gui_pubdate_display_format', 'd MMM'), Tweak('sort_dates_using_visible_fields', True):
+            c2 = self.init_cache()
+            ae([3, 1, 2], c2.multisort([('pubdate', True)]))
 
         # Test bool sorting when not tristate
         cache.set_pref('bools_are_tristate', False)

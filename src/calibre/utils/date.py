@@ -441,7 +441,10 @@ def clean_date_for_sort(dt: date, fmt: str | None = None) -> datetime:
         fmt = 'yyMdhms'
 
     tt = {
-        'year': UNDEFINED_DATE.year,
+        # The year of UNDEFINED_DATE (101) is not a leap year, so it cannot
+        # hold Feb 29 when the format does not show the year. Use the first
+        # leap year after it instead.
+        'year': 104,
         'mon': UNDEFINED_DATE.month,
         'day': UNDEFINED_DATE.day,
         'hour': UNDEFINED_DATE.hour,
