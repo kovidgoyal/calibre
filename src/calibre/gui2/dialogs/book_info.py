@@ -67,8 +67,11 @@ class Cover(CoverView):
     resize_requested = pyqtSignal(object)
     size_hint_callback: Callable[[QSize], QSize] = lambda x: x
 
-    def __init__(self, parent: QWidget | None, show_size: bool = False) -> None:
+    def __init__(self, parent: QWidget | None, show_size: bool = False, read_only: bool = False) -> None:
         CoverView.__init__(self, parent, show_size=show_size)
+        self.read_only = read_only
+        if read_only:
+            self.setAcceptDrops(False)
 
     def resizeEvent(self, event: QResizeEvent | None) -> None:
         super().resizeEvent(event)
@@ -82,6 +85,12 @@ class Cover(CoverView):
 
     def build_context_menu(self) -> QMenu:
         ans = CoverView.build_context_menu(self)
+        if self.read_only:
+            # Only copying the cover is possible
+            for action in ans.actions():
+                if action.text() != _('Copy cover'):
+                    ans.removeAction(action)
+            return ans
         create_open_cover_with_menu(self, ans)
         download = ans.addAction(QIcon.ic('download-metadata.png'), _('Download cover from internet'))
         assert download is not None
@@ -258,13 +267,15 @@ class BookInfo(QDialog, DropMixin):
         # Dropped files are added to the current library
         self.setAcceptDrops(library_path is None)
 
-        self.cover = Cover(self, show_size=gprefs['bd_overlay_cover_size'])
+        # A book from another library cannot be changed
+        self.cover = Cover(self, show_size=gprefs['bd_overlay_cover_size'], read_only=library_path is not None)
         self.cover.copy_to_clipboard_requested.connect(self.copy_cover_to_clipboard)
-        self.cover.download_cover.connect(self.download_cover)
         self.cover.resize_requested.connect(self.cover_view_resized)
-        self.cover.cover_changed.connect(self.cover_changed)
-        self.cover.open_with_requested.connect(self.open_with)
-        self.cover.choose_open_with_requested.connect(self.choose_open_with)
+        if library_path is None:
+            self.cover.download_cover.connect(self.download_cover)
+            self.cover.cover_changed.connect(self.cover_changed)
+            self.cover.open_with_requested.connect(self.open_with)
+            self.cover.choose_open_with_requested.connect(self.choose_open_with)
         self.cover_pixmap = None
         self.cover.size_hint_callback = self.details_size_hint
         self.splitter.addWidget(self.cover)
@@ -585,14 +596,17 @@ class BookInfo(QDialog, DropMixin):
             row = row.row()
         if row == self.current_row and mi is None:
             return
-        view = self.view
-        assert view is not None
-        mi = view.model().get_book_display_info(row) if mi is None else mi
+        if mi is None:
+            view = self.view
+            assert view is not None
+            mi = view.model().get_book_display_info(row)
         if mi is None:
             # Indicates books was deleted from library, or row numbers have
             # changed
             return
         if self.dialog_number == DialogNumbers.Slaved:
+            view = self.view
+            assert view is not None
             self.previous_button.setEnabled(row != 0)
             self.next_button.setEnabled(row != view.model().rowCount(QModelIndex()) - 1)
             self.setWindowTitle(mi.title + ' ' + _('(the current book)'))
