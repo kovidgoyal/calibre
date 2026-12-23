@@ -2127,6 +2127,12 @@ class TestInput(BaseTest):
                 (href,) = root.xpath('//@href[starts-with(., "#")]')
                 self.assertEqual(len(root.xpath('//*[@id=$id]', id=href[1:])), 1)
 
+    def test_justification(self) -> None:
+        for val in ('both', 'distribute', 'thaiDistribute', 'lowKashida', 'mediumKashida', 'highKashida'):
+            with self.subTest(val=val):
+                self.docx_to_html(f'<w:p><w:pPr><w:jc w:val="{val}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>', '')
+                self.assertIn('text-align: justify', self.output_css)
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader

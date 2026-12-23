@@ -217,7 +217,7 @@ def read_justification(parent: _Element, dest: ParagraphStyle, XPath: XPathFunc,
         val = get(jc, 'w:val')
         if not val:
             continue
-        if val in {'both', 'distribute'} or 'thai' in val or 'kashida' in val:
+        if val in {'both', 'distribute'} or 'thai' in val or 'Kashida' in val:
             ans = 'justify'
         elif val in {'left', 'center', 'right', 'start', 'end'}:
             ans = val
