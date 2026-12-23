@@ -255,7 +255,8 @@ class BookInfo(QDialog, DropMixin):
         self._l = l = QVBoxLayout(self)
         self.setLayout(l)
         l.addWidget(self.splitter)
-        self.setAcceptDrops(True)
+        # Dropped files are added to the current library
+        self.setAcceptDrops(library_path is None)
 
         self.cover = Cover(self, show_size=gprefs['bd_overlay_cover_size'])
         self.cover.copy_to_clipboard_requested.connect(self.copy_cover_to_clipboard)
@@ -395,12 +396,14 @@ class BookInfo(QDialog, DropMixin):
                 self.refresh(self.current_row, mi=mi)
 
     def on_files_dropped(self, event: QDropEvent | None, paths: list[str]) -> None:
-        gui = get_gui(fail_if_absent=True)
-        gui.iactions['Add Books'].files_dropped_on_book(event, paths)
+        if self.book_id is not None:
+            gui = get_gui(fail_if_absent=True)
+            gui.iactions['Add Books'].files_dropped_on_book(event, paths, cid=self.book_id)
 
-    def on_remote_file_dropped(self, event: str, url: str) -> None:
-        gui = get_gui(fail_if_absent=True)
-        gui.iactions['Add Books'].remote_file_dropped_on_book(event, url)
+    def on_remote_file_dropped(self, url: str, fname: str) -> None:
+        if self.book_id is not None:
+            gui = get_gui(fail_if_absent=True)
+            gui.iactions['Add Books'].remote_file_dropped_on_book(url, fname, cid=self.book_id)
 
     def geometry_string(self, txt: str) -> str:
         if self.dialog_number is None or self.dialog_number == DialogNumbers.Slaved:
@@ -493,6 +496,10 @@ class BookInfo(QDialog, DropMixin):
     def slave(self, mi: Metadata) -> None:
         self._mi_for_debounce = mi
         self.slave_debounce_timer.start()  # start() will automatically reset the timer if it was already running
+
+    def library_about_to_change(self) -> None:
+        self.slave_debounce_timer.stop()
+        self.book_id = None
 
     def _debounce_refresh(self) -> None:
         mi, self._mi_for_debounce = self._mi_for_debounce, None
@@ -593,6 +600,7 @@ class BookInfo(QDialog, DropMixin):
         else:
             self.setWindowTitle(mi.title + ' ' + _('(will not change)'))
         self.current_row = row
+        self.book_id = mi.id
         self.cover_pixmap = QPixmap.fromImage(cast('QImage', mi.cover_data[1]))
         self.path_to_book = getattr(mi, 'path', None)
         try:

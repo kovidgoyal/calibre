@@ -522,14 +522,14 @@ class AddAction(InterfaceAction):
         to_device = self.gui.stack.currentIndex() != 0
         self._add_books(paths, to_device)
 
-    def remote_file_dropped_on_book(self, url: str, fname: str) -> None:
+    def remote_file_dropped_on_book(self, url: str, fname: str, cid: int | None = None) -> None:
         if self.gui.current_view() is not self.gui.library_view:
             return
-        db = self.gui.current_db
-        current_idx = self.gui.library_view.currentIndex()
-        if not current_idx.isValid():
-            return
-        cid = db.id(current_idx.row())
+        if cid is None:
+            current_idx = self.gui.library_view.currentIndex()
+            if not current_idx.isValid():
+                return
+            cid = self.gui.current_db.id(current_idx.row())
         from calibre.gui2.dnd import DownloadDialog
 
         d = DownloadDialog(url, fname, self.gui)
