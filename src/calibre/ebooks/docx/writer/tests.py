@@ -2094,6 +2094,39 @@ class TestInput(BaseTest):
             [[('Header', 2, 1), ('Total', 1, 2)], [('A', 1, 1), ('B', 1, 1)]],
         )
 
+    def test_moved_text(self) -> None:
+        def run(text: str) -> str:
+            return f'<w:r><w:t xml:space="preserve">{text}</w:t></w:r>'
+
+        def moved(text: str) -> str:  # a paragraph moved from before First to after Second
+            mark = '<w:pPr><w:rPr><w:{0} w:id="1" w:author="x"/></w:rPr></w:pPr><w:{0} w:id="2" w:author="x">' + run(text) + '</w:{0}>'
+            return (
+                f'<w:p>{mark.format("moveFrom")}</w:p>'
+                f'<w:p>{run("First")}<w:moveFrom w:id="3" w:author="x">{run(" part")}</w:moveFrom></w:p>'
+                f'<w:p>{run("Second")}<w:moveTo w:id="4" w:author="x">{run(" part")}</w:moveTo></w:p>'
+                f'<w:p>{mark.format("moveTo")}</w:p>'
+            )
+
+        body = moved('Para') + '<w:p><w:r><w:footnoteReference w:id="2"/></w:r></w:p>'
+        footnotes = f'<w:footnotes xmlns:w="{self.namespace.namespaces["w"]}"><w:footnote w:id="2">{moved("Note")}</w:footnote></w:footnotes>'
+        root = self.docx_to_html(body, '', {'word/footnotes.xml': footnotes.encode()})
+        paras = [''.join(p.itertext()) for p in root.xpath('//*[local-name()="p"]')]
+        self.assertEqual(paras, ['First', 'Second part', 'Para', '1', 'First', 'Second part', 'Note'])
+
+        # A bookmark that was not moved must remain a working link destination
+        mark = '<w:bookmarkStart w:id="5" w:name="dest"/><w:bookmarkEnd w:id="5"/>'
+        for bookmark in (mark, f'<w:ins w:id="6" w:author="x">{mark}</w:ins>', f'<w:sdt><w:sdtContent>{mark}</w:sdtContent></w:sdt>'):
+            with self.subTest(bookmark=bookmark):
+                root = self.docx_to_html(
+                    '<w:p><w:pPr><w:rPr><w:moveFrom w:id="1" w:author="x"/></w:rPr></w:pPr>'
+                    f'<w:moveFrom w:id="2" w:author="x">{run("Gone")}</w:moveFrom>{bookmark}</w:p>'
+                    f'<w:p><w:hyperlink w:anchor="dest">{run("Link")}</w:hyperlink></w:p>',
+                    '',
+                )
+                self.assertNotIn('Gone', ''.join(root.itertext()))
+                (href,) = root.xpath('//@href[starts-with(., "#")]')
+                self.assertEqual(len(root.xpath('//*[@id=$id]', id=href[1:])), 1)
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
