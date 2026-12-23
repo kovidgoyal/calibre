@@ -16,7 +16,7 @@ from lxml import etree
 
 from calibre import guess_type
 from calibre.ebooks import unit_convert
-from calibre.ebooks.oeb.base import CSS_MIME, OEB_STYLES, SVG, SVG_NS, XHTML, XHTML_NS, XPath, _css_logger, barename, namespace
+from calibre.ebooks.oeb.base import CSS_MIME, OEB_STYLES, SVG, SVG_NS, XHTML, XHTML_NS, XPath, _css_logger, barename, extract, namespace
 from calibre.ebooks.oeb.stylizer import Stylizer
 from calibre.utils.filenames import ascii_filename, ascii_text
 from calibre.utils.icu import numeric_sort_key
@@ -747,9 +747,9 @@ class CSSFlattener:
 
         for node in html.xpath('//*[local-name()="style" or local-name()="link"]'):
             if node.tag == XHTML('link') and safe_lower(node.get('rel', 'stylesheet')) == 'stylesheet' and safe_lower(node.get('type', CSS_MIME)) in OEB_STYLES:
-                node.getparent().remove(node)
+                extract(node)
             elif node.tag in (XHTML('style'), SVG('style')) and node.get('type', CSS_MIME) in OEB_STYLES:
-                node.getparent().remove(node)
+                extract(node)
         href = item.relhref(href)
         l = etree.SubElement(head, XHTML('link'), rel='stylesheet', type=CSS_MIME, href=href)
         l.tail = '\n'

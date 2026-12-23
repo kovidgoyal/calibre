@@ -846,6 +846,8 @@ def find_tests() -> unittest.TestSuite:
                 '<object data="a.swf"></object>',
                 '<embed src="a.swf">',
                 '<form><input></form>',
+                '<style>p { color: red }</style>',
+                '<link rel="stylesheet" href="a.css">',
             )
             # AZW3 output removes only empty script tags
             for fmt, removed in {'epub': tags, 'azw3': ('<script></script>',)}.items():
