@@ -401,7 +401,7 @@ class DevicePlugin(Plugin):
 
     def get_device_information(self, end_session: bool = True) -> DeviceInformation:
         """
-        Ask device for device information. See L{DeviceInfoQuery}.
+        Return information about the device.
 
         :return: (device name, device version, software version on device, MIME type)
                  The tuple can optionally have a fifth element, which is a
