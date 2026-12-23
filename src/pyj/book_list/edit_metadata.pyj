@@ -1028,8 +1028,10 @@ def format_added(top_container_id, book_id, container_id, files):
     if not files[0]:
         return
     added = draft_changes.added_formats or []
+    removed = draft_changes.removed_formats or []
     for file in files:
         ext = file.name.rpartition('.')[-1]
+        removed = [fmt for fmt in removed if fmt is not ext.toUpperCase()]
         data = {'name': file.name, 'size': file.size, 'type': file.type, 'data_url': None, 'ext': ext}
         added.push(data)
         r = FileReader()
@@ -1037,6 +1039,7 @@ def format_added(top_container_id, book_id, container_id, files):
             data.data_url = evt.target.result
         r.readAsDataURL(file)
     draft_changes.added_formats = added
+    draft_changes.removed_formats = removed
     has_changes = True
     on_close(top_container_id)
 
