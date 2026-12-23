@@ -41,6 +41,7 @@ def popen(cmd: Sequence[str], **kw: Unpack[PopenKwargs]) -> subprocess.Popen[byt
 if bbd := bundled_binaries_dir():
     PDFTOHTML = os.path.join(bbd, PDFTOHTML)
 PDFTOTEXT = os.path.join(os.path.dirname(PDFTOHTML), 'pdftotext' + ('.exe' if iswindows else ''))
+PDFINFO = os.path.join(os.path.dirname(PDFTOHTML), 'pdfinfo' + ('.exe' if iswindows else ''))
 
 
 # Searchable PDFs made by OCR programs, such as ABBYY FineReader or OCRmyPDF,
@@ -531,6 +532,119 @@ def convert_ocr_pages(pdf_path: str, index: str, ocr_pages: OCRPages, run: RunPd
     return True
 
 
+class CropArea(NamedTuple):
+    # The part of a page that is shown, in the coordinates of the XML output of pdftohtml
+    left: int
+    top: int
+    width: int
+    height: int
+
+
+def crop_areas(pdf_path: str) -> dict[int, CropArea]:
+    """
+    The visible area of every page whose CropBox is not the same as its
+    MediaBox, by page number. pdftohtml and pdftotext give the whole MediaBox.
+    Empty if pdfinfo fails.
+    """
+    # A last page past the end means all pages
+    cmd = [PDFINFO, '-enc', 'UTF-8', '-box', '-f', '1', '-l', str(2**31 - 1), pdf_path]
+    try:
+        p = popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.PIPE)
+    except OSError as err:
+        prints(f'Failed to run pdfinfo to find the crop boxes of the pages: {err}')
+        return {}
+    raw, err_output = p.communicate()
+    if p.returncode != 0:
+        prints(f'pdfinfo failed to find the crop boxes of the pages with return code: {p.returncode}')
+        prints(err_output.decode('utf-8', 'replace').strip())
+        return {}
+    rotations: dict[int, int] = {}
+    boxes: dict[str, dict[int, tuple[float, float, float, float]]] = {'MediaBox': {}, 'CropBox': {}}
+    for line in raw.decode('utf-8', 'replace').splitlines():
+        parts = line.split()
+        if len(parts) < 4 or parts[0] != 'Page' or not parts[1].isdigit():
+            continue
+        num, name = int(parts[1]), parts[2].rstrip(':')
+        if name == 'rot':
+            rotations[num] = int(parts[3])
+        elif name in boxes and len(parts) == 7:
+            x1, y1, x2, y2 = map(float, parts[3:])
+            boxes[name][num] = x1, y1, x2, y2
+
+    ans: dict[int, CropArea] = {}
+    for num, crop in boxes['CropBox'].items():
+        media = boxes['MediaBox'].get(num)
+        if media is None or crop == media:
+            continue
+        (mx1, my1, mx2, my2), (x1, y1, x2, y2) = media, crop
+        width, height = x2 - x1, y2 - y1
+        # The distances of the CropBox from the left and top of the page as it is shown, that is, rotated clockwise
+        match rotations.get(num, 0):
+            case 90:
+                left, top, width, height = y1 - my1, x1 - mx1, height, width
+            case 180:
+                left, top = mx2 - x2, y1 - my1
+            case 270:
+                left, top, width, height = my2 - y2, mx2 - x2, height, width
+            case _:
+                left, top = x1 - mx1, my2 - y2
+        if width > 0 and height > 0:
+            z = PDFTOHTML_ZOOM
+            ans[num] = CropArea(round(left * z), round(top * z), round(width * z), round(height * z))
+    return ans
+
+
+def crop_page(page: _Element, area: CropArea) -> None:
+    """
+    Change page, in the XML output of pdftohtml, to be only the area of it,
+    removing the text and images that are outside it
+    """
+    page.set('width', str(area.width))
+    page.set('height', str(area.height))
+    for elem in page.xpath('descendant::text | descendant::image'):
+        left = coordinate(elem, 'left') - area.left
+        top = coordinate(elem, 'top') - area.top
+        width, height = coordinate(elem, 'width'), coordinate(elem, 'height')
+        right, bottom = left + width, top + height
+        if elem.tag == 'text':
+            # Text is kept whole, so it is inside if its center is
+            inside = 0 <= left + width / 2 <= area.width and 0 <= top + height / 2 <= area.height
+        else:
+            # The size of a mirrored or rotated image can be negative
+            (left, right), (top, bottom) = sorted((left, right)), sorted((top, bottom))
+            inside = left < area.width and right > 0 and top < area.height and bottom > 0
+            right, bottom = min(right, area.width), min(bottom, area.height)
+        if not inside:
+            cast('_Element', elem.getparent()).remove(elem)
+            continue
+        # Text that starts outside the page is dropped by the reflow, so start it at the edge
+        left, top = max(0, left), max(0, top)
+        for name, value in (('left', left), ('top', top), ('width', right - left), ('height', bottom - top)):
+            elem.set(name, str(round(value)))
+
+
+def crop_pages(pdf_path: str, index: str) -> None:
+    """
+    Apply the CropBox of each page to the XML output of pdftohtml in index, as
+    otherwise the reflow measures the lines against the width of the whole
+    sheet, and includes things that are not shown, such as printer marks
+    """
+    from lxml import etree
+
+    from calibre.utils.xml_parse import safe_xml_fromstring
+
+    areas = crop_areas(pdf_path)
+    if not areas:
+        return
+    with open(index, 'rb') as f:
+        root = safe_xml_fromstring(clean_ascii_chars(f.read()))
+    for page in root.iterchildren('page'):
+        if (area := areas.get(int(cast('str', page.get('number'))))) is not None:
+            crop_page(page, area)
+    with open(index, 'wb') as f:
+        f.write(etree.tostring(root.getroottree(), encoding='utf-8', xml_declaration=True))
+
+
 def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = False) -> None:
     """
     Convert the pdf into html using the pdftohtml app.
@@ -596,7 +710,9 @@ def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = Fa
                 prints('Using the invisible text, as made by OCR programs, as that of most pages is invisible')
             run(a(index), hidden)
 
-        if not as_xml:
+        if as_xml:
+            crop_pages(a(pdfsrc), a(index))
+        else:
             with open(index, 'r+b') as i:
                 raw = i.read().decode('utf-8', 'replace')
                 raw = flip_images(raw)

@@ -16,6 +16,7 @@ from unittest.mock import patch
 from calibre.ebooks.pdf import pdftohtml as mod
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.podofo import blank_images, get_page_content_stats
+from calibre.utils.xml_parse import safe_xml_fromstring
 
 if TYPE_CHECKING:
     import subprocess
@@ -42,14 +43,16 @@ ITALIC = 'BT 3 Tr /F2 11 Tf 60 700 Td (These words are in italics.) Tj ET\n'
 BODY = lines(30, 'body', False)
 
 
-def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int = 0) -> None:
+def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int = 0, crop_box: str = '') -> None:
     """
     Write a PDF whose pages are drawn by the content streams in pages, which
     can use the font F1, its italic F2, the 2x2 image Im1, and the form Fm1,
     which draws Im1 over the left half of the unit square. With an entry in
-    its outline for outline_page, if not 0, and every page rotated by rotate.
+    its outline for outline_page, if not 0, and every page rotated by rotate
+    and with the CropBox crop_box, if not empty.
     """
     first_page = 9
+    crop = f' /CropBox [{crop_box}]'.encode('ascii') if crop_box else b''
     objs: dict[int, bytes] = {
         1: b'<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>' if outline_page else b'<< /Type /Catalog /Pages 2 0 R >>',
         2: b'<< /Type /Pages /Kids [%s] /Count %d >>' % (b' '.join(b'%d 0 R' % (first_page + 2 * i + 1) for i in range(len(pages))), len(pages)),
@@ -67,9 +70,9 @@ def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int
         c = content.encode('ascii')
         objs[first_page + 2 * i] = b'<< /Length %d >>\nstream\n%s\nendstream' % (len(c), c)
         objs[first_page + 2 * i + 1] = (
-            b'<< /Type /Page /Parent 2 0 R /Rotate %d /MediaBox [0 0 612 792] /Resources'
+            b'<< /Type /Page /Parent 2 0 R /Rotate %d /MediaBox [0 0 612 792]%s /Resources'
             b' << /Font << /F1 3 0 R /F2 8 0 R >> /XObject << /Im1 4 0 R /Fm1 5 0 R >> >>'
-            b' /Contents %d 0 R >>' % (rotate, first_page + 2 * i)
+            b' /Contents %d 0 R >>' % (rotate, crop, first_page + 2 * i)
         )
     out = b'%PDF-1.4\n'
     offsets: dict[int, int] = {}
@@ -198,7 +201,7 @@ class TestInvisibleText(unittest.TestCase):
 
     def test_pdf_with_visible_text_is_converted_as_before(self) -> None:
         pages, images, commands, raw = self.convert([BODY, 'BT /F1 30 Tf 100 600 Td (Chapter One) Tj ET\n', '', BODY])
-        self.assertEqual([c[0] for c in commands if '-stdout' not in c], ['pdftohtml'])
+        self.assertEqual([c[0] for c in commands if '-stdout' not in c], ['pdftohtml', 'pdfinfo'])
         self.assertEqual(self.page_ranges_run(commands), ['all'])
         self.assertEqual(pages[0].count('body text'), 30)
 
@@ -323,8 +326,49 @@ class TestInvisibleText(unittest.TestCase):
         self.assertEqual(mod.page_ranges([]), [])
 
 
+@unittest.skipUnless(shutil.which(mod.PDFTOHTML) and shutil.which(mod.PDFINFO), 'pdftohtml or pdfinfo is not available')
+class TestCropBox(unittest.TestCase):
+    def test_pages_are_cropped_to_their_crop_box(self) -> None:
+        def text(x: int, y: int, s: str) -> str:
+            return f'BT /F1 10 Tf {x} {y} Td ({s}) Tj ET\n'
+
+        # The visible area is 300 x 500 points, at a different distance from each edge of the sheet
+        content = text(150, 400, 'inside') + text(10, 400, 'left') + text(150, 750, 'above')
+        # A mirrored image of the whole sheet, and one outside the visible area
+        content += 'q -612 0 0 -792 612 792 cm /Im1 Do Q\n'
+        content += 'q 50 0 0 50 500 20 cm /Im1 Do Q\n'
+        # The position of the baseline of the visible text in the area as shown, for each rotation
+        expected = {0: (50, 300), 90: (200, 50), 180: (250, 200), 270: (300, 250)}
+        for rotate, (x, y) in expected.items():
+            with self.subTest(rotate=rotate), TemporaryDirectory() as tdir:
+                src = os.path.join(tdir, 'test.pdf')
+                make_pdf(src, [content], rotate=rotate, crop_box='100 200 400 700')
+                mod.pdftohtml(tdir, src, False, as_xml=True)
+                with open(os.path.join(tdir, 'index.xml'), 'rb') as f:
+                    page = safe_xml_fromstring(f.read()).find('page')
+                assert page is not None
+                width, height = (500, 300) if rotate % 180 else (300, 500)
+                z = mod.PDFTOHTML_ZOOM
+                self.assertEqual((float(page.get('width', 0)), float(page.get('height', 0))), (width * z, height * z))
+                texts = page.findall('text')
+                self.assertEqual([''.join(t.itertext()) for t in texts], ['inside'])
+                # The text is near its baseline, whichever way it runs from there
+                t = texts[0]
+                left, top = mod.coordinate(t, 'left'), mod.coordinate(t, 'top')
+                # pdftohtml gives a negative width to upside down text
+                left, right = sorted((left, left + mod.coordinate(t, 'width')))
+                bottom = top + mod.coordinate(t, 'height')
+                slack = 15 * z
+                self.assertTrue(left - slack <= x * z <= right + slack and top - slack <= y * z <= bottom + slack, (left, top, right, bottom))
+                # Only the image of the whole sheet is kept, limited to the visible area
+                images = page.findall('image')
+                self.assertEqual(len(images), 1)
+                for got, wanted in zip((mod.coordinate(images[0], n) for n in ('left', 'top', 'width', 'height')), (0, 0, width * z, height * z)):
+                    self.assertAlmostEqual(got, wanted, delta=2)
+
+
 def find_tests() -> unittest.TestSuite:
-    return unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(x) for x in (TestPageContentStats, TestInvisibleText)])
+    return unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(x) for x in (TestPageContentStats, TestInvisibleText, TestCropBox)])
 
 
 if __name__ == '__main__':
