@@ -92,7 +92,7 @@ class InternalMetadataCompareKeyGen:
           into bands that are about 10% wide, so that small differences in
           length are ignored. Results with no comments come last.
         * Use the relevance of the result as reported by the metadata source's search
-           engine
+          engine
     """
 
     def __init__(self, mi: Metadata, source_plugin: Source, title: str | None, authors: Sequence[str] | None, identifiers: Identifiers) -> None:
