@@ -14,7 +14,7 @@ from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
     import unittest
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from optparse import Values
 
     from lxml.etree import _Element
@@ -568,25 +568,25 @@ class EPUBOutput(OutputFormatPlugin):
                     br.set('style', '; '.join(style))
 
             for tag in XPath('//h:embed')(root):
-                tag.getparent().remove(tag)
+                extract(tag)
             for tag in XPath('//h:object')(root):
                 if tag.get('type', '').lower().strip() in {'image/svg+xml', 'application/svg+xml'}:
                     continue
-                tag.getparent().remove(tag)
+                extract(tag)
 
             for tag in XPath('//h:title|//h:style')(root):
                 if not tag.text:
-                    tag.getparent().remove(tag)
+                    extract(tag)
             for tag in XPath('//h:script')(root):
                 if not tag.text and not tag.get('src', False) and tag.get('type', None) != 'text/x-mathjax-config':
-                    tag.getparent().remove(tag)
+                    extract(tag)
             for tag in XPath('//h:body/descendant::h:script')(root):
-                tag.getparent().remove(tag)
+                extract(tag)
 
             formchildren = XPath('./h:input|./h:button|./h:textarea|./h:label|./h:fieldset|./h:legend')
             for tag in XPath('//h:form')(root):
                 if formchildren(tag):
-                    tag.getparent().remove(tag)
+                    extract(tag)
                 else:
                     # Not a real form
                     tag.tag = XHTML('div')
@@ -821,5 +821,35 @@ def find_tests() -> unittest.TestSuite:
                     self.assertNotEqual(obfuscated[:1024], data[:1024])
                     self.assertEqual(obfuscated[1024:], data[1024:])
                     self.assertEqual(decrypt_font_data(uuid.UUID(book_uuid).bytes, obfuscated, ADOBE_OBFUSCATION), data)
+
+        def test_text_after_removed_tags(self) -> None:
+            from calibre.ebooks.conversion.plumber import Plumber
+            from calibre.ebooks.oeb.polish.container import get_container
+
+            def text_after_conversion(fmt: str, tags: Sequence[str]) -> list[str]:
+                body = ''.join(f'<div>before{i} {tag}after{i} </div>' for i, tag in enumerate(tags))
+                with TemporaryDirectory() as tdir, TemporaryDirectory() as book_dir:
+                    src, dest = os.path.join(tdir, 'input.html'), os.path.join(tdir, f'output.{fmt}')
+                    with open(src, 'w', encoding='utf-8') as f:
+                        f.write(f'<html><head><title>T</title></head><body>{body}</body></html>')
+                    plumber = Plumber(src, dest, DevNull())
+                    if fmt == 'epub':
+                        plumber.merge_ui_recommendations([('no_default_epub_cover', True, 3)])
+                    plumber.run()
+                    container = get_container(dest, tdir=book_dir, tweak_mode=True)
+                    bodies = (cast('_Element', container.parsed(name)).xpath('string(//*[local-name()="body"])') for name, _linear in container.spine_names)
+                    return ' '.join(bodies).split()
+
+            tags = (
+                '<script>var a;</script>',
+                '<script></script>',
+                '<object data="a.swf"></object>',
+                '<embed src="a.swf">',
+                '<form><input></form>',
+            )
+            # AZW3 output removes only empty script tags
+            for fmt, removed in {'epub': tags, 'azw3': ('<script></script>',)}.items():
+                with self.subTest(fmt=fmt):
+                    self.assertEqual(text_after_conversion(fmt, removed), [f'{x}{i}' for i in range(len(removed)) for x in ('before', 'after')])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(EPUBOutputTest)
