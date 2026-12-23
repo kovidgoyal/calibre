@@ -1614,7 +1614,7 @@ class DropMixin:
                 from calibre.gui2.dialogs.book_info import BookInfo
 
                 if isinstance(self, BookInfo):
-                    self.cover.set_pixmap(cast('QPixmap', x))
+                    self.cover.handle_image_drop(cast('QPixmap', x))
                 else:
                     self.cover_view.paste_from_clipboard(cast('QPixmap', x))
                     self.update_layout()
