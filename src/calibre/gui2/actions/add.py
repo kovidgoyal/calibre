@@ -537,7 +537,8 @@ class AddAction(InterfaceAction):
         d.start_download()
         if d.err is None:
             if self.gui.current_db is not db:
-                return error_dialog(self.gui, _('Library changed'), _('Cannot add the file {} as the calibre library has changed.').format(fname), show=True)
+                error_dialog(self.gui, _('Library changed'), _('Cannot add the file {} as the calibre library has changed.').format(fname), show=True)
+                return
             self.files_dropped_on_book(None, [d.fpath], cid=cid)
 
     def files_dropped_on_book(self, event: QDropEvent | None, paths: Iterable[str], cid: int | None = None, do_confirm: bool = True) -> None:
