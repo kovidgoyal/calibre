@@ -139,7 +139,7 @@ class DownloadDialog(QDialog):  # {{{
 
     @property
     def err(self) -> str | None:
-        return self.worker.err
+        return 'Canceled' if self._download_rejected else self.worker.err
 
 
 # }}}
