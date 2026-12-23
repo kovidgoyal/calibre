@@ -134,7 +134,7 @@ class ComicMetadataReader(MetadataReaderPlugin):
             from zipfile import ZipFile
 
             zf = ZipFile(stream)
-            fcn = zf.open('comics.txt').read().decode('utf-8').splitlines()[0]
+            fcn = zf.read('comics.txt').decode('utf-8-sig').splitlines()[0].partition(':')[0]
             oname = getattr(stream, 'name', None)
             stream = zf.open(fcn)
             type = fcn.split('.')[-1].lower()

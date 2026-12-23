@@ -432,6 +432,22 @@ def find_tests() -> unittest.TestSuite:
                     self.assertEqual(f.read(), b'good')
                 shutil.rmtree(os.path.dirname(os.path.dirname(comics[0][1])), ignore_errors=True)
 
+        def test_collection_cover(self) -> None:
+            from calibre.ebooks.metadata.meta import get_metadata
+
+            def zipped(files: dict[str, bytes]) -> io.BytesIO:
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, 'w') as zf:
+                    for name, data in files.items():
+                        zf.writestr(name, data)
+                buf.seek(0)
+                return buf
+
+            comic = zipped({'page.png': b'cover'}).getvalue()
+            for line in ('one.cbz', 'one.cbz:Chapter One', '\ufeffone.cbz:Chapter One'):
+                mi = get_metadata(zipped({'comics.txt': line.encode(), 'one.cbz': comic}), 'cbc', force_read_metadata=True)
+                self.assertEqual(mi.cover_data, ('png', b'cover'))
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(ComicCollectionTest)
 
 
