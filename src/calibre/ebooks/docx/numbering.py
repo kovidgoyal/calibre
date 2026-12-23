@@ -2,16 +2,14 @@
 # License: GPLv3 Copyright: 2013, Kovid Goyal <kovid at kovidgoyal.net>
 
 import re
-import string
 from collections import Counter, defaultdict
-from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from lxml.html.builder import OL, SPAN, UL
 
-from calibre.ebooks.docx.block_styles import ParagraphStyle
+from calibre.ebooks.docx.block_styles import ParagraphStyle, binary_property
 from calibre.ebooks.docx.char_styles import RunStyle, inherit
-from calibre.ebooks.metadata import roman
+from calibre.ebooks.docx.footnotes import format_note_number
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -39,26 +37,14 @@ STYLE_MAP = {
 }
 
 
-def alphabet(val: int, lower: bool = True) -> str:
-    x = string.ascii_lowercase if lower else string.ascii_uppercase
-    return x[(abs(val - 1)) % len(x)]
-
-
-alphabet_map = {
-    'lower-alpha': alphabet,
-    'upper-alpha': partial(alphabet, lower=False),
-    'lower-roman': lambda x: roman(x).lower(),
-    'upper-roman': roman,
-    'decimal-leading-zero': lambda x: f'0{x}',
-}
-
-
 class Level:
     def __init__(self, namespace: DOCXNamespace, lvl: _Element | None = None) -> None:
         self.namespace = namespace
         self.restart: int | None = None
         self.start = 0
         self.fmt = 'decimal'
+        self.num_fmt = 'decimal'
+        self.is_legal = False
         self.para_link: str | None = None
         self.paragraph_style: ParagraphStyle | None = None
         self.character_style: RunStyle | None = None
@@ -77,6 +63,8 @@ class Level:
             'pic_id',
             'start',
             'fmt',
+            'num_fmt',
+            'is_legal',
             'para_link',
             'paragraph_style',
             'character_style',
@@ -87,14 +75,18 @@ class Level:
             setattr(ans, x, getattr(self, x))
         return ans
 
-    def format_template(self, counter: Mapping[int, int], ilvl: int, template: str) -> str:
+    def format_template(self, counter: Mapping[int, int], ilvl: int, template: str, levels: Mapping[int, Level]) -> str:
         def sub(m: re.Match[str]) -> str:
             x = int(m.group(1)) - 1
             if x > ilvl or x not in counter:
                 return ''
             val = counter[x] - (0 if x == ilvl else 1)
-            formatter = alphabet_map.get(self.fmt, lambda x: f'{x}')
-            return formatter(val)
+            # Every number uses the number format of its own level, except in
+            # legal numbering, where all numbers are decimal
+            num_fmt = levels[x].num_fmt if x in levels else 'decimal'
+            if self.is_legal and num_fmt != 'decimalZero':
+                num_fmt = 'decimal'
+            return format_note_number(val, num_fmt)
 
         return re.sub(r'%(\d+)', sub, template).rstrip() + '\xa0'
 
@@ -123,8 +115,10 @@ class Level:
         for lr in XPath('./w:lvlText[@w:val]')(lvl):
             lt = get(lr, 'w:val')
 
+        self.is_legal = binary_property(lvl, 'isLgl', XPath, get) is True
+
         for lr in XPath('./w:numFmt[@w:val]')(lvl):
-            val = get(lr, 'w:val')
+            self.num_fmt = val = get(lr, 'w:val', 'decimal')
             if val == 'bullet':
                 self.is_numbered = False
                 cs = self.character_style
@@ -327,10 +321,10 @@ class Numbering:
                     p.set('list-lvl', str(ilvl))
                     p.set('list-id', num_id)
                     if lvl.num_template is not None:
-                        val = lvl.format_template(counter, ilvl, lvl.num_template)
+                        val = lvl.format_template(counter, ilvl, lvl.num_template, d.levels)
                         p.set('list-template', val)
                     elif lvl.bullet_template is not None:
-                        val = lvl.format_template(counter, ilvl, lvl.bullet_template)
+                        val = lvl.format_template(counter, ilvl, lvl.bullet_template, d.levels)
                         p.set('list-template', val)
                     self.update_counter(counter, ilvl, d.levels)
 

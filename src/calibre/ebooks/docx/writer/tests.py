@@ -19,6 +19,7 @@ from calibre.utils.logging import DevNull
 from calibre.utils.resources import get_image_path as I
 
 if TYPE_CHECKING:
+    from calibre.ebooks.docx.images import Images
     from calibre.ebooks.docx.styles import Styles
     from calibre.ebooks.docx.writer.links import Link
     from calibre.ebooks.docx.writer.styles import DescendantTextStyle, StylesManager, TextStyle
@@ -477,6 +478,45 @@ class TestStyles(BaseTest):
         numbering(root, styles, {})
         self.assertEqual(numbering.starts['1'], {0: 5, 1: 7, 2: 3})
         self.assertEqual(numbering.instances['1'].levels[2].fmt, 'upper-roman')
+
+    def test_list_number_formats(self) -> None:
+        from lxml.html import fromstring
+
+        from calibre.ebooks.docx.numbering import Numbering
+
+        w = self.namespace.namespaces['w']
+
+        def numbers(levels: tuple[tuple[str, str, str], ...], items: tuple[int, ...]) -> list[str]:
+            lvls = ''.join(
+                f'<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>{extra}<w:lvlText w:val="{text}"/></w:lvl>'
+                for i, (fmt, text, extra) in enumerate(levels)
+            )
+            root = etree.fromstring(
+                f'<w:numbering xmlns:w="{w}"><w:abstractNum w:abstractNumId="0">{lvls}</w:abstractNum>'
+                '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
+            )
+            numbering = Numbering(self.namespace)
+            body = fromstring('<body>' + '<p>x</p>' * len(items) + '</body>')
+            paras = body.findall('.//p')
+            # a duck-typed stand-in, with only the attributes needed for lists
+            styles = cast('Styles', SimpleNamespace(numbering_style_links={}, para_cache={p: SimpleNamespace(css={}) for p in paras}))
+            numbering(root, styles, {})
+            numbering.apply_markup([(p, '1', ilvl) for p, ilvl in zip(paras, items)], body, styles, {p: p for p in paras}, cast('Images', None))
+            return [(p[0].text or '').rstrip('\xa0') for p in paras]
+
+        items = (0, 1, 1, 2, 0, 1, 2)
+        # Every number uses the format of its own level
+        levels = (('upperRoman', 'Article %1.', ''), ('decimal', '%1.%2', ''), ('lowerLetter', '%1.%2(%3)', ''))
+        self.assertEqual(numbers(levels, items), ['Article I.', 'I.1', 'I.2', 'I.2(a)', 'Article II.', 'II.1', 'II.1(a)'])
+        # Legal numbering uses decimal numbers for all levels, except for zero padded levels
+        legal = '<w:isLgl/>'
+        levels = (('upperRoman', 'Article %1.', ''), ('decimalZero', 'Section %1.%2', legal), ('lowerLetter', '%1.%2.%3', legal))
+        self.assertEqual(numbers(levels, items), ['Article I.', 'Section 1.01', 'Section 1.02', '1.02.1', 'Article II.', 'Section 2.01', '2.01.1'])
+        levels = (('upperRoman', 'Article %1.', ''), ('decimalZero', 'Section %1.%2', '<w:isLgl w:val="0"/>'))
+        self.assertEqual(numbers(levels, (0, 1)), ['Article I.', 'Section I.01'])
+        # Numbers with more than one digit or letter
+        self.assertEqual(numbers((('lowerLetter', '(%1)', ''),), (0,) * 28)[24:], ['(y)', '(z)', '(aa)', '(bb)'])
+        self.assertEqual(numbers((('decimalZero', '(%1)', ''),), (0,) * 10)[8:], ['(09)', '(10)'])
 
 
 NOTES_SOURCE = '''<?xml version="1.0" encoding="utf-8"?>
