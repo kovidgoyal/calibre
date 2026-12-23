@@ -476,7 +476,7 @@ def category(ctx: Context, rd: RequestData, encoded_name: str, library_id: str |
             'popularity': lambda x: x.count,
             'rating': lambda x: x.avg_rating,
         }
-        items.sort(key=sort_keygen[sort], reverse=sort_order == 'desc')
+        items = sorted(items, key=sort_keygen[sort], reverse=sort_order == 'desc')
         total_num = len(items)
         items = items[offset : offset + num]
         items = [

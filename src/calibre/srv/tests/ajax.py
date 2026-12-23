@@ -620,6 +620,13 @@ class ContentTest(LibraryBaseTest):
                 self.ae(r.status, OK)
                 assert isinstance(data, dict)
                 self.ae(data['book_ids'], [book_id], name)
+
+            # Sorting the items must not affect other users of the cached categories
+            opds_url = '/opds/navcatalog/' + encode_name('Ntags')
+            opds_tags = request(opds_url, prefix='')[1]
+            r, data = request(names[_('Tags')] + '?sort=name&sort_order=desc', prefix='')
+            self.ae(r.status, OK)
+            self.ae(request(opds_url, prefix='')[1], opds_tags)
             r, data = request(names[_('Tags')], prefix='')
             self.ae(r.status, OK)
             names = {x['name']: x['url'] for x in data['items']}
