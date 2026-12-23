@@ -59,7 +59,7 @@ def read_file(archive: SevenZipFile, name: str) -> bytes:
 def extract_member(path_or_stream: str | IO[bytes], match: re.Pattern[str] | None = None, name: str | None = None) -> tuple[str, bytes] | None:
     if iswindows and name is not None:
         name = name.replace(os.sep, '/')
-    if match is None:
+    if match is None and name is None:
         match = re.compile(r'\.(jpg|jpeg|gif|png)\s*$', re.IGNORECASE)
 
     def is_match(fname: str) -> bool:
