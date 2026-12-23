@@ -2133,6 +2133,14 @@ class TestInput(BaseTest):
                 self.docx_to_html(f'<w:p><w:pPr><w:jc w:val="{val}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>', '')
                 self.assertIn('text-align: justify', self.output_css)
 
+    def test_symbol_font_names_are_case_insensitive(self) -> None:
+        for font in ('Symbol', 'symbol'):
+            with self.subTest(font=font):
+                body = f'<w:p><w:r><w:rPr><w:rFonts w:ascii="{font}"/></w:rPr><w:t>{chr(0xF061)}</w:t></w:r></w:p>'
+                fonts = f'<w:fonts xmlns:w="{self.namespace.namespaces["w"]}"><w:font w:name="{font}"/></w:fonts>'
+                root = self.docx_to_html(body, '', {'word/fontTable.xml': fonts.encode()})
+                self.assertEqual(root.xpath('string(//*[local-name()="p"])'), 'α')
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
