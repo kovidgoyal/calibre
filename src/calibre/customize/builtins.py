@@ -130,16 +130,15 @@ class ComicMetadataReader(MetadataReaderPlugin):
         return 'Read series number from volume or issue number. Default is volume, set this to issue to use issue number instead.'
 
     def get_metadata(self, stream: IO[bytes], type: str) -> Metadata:
-        if type == 'cbc':
+        is_collection = type == 'cbc'
+        if is_collection:
             from zipfile import ZipFile
 
             zf = ZipFile(stream)
-            fcn = zf.open('comics.txt').read().decode('utf-8').splitlines()[0]
-            oname = getattr(stream, 'name', None)
+            fcn = zf.read('comics.txt').decode('utf-8-sig').splitlines()[0].partition(':')[0]
             stream = zf.open(fcn)
+            setattr(stream, 'name', '')  # the RAR reader opens files by name
             type = fcn.split('.')[-1].lower()
-            if oname:
-                setattr(stream, 'name', oname)
         if hasattr(stream, 'seek') and hasattr(stream, 'tell'):
             pos = stream.tell()
             id_ = stream.read(3)
@@ -161,7 +160,7 @@ class ComicMetadataReader(MetadataReaderPlugin):
         ret = extract_cover_image(stream)
         mi = MetaInformation(None, None)
         stream.seek(0)
-        if type in {'cbr', 'cbz'}:
+        if type in {'cbr', 'cbz'} and not is_collection:
             series_index = self.site_customization
             if series_index not in {'volume', 'issue'}:
                 series_index = 'volume'
