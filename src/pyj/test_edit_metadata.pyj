@@ -5,8 +5,8 @@ from __python__ import hash_literals
 from elementmaker import E
 
 from book_list.edit_metadata import (
-    choice_get_value, hierarchy_separator, query_startswith_hierarchical, rating_edit,
-    rating_get_value
+    choice_get_value, hierarchy_separator, mark_format_removed, query_startswith_hierarchical,
+    rating_edit, rating_get_value, unremove_format, update_draft
 )
 from book_list.library_data import library_data
 from testing import assert_equal, assert_false, assert_true, test
@@ -184,3 +184,58 @@ def hierarchical_completion_uses_the_separator_of_the_field():
     assert_false(query_startswith_hierarchical(' / ', 'FICTION / Fantasy', 'tasy'))
     assert_false(query_startswith_hierarchical('.', 'FICTION / Fantasy', 'fan'))
     assert_true(query_startswith_hierarchical('.', 'History.Military', 'mil'))
+
+
+@test
+def only_values_that_differ_from_the_library_are_drafted():
+    prev = library_data.field_metadata
+    try:
+        library_data.field_metadata = {f: {'datatype': d} for f, d in [
+            ['num', 'int'], ['date', 'datetime'], ['tags', 'text'], ['rating', 'rating'], ['bool', 'bool'],
+            ['languages', 'text'], ['identifiers', 'text'], ['series', 'series'], ['series_index', 'float']]}
+        mi = {'lang_names': {'eng': 'English'}}
+        drafts = {}
+        for edit in [
+            ['num', 5, 5], ['num', None, undefined], ['date', '2020-03-04T12:00:00+00:00', '2020-03-04T09:10:11+00:00'],
+            ['tags', ['a', 'b'], ['a', 'b']], ['tags', [], undefined], ['rating', 0, undefined], ['bool', None, undefined],
+            ['languages', ['English'], ['eng']], ['identifiers', {'b': '2', 'a': '1'}, {'a': '1', 'b': '2'}],
+        ]:
+            update_draft(drafts, mi, [edit])
+            assert_equal(Object.keys(drafts), [], edit[0])
+        # Lists are drafted as they are
+        update_draft(drafts, mi, [['tags', ['a', 'c'], ['a', 'b']]])
+        assert_equal(drafts.tags, ['a', 'c'])
+        update_draft(drafts, mi, [['tags', ['a', 'b'], ['a', 'b']]])
+        # False and zero are values, unlike a blank field
+        update_draft(drafts, mi, [['bool', False, undefined]])
+        update_draft(drafts, mi, [['num', 0, undefined]])
+        assert_equal(Object.keys(drafts), ['bool', 'num'])
+        # Changing back to the value in the library discards the draft
+        update_draft(drafts, mi, [['num', 7, 5]])
+        update_draft(drafts, mi, [['num', 5, 5]])
+        update_draft(drafts, mi, [['bool', None, undefined]])
+        assert_equal(Object.keys(drafts), [])
+        # The series name and number are kept or discarded together
+        update_draft(drafts, mi, [['series', 'S', 'S'], ['series_index', 2, 1]])
+        assert_equal(Object.keys(drafts), ['series', 'series_index'])
+        update_draft(drafts, mi, [['series', 'S', 'S'], ['series_index', 1, 1]])
+        assert_equal(Object.keys(drafts), [])
+    finally:
+        library_data.field_metadata = prev
+
+
+@test
+def pending_format_changes():
+    mi = {'formats': ['ZIP']}
+    drafts = {}
+    # Removing a format that was only pending leaves nothing to save
+    drafts.added_formats = [{'ext': 'epub'}]
+    mark_format_removed(drafts, mi, 'EPUB')
+    assert_equal(Object.keys(drafts), [])
+    # Removing a format drops its pending replacement as well
+    drafts.added_formats = [{'ext': 'zip'}, {'ext': 'html'}]
+    mark_format_removed(drafts, mi, 'ZIP')
+    assert_equal([x.ext for x in drafts.added_formats], ['html'])
+    assert_equal(drafts.removed_formats, ['ZIP'])
+    unremove_format(drafts, 'zip')
+    assert_equal(Object.keys(drafts), ['added_formats'])

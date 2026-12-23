@@ -219,6 +219,8 @@ def cdb_set_fields(ctx: Context, rd: RequestData, book_id: int, library_id: str 
                 raise HTTPBadRequest('Cover data must be either JPEG or PNG')
         dirtied |= db.set_cover({book_id: cdata})
 
+    # Check all the new files before changing any format
+    new_formats = []
     added_formats = changes.pop('added_formats', False)
     if added_formats:
         for data in added_formats:
@@ -233,12 +235,15 @@ def cdb_set_fields(ctx: Context, rd: RequestData, book_id: int, library_id: str 
                     fmt_data = from_base64_bytes(data['data_url'].split(',', 1)[-1])
                 except Exception:
                     raise HTTPBadRequest('Format data is not valid base64 encoded data')
-                if db.add_format(book_id, fmt, ReadOnlyFileBuffer(fmt_data)):  # ty: ignore[invalid-argument-type]
-                    dirtied.add(book_id)
+                new_formats.append((fmt, fmt_data))
+    # Remove before adding, as import plugins can turn a new file into a format that is being removed
     removed_formats = changes.pop('removed_formats', False)
     if removed_formats:
         db.remove_formats({book_id: list(removed_formats)})
         dirtied.add(book_id)
+    for fmt, fmt_data in new_formats:
+        if db.add_format(book_id, fmt, ReadOnlyFileBuffer(fmt_data)):  # ty: ignore[invalid-argument-type]
+            dirtied.add(book_id)
 
     for field, value in changes.items():
         if field == 'languages' and value:

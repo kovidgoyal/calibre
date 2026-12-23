@@ -299,6 +299,65 @@ def resolved_formats(val):
     return val
 
 
+def round_series_index(val):
+    # The precision of the series index editor
+    return parseFloat(parseFloat(val).toFixed(2))
+
+
+def comparable_value(mi, field, val):
+    # Values that the editor cannot tell apart have the same comparable value
+    datatype = library_data.field_metadata[field]?.datatype
+    if datatype is 'datetime':
+        return format_date(val, 'yyyy-MM-dd') if val else ''
+    if datatype is 'rating':
+        val = val or None
+    elif field is 'languages':
+        names = mi.lang_names or {}
+        val = [names[x] or x for x in (val or [])]
+    elif field is 'identifiers':
+        val = [[k, val[k]] for k in sorted(Object.keys(val or {}))]
+    if val is undefined or val is None or (Array.isArray(val) and not val.length):
+        val = ''
+    return JSON.stringify(val)
+
+
+def update_draft(drafts, mi, edits):
+    # edits is a list of [field, new value, value in the library] for fields
+    # that are saved together. They are only kept if any of them differs from
+    # what is in the library.
+    # Unpacking is not used as RapydScript flattens the values that are lists
+    changed = False
+    for x in edits:
+        if comparable_value(mi, x[0], x[1]) is not comparable_value(mi, x[0], x[2]):
+            changed = True
+    for x in edits:
+        if changed:
+            drafts[x[0]] = x[1]
+        else:
+            del drafts[x[0]]
+
+
+def set_pending_formats(drafts, key, val):
+    if val.length:
+        drafts[key] = val
+    else:
+        del drafts[key]
+
+
+def unremove_format(drafts, fmt):
+    fmt = fmt.toUpperCase()
+    set_pending_formats(drafts, 'removed_formats', [x for x in (drafts.removed_formats or []) if x is not fmt])
+
+
+def mark_format_removed(drafts, mi, fmt):
+    fmt = fmt.toUpperCase()
+    set_pending_formats(drafts, 'added_formats', [x for x in (drafts.added_formats or []) if x.ext.toUpperCase() is not fmt])
+    unremove_format(drafts, fmt)
+    # There is nothing to remove from the library if the format was only pending
+    if fmt in (mi.formats or []):
+        set_pending_formats(drafts, 'removed_formats', (drafts.removed_formats or []).concat([fmt]))
+
+
 def truncated_html(val):
     ans = val.replace(/<[^>]+>/g, '')
     if ans.length > 40:
@@ -315,22 +374,23 @@ def onsubmit_field2(container_id, book_id, field, value):
     if not d:
         return
     mi = book_metadata(book_id)
-    is_series = value.series_index is not undefined
-    if is_series:
-        unchanged = value.series_name is resolved_metadata(mi, field) and value.series_index is resolved_metadata(mi, field + '_index')
+    if value.series_index is not undefined:
+        ifield = field + '_index'
+        index, saved_index = value.series_index, mi[ifield]
+        if saved_index is undefined or saved_index is None:
+            saved_index = 1.0
+        if isNaN(index):  # the number was left empty
+            index = resolved_metadata(mi, ifield)
+            if index is undefined or index is None:
+                index = saved_index
+        update_draft(draft_changes, mi, [
+            [field, value_to_json(value.series_name), mi[field]],
+            [ifield, round_series_index(index), round_series_index(saved_index)],
+        ])
     else:
         markdown = field + '#markdown#'
-        unchanged = value is resolved_metadata(mi, field, markdown if mi[markdown] else field)
-    if unchanged:
-        on_close(container_id)
-        return
-
-    if is_series:
-        draft_changes[field] = value_to_json(value.series_name)
-        draft_changes[field + '_index'] = float(value.series_index)
-    else:
-        draft_changes[field] = value_to_json(value)
-    has_changes = True
+        update_draft(draft_changes, mi, [[field, value_to_json(value), mi[markdown] or mi[field]]])
+    has_changes = Object.keys(draft_changes).length > 0
     on_close(container_id)
 
 
@@ -1029,10 +1089,9 @@ def format_added(top_container_id, book_id, container_id, files):
     if not files[0]:
         return
     added = draft_changes.added_formats or []
-    removed = draft_changes.removed_formats or []
     for file in files:
         ext = file.name.rpartition('.')[-1]
-        removed = [fmt for fmt in removed if fmt is not ext.toUpperCase()]
+        unremove_format(draft_changes, ext)
         data = {'name': file.name, 'size': file.size, 'type': file.type, 'data_url': None, 'ext': ext}
         added.push(data)
         r = FileReader()
@@ -1040,17 +1099,14 @@ def format_added(top_container_id, book_id, container_id, files):
             data.data_url = evt.target.result
         r.readAsDataURL(file)
     draft_changes.added_formats = added
-    draft_changes.removed_formats = removed
     has_changes = True
     on_close(top_container_id)
 
 
 def remove_format(top_container_id, book_id, fmt):
-    nonlocal has_changes, draft_changes
-    has_changes = True
-    removed_formats = draft_changes.removed_formats or []
-    removed_formats.push(fmt.toUpperCase())
-    draft_changes.removed_formats = removed_formats
+    nonlocal has_changes
+    mark_format_removed(draft_changes, book_metadata(book_id), fmt)
+    has_changes = Object.keys(draft_changes).length > 0
     on_close(top_container_id)
 
 

@@ -500,6 +500,16 @@ class ContentTest(LibraryBaseTest):
                 self.assertIn('err', json.loads(raw), fmt)
                 self.assertNotIn(fmt.upper(), db.formats(1), fmt)
 
+            # Formats are removed before new ones are added, and nothing is
+            # removed if a new file cannot be read
+            db.add_format(1, 'TXT', BytesIO(b'old'), run_hooks=False)
+            url = 'data:text/plain;base64,' + as_base64_bytes(b'new').decode()
+            for data_url, expected_status, expected_data in ((None, http.client.BAD_REQUEST, b'old'), (url, http.client.OK, b'new')):
+                data = json.dumps({'changes': {'added_formats': [{'ext': 'txt', 'data_url': data_url}], 'removed_formats': ['TXT']}})
+                status, _ = request('/cdb/set-fields/1', data)
+                self.ae(status, expected_status)
+                self.ae(db.format(1, 'TXT'), expected_data)
+
             # A Content-Type that is not valid UTF-8 is a bad request, not a server error
             conn.request('POST', '/cdb/cmd/list/0', body=b'x', headers={'Content-Type': b'application/json\xff', **auth})
             r = conn.getresponse()
