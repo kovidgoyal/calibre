@@ -429,6 +429,12 @@ def cd_repl_func(tt: dict[str, int], dt: datetime, match_object: re.Match[str]) 
 
 def clean_date_for_sort(dt: date, fmt: str | None = None) -> datetime:
     """Return dt with fields not in shown in format set to a default"""
+    # An undefined date must stay as it is, so that it sorts before all real
+    # dates. Converting it to local time or changing its fields can move it
+    # after or between them.
+    if is_date_undefined(dt):
+        return UNDEFINED_DATE
+
     if not fmt:
         fmt = 'yyMd'
 

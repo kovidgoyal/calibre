@@ -8,6 +8,7 @@ import unittest
 from io import BytesIO
 from time import time
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 from calibre.db.tests.base import BaseTest
 from calibre.utils.date import local_tz, utc_tz
@@ -198,6 +199,14 @@ class ReadingTest(BaseTest):
         with Tweak('gui_pubdate_display_format', 'd MMM'), Tweak('sort_dates_using_visible_fields', True):
             c2 = self.init_cache()
             ae([3, 1, 2], c2.multisort([('pubdate', True)]))
+        # Books with no date must sort first, on either side of UTC
+        ae(cache.set_field('pubdate', {1: p('2022-1-1'), 2: None, 3: p('2023-12-31')}), {1, 2, 3})
+        for offset in (-5, 5):
+            tz = datetime.timezone(datetime.timedelta(hours=offset))
+            for fmt in ('d MMM', 'hh:mm'):
+                with patch('calibre.utils.date.local_tz', tz), Tweak('gui_pubdate_display_format', fmt), Tweak('sort_dates_using_visible_fields', True):
+                    c2 = self.init_cache()
+                    self.assertEqual(2, c2.multisort([('pubdate', True)])[0], f'{fmt} UTC{offset:+}')
 
         # Test bool sorting when not tristate
         cache.set_pref('bools_are_tristate', False)
