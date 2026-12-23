@@ -135,7 +135,7 @@ def build_navigation(start: int, num: int, total: int, url_base: str) -> HtmlEle
         for t, s in [('First', 1), ('Previous', max(start - num, 1))]:
             left_buttons.append(E.a(t, href=f'{url_base}&start={s}'))
 
-    if total > start + num:
+    if end < total:
         for t, s in [('Next', start + num), ('Last', total - num + 1)]:
             right_buttons.append(E.a(t, href=f'{url_base}&start={s}'))
 

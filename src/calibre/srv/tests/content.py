@@ -10,6 +10,8 @@ from compression import zlib
 from io import BytesIO
 from typing import TYPE_CHECKING
 
+from lxml.html import fromstring as html_fromstring
+
 from calibre.ebooks.metadata.book.base import Metadata
 from calibre.ebooks.metadata.epub import get_metadata
 from calibre.ebooks.metadata.opf2 import OPF
@@ -88,6 +90,25 @@ class ContentTest(LibraryBaseTest):
             test('images/lt.png', '/icon/lt.png?sz=full')
             test('images/lt.png', '/icon/lt.png', sz=48)
             test('images/lt.png', '/icon/lt.png?sz=16', sz=16)
+
+    # }}}
+
+    def test_mobile_navigation(self) -> None:  # {{{
+        with self.create_server() as server:
+            conn = server.connect()
+
+            def navigation(url: str) -> dict[str, str]:
+                conn.request('GET', url)
+                r = conn.getresponse()
+                self.ae(r.status, http.client.OK)
+                nav = html_fromstring(r.read()).find_class('navigation')[0]
+                return {a.text: a.get('href') for a in nav.iter('a')}
+
+            # A single book left after this page
+            links = navigation('/mobile?num=2')
+            self.ae(set(links), {'Next', 'Last'})
+            self.ae(set(navigation(links['Next'])), {'First', 'Previous'})
+            self.ae(navigation('/mobile?num=3'), {})
 
     # }}}
 
