@@ -277,10 +277,10 @@ edit-metadata-panel[data-modal="1"]::before{
 )
 
 
-def resolved_metadata(mi, field):
+def resolved_metadata(mi, field, saved_field=None):
     if Object.prototype.hasOwnProperty.call(draft_changes, field):
         return draft_changes[field]
-    return mi[field]
+    return mi[saved_field or field]
 
 
 def resolved_formats(val):
@@ -314,11 +314,13 @@ def onsubmit_field2(container_id, book_id, field, value):
     d = c.querySelector('div[data-ctype="edit"]')
     if not d:
         return
+    mi = book_metadata(book_id)
     is_series = value.series_index is not undefined
     if is_series:
-        unchanged = value.series_name is book_metadata(book_id)[field] and value.series_index is book_metadata(book_id)[field + '_index']
+        unchanged = value.series_name is resolved_metadata(mi, field) and value.series_index is resolved_metadata(mi, field + '_index')
     else:
-        unchanged = value is book_metadata(book_id)[field]
+        markdown = field + '#markdown#'
+        unchanged = value is resolved_metadata(mi, field, markdown if mi[markdown] else field)
     if unchanged:
         on_close(container_id)
         return
@@ -370,7 +372,6 @@ def line_edit_get_value(container):
 
 
 def simple_line_edit(container_id, book_id, field, fm, div, mi):
-    nonlocal value_to_json
     name = fm.name or field
     le = E.input(type='text', name=name.replace('#', '_c_'), autocomplete=True, style='width: 100%')
     le.value = resolved_metadata(mi, field) or ''
@@ -378,7 +379,6 @@ def simple_line_edit(container_id, book_id, field, fm, div, mi):
     div.appendChild(E.div(style='margin: 0.5ex 1rem', _('Edit the "{}" below').format(name)))
     div.appendChild(E.div(style='margin: 0.5ex 1rem', form))
     le.focus(), le.select()
-    value_to_json = identity
 # }}}
 
 # Text edit {{{
@@ -389,10 +389,9 @@ def text_edit_get_value(container):
 
 
 def text_edit(container_id, book_id, field, fm, div, mi, get_name):
-    nonlocal value_to_json
     name = fm.name or field
     le = E.textarea(name=name.replace('#', '_c_'), spellcheck='true', wrap='soft', style='width: 100%; min-height: 70vh')
-    le.value = resolved_metadata(mi, get_name or field) or ''
+    le.value = resolved_metadata(mi, field, get_name) or ''
     form = create_form(le, text_edit_get_value, container_id, book_id, field)
     div.appendChild(E.div(style='margin: 0.5ex 1rem', _('Edit the "{}" below').format(name)))
     div.appendChild(E.div(style='margin: 0.5ex 1rem', form))
@@ -406,8 +405,6 @@ def html_edit_get_value(container, proceed):
 
 
 def html_edit(container_id, book_id, field, fm, div, mi):
-    nonlocal value_to_json
-    value_to_json = identity
     val = resolved_metadata(mi, field) or ''
     name = fm.name or field
     c = E.div(style='width: 100%; min-height: 75vh')
@@ -417,7 +414,6 @@ def html_edit(container_id, book_id, field, fm, div, mi):
     div.appendChild(E.div(style='margin: 0.5ex 1rem', _('Edit the "{}" below').format(name)))
     div.appendChild(E.div(style='margin: 0.5ex 1rem', form))
     focus_comments_editor(c)
-    value_to_json = identity
     editor.init()
 # }}}
 
@@ -649,8 +645,6 @@ def multiple_line_edit(list_to_ui, ui_to_list, container_id, book_id, field, fm,
                     seen[x] = True
                     ans.push(x)
             return ans
-    else:
-        value_to_json = identity
     field_names_for(field, update_completions.bind(None, container_id))
     update_removals(container_id)
 # }}}
@@ -667,11 +661,9 @@ def series_edit_get_value(container):
 
 
 def series_edit(container_id, book_id, field, fm, div, mi):
-    nonlocal value_to_json
     name = fm.name or field
     le = E.input(type='text', name=name.replace('#', '_c_'), style='width: 100%', oninput=line_edit_updated.bind(None, container_id, field), data_field=field)
     le.value = resolved_metadata(mi, field) or ''
-    value_to_json = identity
     ne = E.input(type='number', step='any', name=name.replace('#', '_c_') + '_index')
     ne.value = parseFloat(parseFloat(resolved_metadata(mi, field + '_index')).toFixed(2))
     table = E.table(style='width: 100%',
@@ -768,7 +760,6 @@ def identifiers_get_value(container):
 
 
 def identifiers_edit(container_id, book_id, field, fm, div, mi):
-    nonlocal value_to_json
     name = fm.name or field
     val = resolved_metadata(mi, 'identifiers') or {}
     c = E.ul(class_='identifiers-edit', style='list-style-type: none')
@@ -780,7 +771,6 @@ def identifiers_edit(container_id, book_id, field, fm, div, mi):
     div.appendChild(E.div(style='margin: 0.5ex 1rem', form))
     for k in Object.keys(val):
         add_identifier(container_id, k, val[k])
-    value_to_json = identity
 # }}}
 
 # Choice lists {{{
@@ -815,7 +805,6 @@ def rating_get_value(unchanged_value, container):
 
 
 def rating_edit(container_id, book_id, field, fm, div, mi):
-    nonlocal value_to_json
     val = resolved_metadata(mi, field) or 0
     allow_half_stars = bool(fm.display?.allow_half_stars)
     numbers = list(range(11)) if allow_half_stars else list(range(0, 11, 2))
@@ -832,14 +821,12 @@ def rating_edit(container_id, book_id, field, fm, div, mi):
 
     c = create_choice_list(name, numbers, val, render_choice)
     show_choice_list(c, rating_get_value.bind(None, val), container_id, book_id, field, name, div)
-    value_to_json = identity
 # }}}
 
 # Enum edit {{{
 
 
 def enum_edit(container_id, book_id, field, fm, div, mi):
-    nonlocal value_to_json
     val = resolved_metadata(mi, field) or ''
     name = fm.name or field
 
@@ -848,7 +835,6 @@ def enum_edit(container_id, book_id, field, fm, div, mi):
 
     c = create_choice_list(name, [''].concat(fm.display.enum_values), val, render_choice)
     show_choice_list(c, choice_get_value.bind(None, val), container_id, book_id, field, name, div)
-    value_to_json = identity
 # }}}
 
 # Bool edit {{{
@@ -1043,8 +1029,10 @@ def format_added(top_container_id, book_id, container_id, files):
     if not files[0]:
         return
     added = draft_changes.added_formats or []
+    removed = draft_changes.removed_formats or []
     for file in files:
         ext = file.name.rpartition('.')[-1]
+        removed = [fmt for fmt in removed if fmt is not ext.toUpperCase()]
         data = {'name': file.name, 'size': file.size, 'type': file.type, 'data_url': None, 'ext': ext}
         added.push(data)
         r = FileReader()
@@ -1052,6 +1040,7 @@ def format_added(top_container_id, book_id, container_id, files):
             data.data_url = evt.target.result
         r.readAsDataURL(file)
     draft_changes.added_formats = added
+    draft_changes.removed_formats = removed
     has_changes = True
     on_close(top_container_id)
 
@@ -1122,6 +1111,7 @@ def edit_field(container_id, book_id, field):
     update_completions.list_to_ui = None
     update_completions.names = []
     update_completions.prefix = ''
+    value_to_json = identity
     if field is 'authors':
         multiple_line_edit(' & ', '&', container_id, book_id, field, fm, d, mi)
     elif field is 'cover':
