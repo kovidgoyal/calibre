@@ -525,16 +525,19 @@ class AddAction(InterfaceAction):
     def remote_file_dropped_on_book(self, url: str, fname: str, cid: int | None = None) -> None:
         if self.gui.current_view() is not self.gui.library_view:
             return
+        db = self.gui.current_db
         if cid is None:
             current_idx = self.gui.library_view.currentIndex()
             if not current_idx.isValid():
                 return
-            cid = self.gui.current_db.id(current_idx.row())
+            cid = db.id(current_idx.row())
         from calibre.gui2.dnd import DownloadDialog
 
         d = DownloadDialog(url, fname, self.gui)
         d.start_download()
         if d.err is None:
+            if self.gui.current_db is not db:
+                return error_dialog(self.gui, _('Library changed'), _('Cannot add the file {} as the calibre library has changed.').format(fname), show=True)
             self.files_dropped_on_book(None, [d.fpath], cid=cid)
 
     def files_dropped_on_book(self, event: QDropEvent | None, paths: Iterable[str], cid: int | None = None, do_confirm: bool = True) -> None:
