@@ -135,11 +135,9 @@ class ComicMetadataReader(MetadataReaderPlugin):
 
             zf = ZipFile(stream)
             fcn = zf.read('comics.txt').decode('utf-8-sig').splitlines()[0].partition(':')[0]
-            oname = getattr(stream, 'name', None)
             stream = zf.open(fcn)
+            setattr(stream, 'name', '')  # the RAR reader opens files by name
             type = fcn.split('.')[-1].lower()
-            if oname:
-                setattr(stream, 'name', oname)
         if hasattr(stream, 'seek') and hasattr(stream, 'tell'):
             pos = stream.tell()
             id_ = stream.read(3)
