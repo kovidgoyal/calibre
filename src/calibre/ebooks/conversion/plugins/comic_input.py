@@ -435,18 +435,20 @@ def find_tests() -> unittest.TestSuite:
         def test_collection_cover(self) -> None:
             from calibre.ebooks.metadata.meta import get_metadata
 
-            def zipped(files: dict[str, bytes]) -> io.BytesIO:
+            def zipped(files: dict[str, bytes], comment: bytes = b'') -> io.BytesIO:
                 buf = io.BytesIO()
                 with zipfile.ZipFile(buf, 'w') as zf:
                     for name, data in files.items():
                         zf.writestr(name, data)
+                    zf.comment = comment
                 buf.seek(0)
                 return buf
 
-            comic = zipped({'page.png': b'cover'}).getvalue()
+            comic = zipped({'page.png': b'cover'}, b'{"ComicBookInfo/1.0": {"title": "Issue"}}').getvalue()
             for line in ('one.cbz', 'one.cbz:Chapter One', '\ufeffone.cbz:Chapter One'):
                 mi = get_metadata(zipped({'comics.txt': line.encode(), 'one.cbz': comic}), 'cbc', force_read_metadata=True)
                 self.assertEqual(mi.cover_data, ('png', b'cover'))
+                self.assertNotIn('Issue', mi.title)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(ComicCollectionTest)
 
