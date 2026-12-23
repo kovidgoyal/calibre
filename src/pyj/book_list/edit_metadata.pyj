@@ -314,11 +314,12 @@ def onsubmit_field2(container_id, book_id, field, value):
     d = c.querySelector('div[data-ctype="edit"]')
     if not d:
         return
+    mi = book_metadata(book_id)
     is_series = value.series_index is not undefined
     if is_series:
-        unchanged = value.series_name is book_metadata(book_id)[field] and value.series_index is book_metadata(book_id)[field + '_index']
+        unchanged = value.series_name is resolved_metadata(mi, field) and value.series_index is resolved_metadata(mi, field + '_index')
     else:
-        unchanged = value is book_metadata(book_id)[field]
+        unchanged = value is resolved_metadata(mi, field)
     if unchanged:
         on_close(container_id)
         return
