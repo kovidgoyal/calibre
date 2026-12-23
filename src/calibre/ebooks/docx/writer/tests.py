@@ -486,14 +486,14 @@ class TestStyles(BaseTest):
 
         w = self.namespace.namespaces['w']
 
-        def numbers(levels: tuple[tuple[str, str, str], ...], items: tuple[int, ...]) -> list[str]:
-            lvls = ''.join(
-                f'<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>{extra}<w:lvlText w:val="{text}"/></w:lvl>'
-                for i, (fmt, text, extra) in enumerate(levels)
-            )
+        def lvl(ilvl: int, fmt: str, text: str, extra: str) -> str:
+            return f'<w:lvl w:ilvl="{ilvl}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>{extra}<w:lvlText w:val="{text}"/></w:lvl>'
+
+        def convert(levels: tuple[tuple[str, str, str], ...], items: tuple[int, ...], override: str = '') -> tuple[Numbering, list[str]]:
+            lvls = ''.join(lvl(i, *x) for i, x in enumerate(levels))
             root = etree.fromstring(
                 f'<w:numbering xmlns:w="{w}"><w:abstractNum w:abstractNumId="0">{lvls}</w:abstractNum>'
-                '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
+                f'<w:num w:numId="1"><w:abstractNumId w:val="0"/>{override}</w:num></w:numbering>'
             )
             numbering = Numbering(self.namespace)
             body = fromstring('<body>' + '<p>x</p>' * len(items) + '</body>')
@@ -502,7 +502,10 @@ class TestStyles(BaseTest):
             styles = cast('Styles', SimpleNamespace(numbering_style_links={}, para_cache={p: SimpleNamespace(css={}) for p in paras}))
             numbering(root, styles, {})
             numbering.apply_markup([(p, '1', ilvl) for p, ilvl in zip(paras, items)], body, styles, {p: p for p in paras}, cast('Images', None))
-            return [(p[0].text or '').rstrip('\xa0') for p in paras]
+            return numbering, [(p[0].text or '').rstrip('\xa0') for p in paras]
+
+        def numbers(levels: tuple[tuple[str, str, str], ...], items: tuple[int, ...], override: str = '') -> list[str]:
+            return convert(levels, items, override)[1]
 
         items = (0, 1, 1, 2, 0, 1, 2)
         # Every number uses the format of its own level
@@ -514,6 +517,21 @@ class TestStyles(BaseTest):
         self.assertEqual(numbers(levels, items), ['Article I.', 'Section 1.01', 'Section 1.02', '1.02.1', 'Article II.', 'Section 2.01', '2.01.1'])
         levels = (('upperRoman', 'Article %1.', ''), ('decimalZero', 'Section %1.%2', '<w:isLgl w:val="0"/>'))
         self.assertEqual(numbers(levels, (0, 1)), ['Article I.', 'Section I.01'])
+        # Levels without numbers add nothing to the numbers of the levels below them
+        for fmt in ('none', 'bullet'):
+            for extra in ('', legal):
+                levels = ((fmt, 'x', ''), ('decimal', '%1.%2)', extra))
+                self.assertEqual(numbers(levels, (0, 1)), ['x', '.1)'])
+        # Legal numbering also applies to simple lists, which are numbered using CSS
+        levels = (('upperRoman', '%1.', legal), ('decimalZero', '%2.', legal), ('none', '%3.', legal), ('lowerLetter', '%4.', ''))
+        numbering = convert(levels, ())[0]
+        css = [x.css(cast('Images', None), {}, {})['list-style-type'] for x in numbering.instances['1'].levels.values()]
+        self.assertEqual(css, ['decimal', 'decimal-leading-zero', 'none', 'lower-alpha'])
+        # An override only changes legal numbering if it specifies it
+        levels = (('upperRoman', '(%1)', ''), ('lowerLetter', '%1.%2', legal))
+        for extra, expected in (('', '1.1'), ('<w:isLgl w:val="0"/>', 'I.a')):
+            override = f'<w:lvlOverride w:ilvl="1">{lvl(1, "lowerLetter", "%1.%2", extra)}</w:lvlOverride>'
+            self.assertEqual(numbers(levels, (0, 1), override), ['(I)', expected])
         # Numbers with more than one digit or letter
         self.assertEqual(numbers((('lowerLetter', '(%1)', ''),), (0,) * 28)[24:], ['(y)', '(z)', '(aa)', '(bb)'])
         self.assertEqual(numbers((('decimalZero', '(%1)', ''),), (0,) * 10)[8:], ['(09)', '(10)'])

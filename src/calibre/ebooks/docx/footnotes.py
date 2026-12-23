@@ -24,8 +24,8 @@ FULL_WIDTH_DIGITS = str.maketrans('0123456789', '\uff10\uff11\uff12\uff13\uff14\
 
 
 def format_note_number(num: int, fmt: str) -> str:
-    """Format a note number the way Word does for the specified number format.
-    Unsupported formats fall back to decimal."""
+    """Format a note or list number the way Word does for the specified number
+    format. Unsupported formats fall back to decimal."""
     if num > 0:
         if fmt == 'lowerRoman':
             return roman(num).lower()

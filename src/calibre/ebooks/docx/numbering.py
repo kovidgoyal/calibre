@@ -84,6 +84,8 @@ class Level:
             # Every number uses the number format of its own level, except in
             # legal numbering, where all numbers are decimal
             num_fmt = levels[x].num_fmt if x in levels else 'decimal'
+            if num_fmt in ('none', 'bullet'):
+                return ''  # these levels have no number
             if self.is_legal and num_fmt != 'decimalZero':
                 num_fmt = 'decimal'
             return format_note_number(val, num_fmt)
@@ -115,7 +117,9 @@ class Level:
         for lr in XPath('./w:lvlText[@w:val]')(lvl):
             lt = get(lr, 'w:val')
 
-        self.is_legal = binary_property(lvl, 'isLgl', XPath, get) is True
+        is_legal = binary_property(lvl, 'isLgl', XPath, get)
+        if is_legal is not inherit:
+            self.is_legal = is_legal is True
 
         for lr in XPath('./w:numFmt[@w:val]')(lvl):
             self.num_fmt = val = get(lr, 'w:val', 'decimal')
@@ -147,7 +151,10 @@ class Level:
                 self.paragraph_style.update(ps)
 
     def css(self, images: Images, pic_map: Mapping[str | None, str | None], rid_map: dict[str, str]) -> dict[str, str]:
-        ans = {'list-style-type': self.fmt}
+        fmt = self.fmt
+        if self.is_legal and self.is_numbered and self.num_fmt not in ('none', 'decimalZero'):
+            fmt = 'decimal'
+        ans = {'list-style-type': fmt}
         if self.pic_id:
             rid = pic_map.get(self.pic_id, None)
             if rid:
