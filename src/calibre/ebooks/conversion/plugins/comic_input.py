@@ -4,7 +4,6 @@
 Based on ideas from comiclrf created by FangornUK.
 """
 
-import codecs
 import os
 import shutil
 import textwrap
@@ -155,6 +154,7 @@ class ComicInput(InputFormatPlugin):
         return fname
 
     def get_comics_from_collection(self, stream: IO[bytes]) -> list[list[str]]:
+        from calibre.ebooks.metadata.archive import parse_comics_txt
         from calibre.libunzip import extract as zipextract
 
         tdir = PersistentTemporaryDirectory('_comic_collection')
@@ -165,19 +165,7 @@ class ComicInput(InputFormatPlugin):
                 raise ValueError(f'{stream.name} is not a valid comic collection no comics.txt was found in the file')
             with open('comics.txt', 'rb') as f:
                 raw = f.read()
-            if raw.startswith(codecs.BOM_UTF16_BE):
-                raw = raw.decode('utf-16-be')[1:]
-            elif raw.startswith(codecs.BOM_UTF16_LE):
-                raw = raw.decode('utf-16-le')[1:]
-            elif raw.startswith(codecs.BOM_UTF8):
-                raw = raw.decode('utf-8')[1:]
-            else:
-                raw = raw.decode('utf-8')
-            for line in raw.splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                name, title = line.partition(':')[0], line.partition(':')[-1]
+            for name, title in parse_comics_txt(raw):
                 fname = self.resolve_collection_path(tdir, name)
                 if fname is None or not os.access(fname, os.R_OK):
                     # For backwards compatibility, also accept names with # replaced by _
@@ -401,9 +389,11 @@ class ComicInput(InputFormatPlugin):
 
 def find_tests() -> unittest.TestSuite:
     import io
+    import struct
     import tempfile
     import unittest
     import zipfile
+    import zlib
 
     from calibre.utils.logging import DevNull
 
@@ -432,23 +422,66 @@ def find_tests() -> unittest.TestSuite:
                     self.assertEqual(f.read(), b'good')
                 shutil.rmtree(os.path.dirname(os.path.dirname(comics[0][1])), ignore_errors=True)
 
-        def test_collection_cover(self) -> None:
+        def test_collection_metadata(self) -> None:
             from calibre.ebooks.metadata.meta import get_metadata
+            from calibre.utils.seven_zip import open_archive
 
-            def zipped(files: dict[str, bytes], comment: bytes = b'') -> io.BytesIO:
+            def zipped(files: dict[str, bytes], comment: bytes = b'') -> bytes:
                 buf = io.BytesIO()
                 with zipfile.ZipFile(buf, 'w') as zf:
                     for name, data in files.items():
                         zf.writestr(name, data)
                     zf.comment = comment
-                buf.seek(0)
-                return buf
+                return buf.getvalue()
 
-            comic = zipped({'page.png': b'cover'}, b'{"ComicBookInfo/1.0": {"title": "Issue"}}').getvalue()
-            for line in ('one.cbz', 'one.cbz:Chapter One', '\ufeffone.cbz:Chapter One'):
-                mi = get_metadata(zipped({'comics.txt': line.encode(), 'one.cbz': comic}), 'cbc', force_read_metadata=True)
-                self.assertEqual(mi.cover_data, ('png', b'cover'))
-                self.assertNotIn('Issue', mi.title)
+            def seven_zipped(files: dict[str, bytes]) -> bytes:
+                buf = io.BytesIO()
+                with open_archive(buf, 'w') as zf:
+                    for name, data in files.items():
+                        zf.writestr(data, name)
+                return buf.getvalue()
+
+            def rarred(files: dict[str, bytes]) -> bytes:
+                # An uncompressed RAR 4 file, as there is no library to create RAR files
+                def block(header: bytes) -> bytes:
+                    return struct.pack('<H', zlib.crc32(header) & 0xFFFF) + header
+
+                ans = b'Rar!\x1a\x07\x00' + block(struct.pack('<BHHHI', 0x73, 0, 13, 0, 0))
+                for name, data in files.items():
+                    n, size = name.encode(), len(data)
+                    fields = (0x74, 0x8000, 32 + len(n), size, size, 3, zlib.crc32(data), 0x58210000, 20, 0x30, len(n), 0o100644)
+                    ans += block(struct.pack('<BHHIIBIIBBHI', *fields) + n) + data
+                return ans
+
+            def read(data: bytes, ftype: str = 'cbc') -> Metadata:
+                return get_metadata(io.BytesIO(data), ftype, force_read_metadata=True)
+
+            # Stored out of order, the cover is the first page by name
+            pages = {'p2.png': b'second', 'p1.png': b'cover'}
+            info = b'{"ComicBookInfo/1.0": {"title": "Issue", "series": "Series", "publisher": "Publisher", "credits": [{"role": "Writer", "person": "Who"}]}}'
+            cbz = zipped(pages, info)
+
+            for ftype, comic in (('cbz', cbz), ('cbr', rarred(pages)), ('cb7', seven_zipped(pages))):
+                with self.subTest(ftype=ftype):
+                    self.assertEqual(read(comic, ftype).cover_data, ('png', b'cover'))
+                    collection = zipped({'comics.txt': f'one.{ftype}:Chapter One'.encode(), f'one.{ftype}': comic})
+                    self.assertEqual(read(collection).cover_data, ('png', b'cover'))
+
+            for txt, member in (
+                (b'one.cbz', 'one.cbz'),
+                (b'\xef\xbb\xbfone.cbz:Chapter One', 'one.cbz'),
+                ('one.cbz:Chapter One'.encode('utf-16'), 'one.cbz'),
+                (b'\n  one.cbz  \n', 'one.cbz'),
+                (b'missing.cbz\none.cbz', 'one.cbz'),
+                (b'a#1.cbz', 'a_1.cbz'),
+                (b'sub\\one.cbz', 'sub/one.cbz'),
+            ):
+                with self.subTest(comics_txt=txt):
+                    mi = read(zipped({'comics.txt': txt, member: cbz}))
+                    self.assertEqual(mi.cover_data, ('png', b'cover'))
+                    self.assertEqual((mi.series, mi.publisher), ('Series', 'Publisher'))
+                    self.assertNotEqual(mi.title, 'Issue')
+                    self.assertNotIn('Who', mi.authors)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(ComicCollectionTest)
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2010, Kovid Goyal <kovid@kovidgoyal.net>
 
+import codecs
 import io
 import os
 from contextlib import closing
@@ -11,7 +12,7 @@ from calibre.customize import FileTypePlugin
 from calibre.utils.localization import _, canonicalize_lang
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from typing import TypedDict
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -220,6 +221,31 @@ class ArchiveExtract(FileTypePlugin):
             with closing(of):
                 of.write(zf.read(fname))
             return of.name
+
+
+def parse_comics_txt(raw: bytes) -> Iterator[tuple[str, str]]:
+    """
+    Yield (name, title) for every comic listed in the comics.txt file of a comic
+    collection (CBC). The title is empty if not specified.
+    """
+    is_utf16 = raw.startswith((codecs.BOM_UTF16_BE, codecs.BOM_UTF16_LE))
+    for line in raw.decode('utf-16' if is_utf16 else 'utf-8-sig').splitlines():
+        line = line.strip()
+        if line:
+            name, title = line.partition(':')[::2]
+            yield name, title
+
+
+def first_comic_in_collection(raw_comics_txt: bytes, member_names: Iterable[str]) -> str:
+    """Return the name of the archive member for the first comic listed in comics.txt that is present in the collection"""
+    members = frozenset(member_names)
+    for name, title in parse_comics_txt(raw_comics_txt):
+        name = name.replace('\\', '/')
+        # For backwards compatibility, also accept names with # replaced by _
+        for candidate in (name, name.replace('#', '_')):
+            if candidate in members:
+                return candidate
+    raise ValueError('No comic listed in comics.txt was found in the comic collection')
 
 
 def get_comic_book_info(d: ComicBookInfo, mi: Metadata, series_index: str = 'volume') -> None:

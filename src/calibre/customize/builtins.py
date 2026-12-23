@@ -134,10 +134,15 @@ class ComicMetadataReader(MetadataReaderPlugin):
         if is_collection:
             from zipfile import ZipFile
 
+            from calibre.ebooks.metadata.archive import first_comic_in_collection
+
             zf = ZipFile(stream)
-            fcn = zf.read('comics.txt').decode('utf-8-sig').splitlines()[0].partition(':')[0]
+            fcn = first_comic_in_collection(zf.read('comics.txt'), zf.namelist())
             stream = zf.open(fcn)
-            setattr(stream, 'name', '')  # the RAR reader opens files by name
+            # The name of a ZipExtFile is the name of the archive member, not a
+            # path on the filesystem. Clear it, otherwise the RAR reader will
+            # try to open it as a file relative to the current directory.
+            setattr(stream, 'name', '')
             type = fcn.split('.')[-1].lower()
         if hasattr(stream, 'seek') and hasattr(stream, 'tell'):
             pos = stream.tell()
@@ -160,7 +165,7 @@ class ComicMetadataReader(MetadataReaderPlugin):
         ret = extract_cover_image(stream)
         mi = MetaInformation(None, None)
         stream.seek(0)
-        if type in {'cbr', 'cbz'} and not is_collection:
+        if type in {'cbr', 'cbz'}:
             series_index = self.site_customization
             if series_index not in {'volume', 'issue'}:
                 series_index = 'volume'
@@ -168,6 +173,10 @@ class ComicMetadataReader(MetadataReaderPlugin):
                 mi.smart_update(get_comic_metadata(stream, type, series_index=series_index))
             except Exception:
                 pass
+        if is_collection:
+            # The title and authors of one comic are not those of the collection
+            blank = MetaInformation(None, None)
+            mi.title, mi.authors = blank.title, blank.authors
         if ret is not None:
             path, data = ret
             ext = os.path.splitext(path)[1][1:]
