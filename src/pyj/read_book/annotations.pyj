@@ -288,6 +288,7 @@ class AnnotationsManager:  # {{{
                 h.notes = notes
             else:
                 v'delete h.notes'
+            h.timestamp = Date().toISOString()
             self.sync_annots_to_server('highlights')
             return True
         return False

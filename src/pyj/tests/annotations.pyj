@@ -2,7 +2,7 @@
 # License: GPL v3 Copyright: 2020, Kovid Goyal <kovid at kovidgoyal.net>
 from __python__ import bound_methods, hash_literals
 
-from read_book.annotations import merge_annot_lists
+from read_book.annotations import AnnotationsManager, merge_annot_lists
 from testing import assert_equal, test, assert_true
 
 
@@ -33,3 +33,15 @@ def merging_annotations():
             return x.id
 
         assert_equal(list(map(get_id, c)), [10, 2, 30, 3])
+
+
+@test
+def edited_highlight_notes_win_when_merging():
+    for notes in ('new', ''):
+        manager = AnnotationsManager(None)
+        saved = hl('one', 1)
+        saved.notes = 'old'
+        manager.set_highlights([Object.assign({}, saved)])
+        assert_true(manager.set_notes_for_highlight('one', notes))
+        merged = merge_annot_lists([saved], Object.values(manager.highlights), 'highlight')[1]
+        assert_equal(merged[0].notes or '', notes)
