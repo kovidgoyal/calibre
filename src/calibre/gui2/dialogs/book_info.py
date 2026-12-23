@@ -315,6 +315,7 @@ class BookInfo(QDialog, DropMixin):
 
         self.path_to_book = None
         self.current_row = None
+        self.book_id: int | None = None
         self.slave_connected = False
         self.slave_debounce_timer = t = QTimer(self)
         t.setInterval(BOOK_DETAILS_DISPLAY_DEBOUNCE_DELAY)
