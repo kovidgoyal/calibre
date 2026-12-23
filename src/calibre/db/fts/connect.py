@@ -18,10 +18,11 @@ from calibre.utils.date import EPOCH, utcnow
 
 from .pool import Pool
 from .schema_upgrade import SchemaUpgrade
+from .snippets import snippets_from_highlighted_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator
-    from typing import TypedDict, Unpack
+    from typing import NotRequired, TypedDict, Unpack
     from weakref import ref
 
     from calibre.db.backend import Connection
@@ -33,6 +34,8 @@ if TYPE_CHECKING:
         book_id: int
         format: str
         text: str
+        # Present only when more than one snippet is requested
+        snippets: NotRequired[list[str]]
 
 
 def print(*args: object, **kwargs: Unpack[PrintKwargs]) -> None:
@@ -174,21 +177,30 @@ class FTS:
         restrict_to_book_ids: Collection[int] | None,
         return_text: bool = True,
         process_each_result: Callable[[FTSSearchResult], FTSSearchResult] | None = None,
+        max_snippets: int = 1,
     ) -> Generator[FTSSearchResult, bool | None]:
         if restrict_to_book_ids is not None and not restrict_to_book_ids:
             return
         fts_engine_query = unicode_normalize(fts_engine_query)
         fts_table = 'books_fts' + ('_stemmed' if use_stemming else '')
         data: list[str] = []
+        # Set when more than one snippet is requested
+        snippet_args: tuple[str, str, int, int] | None = None
         if return_text:
             text = 'books_text.searchable_text'
             if highlight_start is not None and highlight_end is not None:
                 if snippet_size is not None:
-                    text = f'''snippet("{fts_table}", 0, ?, ?, '…', {max(1, min(snippet_size, 64))})'''
+                    snippet_size = max(1, min(snippet_size, 64))
+                    text = f'''snippet("{fts_table}", 0, ?, ?, '…', {snippet_size})'''
+                    data.extend((highlight_start, highlight_end))
+                    if max_snippets > 1:
+                        # The other snippets are cut from the highlighted full text
+                        snippet_args = highlight_start, highlight_end, snippet_size, max_snippets
+                        text += f''', highlight("{fts_table}", 0, ?, ?)'''
+                        data.extend((highlight_start, highlight_end))
                 else:
                     text = f'''highlight("{fts_table}", 0, ?, ?)'''
-                data.append(highlight_start)
-                data.append(highlight_end)
+                    data.extend((highlight_start, highlight_end))
             text = ', ' + text
         else:
             text = ''
@@ -219,6 +231,8 @@ class FTS:
                     'format': record[2],
                     'text': record[3] if return_text else '',
                 }
+                if snippet_args is not None:
+                    result['snippets'] = snippets_from_highlighted_text(record[4], record[3], *snippet_args)
                 if process_each_result is not None:
                     result = process_each_result(result)
                 ret = yield result

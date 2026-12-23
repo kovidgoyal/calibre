@@ -686,9 +686,13 @@ class ContentTest(LibraryBaseTest):
                 **kwargs: object,
             ) -> Iterator[object]:
                 candidate_ids = {1, 3} if restrict_to_book_ids is None else set(restrict_to_book_ids) & {1, 3}
+                max_snippets = kwargs.get('max_snippets', 1)
                 for book_id in sorted(candidate_ids):
-                    result = {'id': book_id, 'book_id': book_id, 'format': 'TXT', 'text': 'matching text'}
-                    yield process_each_result(result) if process_each_result else result
+                    for fmt in ('TXT', 'EPUB'):
+                        result: dict[str, object] = {'id': book_id, 'book_id': book_id, 'format': fmt, 'text': 'matching text'}
+                        if isinstance(max_snippets, int) and max_snippets > 1:
+                            result['snippets'] = ['matching text', f'more {fmt}', 'matching  text'][:max_snippets]
+                        yield process_each_result(result) if process_each_result else result
 
             db.is_fts_enabled = lambda: True
             db.fts_indexing_progress = lambda: (0, 0, None)
@@ -699,6 +703,18 @@ class ContentTest(LibraryBaseTest):
             ae({x['book_id'] for x in data['results']}, set())
             data = ok('/fts/snippets/1,3?' + urlencode({'query': 'matching'}))
             ae(set(map(int, data['snippets'])), {1})
+            ae(data['snippets']['1'], [{'formats': ['TXT', 'EPUB'], 'text': 'matching text'}])
+            # Several snippets per format, merged when they are the same in
+            # different formats or differ only in whitespace
+            data = ok('/fts/snippets/1?' + urlencode({'query': 'matching', 'snippets_per_format': 3}))
+            ae(
+                data['snippets']['1'],
+                [
+                    {'formats': ['TXT', 'EPUB'], 'text': 'matching text'},
+                    {'formats': ['TXT'], 'text': 'more TXT'},
+                    {'formats': ['EPUB'], 'text': 'more EPUB'},
+                ],
+            )
 
             # Not going test legacy and opds as they are too painful
 

@@ -173,6 +173,16 @@ class FTSAPITest(BaseTest):
             {x['text'] for x in cache.fts_search('also', highlight_start='[', highlight_end=']', snippet_size=3)},
             {'…will [also] help…'},
         )
+        # More snippets are cut around the other matches, and the first is the one snippet() gives
+        self.ae(
+            [x['snippets'] for x in cache.fts_search('help', highlight_start='[', highlight_end=']', snippet_size=3, max_snippets=3) if x['id'] == 1],
+            [['…to [help] with…']],
+        )
+        self.ae(
+            [x['snippets'] for x in cache.fts_search('text OR search', highlight_start='[', highlight_end=']', snippet_size=3, max_snippets=3) if x['id'] == 2],
+            [['…long [text] that…', '…testing of [search]']],
+        )
+        self.assertNotIn('snippets', cache.fts_search('help', highlight_start='[', highlight_end=']', snippet_size=3)[0])
         self.ae({x['text'] for x in cache.fts_search('also', return_text=False)}, {''})
         fts = cache.reindex_fts()
         self.assertTrue(fts.pool.initialized)
