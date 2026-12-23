@@ -117,6 +117,8 @@ class ShowBookDetailsAction(InterfaceAction):
     def library_about_to_change(self, olddb: LibraryDatabase, db: LibraryDatabase) -> None:
         for dialog in [d for d in self.dialogs[1:] if d is not None]:
             dialog.done(0)
+        if self.dialogs[0] is not None:
+            self.dialogs[0].library_about_to_change()
 
     def closed(self, d: BookInfo) -> None:
         try:

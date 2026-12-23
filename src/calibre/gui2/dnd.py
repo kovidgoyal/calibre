@@ -12,11 +12,11 @@ from urllib.parse import urlparse
 
 from qt.core import QDialog, QDialogButtonBox, QImageReader, QLabel, QMimeData, QPixmap, QProgressBar, Qt, QTimer, QUrl, QVBoxLayout
 
-from calibre import as_unicode, browser, prints
+from calibre import as_unicode, browser, prints, sanitize_file_name
 from calibre.constants import DEBUG, iswindows
 from calibre.gui2 import error_dialog
-from calibre.ptempfile import PersistentTemporaryFile
-from calibre.utils.filenames import make_long_path_useable
+from calibre.ptempfile import PersistentTemporaryDirectory
+from calibre.utils.filenames import is_windows_reserved_filename, limit_component, make_long_path_useable
 from calibre.utils.imghdr import what
 from calibre.utils.localization import _
 from polyglot.urllib import unquote
@@ -87,11 +87,13 @@ class DownloadDialog(QDialog):  # {{{
         sz = self.sizeHint()
         self.resize(max(sz.width(), 400), sz.height())
 
-        fpath = PersistentTemporaryFile(os.path.splitext(fname)[1])
-        fpath.close()
-        self.fpath = fpath.name
+        # The name is used when adding the file as a data file
+        name = limit_component(sanitize_file_name(fname), 240)
+        if is_windows_reserved_filename(name):
+            name = '_' + name
+        self.fpath = os.path.join(PersistentTemporaryDirectory(), name)
 
-        self.worker = Worker(url, self.fpath, Queue[Progress]())
+        self.worker = Worker(url, self.fpath, Queue())
         self._download_rejected = False
 
     def reject(self) -> None:
@@ -139,7 +141,7 @@ class DownloadDialog(QDialog):  # {{{
 
     @property
     def err(self) -> str | None:
-        return self.worker.err
+        return 'Canceled' if self._download_rejected else self.worker.err
 
 
 # }}}
