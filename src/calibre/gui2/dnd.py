@@ -87,8 +87,10 @@ class DownloadDialog(QDialog):  # {{{
         sz = self.sizeHint()
         self.resize(max(sz.width(), 400), sz.height())
 
-        # The name is used when adding the file as a data file
-        name = limit_component(sanitize_file_name(fname), 240)
+        # The name is used when adding the file as a data file. The limit is low
+        # as on macOS it is applied to UTF-16, while APFS allows only 255 bytes
+        # of UTF-8, which can be half as long again.
+        name = limit_component(sanitize_file_name(fname), 160)
         if is_windows_reserved_filename(name):
             name = '_' + name
         self.fpath = os.path.join(PersistentTemporaryDirectory(), name)
