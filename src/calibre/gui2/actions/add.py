@@ -552,6 +552,9 @@ class AddAction(InterfaceAction):
             if not current_idx.isValid():
                 return
             cid = db.id(current_idx.row()) if cid is None else cid
+        if not db.new_api.has_id(cid):
+            error_dialog(self.gui, _('Book not found'), _('Cannot add files as the book has been deleted from the library.'), show=True)
+            return
         formats = []
         from calibre.gui2.dnd import image_extensions
 
