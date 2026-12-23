@@ -47,6 +47,7 @@ from calibre.utils.titlecase import titlecase
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable
     from typing import TypedDict
+    from unittest import TestSuite
 
     from qt.core import QModelIndex, QObject, QPoint, QResizeEvent, QStyleOptionViewItem, QTableWidget, QWidget
 
@@ -182,6 +183,13 @@ class NotesUtilities:
 
         return get_gui(fail_if_absent=True).current_db.new_api
 
+    def original_note(self, item_id: int) -> str:
+        # Must be an exported note, as import_note() cannot restore images from the raw document
+        if item_id in self.modified_notes:
+            return self.modified_notes[item_id]
+        db = self.get_db()
+        return db.export_note(self.category, item_id) if db.notes_for(self.category, item_id) else ''
+
     def restore_all_notes(self) -> None:
         # should only be called from reject()
         db = self.get_db()
@@ -221,13 +229,11 @@ class NotesUtilities:
         from calibre.gui2.dialogs.edit_category_notes import EditNoteDialog
 
         db = self.get_db()
-        before = db.notes_for(self.category, item_id)
-        note = db.export_note(self.category, item_id) if before else ''
+        before = self.original_note(item_id)
         d = EditNoteDialog(self.category, item_id, db, parent=self.table)
         if d.exec() == QDialog.DialogCode.Accepted:
             after = db.notes_for(self.category, item_id)
-            if item_id not in self.modified_notes:
-                self.modified_notes[item_id] = note
+            self.modified_notes[item_id] = before
             self.set_icon(item, item_id, bool(after))
 
     def undo_note_edit(self, item: QTableWidgetItem) -> None:
@@ -244,8 +250,7 @@ class NotesUtilities:
     def delete_note(self, item: QTableWidgetItem) -> None:
         item_id = self.item_id_getter(item)
         db = self.get_db()
-        if item_id not in self.modified_notes:
-            self.modified_notes[item_id] = db.notes_for(self.category, item_id)
+        self.modified_notes[item_id] = self.original_note(item_id)
         db.set_notes_for(self.category, item_id, '')
         self.set_icon(item, item_id, False)
 
@@ -276,9 +281,7 @@ class NotesUtilities:
         if src:
             item_id = self.item_id_getter(item)
             db = self.get_db()
-            before = db.notes_for(self.category, item_id)
-            if item_id not in self.modified_notes:
-                self.modified_notes[item_id] = before
+            self.modified_notes[item_id] = self.original_note(item_id)
             db.import_note(self.category, item_id, src[0])
             after = db.notes_for(self.category, item_id)
             self.set_icon(item, item_id, bool(after))
@@ -1294,3 +1297,47 @@ class TagListEditor(QDialog, Ui_TagListEditor):
     def handle_rejected(self) -> None:
         self.notes_utilities.restore_all_notes()
         self.save_geometry()
+
+
+def find_tests() -> TestSuite:
+    import os
+    import unittest
+    from unittest.mock import patch
+
+    from calibre.db.tests.base import BaseTest
+    from calibre.utils.resources import get_image_path
+
+    class TestNotesUtilities(BaseTest):
+        def test_restoring_notes_with_images(self) -> None:
+            db = self.init_cache(self.library_path)
+            item_id = min(db.all_field_ids('authors'))
+            src = os.path.join(self.mkdtemp(), 'note.html')
+            with open(src, 'w') as f:
+                f.write('<p>imported</p>')
+
+            class Notes(NotesUtilities):
+                def get_db(self) -> Cache:
+                    return db
+
+                def set_icon(self, item: QTableWidgetItem, id_: int, has_value: bool) -> None:
+                    pass  # creating icons needs a QApplication
+
+            def note() -> tuple[bool, frozenset[str]]:
+                return 'original' in db.notes_for('authors', item_id), db.notes_resources_used_by('authors', item_id)
+
+            item = QTableWidgetItem()
+            image = db.add_notes_resource(get_image_path('lt.png', data=True), 'lt.png')
+            doc = f'<p>original<img src="calres://{image.replace(":", "/", 1)}"></p>'
+            for actions in (('delete_note',), ('do_import',), ('do_import', 'delete_note'), ('delete_note', 'do_import')):
+                for restore in (lambda notes: notes.undo_note_edit(item), lambda notes: notes.restore_all_notes()):
+                    with self.subTest(actions=actions):
+                        db.set_notes_for('authors', item_id, doc, resource_hashes=(image,))
+                        notes = Notes(None, 'authors', lambda item: item_id)
+                        with patch('calibre.gui2.dialogs.tag_list_editor.choose_files', return_value=(src,)):
+                            for action in actions:
+                                getattr(notes, action)(item)
+                        self.assertEqual(note(), (False, frozenset()))
+                        restore(notes)
+                        self.assertEqual(note(), (True, frozenset({image})))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestNotesUtilities)

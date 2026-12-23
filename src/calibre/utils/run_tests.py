@@ -1320,6 +1320,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.gui2.dialogs.bulk_search_replace import find_tests
 
         a(find_tests())
+        from calibre.gui2.dialogs.tag_list_editor import find_tests
+
+        a(find_tests())
         if iswindows:
             from calibre.utils.windows.wintest import find_tests
 
