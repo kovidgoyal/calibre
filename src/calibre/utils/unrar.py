@@ -108,9 +108,10 @@ def extract_members(path_or_stream: str | bytes | IO[bytes], callback: Callable[
 def extract_cover_image(stream: str | bytes | IO[bytes]) -> tuple[str, bytes] | None:
     from calibre.libunzip import name_ok, sort_key
 
-    for name in sorted(names(stream), key=sort_key):
-        if name_ok(name):
-            return extract_member(stream, name=name, match=None)
+    with StreamAsPath(stream) as path:
+        for name in sorted(names(path), key=sort_key):
+            if name_ok(name):
+                return extract_member(path, name=name, match=None)
 
 
 # Test normal RAR file {{{
