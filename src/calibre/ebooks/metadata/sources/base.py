@@ -641,8 +641,9 @@ class Source(Plugin):
         Every Metadata object put into result_queue by this method must have a
         `source_relevance` attribute that is an integer indicating the order in
         which the results were returned by the metadata source for this query.
-        This integer will be used by :meth:`compare_identify_results`. If the
-        order is unimportant, set it to zero for every result.
+        The default sort key uses this integer as the final tie-breaker. See
+        :meth:`identify_results_keygen`. If the order is unimportant, set it to
+        zero for every result.
 
         Make sure that any cover/ISBN mapping information is cached before the
         Metadata object is put into result_queue.
