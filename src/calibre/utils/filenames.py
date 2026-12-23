@@ -62,7 +62,8 @@ def limit_component[T: (str, bytes)](x: T, limit: int = 254) -> T:
 
     while encoded_length() > limit:
         delta = encoded_length() - limit
-        x = shorten_component(x, max(2, delta // 2))
+        # Characters can be up to four bytes long, never ask to remove more of them than there are
+        x = shorten_component(x, max(2, min(delta, len(x)) // 2))
 
     return x
 
