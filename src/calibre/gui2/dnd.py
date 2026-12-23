@@ -91,7 +91,7 @@ class DownloadDialog(QDialog):  # {{{
         fpath.close()
         self.fpath = fpath.name
 
-        self.worker = Worker(url, self.fpath, Queue[Progress]())
+        self.worker = Worker(url, self.fpath, Queue())
         self._download_rejected = False
 
     def reject(self) -> None:
