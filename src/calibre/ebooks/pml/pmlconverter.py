@@ -216,9 +216,11 @@ class PML_HTMLizer:
         pml = re.sub(r'\\X\d', '', pml)
         pml = re.sub(r'\\S[pbd]', '', pml)
         pml = re.sub(r'\\Fn', '', pml)
-        pml = re.sub(r'\\a\d\d\d', '', pml)
-        pml = re.sub(r'\\U\d\d\d\d', '', pml)
-        pml = re.sub(r'\\.', '', pml)
+        # The \\a and \\U character codes are left in place, to be decoded along
+        # with the rest of the document. Except for the double quote, which
+        # would end the quoted title early.
+        pml = re.sub(r'\\a034|\\U0022', '', pml)
+        pml = re.sub(r'\\(?!a\d{3}|U[0-9a-fA-F]{4}).', '', pml)
         pml = pml.replace('\r\n', ' ')
         pml = pml.replace('\n', ' ')
         pml = pml.replace('\r', ' ')
@@ -801,5 +803,15 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(pml_to_html(f'a\\U{code[2:].lower()}b'), f'<p>a{char}b</p>')
             # Only four digits are part of the code
             self.assertEqual(pml_to_html('\\U05D0bad'), '<p>\u05d0bad</p>')
+
+        def test_pml_toc_titles(self) -> None:
+            def titles(pml: str) -> list[str]:
+                hizer = PML_HTMLizer()
+                hizer.parse_pml(pml)
+                return [title for level, (href, anchor, title) in hizer.toc]
+
+            self.assertEqual(titles('\\x\\U05E9\\U010Ca\\U011b\\x'), ['\u05e9\u010ca\u011b'])
+            self.assertEqual(titles('\\X1\\BCaf\\a233\\B \\a147a\\a148\\X1'), ['Caf\xe9 \u201ca\u201d'])
+            self.assertEqual(titles('\\xa\\a034b\\U0022c\\x'), ['abc'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(PMLInputTest)
