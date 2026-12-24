@@ -8,9 +8,13 @@ import io
 import os
 import re
 from copy import deepcopy
+from typing import TYPE_CHECKING
 
 from calibre import my_unichr, prepare_string_for_xml
 from calibre.ebooks.metadata.toc import TOC
+
+if TYPE_CHECKING:
+    import unittest
 
 
 class PML_HTMLizer:
@@ -198,7 +202,7 @@ class PML_HTMLizer:
 
         # Replace \\a and \\U with either the unicode character or the entity.
         pml = re.sub(r'\\a(?P<num>\d{3})', lambda match: '&#{};'.format(match.group('num')), pml)
-        pml = re.sub(r'\\U(?P<num>[0-9a-f]{4})', lambda match: '{}'.format(my_unichr(int(match.group('num'), 16))), pml)
+        pml = re.sub(r'\\U(?P<num>[0-9a-fA-F]{4})', lambda match: '{}'.format(my_unichr(int(match.group('num'), 16))), pml)
 
         pml = prepare_string_for_xml(pml)
 
@@ -781,3 +785,21 @@ def footnote_to_html(id: str, pml: str) -> str:
 
 def sidebar_to_html(id: str, pml: str) -> str:
     return footnote_sidebar_to_html('sb', id, pml)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre.ebooks.pml import U_CHARS, unipmlcode
+
+    class PMLInputTest(unittest.TestCase):
+        def test_pml_unicode_codes(self) -> None:
+            # PML Output writes the codes in upper case
+            for char in map(chr, U_CHARS):
+                code = unipmlcode(char)
+                self.assertEqual(pml_to_html(f'a{code}b'), f'<p>a{char}b</p>')
+                self.assertEqual(pml_to_html(f'a\\U{code[2:].lower()}b'), f'<p>a{char}b</p>')
+            # Only four digits are part of the code
+            self.assertEqual(pml_to_html('\\U05D0bad'), '<p>\u05d0bad</p>')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(PMLInputTest)
