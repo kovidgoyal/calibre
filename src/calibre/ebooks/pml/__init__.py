@@ -1,6 +1,9 @@
 # License: GPLv3 Copyright: 2009, John Schember <john@nachtimwald.com>
 
 
+import unicodedata
+
+
 def r(*a: int) -> list[int]:
     return list(range(*a))
 
@@ -75,7 +78,10 @@ IPA_Extensions = [
     0x029C,
 ]
 Spacing_Modifier_Letters = [0x02BE, 0x02BF, 0x02C7, 0x02C8, 0x02CC, 0x02D0, 0x02D8, 0x02D9]
-Greek_and_Coptic = r(0x0391, 0x03A2) + r(0x03A3, 0x03AA) + r(0x03B1, 0x03CA) + [0x03D1, 0x03DD]
+# Includes the accented letters of modern (monotonic) Greek
+Greek_and_Coptic = r(0x0384, 0x038B) + [0x038C] + r(0x038E, 0x03A2) + r(0x03A3, 0x03CF) + [0x03D1, 0x03DD]
+# Polytonic Greek
+Greek_Extended = [x for x in r(0x1F00, 0x2000) if unicodedata.category(chr(x)) != 'Cn']
 Hebrew = r(0x05D0, 0x05EB)
 Latin_Extended_Additional = (
     [0x1E0B, 0x1E0D, 0x1E17, 0x1E22, 0x1E24, 0x1E25, 0x1E2B, 0x1E33, 0x1E37, 0x1E41, 0x1E43, 0x1E45, 0x1E47, 0x1E53]
@@ -100,6 +106,7 @@ U_CHARS = (
     + Greek_and_Coptic
     + Hebrew
     + Latin_Extended_Additional
+    + Greek_Extended
     + General_Punctuation
     + Arrows
     + Mathematical_Operators

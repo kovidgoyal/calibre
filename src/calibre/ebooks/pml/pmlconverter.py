@@ -811,6 +811,8 @@ def find_tests() -> unittest.TestSuite:
                 code = unipmlcode(char)
                 self.assertEqual(pml_to_html(f'a{code}b'), f'<p>a{char}b</p>')
                 self.assertEqual(pml_to_html(f'a\\U{code[2:].lower()}b'), f'<p>a{char}b</p>')
+            # Accented Greek is not replaced by question marks
+            self.assertNotIn('?', ''.join(map(unipmlcode, '\u0386\u03ac\u03ad\u03cc\u03ce\u0390\u03ca\u1f00\u1ff6')))
             # Only four digits are part of the code
             self.assertEqual(pml_to_html('\\U05D0bad'), '<p>\u05d0bad</p>')
 
