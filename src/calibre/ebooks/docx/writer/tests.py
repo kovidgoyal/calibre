@@ -482,13 +482,37 @@ class TestStyles(BaseTest):
         self.assertEqual(ans, css('<w:tblPr/>'))
 
     def test_table_invalid_band_size(self) -> None:
+        from calibre.ebooks.docx.block_styles import inherit
         from calibre.ebooks.docx.tables import TableStyle
 
         w = self.namespace.namespaces['w']
         for val in ('0', '-1', 'x'):
             tblPr = etree.fromstring(f'<w:tblPr xmlns:w="{w}"><w:tblStyleRowBandSize w:val="{val}"/><w:tblStyleColBandSize w:val="{val}"/></w:tblPr>')
             style = TableStyle(self.namespace, tblPr)
-            self.assertEqual((style.row_band_size, style.col_band_size), (1, 1), val)
+            # invalid values are ignored, so that the value from the table style or the default is used
+            self.assertEqual((style.row_band_size, style.col_band_size), (inherit, inherit), val)
+
+    def test_table_style_inheritance(self) -> None:
+        # Values not specified in a tblPr element must not replace the values from the table style
+        from calibre.ebooks.docx.tables import Table, TableStyle
+
+        w = self.namespace.namespaces['w']
+
+        def table_style(tblPr: str) -> TableStyle:
+            return TableStyle(self.namespace, etree.fromstring(f'<w:style xmlns:w="{w}" w:type="table">{tblPr}</w:style>')[0])
+
+        parent = table_style('<w:tblPr><w:tblStyleRowBandSize w:val="2"/><w:tblStyleColBandSize w:val="3"/><w:tblLook w:val="0620"/></w:tblPr>')
+        child = table_style('<w:tblPr/>')
+        child.resolve_based_on(parent)
+        styles = cast('Styles', SimpleNamespace(get=lambda style_id: SimpleNamespace(table_style=child, paragraph_style=None, character_style=None)))
+
+        def values(direct: str) -> tuple[object, ...]:
+            tbl = etree.fromstring(f'<w:tbl xmlns:w="{w}"><w:tblPr><w:tblStyle w:val="s"/>{direct}</w:tblPr></w:tbl>')
+            ts = Table(self.namespace, tbl, styles, {}).table_style
+            return ts.row_band_size, ts.col_band_size, ts.look
+
+        self.assertEqual(values(''), (2, 3, 0x620))
+        self.assertEqual(values('<w:tblStyleRowBandSize w:val="4"/><w:tblLook w:val="0000"/>'), (4, 3, 0))
 
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering

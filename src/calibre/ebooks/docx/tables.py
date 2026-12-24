@@ -160,7 +160,7 @@ def read_merge(parent: _Element, dest: CellStyle, XPath: XPathFunc, get: AttrGet
 
 def read_band_size(parent: _Element, dest: TableStyle, XPath: XPathFunc, get: AttrGetter) -> None:
     for x in ('Col', 'Row'):
-        ans = 1
+        ans: int | Inherit = inherit
         for y in XPath(f'./w:tblStyle{x}BandSize')(parent):
             try:
                 val = int(get(y, 'w:val', ''))
@@ -172,12 +172,12 @@ def read_band_size(parent: _Element, dest: TableStyle, XPath: XPathFunc, get: At
 
 
 def read_look(parent: _Element, dest: TableStyle, XPath: XPathFunc, get: AttrGetter) -> None:
-    ans = 0
+    ans: int | Inherit = inherit
     for x in XPath('./w:tblLook')(parent):
         try:
             ans = int(get(x, 'w:val', ''), 16)
         except ValueError, TypeError:
-            continue
+            ans = 0
     dest.look = ans
 
 
@@ -486,8 +486,8 @@ class Table:
 
         # Read Table Style
         style: _TableStyles = {'table': TableStyle(self.namespace)}
-        # Some programs create tables without a tblPr element, use the same
-        # defaults for them as for an empty tblPr element
+        # Defaults for values that are specified neither by the table style nor
+        # by the tblPr element, which some programs do not create at all
         style['table'].col_band_size = style['table'].row_band_size = 1
         style['table'].look = 0
         for tblPr in self.namespace.XPath('./w:tblPr')(tbl):
