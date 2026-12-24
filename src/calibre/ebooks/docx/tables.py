@@ -171,6 +171,11 @@ def read_band_size(parent: _Element, dest: TableStyle, XPath: XPathFunc, get: At
         setattr(dest, f'{x.lower()}_band_size', ans)
 
 
+# The bits of the hexadecimal w:val attribute of w:tblLook, newer documents use
+# a separate attribute for each of them instead of, or as well as, w:val
+table_look_flags = {'firstRow': 0x0020, 'lastRow': 0x0040, 'firstColumn': 0x0080, 'lastColumn': 0x0100, 'noHBand': 0x0200, 'noVBand': 0x0400}
+
+
 def read_look(parent: _Element, dest: TableStyle, XPath: XPathFunc, get: AttrGetter) -> None:
     ans: int | Inherit = inherit
     for x in XPath('./w:tblLook')(parent):
@@ -178,6 +183,10 @@ def read_look(parent: _Element, dest: TableStyle, XPath: XPathFunc, get: AttrGet
             ans = int(get(x, 'w:val', ''), 16)
         except ValueError, TypeError:
             ans = 0
+        for name, bit in table_look_flags.items():
+            val = get(x, f'w:{name}')
+            if val is not None:
+                ans = ans | bit if val in {'on', '1', 'true'} else ans & ~bit
     dest.look = ans
 
 

@@ -514,6 +514,23 @@ class TestStyles(BaseTest):
         self.assertEqual(values(''), (2, 3, 0x620))
         self.assertEqual(values('<w:tblStyleRowBandSize w:val="4"/><w:tblLook w:val="0000"/>'), (4, 3, 0))
 
+    def test_table_look_attributes(self) -> None:
+        from calibre.ebooks.docx.tables import TableStyle
+
+        w = self.namespace.namespaces['w']
+
+        def look(attrs: str) -> object:
+            tblPr = etree.fromstring(f'<w:tblPr xmlns:w="{w}"><w:tblLook {attrs}/></w:tblPr>')
+            return TableStyle(self.namespace, tblPr).look
+
+        names = ('firstRow', 'lastRow', 'firstColumn', 'lastColumn', 'noHBand', 'noVBand')
+        for i, name in enumerate(names):
+            self.assertEqual(look(f'w:{name}="1"'), 0x20 << i, name)
+        self.assertEqual(look(' '.join(f'w:{name}="true"' for name in names)), 0x7E0)
+        self.assertEqual(look('w:val="04A0"'), 0x4A0)
+        # the separate attributes take precedence over w:val
+        self.assertEqual(look('w:val="04A0" w:firstRow="0" w:lastRow="1"'), 0x4C0)
+
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering
 
