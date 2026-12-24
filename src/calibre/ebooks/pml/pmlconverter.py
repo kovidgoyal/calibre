@@ -8,6 +8,7 @@ import io
 import os
 import re
 from copy import deepcopy
+from html import unescape
 from typing import TYPE_CHECKING
 
 from calibre import my_unichr, prepare_string_for_xml
@@ -616,7 +617,8 @@ class PML_HTMLizer:
                         if not value or value == '':
                             text = t
                         else:
-                            self.toc.append((level, (os.path.basename(self.file_name), id, value)))
+                            # The PML was XML escaped, TOC titles are plain text
+                            self.toc.append((level, (os.path.basename(self.file_name), id, unescape(value))))
                             text = f'{t}<span id="{id}"></span>'
                     elif c == 'm':
                         empty = False
@@ -813,5 +815,7 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(titles('\\x\\U05E9\\U010Ca\\U011b\\x'), ['\u05e9\u010ca\u011b'])
             self.assertEqual(titles('\\X1\\BCaf\\a233\\B \\a147a\\a148\\X1'), ['Caf\xe9 \u201ca\u201d'])
             self.assertEqual(titles('\\xa\\a034b\\U0022c\\x'), ['abc'])
+            for code in ('\\x{}\\x', '\\C0="{}"'):
+                self.assertEqual(titles(code.format('A & <B> &amp;lt;')), ['A & <B> &amp;lt;'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(PMLInputTest)
