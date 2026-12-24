@@ -974,6 +974,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.oeb.transforms.jacket import find_tests
 
         a(find_tests())
+        from calibre.ebooks.pdb.ereader.writer import find_tests
+
+        a(find_tests())
         from calibre.ebooks.pml.pmlconverter import find_tests
 
         a(find_tests())

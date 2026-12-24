@@ -15,10 +15,12 @@ from PIL import Image
 from calibre.ebooks.pdb.formatwriter import FormatWriter
 from calibre.ebooks.pdb.header import PdbHeaderBuilder
 from calibre.ebooks.pml.pmlml import PMLMLizer
+from calibre.utils.filenames import ascii_text
 from calibre.utils.localization import _
 from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.oeb.base import Manifest, Metadata, OEBBook
@@ -29,6 +31,17 @@ IDENTITY = 'PNRdPPrs'
 # This is an arbitrary number that is small enough to work. The actual maximum
 # record size is unknown.
 MAX_RECORD_SIZE = 8192
+
+
+def plain_text_for_pml_code(match: re.Match[bytes]) -> bytes:
+    if match['a'] is not None:
+        # The number is a cp1252 byte value
+        num = int(match['a'])
+        return bytes((num,)) if num < 256 else b''
+    if match['u'] is not None:
+        # Not representable in cp1252, so use an ASCII approximation
+        return ascii_text(chr(int(match['u'], 16))).encode('cp1252', 'replace')
+    return b''
 
 
 class Writer(FormatWriter):
@@ -111,9 +124,7 @@ class Writer(FormatWriter):
                 item += struct.pack('>L', mo.start())
                 text = mo.group('text')
                 # Strip all PML tags from text
-                text = re.sub(rb'\\U[0-9a-z]{4}', b'', text)
-                text = re.sub(rb'\\a\d{3}', b'', text)
-                text = re.sub(rb'\\.', b'', text)
+                text = re.sub(rb'\\(?:a(?P<a>\d{3})|U(?P<u>[0-9a-fA-F]{4})|.)', plain_text_for_pml_code, text)
                 # Add appropriate spacing to denote the various levels of headings
                 if 'val' in mo.groupdict().keys():
                     text = b'%s%s' % (b' ' * 4 * int(mo.group('val')), text)
@@ -252,3 +263,19 @@ class Writer(FormatWriter):
             record += struct.pack('>H', 0)  # [54:132]
 
         return record
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from optparse import Values
+
+    from calibre.utils.logging import Log
+
+    class EreaderWriterTest(unittest.TestCase):
+        def test_ereader_index_titles(self) -> None:
+            pml = rb'\x\BD\U011Bkuji\B caf\a233 \U05E9\x'
+            (item,) = Writer(Values(), Log())._index_item(rb'(?s)\\x(?P<text>.+?)\\x', pml)
+            # The first four bytes are the offset of the title
+            self.assertEqual(item[4:], b'Dekuji caf\xe9 sh\x00')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(EreaderWriterTest)
