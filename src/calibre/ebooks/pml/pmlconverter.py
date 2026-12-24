@@ -798,8 +798,11 @@ def sidebar_to_html(id: str, pml: str) -> str:
 
 def find_tests() -> unittest.TestSuite:
     import unittest
+    from optparse import Values
 
     from calibre.ebooks.pml import U_CHARS, unipmlcode
+    from calibre.ebooks.pml.pmlml import PMLMLizer, curl_quotes
+    from calibre.utils.logging import Log
 
     class PMLInputTest(unittest.TestCase):
         def test_pml_unicode_codes(self) -> None:
@@ -824,5 +827,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(pml_to_html('\\xSay "hi"\\x').partition('</span>')[2], 'Say "hi"</h1></p>')
             for code in ('\\x{}\\x', '\\C0="{}"'):
                 self.assertEqual(titles(code.format('A & <B> &amp;lt;')), ['A & <B> &amp;lt;'])
+
+        def test_pml_output_quoted_titles(self) -> None:
+            title = curl_quotes('"Say" ("hi") 5" x')
+            self.assertEqual(title, '\u201cSay\u201d (\u201chi\u201d) 5\u201d x')
+            writer = PMLMLizer(Log())
+            writer.opts = Values({'remove_paragraph_spacing': False})
+            pml = writer.clean_text(f'\\C0="{title}"')
+            hizer = PML_HTMLizer()
+            hizer.parse_pml(pml)
+            self.assertEqual([t[1][2] for t in hizer.toc], [title])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(PMLInputTest)

@@ -80,6 +80,11 @@ SEPARATE_TAGS = [
 ]
 
 
+def curl_quotes(text: str) -> str:
+    # For use in quoted PML code values, which cannot contain double quotes
+    return re.sub(r'(?<![^\s([{])"', '\u201c', text).replace('"', '\u201d')
+
+
 class PMLMLizer:
     def __init__(self, log: Log) -> None:
         self.log = log
@@ -346,7 +351,7 @@ class PMLMLizer:
                     toc_title, toc_depth = self.toc[toc_page].get(toc_x, (None, 0))
                     if toc_title:
                         toc_depth = max(min(toc_depth, 4), 0)
-                        text.append(rf'\C{toc_depth}="{toc_title}"')
+                        text.append(rf'\C{toc_depth}="{curl_quotes(toc_title)}"')
 
         # Process style information that needs holds a single tag.
         # Commented out because every page in an OEB book starts with this style.
