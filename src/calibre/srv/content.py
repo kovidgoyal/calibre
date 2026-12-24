@@ -303,9 +303,11 @@ def book_filename(rd: RequestData, book_id: int, mi: Metadata, fmt: str | None, 
     ext = (fmt or '').lower()
     fname = f'{title[:30]} - {au[:30]}_{book_id}.{ext}'
     fname = fname_for_content_disposition(fname, as_encoded_unicode)
-    if ext == 'kepub' and 'Kobo Touch' in header_as_str(rd.inheaders.get('User-Agent', '')):
-        fname = fname.replace('!', '_')
-        fname += '.epub'
+    if ext == 'kepub':
+        ua = header_as_str(rd.inheaders.get('User-Agent', ''))
+        if 'Kobo Touch' in ua or '(eReader/' in ua:
+            fname = fname.replace('!', '_')
+            fname += '.epub'
     return fname
 
 
