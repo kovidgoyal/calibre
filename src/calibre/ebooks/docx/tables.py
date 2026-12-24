@@ -163,9 +163,11 @@ def read_band_size(parent: _Element, dest: TableStyle, XPath: XPathFunc, get: At
         ans = 1
         for y in XPath(f'./w:tblStyle{x}BandSize')(parent):
             try:
-                ans = int(get(y, 'w:val', ''))
+                val = int(get(y, 'w:val', ''))
             except TypeError, ValueError:
                 continue
+            if val > 0:  # the band size is used as a divisor
+                ans = val
         setattr(dest, f'{x.lower()}_band_size', ans)
 
 

@@ -481,6 +481,15 @@ class TestStyles(BaseTest):
         self.assertEqual(len(ans), 13)  # two tables, four rows and seven cells
         self.assertEqual(ans, css('<w:tblPr/>'))
 
+    def test_table_invalid_band_size(self) -> None:
+        from calibre.ebooks.docx.tables import TableStyle
+
+        w = self.namespace.namespaces['w']
+        for val in ('0', '-1', 'x'):
+            tblPr = etree.fromstring(f'<w:tblPr xmlns:w="{w}"><w:tblStyleRowBandSize w:val="{val}"/><w:tblStyleColBandSize w:val="{val}"/></w:tblPr>')
+            style = TableStyle(self.namespace, tblPr)
+            self.assertEqual((style.row_band_size, style.col_band_size), (1, 1), val)
+
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering
 
