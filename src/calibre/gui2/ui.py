@@ -24,6 +24,7 @@ from calibre.customize.ui import available_store_plugins, interface_actions
 from calibre.db.legacy import LibraryDatabase
 from calibre.gui2 import (
     Dispatcher,
+    FunctionDispatcher,
     GetMetadata,
     config,
     error_dialog,
@@ -1597,6 +1598,8 @@ class Main(
         wait_for_stop()
         wait_for_mdns_server_to_shutdown()
         timed_print('Waiting for device manager to shutdown')
+        # Prevent deadlock if the device thread is waiting on this one
+        FunctionDispatcher.stop_dispatching()
         self.device_manager.join()
         self.shutdown_completed.emit()
         timed_print(f'Shutdown complete in {monotonic() - st:.2f}, quitting...')

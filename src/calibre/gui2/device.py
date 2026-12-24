@@ -374,6 +374,9 @@ class DeviceManager(Thread):  # {{{
         asked = gprefs.get('ask_to_manage_device', [])
         if dev.ASK_TO_ALLOW_CONNECT and uid and uid not in asked:
             if not self.allow_connect_slot(dev.get_gui_name(), dev.icon):
+                if self.shutdown_event.is_set():
+                    # Possibly unanswered, ask again next time
+                    return
                 allow_connect = False
             asked.append(uid)
             gprefs.set('ask_to_manage_device', asked)

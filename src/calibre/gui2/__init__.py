@@ -11,7 +11,7 @@ import threading
 from contextlib import contextmanager, suppress
 from functools import lru_cache
 from threading import Lock, RLock
-from typing import TYPE_CHECKING, Literal, Protocol, TypedDict, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, TypedDict, cast, overload
 
 from qt.core import (
     QApplication,
@@ -1154,6 +1154,17 @@ class FunctionDispatcher[R](QObject):
     """
 
     dispatch_signal = pyqtSignal(object, object, object)
+    dispatching_stopped = False
+    waiting_queues: ClassVar[set[queue.Queue[Any]]] = set()
+    state_lock = threading.Lock()
+
+    @classmethod
+    def stop_dispatching(cls) -> None:
+        """Stop other threads from blocking on the GUI thread."""
+        with cls.state_lock:
+            FunctionDispatcher.dispatching_stopped = True
+            for q in cls.waiting_queues:
+                q.put(None)
 
     def __init__(self, func: Callable[..., R], queued: bool | None = True, parent: QObject | None = None) -> None:
         global gui_thread
@@ -1177,11 +1188,21 @@ class FunctionDispatcher[R](QObject):
             assert self.func is not None
             return self.func(*args, **kwargs)
         with self.lock:
-            self.dispatch_signal.emit(self.q, args, kwargs)
-            res = self.q.get()
+            with self.state_lock:
+                if self.dispatching_stopped:
+                    return None
+                self.waiting_queues.add(self.q)
+            try:
+                self.dispatch_signal.emit(self.q, args, kwargs)
+                res = self.q.get()
+            finally:
+                with self.state_lock:
+                    self.waiting_queues.discard(self.q)
         return res
 
     def dispatch(self, q: queue.Queue[R | None], args: tuple[object, ...], kwargs: dict[str, object]) -> None:
+        if self.dispatching_stopped:
+            return
         res: R | None = None
         if (f := self.func) is not None:
             try:
