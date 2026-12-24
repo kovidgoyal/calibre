@@ -484,6 +484,10 @@ class Table:
 
         # Read Table Style
         style: _TableStyles = {'table': TableStyle(self.namespace)}
+        # Some programs create tables without a tblPr element, use the same
+        # defaults for them as for an empty tblPr element
+        style['table'].col_band_size = style['table'].row_band_size = 1
+        style['table'].look = 0
         for tblPr in self.namespace.XPath('./w:tblPr')(tbl):
             for ts in self.namespace.XPath('./w:tblStyle[@w:val]')(tblPr):
                 style_id = self.namespace.get(ts, 'w:val')
