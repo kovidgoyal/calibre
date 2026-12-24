@@ -501,8 +501,13 @@ class HeuristicProcessor:
             return style_close + ' ' + anchors_for_ids(removed) + style_open
 
         # define the pieces of the regex
+        greek = r'\u0390\u03ac-\u03ce\u1f00-\u1ffc'
+        # Letters and vowel marks, but no digits, full stops or tatweel (used to draw lines)
+        hebrew = r'\u05b0-\u05bc\u05c1\u05c2\u05c7\u05d0-\u05ea'
+        arabic = r'\u060c\u061b\u0620-\u063f\u0641-\u065f\u066e-\u06d3\u06d5'
+        letters = r'a-zა-ჰäëïöüàèìòùáćéíĺóŕńśúýźâêîôûçąężłıãõñæøþðßěľščťžňďřůёђєіїјљњћўџѣа-я' + greek + hebrew + arabic
         # (?<!\&\w{4});) is a semicolon not part of an entity
-        lookahead = '(?<=.{' + str(length) + r'}([a-zა-ჰäëïöüàèìòùáćéíĺóŕńśúýźâêîôûçąężłıãõñæøþðßěľščťžňďřůёђєіїјљњћўџѣа-я,:)\\IAß]|(?<!\&\w{4});))'
+        lookahead = '(?<=.{' + str(length) + r'}([' + letters + r',:)\\IAß]|(?<!\&\w{4});))'
         em_en_lookahead = '(?<=.{' + str(length) + '}[\u2013\u2014])'
         soft_hyphen = '\xad'
         line_ending = r'\s*(?P<style_close></(span|[iub])>)?(\s*</(p|div)>)?'
