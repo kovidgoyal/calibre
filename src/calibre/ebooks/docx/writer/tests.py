@@ -459,6 +459,28 @@ class TestStyles(BaseTest):
         self.assertEqual(line_height('w:line="480" w:lineRule="atLeast"', run_font_sizes=(16,)), '24pt')
         self.assertIsNone(line_height('w:line="480" w:lineRule="atLeast"', run_font_sizes=(20,)))
 
+    def test_table_without_properties(self) -> None:
+        # Tables without a tblPr element must be the same as tables with an empty one
+        from calibre.ebooks.docx.tables import CellStyle, RowStyle, Table
+
+        w = self.namespace.namespaces['w']
+        styles = cast('Styles', SimpleNamespace(get=lambda style_id: None))
+
+        def css(tblPr: str) -> list[dict[str, str]]:
+            row = '<w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr>'
+            nested = f'<w:tr><w:tc><w:tbl>{tblPr}{row}</w:tbl><w:p/></w:tc></w:tr>'
+            tbl = etree.fromstring(f'<w:tbl xmlns:w="{w}">{tblPr}<w:tblGrid/>{row}{row}{nested}</w:tbl>')
+            table = Table(self.namespace, tbl, styles, {})
+            ans = []
+            for t in (table, *table.sub_tables.values()):
+                ans.append(t.table_style.css)
+                ans.extend(x.css for x in t.style_map.values() if isinstance(x, (RowStyle, CellStyle)))
+            return ans
+
+        ans = css('')
+        self.assertEqual(len(ans), 13)  # two tables, four rows and seven cells
+        self.assertEqual(ans, css('<w:tblPr/>'))
+
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering
 
