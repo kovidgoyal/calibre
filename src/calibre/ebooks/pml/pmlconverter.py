@@ -164,7 +164,7 @@ class PML_HTMLizer:
         self.state = {}
         # toc consists of a tuple
         # (level, (href, id, text))
-        self.toc: list[tuple[int | str, tuple[str, str, str]]] = []
+        self.toc: list[tuple[str, tuple[str, str, str]]] = []
         self.file_name = ''
 
     def prepare_pml(self, pml: str) -> str:
@@ -610,7 +610,7 @@ class PML_HTMLizer:
                         # inside of ="" so we don't have do special processing
                         # for C.
                         t = ''
-                        level = 0
+                        level = '0'
                         if c in 'XC':
                             level = line.read(1)
                         id = f'pml_toc-{len(self.toc)}'
@@ -829,6 +829,14 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(pml_to_html('\\xSay "hi"\\x').partition('</span>')[2], 'Say "hi"</h1></p>')
             for code in ('\\x{}\\x', '\\C0="{}"'):
                 self.assertEqual(titles(code.format('A & <B> &amp;lt;')), ['A & <B> &amp;lt;'])
+
+        def test_pml_toc_nesting(self) -> None:
+            def nesting(toc: TOC) -> list[tuple[str | None, list]]:
+                return [(item.text, nesting(item)) for item in toc]
+
+            hizer = PML_HTMLizer()
+            hizer.parse_pml('\\xOne\\x\n\\X1a\\X1\n\\X2b\\X2\n\\xTwo\\x\n\\X1c\\X1\n\\C1="d"text\n\\X0Three\\X0')
+            self.assertEqual(nesting(hizer.get_toc()), [('One', [('a', [('b', [])])]), ('Two', [('c', []), ('d', [])]), ('Three', [])])
 
         def test_pml_output_quoted_titles(self) -> None:
             title = curl_quotes('"Say" ("hi") 5" x')
