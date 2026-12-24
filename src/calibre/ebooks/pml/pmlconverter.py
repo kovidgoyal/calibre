@@ -18,6 +18,11 @@ if TYPE_CHECKING:
     import unittest
 
 
+# Stands in for double quotes in TOC titles, which are themselves stored in
+# double quotes while the PML is being processed
+TITLE_QUOTE = '\x02'
+
+
 class PML_HTMLizer:
     STATES = [
         'i',
@@ -210,17 +215,17 @@ class PML_HTMLizer:
         return pml
 
     def strip_pml(self, pml: str) -> str:
-        pml = re.sub(r'\\C\d=".*"', '', pml)
-        pml = re.sub(r'\\Fn=".*"', '', pml)
-        pml = re.sub(r'\\Sd=".*"', '', pml)
-        pml = re.sub(r'\\.=".*"', '', pml)
+        pml = re.sub(r'\\C\d="[^"]*"', '', pml)
+        pml = re.sub(r'\\Fn="[^"]*"', '', pml)
+        pml = re.sub(r'\\Sd="[^"]*"', '', pml)
+        pml = re.sub(r'\\.="[^"]*"', '', pml)
         pml = re.sub(r'\\X\d', '', pml)
         pml = re.sub(r'\\S[pbd]', '', pml)
         pml = re.sub(r'\\Fn', '', pml)
         # The \\a and \\U character codes are left in place, to be decoded along
         # with the rest of the document. Except for the double quote, which
         # would end the quoted title early.
-        pml = re.sub(r'\\a034|\\U0022', '', pml)
+        pml = re.sub(r'"|\\a034|\\U0022', TITLE_QUOTE, pml)
         pml = re.sub(r'\\(?!a\d{3}|U[0-9a-fA-F]{4}).', '', pml)
         pml = pml.replace('\r\n', ' ')
         pml = pml.replace('\n', ' ')
@@ -618,7 +623,7 @@ class PML_HTMLizer:
                             text = t
                         else:
                             # The PML was XML escaped, TOC titles are plain text
-                            self.toc.append((level, (os.path.basename(self.file_name), id, unescape(value))))
+                            self.toc.append((level, (os.path.basename(self.file_name), id, unescape(value).replace(TITLE_QUOTE, '"'))))
                             text = f'{t}<span id="{id}"></span>'
                     elif c == 'm':
                         empty = False
@@ -814,7 +819,9 @@ def find_tests() -> unittest.TestSuite:
 
             self.assertEqual(titles('\\x\\U05E9\\U010Ca\\U011b\\x'), ['\u05e9\u010ca\u011b'])
             self.assertEqual(titles('\\X1\\BCaf\\a233\\B \\a147a\\a148\\X1'), ['Caf\xe9 \u201ca\u201d'])
-            self.assertEqual(titles('\\xa\\a034b\\U0022c\\x'), ['abc'])
+            self.assertEqual(titles('\\xa\\a034b\\U0022c\\x'), ['a"b"c'])
+            self.assertEqual(titles('\\x\\q="#a"Say "hi"\\q now\\x'), ['Say "hi" now'])
+            self.assertEqual(pml_to_html('\\xSay "hi"\\x').partition('</span>')[2], 'Say "hi"</h1></p>')
             for code in ('\\x{}\\x', '\\C0="{}"'):
                 self.assertEqual(titles(code.format('A & <B> &amp;lt;')), ['A & <B> &amp;lt;'])
 
