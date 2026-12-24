@@ -1,11 +1,12 @@
 #!/usr/bin/env python
 
 import queue
+import sys
 import unittest
 from threading import Event, Thread
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 if TYPE_CHECKING:
     from calibre.gui2.device import DeviceManager
@@ -30,6 +31,8 @@ class TestDeviceShutdown(unittest.TestCase):
             return DeviceManager(FunctionDispatcher(ignore), job_manager, ignore, ignore, FunctionDispatcher(ignore), ignore, sleep_time=0.01)
 
     def test_job_finishing_during_shutdown(self) -> None:
+        from qt.core import QCoreApplication
+
         from calibre.gui2 import FunctionDispatcher
 
         for finish_before_stop in (True, False):
@@ -58,8 +61,42 @@ class TestDeviceShutdown(unittest.TestCase):
                 finish.set()
                 dm.join(10)
                 self.assertFalse(dm.is_alive(), 'The device thread did not exit')
+                # Queued callbacks must not run
+                QCoreApplication.processEvents()
                 self.assertFalse(called)
                 self.assertFalse(FunctionDispatcher.waiting_queues)
+
+    def test_main_window_shutdown(self) -> None:
+        from calibre.gui2.library.models import BooksModel
+        from calibre.gui2.ui import Main
+
+        dm = self.device_manager()
+        started = Event()
+
+        def job() -> None:
+            started.set()
+            dm.shutdown_event.wait(10)
+
+        dm.create_job(job, lambda job: None, 'test job')
+        dm.start()
+        self.assertTrue(started.wait(10))
+        # Fail instead of hanging on deadlock
+        dm.join = lambda: Thread.join(dm, 5)
+        model = MagicMock(spec=BooksModel)
+        model.db = MagicMock()
+        model.metadata_backup = None
+        gui = MagicMock(device_manager=dm)
+        gui.library_view.model.return_value = model
+        with (
+            patch.object(sys, 'excepthook', sys.excepthook),
+            patch('calibre.utils.mdns.stop_server_with_joinable'),
+            patch('calibre.customize.ui.has_library_closed_plugins', return_value=False),
+            patch('calibre.scraper.simple.cleanup_overseers'),
+            patch('calibre.live.async_stop_worker'),
+        ):
+            self.assertTrue(Main.shutdown(gui))
+        self.assertFalse(dm.is_alive(), 'The device thread did not exit')
+        gui.shutdown_completed.emit.assert_called_once_with()
 
     def test_unanswered_connect_question_is_not_remembered(self) -> None:
         dm = self.device_manager()
