@@ -348,4 +348,116 @@ def find_tests() -> unittest.TestSuite:
             # no empty paragraphs
             self.assertIsNone(re.search(r'\\par(?![a-z])\s*\\par(?![a-z])', rtf))
 
-    return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
+    class RTFInputFootnoteUnitTest(unittest.TestCase):
+        def run_footnotes(self, tokens: list[str]) -> tuple[list[str], list[str]]:
+            from calibre.ebooks.rtf2xml.check_brackets import CheckBrackets
+            from calibre.ebooks.rtf2xml.footnote import Footnote
+
+            with TemporaryDirectory() as tdir:
+                fpath = os.path.join(tdir, 'tokens.data')
+                with open(fpath, 'w', encoding='utf-8', newline='') as f:
+                    f.writelines(tokens)
+                fn = Footnote(fpath, RuntimeError)
+                fn.separate_footnotes()
+                with open(fpath, encoding='utf-8') as f:
+                    separated = f.readlines()
+                ok, msg = CheckBrackets(file=fpath).check_brackets()
+                self.assertTrue(ok, f'Unbalanced brackets after separate_footnotes: {msg}')
+                fn.join_footnotes()
+                with open(fpath, encoding='utf-8') as f:
+                    joined = f.readlines()
+                ok, msg = CheckBrackets(file=fpath).check_brackets()
+                self.assertTrue(ok, f'Unbalanced brackets after join_footnotes: {msg}')
+                return separated, joined
+
+        def test_plain_footnotes_keep_surrounding_body_tokens(self) -> None:
+            tokens = [
+                'ob<nu<open-brack<0001\n',
+                'cw<ri<rtf_______<nu<1\n',
+                'cw<pf<par-def___<nu<true\n',
+                'tx<nu<__________<Para1 before\n',
+                'cw<nt<footnote__<nu<true\n',
+                'ob<nu<open-brack<0002\n',
+                'tx<nu<__________<Note one\n',
+                'cb<nu<clos-brack<0002\n',
+                'tx<nu<__________< Para1 middle\n',
+                'cw<pf<par-end___<nu<true\n',
+                'tx<nu<__________<Para2 between\n',
+                'cw<pf<par-end___<nu<true\n',
+                'tx<nu<__________<Para3 after\n',
+                'cw<nt<footnote__<nu<true\n',
+                'ob<nu<open-brack<0002\n',
+                'tx<nu<__________<Note two\n',
+                'cb<nu<clos-brack<0002\n',
+                'tx<nu<__________< Para3 end\n',
+                'cw<pf<par-end___<nu<true\n',
+                'cb<nu<clos-brack<0001\n',
+            ]
+            separated, joined = self.run_footnotes(tokens)
+            foot_beg = separated.index('mi<mk<footnt-beg\n')
+            body_sep_texts = [x[17:-1] for x in separated[:foot_beg] if x.startswith('tx<') and not x[17:-1].strip().isdigit()]
+            self.assertEqual(body_sep_texts, ['Para1 before', ' Para1 middle', 'Para2 between', 'Para3 after', ' Para3 end'])
+            # Both separated notes exist in the footnote section
+            self.assertIn('tx<nu<__________<Note one\n', separated[foot_beg:])
+            self.assertIn('tx<nu<__________<Note two\n', separated[foot_beg:])
+            # After joining, placeholders are gone and notes sit inline at reference positions
+            self.assertFalse(any('footnt-ind' in x or 'footnt-beg' in x for x in joined))
+            open_idxs = [i for i, x in enumerate(joined) if 'mi<tg<open-att__<footnote' in x]
+            self.assertEqual(len(open_idxs), 2)
+            self.assertLess(joined.index('tx<nu<__________<Para1 before\n'), open_idxs[0])
+            self.assertLess(open_idxs[0], joined.index('tx<nu<__________< Para1 middle\n'))
+            self.assertLess(joined.index('tx<nu<__________<Para3 after\n'), open_idxs[1])
+            self.assertLess(open_idxs[1], joined.index('tx<nu<__________< Para3 end\n'))
+            first_close = next(i for i, x in enumerate(joined) if 'close_____<footnote' in x and i > open_idxs[0])
+            self.assertIn('tx<nu<__________<Note one\n', joined[open_idxs[0] : first_close])
+
+        def test_nested_groups_in_footnote_stay_balanced_and_local(self) -> None:
+            tokens = [
+                'ob<nu<open-brack<0001\n',
+                'tx<nu<__________<Start\n',
+                'cw<nt<footnote__<nu<true\n',
+                'ob<nu<open-brack<0002\n',
+                'tx<nu<__________<Note\n',
+                'ob<nu<open-brack<0003\n',
+                'cw<ci<bold_______<nu<true\n',
+                'tx<nu<__________<bold part\n',
+                'cb<nu<clos-brack<0003\n',
+                'cb<nu<clos-brack<0002\n',
+                'tx<nu<__________< after note\n',
+                'cb<nu<clos-brack<0001\n',
+            ]
+            separated, joined = self.run_footnotes(tokens)
+            foot_beg = separated.index('mi<mk<footnt-beg\n')
+            body_sep_texts = [x[17:-1] for x in separated[:foot_beg] if x.startswith('tx<') and not x[17:-1].strip().isdigit()]
+            self.assertEqual(body_sep_texts, ['Start', ' after note'])
+            self.assertIn('tx<nu<__________<bold part\n', separated[foot_beg:])
+            self.assertIn('tx<nu<__________<bold part\n', joined)
+            self.assertIn('tx<nu<__________< after note\n', joined)
+
+        def test_group_form_with_chftn_has_no_duplicate_body_marker(self) -> None:
+            tokens = [
+                'ob<nu<open-brack<0001\n',
+                'tx<nu<__________<Text\n',
+                'ob<nu<open-brack<0002\n',
+                'cw<ci<superscrip<nu<true\n',
+                'cw<ci<footnot-mk<nu<true\n',
+                'cb<nu<clos-brack<0002\n',
+                'ob<nu<open-brack<0002\n',
+                'cw<nt<footnote__<nu<true\n',
+                'cw<ci<plain_____<nu<true\n',
+                'tx<nu<__________<Custom footnote text\n',
+                'cb<nu<clos-brack<0002\n',
+                'cw<pf<par-end___<nu<true\n',
+                'tx<nu<__________<Tail\n',
+                'cb<nu<clos-brack<0001\n',
+            ]
+            separated, joined = self.run_footnotes(tokens)
+            foot_beg = separated.index('mi<mk<footnt-beg\n')
+            body_lines = separated[:foot_beg]
+            self.assertEqual(sum(1 for x in body_lines if x.startswith('cw<ci<footnot-mk')), 1)
+            self.assertEqual(sum(1 for x in separated if x.startswith('mi<mk<footnt-ope<')), 1)
+            self.assertIn('tx<nu<__________<Custom footnote text\n', joined)
+            self.assertIn('tx<nu<__________<Tail\n', joined)
+
+    loader = unittest.defaultTestLoader
+    return unittest.TestSuite(loader.loadTestsFromTestCase(x) for x in (RTFOutputTest, RTFInputFootnoteUnitTest))
