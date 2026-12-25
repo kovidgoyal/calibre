@@ -58,6 +58,9 @@ import re
 from calibre.ebooks.unihandecode.unicodepoints import CODEPOINTS
 from calibre.ebooks.unihandecode.zhcodepoints import CODEPOINTS as HANCODES
 
+# Values that mean there is no replacement for a character
+PLACEHOLDERS = frozenset(('?', '[?]'))
+
 
 class Unidecoder:
     codepoints: dict[str, list[str]] = {}
@@ -74,17 +77,27 @@ class Unidecoder:
         """
         Returns the replacement character or ? if none can be found.
         """
+        ans = self.lookup_point(codepoint)
+        if ans in PLACEHOLDERS:
+            # Use the lower case form for upper case letters that have no
+            # replacement, for example, Georgian ones or the German capital ẞ
+            lower = codepoint.lower()
+            if lower != codepoint:
+                lower_ans = self.lookup_point(lower)
+                if lower_ans not in PLACEHOLDERS:
+                    return lower_ans.upper()
+        return ans
+
+    def lookup_point(self, codepoint: str) -> str:
+        """
+        Returns the entry for codepoint in CODEPOINTS or ? if there is none.
+        """
         try:
             # Split the unicode character xABCD into parts 0xAB and 0xCD.
             # 0xAB represents the group within CODEPOINTS to query and 0xCD
             # represents the position in the list of characters for the group.
             return self.codepoints[self.code_group(codepoint)][self.grouped_point(codepoint)]
         except Exception:
-            # Use the lower case form for upper case letters that are not in
-            # CODEPOINTS, for example, Georgian ones
-            lower = codepoint.lower()
-            if lower != codepoint:
-                return self.replace_point(lower).upper()
             return '?'
 
     def code_group(self, character: str | bytes) -> str:

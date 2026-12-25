@@ -19,10 +19,14 @@ class TestFilenames(unittest.TestCase):
             self.assertTrue(ans.startswith(ch) and ans.endswith('.epub'), ans)
         self.assertEqual(limit_component('short.epub'), 'short.epub')
 
-    def test_ascii_text_georgian(self) -> None:
+    def test_ascii_text_upper_case(self) -> None:
         self.assertEqual(ascii_text('თბილისი'), 't`bilisi')
         # Upper case Georgian letters used to be replaced by question marks
         self.assertEqual(ascii_text('ᲗᲑᲘᲚᲘᲡᲘ'), 'T`BILISI')
+        # The table has only a placeholder for the upper case letter
+        self.assertEqual(ascii_text('STRAẞE'), 'STRASSE')
+        # Neither case has a replacement
+        self.assertEqual(ascii_text('Ჷ'), '?')
 
 
 def find_tests() -> unittest.TestSuite:
