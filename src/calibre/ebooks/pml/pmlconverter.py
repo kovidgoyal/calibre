@@ -17,6 +17,9 @@ from calibre.ebooks.metadata.toc import TOC
 if TYPE_CHECKING:
     import unittest
 
+    from calibre.ebooks.oeb.base import Manifest
+    from calibre.ebooks.oeb.stylizer import Stylizer
+
 
 # Stands in for double quotes in TOC titles, which are themselves stored in
 # double quotes while the PML is being processed
@@ -868,5 +871,15 @@ def find_tests() -> unittest.TestSuite:
             hizer = PML_HTMLizer()
             hizer.parse_pml(pml)
             self.assertEqual([t[1][2] for t in hizer.toc], [title])
+
+        def test_pml_output_text_after_comment(self) -> None:
+            from typing import cast
+
+            from lxml import etree
+
+            root = etree.fromstring('<p xmlns="http://www.w3.org/1999/xhtml">a<!-- c --> \\c b</p>')
+            writer = PMLMLizer(Log())
+            text = writer.dump_text(root[0], cast('Stylizer', None), cast('Manifest.Item', None))
+            self.assertEqual(text, [' \\\\c b'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(PMLInputTest)

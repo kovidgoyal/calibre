@@ -165,7 +165,7 @@ class RBMLizer:
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                return [elem.tail]
+                return [prepare_string_for_xml(elem.tail)]
             return ['']
 
         text = ['']
@@ -173,7 +173,7 @@ class RBMLizer:
 
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if hasattr(elem, 'tail') and elem.tail:
-                return [elem.tail]
+                return [prepare_string_for_xml(elem.tail)]
             return ['']
 
         tag = barename(elem.tag)

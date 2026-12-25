@@ -176,11 +176,11 @@ def find_tests() -> unittest.TestSuite:
     from calibre.ebooks.rb.reader import Reader
     from calibre.utils.logging import DevNull
 
-    def write_rb(title: str, author: str) -> io.BytesIO:
+    def write_rb(title: str = 'Title', author: str = 'Author', body: str = '<p>Hello world</p>') -> io.BytesIO:
         oeb = OEBBook(DevNull())
         oeb.metadata.add('title', title)
         oeb.metadata.add('creator', author)
-        html = f'<html xmlns="{XHTML_NS}"><head><title>t</title></head><body><p>Hello world</p></body></html>'
+        html = f'<html xmlns="{XHTML_NS}"><head><title>t</title></head><body>{body}</body></html>'
         oeb.spine.add(oeb.manifest.add('i0', 'index.html', XHTML_MIME, data=html))
         profile = next(x for x in output_profiles() if x.short_name == 'default')
         opts = SimpleNamespace(inline_toc=False, change_justification='original', output_profile=profile)
@@ -207,5 +207,13 @@ def find_tests() -> unittest.TestSuite:
             mi = get_metadata(write_rb('Foo\nBODY=evil.html', 'A\r\nB'))
             self.assertEqual(mi.title, 'Foo BODY=evil.html')
             self.assertEqual(mi.authors, ['A B'])
+
+        def test_rb_text_after_comments_and_hidden_elements(self) -> None:
+            body = '<p>a<!-- c --> 1 &lt; 2 &amp; b</p><p>c<span style="display:none">h</span> 3 &lt; 4 &amp; d</p>'
+            reader = Reader(write_rb(body=body), DevNull())
+            with TemporaryDirectory() as tdir:
+                reader.extract_content(tdir)
+                html = (Path(tdir) / 'index.html').read_text(encoding='utf-8')
+            self.assertIn('<P>a 1 &lt; 2 &amp; b</P><P>c 3 &lt; 4 &amp; d</P>', html)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RBOutputTest)
