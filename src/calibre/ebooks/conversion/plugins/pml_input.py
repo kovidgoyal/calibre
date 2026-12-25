@@ -91,8 +91,9 @@ class PMLInput(InputFormatPlugin):
                 zf.extractall(tdir)
 
                 pmls = glob.glob(os.path.join(tdir, '*.pml'))
-                for pml in pmls:
-                    html_name = os.path.splitext(os.path.basename(pml))[0] + '.html'
+                html_names = {os.path.splitext(os.path.basename(pml))[0] + '.html': pml for pml in pmls}
+                # The order of the ToC entries must match the order of the pages
+                for html_name, pml in sorted(html_names.items()):
                     html_path = os.path.join(os.getcwd(), html_name)
 
                     pages.append(html_name)
@@ -106,9 +107,6 @@ class PMLInput(InputFormatPlugin):
 
             if hasattr(stream, 'name'):
                 images = self.get_images(stream, os.path.abspath(os.path.dirname(stream.name)))
-
-        # We want pages to be ordered alphabetically.
-        pages.sort()
 
         manifest_items = []
         for item in pages + images:

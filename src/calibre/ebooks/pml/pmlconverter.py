@@ -797,12 +797,19 @@ def sidebar_to_html(id: str, pml: str) -> str:
 
 
 def find_tests() -> unittest.TestSuite:
+    import io
     import unittest
     from optparse import Values
+    from unittest.mock import patch
 
+    from calibre import CurrentDir
+    from calibre.ebooks.conversion.plugins.pml_input import PMLInput
+    from calibre.ebooks.metadata.opf2 import OPF
     from calibre.ebooks.pml import U_CHARS, unipmlcode
     from calibre.ebooks.pml.pmlml import PMLMLizer, curl_quotes
+    from calibre.ptempfile import TemporaryDirectory
     from calibre.utils.logging import Log
+    from calibre.utils.zipfile import ZipFile
 
     class PMLInputTest(unittest.TestCase):
         def test_pml_unicode_codes(self) -> None:
@@ -837,6 +844,20 @@ def find_tests() -> unittest.TestSuite:
             hizer = PML_HTMLizer()
             hizer.parse_pml('\\xOne\\x\n\\X1a\\X1\n\\X2b\\X2\n\\xTwo\\x\n\\X1c\\X1\n\\C1="d"text\n\\X0Three\\X0')
             self.assertEqual(nesting(hizer.get_toc()), [('One', [('a', [('b', [])])]), ('Two', [('c', []), ('d', [])]), ('Three', [])])
+
+        def test_pmlz_toc_order(self) -> None:
+            buf = io.BytesIO()
+            with ZipFile(buf, 'w') as zf:
+                for name in 'abc':
+                    zf.writestr(f'{name}.pml', f'\\x{name}\\x')
+            # glob() returns files in arbitrary order
+            unsorted_glob = patch('glob.glob', lambda pattern: [pattern.replace('*', name) for name in 'bca'] if pattern.endswith('.pml') else [])
+            with TemporaryDirectory() as tdir, CurrentDir(tdir), unsorted_glob:
+                opf = PMLInput(None).convert(buf, Values(), 'pmlz', Log(level=Log.ERROR), {})
+                with open(opf, 'rb') as f:
+                    book = OPF(f, tdir)
+                assert book.toc is not None
+                self.assertEqual([item.text for item in book.toc], ['a', 'b', 'c'])
 
         def test_pml_output_quoted_titles(self) -> None:
             title = curl_quotes('"Say" ("hi") 5" x')
