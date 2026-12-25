@@ -484,6 +484,51 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual([''.join(p.xpath(f'.//text()[{outside_notes}]')) for p in paras], ['Alpha1after one.', 'Beta2after two.'])
             self.assertEqual([''.join(n.itertext()) for n in root.xpath('//*[local-name()="footnote"]')], ['Note A.', 'Note B.'])
 
+        def footnotes(self, body: str) -> tuple[list[str], list[str]]:
+            # the text of the body paragraphs and of the footnotes, with
+            # reference markers shown as ^number
+            root = safe_xml_fromstring(convert_xml(rtf('1252', body)))
+            for x in root.xpath('//*[@footnote-marker]'):
+                x.text = '^' + (x.text or '')
+            outside = 'not(ancestor::*[local-name()="footnote"])'
+            paras = [''.join(p.xpath(f'.//text()[{outside}]')) for p in root.xpath(f'//*[local-name()="para"][{outside}]')]
+            return paras, [''.join(n.itertext()) for n in root.xpath('//*[local-name()="footnote"]')]
+
+        def test_footnotes_in_following_group(self) -> None:
+            body = 'Alpha\\footnote{Note A.} after one.\\par\n\\pard Beta\\footnote{\\pard\\plain Note B.\\par More.} after two.\\par\n\\pard C\\footnote{}.'
+            self.assertEqual(self.footnotes(body), (['Alpha^1 after one.', 'Beta^2 after two.', 'C^3.'], ['^1 Note A.', '^2 Note B.More.', '^3 ']))
+
+        def test_footnotes_marked_by_source(self) -> None:
+            body = 'A{\\super\\chftn}\\footnote{Note.} B\\footnote{\\chftn  Own.} C'
+            self.assertEqual(self.footnotes(body), (['A^1 B^2 C'], ['^1 Note.', '^2 Own.']))
+            body = 'A*{\\footnote * Note.} B'
+            self.assertEqual(self.footnotes(body), (['A* B'], ['* Note.']))
+
+        def test_footnotes_starting_with_group(self) -> None:
+            for note, expected in (
+                ('{\\i Ibid}, p. 4.', 'Ibid, p. 4.'),
+                ('{\\super\\chftn} Note.', '^1 Note.'),
+                ('{\\pard One\\par}{\\pard Two}', 'OneTwo'),
+            ):
+                for prefix in ('', '\\cs1\\super\\up6 ', '\\fs16\\lang1033 '):
+                    self.assertEqual(self.footnotes('A{' + prefix + '\\footnote ' + note + '} B'), (['A B'], [expected]), prefix + note)
+
+        def test_footnote_group_formatting(self) -> None:
+            for body in ('A\\footnote{\\i Note {\\b bold} tail} B', 'A{\\super\\chftn}\\footnote{\\i\\chftn  Note {\\b bold} tail} B'):
+                root = safe_xml_fromstring(convert_xml(rtf('1252', body)))
+                italic = ''.join(root.xpath('//*[local-name()="footnote"]//*[@italics="true"]//text()'))
+                self.assertTrue(italic.endswith('Note bold tail'), italic)
+                self.assertEqual(self.footnotes(body)[0], ['A^1 B'], body)
+
+        def test_footnote_in_table(self) -> None:
+            body = '\\trowd\\cellx2000\\intbl\\clbrdrt\\brdrs A\\footnote{Note.} B\\cell\\row\\pard C\\footnote{Other.}'
+            self.assertEqual(self.footnotes(body), (['A^1 B', 'C^2'], ['^1 Note.', '^2 Other.']))
+
+        def test_endnotes(self) -> None:
+            for body in ('A{\\footnote\\ftnalt N.}', 'A\\footnote{\\ftnalt N.}', 'A\\footnote\\ftnalt{N.}', 'A\\footnote{\\pard\\ftnalt N.}'):
+                root = safe_xml_fromstring(convert_xml(rtf('1252', body + ' B')))
+                self.assertEqual([n.get('type') for n in root.xpath('//*[local-name()="footnote"]')], ['endnote'], body)
+
         def test_unbalanced_braces(self) -> None:
             from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
 

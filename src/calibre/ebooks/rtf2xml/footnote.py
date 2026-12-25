@@ -17,6 +17,13 @@ from calibre.ptempfile import better_mktemp
 
 from . import open_for_read, open_for_write
 
+OPEN_BRACKET = 'ob<nu<open-brack'
+CLOSE_BRACKET = 'cb<nu<clos-brack'
+ENDNOTE = 'cw<nt<type______'
+MARKER = 'cw<ci<footnot-mk'
+# control words that only change how the following characters look
+CHARACTER_FORMATTING = ('cw<ci<', 'cw<ss<char-style', 'cw<pf<language__')
+
 
 class Footnote:
     """
@@ -39,93 +46,157 @@ class Footnote:
         self.__write_to = better_mktemp()
         self.__found_a_footnote = 0
 
-    def __first_line_func(self, line: str) -> None:
+    def __marker_group(self, num: int) -> list[str]:
         """
-        Print the tag info for footnotes.  Check whether footnote is an
-        endnote and make the tag according to that.
+        A footnote reference marker, in its own group so that its style does not
+        apply to the surrounding text.
         """
-        if self.__token_info == 'cw<nt<type______':
-            self.__write_to_foot_obj.write(f'mi<tg<open-att__<footnote<type>endnote<num>{self.__footnote_count}\n')
-        else:
-            self.__write_to_foot_obj.write(f'mi<tg<open-att__<footnote<num>{self.__footnote_count}\n')
-        self.__first_line = 0
+        return [
+            f'{OPEN_BRACKET}<0000\n',
+            f'{MARKER}<nu<true\n',
+            f'tx<nu<__________<{num}\n',
+            f'{CLOSE_BRACKET}<0000\n',
+        ]
 
-    def __in_footnote_func(self, line: str) -> None:
-        """Handle all tokens that are part of footnote"""
-        if self.__first_line:
-            self.__first_line_func(line)
-        if self.__token_info == 'cw<ci<footnot-mk':
-            num = str(self.__footnote_count)
-            self.__write_to_foot_obj.write(line)
-            self.__write_to_foot_obj.write(f'tx<nu<__________<{num}\n')
-        if self.__cb_count == self.__footnote_bracket_count:
-            self.__in_footnote = 0
-            self.__write_obj.write(line)
-            self.__write_to_foot_obj.write('mi<mk<foot___clo\n')
-            self.__write_to_foot_obj.write('mi<tg<close_____<footnote\n')
-            self.__write_to_foot_obj.write('mi<mk<footnt-clo\n')
-        else:
-            self.__write_to_foot_obj.write(line)
-
-    def __found_footnote(self, line: str) -> None:
-        """Found a footnote"""
+    def __found_footnote(self, line: str, starts_group: bool) -> None:
+        """
+        Found a footnote. There are two forms: {\footnote text}, where the text
+        runs to the end of the group that the control word starts, possibly
+        after some character formatting, and \footnote{text}, where the text is
+        the group that follows it.
+        """
         self.__found_a_footnote = 1
-        self.__in_footnote = 1
-        self.__first_line = 1
         self.__footnote_count += 1
-        # temporarily set this to zero so I can enter loop
-        self.__cb_count = 0
-        self.__footnote_bracket_count = self.__ob_count
-        self.__write_obj.write(f'mi<mk<footnt-ind<{self.__footnote_count:04}\n')
-        self.__write_to_foot_obj.write(f'mi<mk<footnt-ope<{self.__footnote_count:04}\n')
+        self.__note = []
+        self.__foot_depth = self.__depth
+        self.__bare_form = False
+        self.__footnote_line = line
+        # the form is only known once the token after the control word is seen
+        self.__awaiting_group = not starts_group
+        if starts_group:
+            self.__write_footnote_reference()
 
-    def __default_sep(self, line: str) -> None:
+    def __write_footnote_reference(self) -> None:
+        """Mark the place in the body where the footnote belongs"""
+        # \footnote{text} has no reference in the body, unless the source
+        # provides one with \chftn
+        if self.__bare_form and not self.__has_body_marker:
+            self.__write_obj.writelines(self.__marker_group(self.__footnote_count))
+        self.__write_obj.write(f'mi<mk<footnt-ind<{self.__footnote_count:04}\n')
+        self.__write_obj.write(self.__footnote_line)
+        self.__has_body_marker = False
+
+    def __in_footnote_func(self, line: str, note: list[str]) -> None:
+        """Handle all tokens that are part of footnote"""
+        token_info = line[:16]
+        if self.__awaiting_group and token_info != ENDNOTE:
+            self.__awaiting_group = False
+            self.__bare_form = token_info == OPEN_BRACKET
+            self.__write_footnote_reference()
+            if self.__bare_form:
+                # the braces of the group stay in the body and are also copied to
+                # the footnote, so that its formatting applies to its text
+                self.__depth += 1
+                self.__foot_depth = self.__depth
+                self.__write_obj.write(line)
+                note.append(line)
+                return
+        if token_info == CLOSE_BRACKET:
+            if self.__depth == self.__foot_depth:
+                # the end of the group containing the footnote, its opening
+                # brace is in the body
+                self.__depth -= 1
+                self.__write_obj.write(line)
+                if self.__bare_form:
+                    note.append(line)
+                self.__close_footnote(note)
+                return
+            self.__depth -= 1
+        elif token_info == OPEN_BRACKET:
+            self.__depth += 1
+        if token_info == MARKER:
+            if self.__bare_form and self.__depth == self.__foot_depth:
+                # there is no group in the footnote to limit the style of the marker
+                note.extend(self.__marker_group(self.__footnote_count))
+            else:
+                note += [line, f'tx<nu<__________<{self.__footnote_count}\n']
+        else:
+            note.append(line)
+
+    def __close_footnote(self, note: list[str]) -> None:
+        """
+        Print the footnote, with its tags, to the temporary file. Check whether
+        footnote is an endnote and make the tag according to that.
+        """
+        is_endnote = any(x.startswith(ENDNOTE) for x in note)
+        endnote = '<type>endnote' if is_endnote else ''
+        if self.__bare_form and not any(x.startswith(MARKER) for x in note):
+            note = self.__marker_group(self.__footnote_count) + ['tx<nu<__________< \n'] + note
+        self.__write_to_foot_obj.write(f'mi<mk<footnt-ope<{self.__footnote_count:04}\n')
+        self.__write_to_foot_obj.write(f'mi<tg<open-att__<footnote{endnote}<num>{self.__footnote_count}\n')
+        self.__write_to_foot_obj.writelines(note)
+        self.__write_to_foot_obj.write('mi<mk<foot___clo\n')
+        self.__write_to_foot_obj.write('mi<tg<close_____<footnote\n')
+        self.__write_to_foot_obj.write('mi<mk<footnt-clo\n')
+        self.__note = None
+
+    def __default_sep(self, line: str, starts_group: bool) -> None:
         """Handle all tokens that are not footnote tokens"""
-        if self.__token_info == 'cw<nt<footnote__':
-            self.__found_footnote(line)
+        token_info = line[:16]
+        if token_info == 'cw<nt<footnote__':
+            self.__found_footnote(line, starts_group)
+            return
         self.__write_obj.write(line)
-        if self.__token_info == 'cw<ci<footnot-mk':
-            num = str(self.__footnote_count + 1)
-            self.__write_obj.write(f'tx<nu<__________<{num}\n')
+        if token_info == OPEN_BRACKET:
+            self.__depth += 1
+        elif token_info == CLOSE_BRACKET:
+            self.__depth -= 1
+        elif token_info == MARKER:
+            self.__has_body_marker = True
+            self.__write_obj.write(f'tx<nu<__________<{self.__footnote_count + 1}\n')
+        elif line.startswith('tx<') and line[17:].strip():
+            # a marker followed by text does not belong to a later footnote
+            self.__has_body_marker = False
 
     def __initiate_sep_values(self) -> None:
         """
         initiate counters for separate_footnotes method.
         """
-        self.__bracket_count = 0
-        self.__ob_count = 0
-        self.__cb_count = 0
-        self.__footnote_bracket_count = 0
-        self.__in_footnote = 0
-        self.__first_line = 0  # have not processed the first line of footnote
+        self.__depth = 0
+        self.__foot_depth = 0
         self.__footnote_count = 0
+        # the tokens of the footnote being read, None when in the body
+        self.__note: list[str] | None = None
+        self.__footnote_line = ''
+        self.__awaiting_group = False
+        self.__bare_form = False
+        self.__has_body_marker = False
 
     def separate_footnotes(self) -> None:
         """
         Separate all the footnotes in an RTF file and put them at the bottom,
         where they are easier to process.  Each time a footnote is found,
-        print all of its contents to a temporary file. Close both the main and
-        temporary file. Print the footnotes from the temporary file to the
-        bottom of the main file.
+        collect all of its contents and print them to a temporary file. Close
+        both the main and temporary file. Print the footnotes from the temporary
+        file to the bottom of the main file.
         """
         self.__initiate_sep_values()
         self.__footnote_holder = better_mktemp()
         with open_for_read(self.__file) as read_obj:
             with open_for_write(self.__write_to) as self.__write_obj:
                 with open_for_write(self.__footnote_holder) as self.__write_to_foot_obj:
+                    # True while only character formatting has followed the
+                    # last opening brace
+                    starts_group = False
                     for line in read_obj:
-                        self.__token_info = line[:16]
-                        # keep track of opening and closing brackets
-                        if self.__token_info == 'ob<nu<open-brack':
-                            self.__ob_count = line[-5:-1]
-                        if self.__token_info == 'cb<nu<clos-brack':
-                            self.__cb_count = line[-5:-1]
-                        # In the middle of footnote text
-                        if self.__in_footnote:
-                            self.__in_footnote_func(line)
-                        # not in the middle of footnote text
+                        if self.__note is None:
+                            self.__default_sep(line, starts_group)
                         else:
-                            self.__default_sep(line)
+                            self.__in_footnote_func(line, self.__note)
+                        if line.startswith(OPEN_BRACKET):
+                            starts_group = True
+                        elif not (line.startswith(CHARACTER_FORMATTING) or (line.startswith('tx<') and not line[17:].strip())):
+                            starts_group = False
         with open_for_read(self.__footnote_holder) as read_obj:
             with open_for_write(self.__write_to, append=True) as write_obj:
                 write_obj.write('mi<mk<sect-close\nmi<mk<body-close\nmi<tg<close_____<section\nmi<tg<close_____<body\nmi<tg<close_____<doc\nmi<mk<footnt-beg\n')
