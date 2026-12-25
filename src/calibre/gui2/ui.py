@@ -24,6 +24,7 @@ from calibre.customize.ui import available_store_plugins, interface_actions
 from calibre.db.legacy import LibraryDatabase
 from calibre.gui2 import (
     Dispatcher,
+    FunctionDispatcher,
     GetMetadata,
     config,
     error_dialog,
@@ -1441,9 +1442,12 @@ class Main(
         open_url(QUrl(localize_website_link('https://calibre-ebook.com/donate')))
 
     def confirm_quit(self) -> bool:
-        if self.job_manager.has_jobs():
+        # Queued device jobs are included as connecting to a device runs a series
+        # of short jobs and the running state of jobs is only updated periodically
+        has_device_jobs = self.job_manager.has_device_jobs(queued_also=True)
+        if has_device_jobs or self.job_manager.has_jobs():
             msg = _('There are active jobs. Are you sure you want to quit?')
-            if self.job_manager.has_device_jobs():
+            if has_device_jobs:
                 msg = (
                     '<p>'
                     + __appname__
@@ -1472,9 +1476,12 @@ class Main(
             ok_button.setIcon(QIcon.ic('dialog_warning.png'))
             b.setDefault(True)
             if d.exec() != QDialog.DialogCode.Accepted:
-                if after_jobs_finish:
+                if not after_jobs_finish:
+                    return False
+                if self.job_manager.unfinished_jobs():
                     self.jobs_dialog.auto_close_calibre.setChecked(True)
-                return False
+                    return False
+                # All jobs finished while the dialog was being shown
 
         if self.proceed_question.questions:
             msg = _('There are library updates waiting. Are you sure you want to quit?')
@@ -1564,6 +1571,10 @@ class Main(
             mb.stop()
         timed_print('Metadata backup shutdown')
 
+        # The device thread could be waiting for this thread to run a callback,
+        # which would deadlock when joining it below. Callbacks cannot be run
+        # once the database is closed, so stop it from waiting for them.
+        FunctionDispatcher.release_thread(self.device_manager)
         _close_model.close()
         timed_print('Current database closed')
 
@@ -1655,6 +1666,43 @@ class Main(
 
 def find_tests() -> unittest.TestSuite:
     import unittest
+    from threading import Event, Thread
+
+    from calibre.gui2 import DispatchedCall
+
+    class TestFunctionDispatcher(unittest.TestCase):
+        def test_function_dispatcher_release_thread(self) -> None:
+            # There is no event loop, so the calls block until released
+            called: list[int] = []
+            results: list[object] = []
+            pending: list[DispatchedCall] = []
+            waiting = Event()
+            f = FunctionDispatcher(called.append)
+
+            def on_dispatch(call: DispatchedCall, args: object, kwargs: object) -> None:
+                pending.append(call)
+                waiting.set()
+
+            f.dispatch_signal.connect(on_dispatch, type=Qt.ConnectionType.DirectConnection)
+
+            def run() -> None:
+                results.append(f(1))
+                results.append(f(2))
+
+            t = Thread(target=run, daemon=True)
+            t.start()
+            self.assertTrue(waiting.wait(10))
+            FunctionDispatcher.release_thread(t)
+            t.join(10)
+            self.assertFalse(t.is_alive())
+            self.assertEqual(results, [None, None])
+            self.assertEqual(len(pending), 1)
+            f.dispatch(pending[0], (1,), {})
+            self.assertFalse(called, 'abandoned call was run')
+            call = DispatchedCall()
+            f.dispatch(call, (3,), {})
+            self.assertEqual(called, [3])
+            self.assertTrue(call.finished.is_set())
 
     class TestURLScheme(unittest.TestCase):
         def test_parse_calibre_url(self) -> None:
@@ -1665,4 +1713,6 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(parse_calibre_url('calibre://show-note/_/tags/val_AC%2FDC/'), ('show-note', ('_', 'tags', 'val_AC/DC'), {}))
             self.assertIsNone(parse_calibre_url('file:///x'))
 
-    return unittest.defaultTestLoader.loadTestsFromTestCase(TestURLScheme)
+    ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestURLScheme)
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestFunctionDispatcher))
+    return ans

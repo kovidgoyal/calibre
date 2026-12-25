@@ -4,14 +4,14 @@
 
 import glob
 import os
-import queue
 import signal
 import sys
 import threading
+import weakref
 from contextlib import contextmanager, suppress
 from functools import lru_cache
 from threading import Lock, RLock
-from typing import TYPE_CHECKING, Literal, Protocol, TypedDict, cast, overload
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, TypedDict, cast, overload
 
 from qt.core import (
     QApplication,
@@ -1144,6 +1144,15 @@ class Dispatcher[**P](QObject):
         self.func(*args, **kwargs)
 
 
+class DispatchedCall:
+    """A call made via FunctionDispatcher that another thread is waiting on"""
+
+    def __init__(self) -> None:
+        self.finished = threading.Event()
+        self.abandoned = False
+        self.result: object = None
+
+
 class FunctionDispatcher[R](QObject):
     """
     Convenience class to use Qt signals with arbitrary python functions.
@@ -1151,9 +1160,31 @@ class FunctionDispatcher[R](QObject):
     thread this FunctionDispatcher was created in.
 
     Note that you must create FunctionDispatcher objects in the GUI thread.
+
+    Calls from other threads block until the GUI thread has run the function.
+    If the GUI thread needs to wait for such a thread, it must first call
+    release_thread(), to prevent a deadlock.
     """
 
     dispatch_signal = pyqtSignal(object, object, object)
+    state_lock = threading.Lock()
+    waiting_calls: ClassVar[dict[threading.Thread, DispatchedCall]] = {}
+    released_threads: ClassVar[weakref.WeakSet[threading.Thread]] = weakref.WeakSet()
+
+    @staticmethod
+    def release_thread(thread: threading.Thread) -> None:
+        """
+        Permanently stop the specified thread from blocking on the GUI thread.
+        Its current call, if any, and all its future calls return None, without
+        running the function, unless the function is already running. Must be
+        called in the GUI thread.
+        """
+        with FunctionDispatcher.state_lock:
+            FunctionDispatcher.released_threads.add(thread)
+            call = FunctionDispatcher.waiting_calls.get(thread)
+            if call is not None:
+                call.abandoned = True
+                call.finished.set()
 
     def __init__(self, func: Callable[..., R], queued: bool | None = True, parent: QObject | None = None) -> None:
         global gui_thread
@@ -1169,19 +1200,30 @@ class FunctionDispatcher[R](QObject):
         if not queued:
             typ = Qt.ConnectionType.AutoConnection if queued is None else Qt.ConnectionType.DirectConnection
         self.dispatch_signal.connect(self.dispatch, type=typ)
-        self.q: queue.Queue[R | None] = queue.Queue()
         self.lock = threading.Lock()
 
     def __call__(self, *args: object, **kwargs: object) -> R | None:
         if is_gui_thread():
             assert self.func is not None
             return self.func(*args, **kwargs)
+        thread = threading.current_thread()
+        call = DispatchedCall()
         with self.lock:
-            self.dispatch_signal.emit(self.q, args, kwargs)
-            res = self.q.get()
-        return res
+            with self.state_lock:
+                if thread in self.released_threads:
+                    return None
+                self.waiting_calls[thread] = call
+            try:
+                self.dispatch_signal.emit(call, args, kwargs)
+                call.finished.wait()
+            finally:
+                with self.state_lock:
+                    self.waiting_calls.pop(thread, None)
+        return None if call.abandoned else cast('R | None', call.result)
 
-    def dispatch(self, q: queue.Queue[R | None], args: tuple[object, ...], kwargs: dict[str, object]) -> None:
+    def dispatch(self, call: DispatchedCall, args: tuple[object, ...], kwargs: dict[str, object]) -> None:
+        if call.abandoned:
+            return
         res: R | None = None
         if (f := self.func) is not None:
             try:
@@ -1191,7 +1233,8 @@ class FunctionDispatcher[R](QObject):
                 import traceback
 
                 traceback.print_exc()
-        q.put(res)
+        call.result = res
+        call.finished.set()
 
 
 class GetMetadata(QObject):
