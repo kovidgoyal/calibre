@@ -151,6 +151,33 @@ class ContentTest(LibraryBaseTest):
             r = conn.getresponse()
             self.ae(r.status, http.client.OK), self.ae(r.read(), db.format(1, 'fmt1'))
 
+            db.add_format(1, 'KEPUB', BytesIO(P('quick_start/eng.epub', data=True)), run_hooks=False)
+            kobo4 = (
+                'Mozilla/5.0 (Linux; U; Android 2.0; en-us;) AppleWebKit/538.1 (KHTML, like Gecko) Version/4.0 Mobile Safari/538.1 (Kobo Touch 0388/4.38.23852)'
+            )
+            desktop = 'Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/6.5.2 Chrome/108.0.5359.220 Safari/537.36'
+            kobo6 = desktop + ' (eReader/0390/6.1.286258)'
+            for ua, fmt, ext in (
+                (kobo4, 'kepub', '.kepub.epub'),
+                (kobo6, 'kepub', '.kepub.epub'),
+                (desktop, 'kepub', '.kepub'),
+                (kobo4, 'epub', '.epub'),
+                (kobo6, 'epub', '.epub'),
+            ):
+                conn.request('GET', f'/get/{fmt}/1', headers={'User-Agent': ua})
+                r = conn.getresponse()
+                r.read()
+                self.ae(r.status, http.client.OK)
+                filename, encoded_filename = r.getheader('Content-Disposition').split('; ')[1:]
+                self.assertTrue(filename.endswith(f'_1{ext}"'), filename)
+                self.assertTrue(encoded_filename.endswith(f'_1{ext}'), encoded_filename)
+                for url in ('/mobile', f'/legacy/book/1/{db.server_library_id}'):
+                    conn.request('GET', url, headers={'User-Agent': ua})
+                    r = conn.getresponse()
+                    self.ae(r.status, http.client.OK)
+                    self.assertIn(f'_1{ext}"', r.read().decode())
+            db.remove_formats({1: ('KEPUB',)})
+
             # Test that scriptable formats served inline are sandboxed
             db.add_format(1, 'HTML', BytesIO(b'<script>alert(1)</script>'), run_hooks=False)
             for q in ('', 'content_disposition=inline'):
