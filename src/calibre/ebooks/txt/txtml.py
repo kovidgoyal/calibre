@@ -466,6 +466,11 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'textile', 3))
             self.assertIn('a == *b* c==', text)
 
+        def test_textile_text_after_hidden_element(self) -> None:
+            html = '<html><body><p>a<span style="display:none">h</span> *b* c</p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3))
+            self.assertIn('a == *b* c==', text)
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))

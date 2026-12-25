@@ -881,5 +881,24 @@ def find_tests() -> unittest.TestSuite:
             writer = PMLMLizer(Log())
             text = writer.dump_text(root[0], cast('Stylizer', None), cast('Manifest.Item', None))
             self.assertEqual(text, [' \\\\c b'])
+            root = etree.fromstring('<pre xmlns="http://www.w3.org/1999/xhtml">a<!-- c -->\n\\c\nb</pre>')
+            text = writer.dump_text(root[0], cast('Stylizer', None), cast('Manifest.Item', None))
+            self.assertEqual(text, ['\n\\\\c\nb'])
+
+        def test_pml_output_text_after_hidden_element(self) -> None:
+            from typing import cast
+
+            from lxml import etree
+
+            class HiddenStylizer:
+                def style(self, elem: object) -> dict[str, str]:
+                    return {'display': 'none', 'visibility': 'visible'}
+
+            writer = PMLMLizer(Log())
+            for tag, expected in (('p', ' \\\\c b'), ('pre', '\n\\\\c\nb')):
+                with self.subTest(tag=tag):
+                    root = etree.fromstring(f'<{tag} xmlns="http://www.w3.org/1999/xhtml">a<span>h</span>\n\\c\nb</{tag}>')
+                    text = writer.dump_text(root[0], cast('Stylizer', HiddenStylizer()), cast('Manifest.Item', None))
+                    self.assertEqual(''.join(text), expected)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(PMLInputTest)

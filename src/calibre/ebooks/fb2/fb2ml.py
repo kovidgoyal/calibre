@@ -467,6 +467,8 @@ class FB2MLizer:
 
             body = root.find(XHTML('body'))
             assert body is not None
+            # Comments must not split the text around them into separate paragraphs
+            etree.strip_elements(body, etree.Comment, with_tail=False)
             text += self.dump_text(body, stylizer, item)
             self.pending_title = False
 
@@ -534,12 +536,21 @@ class FB2MLizer:
             self.in_p = True
             return ['<p>'], ['p']
 
+    def text_in_p(self, text: str) -> list[str]:
+        """
+        Escape text, putting it in a paragraph of its own if no paragraph is
+        open. Table cells cannot have paragraphs.
+        """
+        escaped = prepare_string_for_xml(text)
+        if self.in_p or self.in_table_cell:
+            return [escaped]
+        return ['<p>', escaped, '</p>']
+
     def skipped_element_tail(self, tail: str) -> list[str]:
-        # The text after a comment or an element that is not in the output
-        text = prepare_string_for_xml(tail)
-        if self.in_p or self.in_table_cell or not tail.strip():
-            return [text]
-        return ['<p>', text, '</p>']
+        # The text after an element that is not in the output
+        if not tail.strip():
+            return [prepare_string_for_xml(tail)]
+        return self.text_in_p(tail)
 
     def close_open_p(self, tags: list[str]) -> tuple[list[str], bool]:
         text = ['']
@@ -806,11 +817,7 @@ class FB2MLizer:
                 tags.reverse()
                 fb2_out += self.close_tags(tags)
                 if with_tail and hasattr(elem_tree, 'tail') and elem_tree.tail:
-                    if not self.in_p:
-                        fb2_out.append('<p>')
-                    fb2_out.append(prepare_string_for_xml(elem_tree.tail))
-                    if not self.in_p:
-                        fb2_out.append('</p>')
+                    fb2_out += self.text_in_p(elem_tree.tail)
                 return fb2_out
 
         # Process the XHTML tag and styles. Converted to an FB2 tag.
@@ -905,12 +912,7 @@ class FB2MLizer:
 
         # Process element text.
         if hasattr(elem_tree, 'text') and elem_tree.text:
-            wrap = not self.in_p and not self.in_table_cell
-            if wrap:
-                fb2_out.append('<p>')
-            fb2_out.append(prepare_string_for_xml(elem_tree.text))
-            if wrap:
-                fb2_out.append('</p>')
+            fb2_out += self.text_in_p(elem_tree.text)
 
         # Process sub-elements.
         for item in elem_tree:
@@ -922,12 +924,7 @@ class FB2MLizer:
 
         # Process element text that comes after the close of the XHTML tag but before the next XHTML tag.
         if with_tail and hasattr(elem_tree, 'tail') and elem_tree.tail:
-            wrap = not self.in_p and not self.in_table_cell
-            if wrap:
-                fb2_out.append('<p>')
-            fb2_out.append(prepare_string_for_xml(elem_tree.tail))
-            if wrap:
-                fb2_out.append('</p>')
+            fb2_out += self.text_in_p(elem_tree.tail)
 
         return fb2_out
 
@@ -1015,6 +1012,10 @@ def find_tests() -> unittest.TestSuite:
             root = convert({'a.html': body}, {})
             self.assertEqual(sections(root), [('', 'a 1 < 2 & b x < y c 3 < 4 & d')])
             self.assertEqual(root.xpath('string(//*[local-name()="td"])'), '5 < 6 & e')
+
+        def test_comments_do_not_split_paragraphs(self) -> None:
+            root = convert({'a.html': '<body><p>one</p>text<!-- c --> more<p>two</p></body>'}, {})
+            self.assertEqual([''.join(p.itertext()) for p in root.xpath('//*[local-name()="p"]')], ['one', 'text more', 'two'])
 
         def test_tables(self) -> None:
             body = (

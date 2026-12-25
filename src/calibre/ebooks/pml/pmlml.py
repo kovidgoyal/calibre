@@ -225,6 +225,16 @@ class PMLMLizer:
         text = text.replace('\\\\c \\\\c', '\\c \n\\c\n')
         return text
 
+    def prepare_skipped_tail(self, elem: _Element) -> str:
+        # The text after a comment or an element that is not in the output.
+        # Line breaks are kept in preformatted text.
+        from calibre.ebooks.oeb.base import XHTML
+
+        tail = elem.tail or ''
+        if next(elem.iterancestors(XHTML('pre')), None) is not None:
+            return tail.replace('\\', '\\\\')
+        return self.prepare_string_for_pml(tail)
+
     def prepare_text(self, text: str) -> str:
         # Replace empty paragraphs with \c pml codes used to denote empty lines.
         text = re.sub(r'(?<=</p>)\s*<p[^>]*>[\xc2\xa0\s]*</p>', r'\\c\n\\c', text)
@@ -288,7 +298,7 @@ class PMLMLizer:
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                return [self.prepare_string_for_pml(elem.tail)]
+                return [self.prepare_skipped_tail(elem)]
             return []
 
         text = []
@@ -297,7 +307,7 @@ class PMLMLizer:
 
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if hasattr(elem, 'tail') and elem.tail:
-                return [self.prepare_string_for_pml(elem.tail)]
+                return [self.prepare_skipped_tail(elem)]
             return []
 
         tag = barename(elem.tag)
