@@ -155,7 +155,6 @@ class SNBMLizer:
     def cleanup_text(self, text: str) -> str:
         self.log.debug('\tClean up text...')
         # Replace bad characters.
-        text = text.replace('\xc2', '')
         text = text.replace('\xa0', ' ')
         text = text.replace('\xa9', '(C)')
 

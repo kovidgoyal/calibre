@@ -859,6 +859,13 @@ def find_tests() -> unittest.TestSuite:
                 assert book.toc is not None
                 self.assertEqual([item.text for item in book.toc], ['a', 'b', 'c'])
 
+        def test_pml_output_a_circumflex(self) -> None:
+            writer = PMLMLizer(Log())
+            writer.opts = Values({'remove_paragraph_spacing': False})
+            self.assertEqual(pml_to_html(writer.clean_text('\xc2ge\xa0d\u2019or')), '<p>\xc2ge d\u2019or</p>')
+            html = '<p>a</p><p>\xc2</p>'
+            self.assertEqual(writer.prepare_text(html), html)
+
         def test_pml_output_quoted_titles(self) -> None:
             title = curl_quotes('"Say" ("hi") 5" x')
             self.assertEqual(title, '\u201cSay\u201d (\u201chi\u201d) 5\u201d x')
