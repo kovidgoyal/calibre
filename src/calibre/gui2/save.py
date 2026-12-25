@@ -160,10 +160,11 @@ class Saver(QObject):
         assert db is not None
         mi = db.get_metadata(book_id)
         self._book_id_data[book_id] = BookId(mi.title, mi.authors)
-        components = get_path_components(self.opts, mi, book_id, self.path_length)
+        fmts = {fmt.lower() for fmt in db.formats(book_id)}
+        components = get_path_components(self.opts, mi, book_id, self.path_length, fmts, bool(mi.has_cover))
         collected_data = self.collected_data
         assert collected_data is not None
-        collected_data[book_id] = (mi, components, {fmt.lower() for fmt in db.formats(book_id)})
+        collected_data[book_id] = (mi, components, fmts)
 
     def collection_finished(self) -> None:
         self.do_one = self.do_one_write

@@ -1779,6 +1779,43 @@ class ExportTest(BaseTest):
         self.assertTrue(saved)
         self.assertFalse([f for f in saved if f.endswith('.jpg')])
 
+    def test_export_with_long_titles(self) -> None:
+        from io import BytesIO
+
+        from calibre.constants import islinux
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.library import save_to_disk
+
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+        for ch, count in (('a', 250), ('a', 251), ('ع', 300)):
+            root, opts, length = save_to_disk.sanitize_args(self.mkdtemp(), None)
+            opts.template = '{title}'
+            opts.asciiize = opts.update_metadata = False
+            opts.formats = None  # when the list of formats in the preferences is empty
+            # The titles differ only in the middle, which is removed if they are too long
+            titles = {book_id: ch * 125 + str(book_id) + ch * (count - 126) for book_id in (1, 2)}
+            cache.set_field('title', titles)
+            for book_id in titles:
+                save_to_disk.do_save_book_to_disk(cache, book_id, cache.get_metadata(book_id), {}, ('fmt1',), root, opts, length)
+            saved = {f[:-5] for f in os.listdir(root) if f.endswith('.fmt1')}
+            self.assertTrue(saved)
+            if islinux:
+                self.assertEqual(len(saved), 2)
+                # Names are only shortened if they do not fit
+                self.assertEqual(saved == set(titles.values()), count == 250)
+        if islinux:
+            # Book 3 has no cover, so no space is needed for one
+            opts.write_opf = False
+            opts.replace_whitespace = True
+            cache.add_format(3, 'MD', BytesIO(b'md'), run_hooks=False)
+            for opts.template in ('{title}', '{title} ({id})'):
+                save_to_disk.do_save_book_to_disk(cache, 3, Metadata('a' * 252), {}, ('md',), root, opts, length)
+            saved = [f for f in os.listdir(root) if f.endswith('.md')]
+            self.assertEqual(len(saved), 2)
+            self.assertIn('a' * 252 + '.md', saved)
+            self.assertTrue([f for f in saved if f.endswith('a_(3).md')])
+
     def test_export_warns_about_missing_formats(self) -> None:
         from calibre.db.cli.cmd_export import implementation, main, option_parser
         from calibre.db.cli.main import get_parser
