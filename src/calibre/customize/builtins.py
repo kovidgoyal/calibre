@@ -1201,6 +1201,12 @@ class ActionSortBy(InterfaceActionBase):
     description = _('Sort the list of books')
 
 
+class ActionReverseSort(InterfaceActionBase):
+    name = 'Reverse Sort'
+    actual_plugin = 'calibre.gui2.actions.sort:ReverseSortAction'
+    description = _('Reverse the current sort order')
+
+
 class ActionMarkBooks(InterfaceActionBase):
     name = 'Mark Books'
     actual_plugin = 'calibre.gui2.actions.mark_books:MarkBooksAction'
@@ -1327,6 +1333,7 @@ plugins += [
     ActionPickRandom,
     ActionEditToC,
     ActionSortBy,
+    ActionReverseSort,
     ActionMarkBooks,
     ActionEmbed,
     ActionTemplateTester,

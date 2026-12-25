@@ -737,6 +737,7 @@ class BooksModel(QAbstractTableModel):  # {{{
             self.sorted_on = self.sort_history[0]
         if reset:
             self.beginResetModel(), self.endResetModel()
+        self.sorting_done.emit(self.db.index)
 
     def research(self, reset: bool = True) -> None:
         self.search(self.last_search, reset=reset)

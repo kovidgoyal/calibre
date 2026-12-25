@@ -256,7 +256,22 @@ class SearchBar(QFrame):  # {{{
         assert sb_menu is not None
         sb_menu.aboutToShow.connect(self.populate_sort_menu)
         sb.setVisible(False)
-        l.addWidget(sb)
+
+        parent.reverse_sort_button = self.reverse_sort_button = rsb = QToolButton(self)
+        rsb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        rsb.setCursor(Qt.CursorShape.PointingHandCursor)
+        rsb.setAutoRaise(True)
+        rsb.setMinimumWidth(28)
+        rsb.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
+        rsb.setDefaultAction(parent.iactions['Reverse Sort'].qaction)
+        rsb.setVisible(False)
+
+        sort_layout = QHBoxLayout()
+        sort_layout.setContentsMargins(0, 0, 0, 0)
+        sort_layout.setSpacing(0)
+        sort_layout.addWidget(sb)
+        sort_layout.addWidget(rsb)
+        l.addLayout(sort_layout)
 
         parent.group_by_button = self.group_by_button = gb = QToolButton(self)
         self.group_by_menu_action = ac = QAction()
@@ -359,6 +374,7 @@ class MainWindowMixin:  # {{{
     virtual_library: QToolButton
     clear_vl: QToolButton
     sort_button: QToolButton
+    reverse_sort_button: QToolButton
     group_by_button: QToolButton
     highlight_only_button: QToolButton
     full_text_search_action: QAction
@@ -422,9 +438,15 @@ class MainWindowMixin:  # {{{
         QCoreApplication.processEvents()
 
     def show_sort_button_for_alternate_view(self: Main, show: bool = True) -> None:
-        if self.bars_manager.search_tool_bar.has_sort_by_button:
+        stb = self.bars_manager.search_tool_bar
+        if stb.has_sort_by_button:
             show = False
         self.sort_button.setVisible(show)
+        self.reverse_sort_button.setVisible(show)
+        if stb.has_reverse_sort_button:
+            w = stb.widgetForAction(self.iactions['Reverse Sort'].qaction)
+            if w is not None:
+                w.setVisible(not show)
 
 
 # }}}
