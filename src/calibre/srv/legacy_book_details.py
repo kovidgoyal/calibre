@@ -4,7 +4,7 @@ from urllib.parse import urlencode
 
 from calibre.ebooks.metadata import rating_to_stars
 from calibre.library.comments import sanitize_comments_html
-from calibre.srv.content import book_filename
+from calibre.srv.content import add_kobo_extension, book_filename
 from calibre.utils.date import dt_as_local, is_date_undefined, strftime
 from calibre.utils.search_query_parser import exact_match_search
 
@@ -54,8 +54,10 @@ def render_legacy_book_details(ctx: Context, rd: RequestData, mi: Metadata, libr
             # downloaded file based on the URL. See
             # https://www.mobileread.com/forums/showthread.php?t=375414
             url = ctx.url_for('/legacy/get', what=fmt, book_id=book_id, library_id=library_id, filename=book_filename(rd, book_id, mi, fmt))
+            # Browsers prefer the download attribute to Content-Disposition
+            download_name = add_kobo_extension(rd, f'{title}.{fmt.lower()}', fmt)
             fmt = escape(fmt)
-            links.append(f'<a href="{url}" class="download-button" download="{title}.{fmt.lower()}">Download {fmt}</a>')
+            links.append(f'<a href="{url}" class="download-button" download="{download_name}">Download {fmt}</a>')
 
         formats_html = ' '.join(links)
 

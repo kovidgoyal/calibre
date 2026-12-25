@@ -175,7 +175,11 @@ class ContentTest(LibraryBaseTest):
                     conn.request('GET', url, headers={'User-Agent': ua})
                     r = conn.getresponse()
                     self.ae(r.status, http.client.OK)
-                    self.assertIn(f'_1{ext}"', r.read().decode())
+                    html = r.read().decode()
+                    self.assertIn(f'_1{ext}"', html)
+                    if url.startswith('/legacy/book/'):
+                        # Browsers prefer the download attribute to Content-Disposition
+                        self.assertIn(f'download="{db.field_for("title", 1)}{ext}"', html)
             db.remove_formats({1: ('KEPUB',)})
 
             # Test that scriptable formats served inline are sandboxed
