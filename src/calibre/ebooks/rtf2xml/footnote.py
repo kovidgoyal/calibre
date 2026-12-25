@@ -48,8 +48,9 @@ class Footnote:
 
     def __marker_group(self, num: int) -> list[str]:
         """
-        A footnote reference marker, in its own group so that its style does not
-        apply to the surrounding text.
+        A footnote reference marker, in its own group. The marker style lasts
+        until the end of the group and the text it applies to is replaced by the
+        footnote number, so it must not include any other text.
         """
         return [
             f'{OPEN_BRACKET}<0000\n',
@@ -115,11 +116,7 @@ class Footnote:
         elif token_info == OPEN_BRACKET:
             self.__depth += 1
         if token_info == MARKER:
-            if self.__bare_form and self.__depth == self.__foot_depth:
-                # there is no group in the footnote to limit the style of the marker
-                note.extend(self.__marker_group(self.__footnote_count))
-            else:
-                note += [line, f'tx<nu<__________<{self.__footnote_count}\n']
+            note.extend(self.__marker_group(self.__footnote_count))
         else:
             note.append(line)
 
@@ -146,14 +143,15 @@ class Footnote:
         if token_info == 'cw<nt<footnote__':
             self.__found_footnote(line, starts_group)
             return
+        if token_info == MARKER:
+            self.__has_body_marker = True
+            self.__write_obj.writelines(self.__marker_group(self.__footnote_count + 1))
+            return
         self.__write_obj.write(line)
         if token_info == OPEN_BRACKET:
             self.__depth += 1
         elif token_info == CLOSE_BRACKET:
             self.__depth -= 1
-        elif token_info == MARKER:
-            self.__has_body_marker = True
-            self.__write_obj.write(f'tx<nu<__________<{self.__footnote_count + 1}\n')
         elif line.startswith('tx<') and line[17:].strip():
             # a marker followed by text does not belong to a later footnote
             self.__has_body_marker = False

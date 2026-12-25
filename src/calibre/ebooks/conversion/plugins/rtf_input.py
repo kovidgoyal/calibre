@@ -520,6 +520,12 @@ def find_tests() -> unittest.TestSuite:
                 self.assertTrue(italic.endswith('Note bold tail'), italic)
                 self.assertEqual(self.footnotes(body)[0], ['A^1 B'], body)
 
+        def test_footnote_marker_without_group(self) -> None:
+            # \chftn must not turn the text that follows it into a marker
+            for note in ('{\\footnote\\chftn  N {x} y}', '\\footnote{\\chftn  N {x} y}'):
+                body = 'A\\chftn' + note + ' B{x} C'
+                self.assertEqual(self.footnotes(body), (['A^1 Bx C'], ['^1 N x y']), body)
+
         def test_footnote_in_table(self) -> None:
             body = '\\trowd\\cellx2000\\intbl\\clbrdrt\\brdrs A\\footnote{Note.} B\\cell\\row\\pard C\\footnote{Other.}'
             self.assertEqual(self.footnotes(body), (['A^1 B', 'C^2'], ['^1 Note.', '^2 Other.']))
