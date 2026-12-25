@@ -80,6 +80,11 @@ class Unidecoder:
             # represents the position in the list of characters for the group.
             return self.codepoints[self.code_group(codepoint)][self.grouped_point(codepoint)]
         except Exception:
+            # Use the lower case form for upper case letters that are not in
+            # CODEPOINTS, for example, Georgian ones
+            lower = codepoint.lower()
+            if lower != codepoint:
+                return self.replace_point(lower).upper()
             return '?'
 
     def code_group(self, character: str | bytes) -> str:

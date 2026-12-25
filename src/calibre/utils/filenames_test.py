@@ -4,7 +4,7 @@
 import unittest
 
 from calibre.constants import ismacos, iswindows
-from calibre.utils.filenames import limit_component
+from calibre.utils.filenames import ascii_text, limit_component
 
 
 class TestFilenames(unittest.TestCase):
@@ -18,6 +18,11 @@ class TestFilenames(unittest.TestCase):
             self.assertGreater(len(ans), 50)
             self.assertTrue(ans.startswith(ch) and ans.endswith('.epub'), ans)
         self.assertEqual(limit_component('short.epub'), 'short.epub')
+
+    def test_ascii_text_georgian(self) -> None:
+        self.assertEqual(ascii_text('თბილისი'), 't`bilisi')
+        # Upper case Georgian letters used to be replaced by question marks
+        self.assertEqual(ascii_text('ᲗᲑᲘᲚᲘᲡᲘ'), 'T`BILISI')
 
 
 def find_tests() -> unittest.TestSuite:
