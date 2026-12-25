@@ -9,8 +9,9 @@ License: http://www.opensource.org/licenses/mit-license.php
 
 import re
 
-from calibre.utils.icu import capitalize
+from calibre.utils.icu import capitalize, title_case_first_letter
 from calibre.utils.icu import lower as icu_lower
+from calibre.utils.icu import title_case as icu_title
 from calibre.utils.icu import upper as icu_upper
 
 __all__ = ['titlecase']
@@ -40,6 +41,19 @@ def lang() -> str:
 
         _lang = get_lang().lower()
     return _lang
+
+
+def capitalize_word_start(m: re.Match[str]) -> str:
+    "Capitalize the letter matched by CAPFIRST, leaving any punctuation before it as is"
+    letter = m.group(1)
+    rest = m.string[m.end() :]
+    # In a word that is otherwise lower case, an all caps only letter, as in
+    # Georgian, is wrong and gets lower cased. In an all caps word it is kept.
+    if letter.isascii() or rest == icu_lower(rest):
+        letter = title_case_first_letter(letter)
+    else:
+        letter = icu_title(letter)
+    return m.group(0)[:-1] + letter
 
 
 def titlecase(text: str) -> str:
@@ -85,7 +99,7 @@ def titlecase(text: str) -> str:
 
         hyphenated = []
         for item in word.split('-'):
-            hyphenated.append(CAPFIRST.sub(lambda m: icu_upper(m.group(0)), item))
+            hyphenated.append(CAPFIRST.sub(capitalize_word_start, item))
         line.append('-'.join(hyphenated))
 
     result = ''.join(line)
