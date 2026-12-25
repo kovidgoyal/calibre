@@ -177,7 +177,7 @@
         "unix": {
             "file_extension": "tar.gz",
             "hash": "sha256:926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e",
-            "urls": ["https://www.sqlite.org/2026/{name}-autoconf-3540100.{file_extension}"]
+            "urls": ["https://www.sqlite.org/2026/{name}-autoconf-3550000.{file_extension}"]
         }
     },
 
