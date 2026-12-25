@@ -901,4 +901,48 @@ def find_tests() -> unittest.TestSuite:
                     text = writer.dump_text(root[0], cast('Stylizer', HiddenStylizer()), cast('Manifest.Item', None))
                     self.assertEqual(''.join(text), expected)
 
+        def test_pml_output_preformatted_line_breaks(self) -> None:
+            from collections import defaultdict
+            from typing import cast
+
+            from lxml import etree
+
+            class PlainStylizer:
+                def style(self, elem: object) -> dict[str, str]:
+                    return defaultdict(str)
+
+            root = etree.fromstring('<div xmlns="http://www.w3.org/1999/xhtml"><pre>a\n\\b<b>c\nd</b>\ne</pre>f\ng</div>')
+            writer = PMLMLizer(Log())
+            text = writer.dump_text(root, cast('Stylizer', PlainStylizer()), cast('Manifest.Item', None))
+            self.assertEqual(''.join(text), 'a\n\\\\b\\Bc\nd\\B\ne' + 'f g\n\n')
+
+        def test_pml_output_indented_preformatted_text(self) -> None:
+            from typing import cast
+
+            from lxml import etree
+
+            class IndentStyle(dict[str, str]):
+                marginLeft, height = 10, 100
+
+            class IndentStylizer:
+                def style(self, elem: object) -> IndentStyle:
+                    return IndentStyle({
+                        k: ''
+                        for k in (
+                            'display',
+                            'visibility',
+                            'page-break-before',
+                            'page-break-after',
+                            'font-weight',
+                            'font-style',
+                            'text-decoration',
+                            'text-align',
+                        )
+                    })
+
+            root = etree.fromstring('<pre xmlns="http://www.w3.org/1999/xhtml">\na\n\nb\n</pre>')
+            writer = PMLMLizer(Log())
+            text = writer.dump_text(root, cast('Stylizer', IndentStylizer()), cast('Manifest.Item', None))
+            self.assertIn('\\T="10%"\n\\T="10%"a\n\n\\T="10%"b\n', ''.join(text))
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(PMLInputTest)

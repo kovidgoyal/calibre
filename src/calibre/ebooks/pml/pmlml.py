@@ -225,15 +225,17 @@ class PMLMLizer:
         text = text.replace('\\\\c \\\\c', '\\c \n\\c\n')
         return text
 
-    def prepare_skipped_tail(self, elem: _Element) -> str:
-        # The text after a comment or an element that is not in the output.
-        # Line breaks are kept in preformatted text.
+    def prepare_content(self, text: str, container: _Element | None) -> str:
+        """
+        Prepare text from the book that is inside container. Line breaks are
+        kept if it is preformatted.
+        """
         from calibre.ebooks.oeb.base import XHTML
 
-        tail = elem.tail or ''
-        if next(elem.iterancestors(XHTML('pre')), None) is not None:
-            return tail.replace('\\', '\\\\')
-        return self.prepare_string_for_pml(tail)
+        pre = XHTML('pre')
+        if container is not None and (container.tag == pre or next(container.iterancestors(pre), None) is not None):
+            return text.replace('\\', '\\\\')
+        return self.prepare_string_for_pml(text)
 
     def prepare_text(self, text: str) -> str:
         # Replace empty paragraphs with \c pml codes used to denote empty lines.
@@ -298,7 +300,7 @@ class PMLMLizer:
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                return [self.prepare_skipped_tail(elem)]
+                return [self.prepare_content(elem.tail, elem.getparent())]
             return []
 
         text = []
@@ -307,7 +309,7 @@ class PMLMLizer:
 
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if hasattr(elem, 'tail') and elem.tail:
-                return [self.prepare_skipped_tail(elem)]
+                return [self.prepare_content(elem.tail, elem.getparent())]
             return []
 
         tag = barename(elem.tag)
@@ -404,10 +406,12 @@ class PMLMLizer:
                 tags.append(style_tag)
 
         # margin left
+        indent = ''
         try:
             mms = int(float(style.marginLeft) * 100 / style.height)
             if mms:
-                text.append(rf'\T="{mms}%"')
+                indent = rf'\T="{mms}%"'
+                text.append(indent)
         except Exception:
             pass
 
@@ -419,13 +423,21 @@ class PMLMLizer:
         except Exception:
             pass
 
+        content_start = len(text)
+
         # Process text within this tag.
         if hasattr(elem, 'text') and elem.text:
-            text.append(self.prepare_string_for_pml(elem.text))
+            text.append(self.prepare_content(elem.text, elem))
 
         # Process inner tags
         for item in elem:
             text += self.dump_text(item, stylizer, page, tag_stack + tags)
+
+        # An indent applies only to its own line, so repeat it on every line of
+        # preformatted text
+        if indent and tag == 'pre':
+            content = ''.join(text[content_start:])
+            text[content_start:] = [re.sub(r'\n(?![ \t]*(?:$|\n|\\[cr]))', lambda m: '\n' + indent, content)]
 
         # Close opened tags.
         tags.reverse()
@@ -439,7 +451,7 @@ class PMLMLizer:
 
         # Process text after this tag but not within another.
         if hasattr(elem, 'tail') and elem.tail:
-            text.append(self.prepare_string_for_pml(elem.tail))
+            text.append(self.prepare_content(elem.tail, elem.getparent()))
 
         return text
 
