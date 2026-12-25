@@ -553,6 +553,7 @@ def create_defs() -> None:
     defs['show_files_after_save'] = True
     defs['auto_add_path'] = None
     defs['auto_add_check_for_duplicates'] = False
+    defs['auto_add_delete_files'] = True
     defs['blocked_auto_formats'] = []
     defs['auto_add_auto_convert'] = True
     defs['auto_add_everything'] = False

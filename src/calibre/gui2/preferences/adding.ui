@@ -307,7 +307,7 @@ the existing file can be replaced even when the author lists differ.</string>
        <string>&amp;Automatic adding</string>
       </attribute>
       <layout class="QGridLayout" name="gridLayout_3">
-       <item row="5" column="0">
+       <item row="6" column="0">
         <widget class="QCheckBox" name="opt_auto_add_everything">
          <property name="toolTip">
           <string>By default, calibre will automatically add only known e-book files.
@@ -325,7 +325,7 @@ for files that match no rule.</string>
          </property>
         </widget>
        </item>
-       <item row="6" column="0">
+       <item row="7" column="0">
         <widget class="QGroupBox" name="groupBox">
          <layout class="QVBoxLayout" name="verticalLayout_2">
           <item>
@@ -382,7 +382,7 @@ for files that match no rule.</string>
          </item>
         </layout>
        </item>
-       <item row="4" column="0">
+       <item row="5" column="0">
         <widget class="QCheckBox" name="opt_auto_add_auto_convert">
          <property name="text">
           <string>Automatically &amp;convert added files to the preferred output format</string>
@@ -408,18 +408,38 @@ for files that match no rule.</string>
           <bool>true</bool>
          </property>
          <property name="text">
-          <string>&lt;b&gt;WARNING:&lt;/b&gt; Files in the above folder will be deleted after being added to calibre. If duplicates are being checked for, files you choose not to add are deleted as well. Place only copies of your files in this folder.</string>
+          <string>&lt;b&gt;WARNING:&lt;/b&gt; Files in the above folder will be deleted after being added to calibre, unless you turn off the option to delete them, below. If duplicates are being checked for, files you choose not to add are deleted as well. When files are being deleted, place only copies of your files in this folder.</string>
          </property>
         </widget>
        </item>
        <item row="3" column="0" colspan="3">
+        <widget class="QCheckBox" name="opt_auto_add_delete_files">
+         <property name="toolTip">
+          <string>If set, this option will cause calibre to delete files from
+the folder after adding them.
+
+Otherwise, files are left in the folder. calibre remembers which
+files it has added and does not add them again, unless they
+change. This is useful, for example, when the folder is shared
+by multiple computers. Files that were added while this option
+was off are not deleted when it is turned on.</string>
+         </property>
+         <property name="text">
+          <string>De&amp;lete files from the folder after adding them</string>
+         </property>
+        </widget>
+       </item>
+       <item row="4" column="0" colspan="3">
         <widget class="QCheckBox" name="opt_auto_add_check_for_duplicates">
          <property name="toolTip">
           <string>If set, this option will cause calibre to check if a file
  being automatically added is already in the calibre library.
  If it is, a message will pop up asking you whether
- you want to add it anyway. Note that the file is removed
- from the folder before you are asked, so if you choose
+ you want to add it anyway. If you choose not to add it,
+ you will not be asked about it again, unless the file changes.
+
+ Note that if files are being deleted after adding, the file is
+ removed from the folder before you are asked, so if you choose
  not to add it, it is discarded.</string>
          </property>
          <property name="text">
@@ -427,7 +447,7 @@ for files that match no rule.</string>
          </property>
         </widget>
        </item>
-       <item row="7" column="0">
+       <item row="8" column="0">
         <spacer name="verticalSpacer_2">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
@@ -440,7 +460,7 @@ for files that match no rule.</string>
          </property>
         </spacer>
        </item>
-       <item row="6" column="1">
+       <item row="7" column="1">
         <widget class="QPushButton" name="ignore_another_button">
          <property name="text">
           <string>Ignore &amp;another file extension</string>

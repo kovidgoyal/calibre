@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from qt.core import QDialog, QFormLayout, QInputDialog, Qt, QVBoxLayout
 
 from calibre.gui2 import choose_dir, error_dialog, gprefs, question_dialog
-from calibre.gui2.auto_add import AUTO_ADDED, blocked_auto_formats, normalize_extension
+from calibre.gui2.auto_add import AUTO_ADDED, blocked_auto_formats, needed_access, normalize_extension
 from calibre.gui2.preferences import AbortCommit, CommaSeparatedList, ConfigWidgetBase, test_widget
 from calibre.gui2.preferences.adding_ui import Ui_Form
 from calibre.gui2.widgets import FilenamePattern
@@ -43,6 +43,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         r('mark_new_books', prefs)
         r('auto_add_path', gprefs, restart_required=True)
         r('auto_add_everything', gprefs, restart_required=True)
+        r('auto_add_delete_files', gprefs)
         r('auto_add_check_for_duplicates', gprefs)
         r('auto_add_auto_convert', gprefs)
         r('auto_convert_same_fmt', gprefs)
@@ -180,7 +181,9 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
 
     def commit(self, *args: object) -> bool:
         path = str(self.opt_auto_add_path.text()).strip()
-        if path != gprefs['auto_add_path']:
+        delete_files = self.opt_auto_add_delete_files.isChecked()
+        path_changed = path != gprefs['auto_add_path']
+        if path_changed:
             if path:
                 path = os.path.abspath(path)
                 bname = os.path.basename(path)
@@ -193,14 +196,6 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
                         show=True,
                     )
                     raise AbortCommit('invalid auto-add folder')
-                if not os.access(path, os.R_OK | os.W_OK):
-                    error_dialog(
-                        self,
-                        _('Invalid folder'),
-                        _('You do not have read/write permissions for the folder: %s') % path,
-                        show=True,
-                    )
-                    raise AbortCommit('invalid auto-add folder')
                 if bname and bname[0] in '._':
                     error_dialog(
                         self,
@@ -209,17 +204,25 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
                         show=True,
                     )
                     raise AbortCommit('invalid auto-add folder')
-                if not question_dialog(
-                    self,
-                    _('Are you sure?'),
-                    _(
-                        '<b>WARNING:</b> Any files you place in %s will be automatically deleted after being added to calibre.'
-                        ' This includes files you choose not to add when asked about duplicates.'
-                        ' Place only copies of your files in this folder. Are you sure?'
-                    )
-                    % path,
-                ):
-                    return False
+        if path and (path_changed or (delete_files and not gprefs['auto_add_delete_files'])):
+            if not os.access(path, needed_access(delete_files)):
+                if delete_files:
+                    msg = _('You do not have read/write permissions for the folder: %s')
+                else:
+                    msg = _('You do not have permission to read the folder: %s')
+                error_dialog(self, _('Invalid folder'), msg % path, show=True)
+                raise AbortCommit('invalid auto-add folder')
+            if delete_files and not question_dialog(
+                self,
+                _('Are you sure?'),
+                _(
+                    '<b>WARNING:</b> Any files you place in %s will be automatically deleted after being added to calibre.'
+                    ' This includes files you choose not to add when asked about duplicates.'
+                    ' Place only copies of your files in this folder. Are you sure?'
+                )
+                % path,
+            ):
+                return False
         pattern = self.filename_pattern.commit()
         prefs['filename_pattern'] = pattern
         fmts = self.current_blocked_auto_formats
