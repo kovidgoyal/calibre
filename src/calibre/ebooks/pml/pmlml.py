@@ -239,7 +239,7 @@ class PMLMLizer:
 
     def prepare_text(self, text: str) -> str:
         # Replace empty paragraphs with \c pml codes used to denote empty lines.
-        text = re.sub(r'(?<=</p>)\s*<p[^>]*>[\xc2\xa0\s]*</p>', r'\\c\n\\c', text)
+        text = re.sub(r'(?<=</p>)\s*<p[^>]*>[\xa0\s]*</p>', r'\\c\n\\c', text)
         return text
 
     def clean_text(self, text: str) -> str:
@@ -260,7 +260,6 @@ class PMLMLizer:
         )
 
         # Replace bad characters.
-        text = text.replace('\xc2', '')
         text = text.replace('\xa0', ' ')
 
         # Turn all characters that cannot be represented by themself into their
