@@ -204,7 +204,7 @@ class OEB2HTMLNoCSSizer(OEB2HTML):
         if not isinstance(elem.tag, str) or namespace(elem.tag) not in (XHTML_NS, SVG_NS):
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) in (XHTML_NS, SVG_NS) and elem.tail:
-                return [elem.tail]
+                return [self.prepare_string_for_html(elem.tail)]
             return ['']
 
         # Setup our variables.
@@ -291,7 +291,7 @@ class OEB2HTMLInlineCSSizer(OEB2HTML):
         if not isinstance(elem.tag, str) or namespace(elem.tag) not in (XHTML_NS, SVG_NS):
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) in (XHTML_NS, SVG_NS) and elem.tail:
-                return [elem.tail]
+                return [self.prepare_string_for_html(elem.tail)]
             return ['']
 
         # Setup our variables.
@@ -401,7 +401,7 @@ class OEB2HTMLClassCSSizer(OEB2HTML):
         if not isinstance(elem.tag, str) or namespace(elem.tag) not in (XHTML_NS, SVG_NS):
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) in (XHTML_NS, SVG_NS) and elem.tail:
-                return [elem.tail]
+                return [self.prepare_string_for_html(elem.tail)]
             return ['']
 
         # Setup our variables.
@@ -488,5 +488,16 @@ def find_tests() -> unittest.TestSuite:
 
             text = ''.join(OEB2HTMLNoCSSizer().dump_text(root, cast('Stylizer', FakeStylizer()), cast('Manifest.Item', None)))
             self.assertEqual(text, '<p>Please do not &amp; leave.</p>')
+
+        def test_text_after_comment(self) -> None:
+            from typing import cast
+
+            from lxml import etree
+
+            root = etree.fromstring(f'<p xmlns="{XHTML_NS}">a<!-- c --> 1 &lt; 2 &amp; b</p>')
+            for cls in (OEB2HTMLNoCSSizer, OEB2HTMLInlineCSSizer, OEB2HTMLClassCSSizer):
+                with self.subTest(cls=cls.__name__):
+                    text = cls().dump_text(root[0], cast('Stylizer', None), cast('Manifest.Item', None))
+                    self.assertEqual(''.join(text), ' 1 &lt; 2 &amp; b')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(OEB2HTMLTest)

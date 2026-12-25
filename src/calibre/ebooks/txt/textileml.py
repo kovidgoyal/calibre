@@ -240,6 +240,11 @@ class TextileMLizer(OEB2HTML):
             return f' =={txt}== '
         return txt
 
+    def prepare_tail(self, tail: str) -> str:
+        if self.in_pre:
+            return tail
+        return self.prepare_string_for_textile(self.remove_newlines(tail))
+
     def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None) -> list[str]:
         """
         @elem: The element in the etree that we are working on.
@@ -250,7 +255,7 @@ class TextileMLizer(OEB2HTML):
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                return [elem.tail]
+                return [self.prepare_tail(elem.tail)]
             return ['']
 
         # Setup our variables.
@@ -263,7 +268,7 @@ class TextileMLizer(OEB2HTML):
         # Ignore anything that is set to not be displayed.
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if hasattr(elem, 'tail') and elem.tail:
-                return [elem.tail]
+                return [self.prepare_tail(elem.tail)]
             return ['']
 
         # Soft scene breaks.
@@ -529,9 +534,6 @@ class TextileMLizer(OEB2HTML):
 
         # Add the text that is outside of the tag.
         if hasattr(elem, 'tail') and elem.tail:
-            tail = elem.tail
-            if not self.in_pre:
-                tail = self.prepare_string_for_textile(self.remove_newlines(tail))
-            text.append(tail)
+            text.append(self.prepare_tail(elem.tail))
 
         return text

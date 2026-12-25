@@ -534,6 +534,13 @@ class FB2MLizer:
             self.in_p = True
             return ['<p>'], ['p']
 
+    def skipped_element_tail(self, tail: str) -> list[str]:
+        # The text after a comment or an element that is not in the output
+        text = prepare_string_for_xml(tail)
+        if self.in_p or self.in_table_cell or not tail.strip():
+            return [text]
+        return ['<p>', text, '</p>']
+
     def close_open_p(self, tags: list[str]) -> tuple[list[str], bool]:
         text = ['']
         added_p = False
@@ -717,13 +724,13 @@ class FB2MLizer:
         if not isinstance(elem_tree.tag, str) or namespace(elem_tree.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                return [elem.tail]
+                return self.skipped_element_tail(elem.tail)
             return []
 
         style = stylizer.style(elem_tree)
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if with_tail and hasattr(elem, 'tail') and elem.tail:
-                return [elem.tail]
+                return self.skipped_element_tail(elem.tail)
             return []
 
         # FB2 generated output.
@@ -999,6 +1006,15 @@ def find_tests() -> unittest.TestSuite:
             root = convert({'a.html': '<body><p>a</p></body>'}, {}, ('series', 'The "Lost" Tales', 3), ('series_index', 2, 3))
             seq = root.xpath('//*[local-name()="sequence"]')[0]
             self.assertEqual((seq.get('name'), seq.get('number')), ('The "Lost" Tales', '2'))
+
+        def test_text_after_comments_and_hidden_elements(self) -> None:
+            body = (
+                '<body><p>a<!-- c --> 1 &lt; 2 &amp; b</p><!-- c -->x &lt; y<p>c<span style="display:none">h</span> 3 &lt; 4 &amp; d</p>'
+                '<table><tr><td><!-- c -->5 &lt; 6 &amp; e</td></tr></table></body>'
+            )
+            root = convert({'a.html': body}, {})
+            self.assertEqual(sections(root), [('', 'a 1 < 2 & b x < y c 3 < 4 & d')])
+            self.assertEqual(root.xpath('string(//*[local-name()="td"])'), '5 < 6 & e')
 
         def test_tables(self) -> None:
             body = (
