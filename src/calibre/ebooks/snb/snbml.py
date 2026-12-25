@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from lxml import etree
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Sequence
     from optparse import Values
 
@@ -109,7 +110,9 @@ class SNBMLizer:
             etree.SubElement(snbcTree, 'body')
             trees[subitem] = snbcTree
         output.append('{}{}\n\n'.format(CALIBRE_SNB_BM_TAG, ''))
-        output += self.dump_text(self.subitems, safe_xml_fromstring(content), stylizer)[0]
+        parsed_body = safe_xml_fromstring(content)
+        self.collapse_tabs(parsed_body)
+        output += self.dump_text(self.subitems, parsed_body, stylizer)[0]
         output = self.cleanup_text(''.join(output))
 
         subitem = ''
@@ -152,16 +155,30 @@ class SNBMLizer:
 
         return text
 
+    def collapse_tabs(self, body: etree._Element) -> None:
+        """
+        Replace runs of tabs with a single space, except in preformatted text.
+        Vertical tabs and form feeds cannot occur in XML.
+        """
+        from calibre.ebooks.oeb.base import XHTML
+
+        pre = XHTML('pre')
+
+        def is_preformatted(elem: etree._Element) -> bool:
+            return elem.tag == pre or next(elem.iterancestors(pre), None) is not None
+
+        for elem in body.iter():
+            if elem.text and not is_preformatted(elem):
+                elem.text = re.sub(r'\t+', ' ', elem.text)
+            parent = elem.getparent()
+            if elem.tail and (parent is None or not is_preformatted(parent)):
+                elem.tail = re.sub(r'\t+', ' ', elem.tail)
+
     def cleanup_text(self, text: str) -> str:
         self.log.debug('\tClean up text...')
         # Replace bad characters.
         text = text.replace('\xa0', ' ')
         text = text.replace('\xa9', '(C)')
-
-        # Replace tabs, vertical tags and form feeds with single space.
-        text = text.replace('\t+', ' ')
-        text = text.replace('\v+', ' ')
-        text = text.replace('\f+', ' ')
 
         # Single line paragraph.
         text = re.sub(rf'(?<=.){os.linesep}(?=.)', ' ', text)
@@ -288,3 +305,38 @@ class SNBMLizer:
             li = ''
 
         return text, li
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from types import SimpleNamespace
+    from typing import cast
+
+    from calibre.customize.ui import output_profiles
+    from calibre.ebooks.oeb.base import XHTML_MIME, XHTML_NS, OEBBook
+    from calibre.utils.logging import DevNull
+
+    def snb_lines(body: str) -> list[str]:
+        oeb = OEBBook(DevNull())
+        html = f'<html xmlns="{XHTML_NS}"><head><title>t</title></head><body>{body}</body></html>'
+        item = oeb.manifest.add('i0', 'index.html', XHTML_MIME, data=html)
+        oeb.spine.add(item)
+        profile = next(x for x in output_profiles() if x.short_name == 'default')
+        opts = SimpleNamespace(
+            change_justification='original',
+            output_profile=profile,
+            remove_paragraph_spacing=False,
+            snb_dont_indent_first_line=True,
+            snb_hide_chapter_name=False,
+            snb_insert_empty_line=False,
+            snb_max_line_length=0,
+        )
+        tree = SNBMLizer(DevNull()).extract_content(oeb, item, [('', 'title')], cast('Values', opts))['']
+        return [x.text or '' for x in tree.iterfind('body/text')]
+
+    class SNBOutputTest(unittest.TestCase):
+        def test_snb_output_tabs(self) -> None:
+            self.assertEqual(snb_lines('<p>a\t\tb<i>c\td</i>e\tf</p>'), ['a bc de f'])
+            self.assertEqual(snb_lines('<pre>a\tb\n\tc<i>\td</i>\te</pre>'), ['a\tb', '\tc\td\te'])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(SNBOutputTest)
