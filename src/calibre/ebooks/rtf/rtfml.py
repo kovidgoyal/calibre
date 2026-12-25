@@ -340,6 +340,34 @@ def find_tests() -> unittest.TestSuite:
         body = re.sub(r'\\[a-z]+-?\d* ?|[{}\t]', lambda m: '\n' if m.group().startswith('\\par') else '', body)
         return [x.strip() for x in body.splitlines() if x.strip()]
 
+    def convert_rtf(rtf: str) -> _Element:
+        import zipfile
+
+        with TemporaryDirectory() as tdir:
+            base = Path(tdir)
+            src, dest = base / 'input.rtf', base / 'output.epub'
+            src.write_text(rtf, encoding='utf-8')
+            Plumber(str(src), str(dest), DevNull()).run()
+            with zipfile.ZipFile(dest) as z:
+                names = [n for n in z.namelist() if n.endswith('.xhtml') and 'titlepage' not in n]
+                name = max(names, key=lambda n: len(z.read(n)))
+                return etree.fromstring(z.read(name))
+
+    def body_and_notes(root: _Element) -> tuple[list[str], list[str]]:
+        def norm(e: _Element) -> str:
+            return ' '.join(''.join(e.itertext()).split())
+
+        body, notes = [], []
+        for p in root.xpath('//*[local-name()="p"]'):
+            txt = norm(p)
+            if not txt:
+                continue
+            if p.xpath('preceding::*[local-name()="hr"]'):
+                notes.append(txt)
+            else:
+                body.append(txt)
+        return body, notes
+
     class RTFOutputTest(unittest.TestCase):
         def test_rtf_nested_blocks(self) -> None:
             html = '<html><body><ul><li>foo<ul><li>bar</li></ul></li><li>baz</li></ul><ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul></body></html>'
@@ -348,4 +376,40 @@ def find_tests() -> unittest.TestSuite:
             # no empty paragraphs
             self.assertIsNone(re.search(r'\\par(?![a-z])\s*\\par(?![a-z])', rtf))
 
-    return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
+    class RTFInputFootnoteTest(unittest.TestCase):
+        def test_rtf_input_footnote_keeps_body_text(self) -> None:
+            rtf = r'{\rtf1\ansi\uc1\pard Para1 before\footnote{Note one} Para1 middle\par Para2 between\par Para3 after\footnote{Note two} Para3 end\par}'
+            body, notes = body_and_notes(convert_rtf(rtf))
+            self.assertEqual(body, ['Para1 before[1] Para1 middle', 'Para2 between', 'Para3 after[2] Para3 end'])
+            self.assertEqual(notes, ['[1] Note one', '[2] Note two'])
+
+        def test_rtf_input_footnote_in_bordered_table(self) -> None:
+            rtf = (
+                r'{\rtf1\ansi{\fonttbl{\f0 Arial;}}\viewkind4\uc1\pard Test footnote in table:\par'
+                r'\trowd\cellx2000\intbl\clbrdrt\brdrs Text\footnote{Footnote in table cell} inside cell\cell\row'
+                r'\pard\par After table\footnote{Second footnote}\par}'
+            )
+            body, notes = body_and_notes(convert_rtf(rtf))
+            self.assertIn('After table', ' '.join(body))
+            self.assertNotIn('After table', ' '.join(notes))
+            self.assertNotIn('inside cell', ' '.join(notes))
+            self.assertIn('Footnote in table cell', notes[-2])
+            self.assertIn('Second footnote', notes[-1])
+
+        def test_rtf_input_footnote_multiline_and_empty(self) -> None:
+            rtf = (
+                r'{\rtf1\ansi\uc1\pard Before\footnote{\pard\plain Footnote line 1\par Footnote line 2}\par '
+                r'After footnote\par Tail\footnote{} after empty\par}'
+            )
+            body, notes = body_and_notes(convert_rtf(rtf))
+            self.assertEqual(body, ['Before[1]', 'After footnote', 'Tail[2] after empty'])
+            self.assertEqual(notes, ['[1] Footnote line 1', 'Footnote line 2', '[2]'])
+
+        def test_rtf_input_chftn_footnote_not_duplicated(self) -> None:
+            rtf = r'{\rtf1\ansi\uc1\pard Text{\super\chftn}{\footnote\pard\plain\chftn My custom formatted footnote}\par Tail\par}'
+            body, notes = body_and_notes(convert_rtf(rtf))
+            self.assertEqual(body, ['Text[1]', 'Tail'])
+            self.assertTrue(notes and 'My custom formatted footnote' in ' '.join(notes))
+
+    loader = unittest.defaultTestLoader
+    return unittest.TestSuite(loader.loadTestsFromTestCase(x) for x in (RTFOutputTest, RTFInputFootnoteTest))
