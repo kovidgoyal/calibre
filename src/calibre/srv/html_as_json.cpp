@@ -279,7 +279,8 @@ class Serializer {
         v.incref();
         if (!a || !v) return false;
         const char *attr = a.c_str(), *val = v.c_str();
-        const char *b = strrchr(attr, '}');
+        // Only names in Clark notation: {namespace}name have a namespace, elsewhere a } is part of the name
+        const char *b = attr[0] == '{' ? strrchr(attr, '}') : NULL;
         const char *attr_name = attr;
         int nsindex = -1;
         if (b) {
@@ -307,7 +308,8 @@ class Serializer {
             return false;
         }
         Py_ssize_t num_attrs = PyList_Size(items);
-        const char *b = strrchr(tag, '}');
+        // Only names in Clark notation: {namespace}name have a namespace, elsewhere a } is part of the name
+        const char *b = tag[0] == '{' ? strrchr(tag, '}') : NULL;
         const char *tag_name = tag;
         int nsindex = -1;
         if (b) {

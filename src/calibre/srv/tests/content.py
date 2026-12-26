@@ -616,8 +616,12 @@ class ContentTest(LibraryBaseTest):
     # }}}
 
     def test_html_as_json(self) -> None:  # {{{
+        from lxml import html as lxml_html
+        from lxml.etree import Comment
+
         from calibre.ebooks.oeb.parse_utils import html5_parse
         from calibre.srv.render_book import html_as_json
+        from calibre_extensions.html_as_json import serialize
 
         def t(html: str, body_children: list[dict], nsmap: tuple[str, ...] = ('http://www.w3.org/1999/xhtml',)) -> None:
             root = html5_parse(html)
@@ -640,6 +644,10 @@ class ContentTest(LibraryBaseTest):
         t(f"<p id='{text}'>Peña", [{'n': 'p', 'x': 'Peña', 'a': [['id', text]]}])
         text = 'a' * (127 * 1024)
         t(f'<p>{text}<p>{text}', [{'n': 'p', 'x': text}, {'n': 'p', 'x': text}])
+
+        # A } in a name that is not in Clark notation is part of the name, not the end of a namespace
+        raw = serialize(lxml_html.fromstring('<p }=1 }a=2 b}c=3></p>'), Comment)
+        self.ae(json.loads(raw)['tree']['a'], [['}', '1'], ['}a', '2'], ['b}c', '3']])
 
     # }}}
 
