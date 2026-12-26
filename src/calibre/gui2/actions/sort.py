@@ -23,6 +23,7 @@ from qt.core import (
     pyqtSignal,
 )
 
+from calibre.gui2 import qapplication_or_fail
 from calibre.gui2.actions import InterfaceAction, show_menu_under_widget
 from calibre.library.field_metadata import category_icon_map
 from calibre.utils.icu import primary_sort_key
@@ -259,9 +260,18 @@ class ReverseSortAction(InterfaceAction):
     dont_add_to = frozenset(('context-menu-cover-browser',))
 
     def genesis(self) -> None:
-        self.desc_icon = QIcon.ic('auto_author_sort.png')
-        self.asc_icon = flipped_icon(self.desc_icon)
+        self.load_icons()
         self.qaction.triggered.connect(self.reverse_sort)
+        qapplication_or_fail().palette_changed.connect(self.palette_changed)
+
+    def load_icons(self) -> None:
+        self.desc_icon = QIcon.ic('auto_author_sort.png')
+        # A flipped copy does not follow theme changes, so it has to be re-created on palette change
+        self.asc_icon = flipped_icon(self.desc_icon)
+
+    def palette_changed(self) -> None:
+        self.load_icons()
+        self.update_state()
 
     def reverse_sort(self) -> None:
         view = self.gui.current_view()

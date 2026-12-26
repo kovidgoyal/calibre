@@ -457,6 +457,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
     def refresh_gui(self, gui: Main) -> None:
         gui.bars_manager.init_bars()
         gui.bars_manager.update_bars()
+        gui.update_alternate_view_sort_buttons()
 
 
 if __name__ == '__main__':

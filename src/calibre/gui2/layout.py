@@ -375,6 +375,7 @@ class MainWindowMixin:  # {{{
     clear_vl: QToolButton
     sort_button: QToolButton
     reverse_sort_button: QToolButton
+    alternate_view_is_shown: bool = False
     group_by_button: QToolButton
     highlight_only_button: QToolButton
     full_text_search_action: QAction
@@ -438,15 +439,21 @@ class MainWindowMixin:  # {{{
         QCoreApplication.processEvents()
 
     def show_sort_button_for_alternate_view(self: Main, show: bool = True) -> None:
+        self.alternate_view_is_shown = show
+        self.update_alternate_view_sort_buttons()
+
+    def update_alternate_view_sort_buttons(self: Main) -> None:
         stb = self.bars_manager.search_tool_bar
-        if stb.has_sort_by_button:
-            show = False
+        show = self.alternate_view_is_shown and not stb.has_sort_by_button
         self.sort_button.setVisible(show)
-        self.reverse_sort_button.setVisible(show)
+        # The reverse sort button is opt-in: when the user has added it to the
+        # search bar, it is moved next to the Sort button
+        show_reverse = show and stb.has_reverse_sort_button
+        self.reverse_sort_button.setVisible(show_reverse)
         if stb.has_reverse_sort_button:
             w = stb.widgetForAction(self.iactions['Reverse Sort'].qaction)
             if w is not None:
-                w.setVisible(not show)
+                w.setVisible(not show_reverse)
 
 
 # }}}
