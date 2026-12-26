@@ -748,6 +748,22 @@ def find_tests() -> unittest.TestSuite:
             pubdate = metadata_from_xmp_packet(metadata_to_xmp_packet(mi)).pubdate
             self.assertEqual(pubdate.year if pubdate else None, 2001)
 
+        def test_doi(self) -> None:
+            prism_ns = NS_MAP['prism']
+            # Registrant codes can have more than four digits and subdivisions
+            for doi in ('10.1000/182', '10.48550/arXiv.2301.00001', '10.21105/joss.01234', '10.1000.10/123456'):
+                with self.subTest(doi=doi):
+                    self.assertEqual(check_doi(f'doi:{doi}'), doi)
+                    self.assertEqual(check_doi(f'https://doi.org/{doi}'), doi)
+                    raw = packet('App', title='T').replace(b'</dc:title>', f'</dc:title><dc:identifier>doi:{doi}</dc:identifier>'.encode())
+                    self.assertEqual(metadata_from_xmp_packet(raw).get_identifiers().get('doi'), doi)
+                    prism = f'<rdf:Description rdf:about="" xmlns:prism="{prism_ns}"><prism:doi>{doi}</prism:doi></rdf:Description>'
+                    raw = packet('App', title='T').replace(b'</rdf:RDF>', prism.encode() + b'</rdf:RDF>')
+                    self.assertEqual(metadata_from_xmp_packet(raw).get_identifiers().get('doi'), doi)
+            for val in ('10.123/x', '10.1234', 'ISBN 9780306406157'):
+                with self.subTest(val=val):
+                    self.assertIsNone(check_doi(val))
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestXMP)
 
 
