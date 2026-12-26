@@ -228,6 +228,10 @@ def change_case(unicode_object: str, which: int, locale: str | bytes | None) -> 
     "change_case(unicode object, which, locale) -> change case to one of UPPER_CASE, LOWER_CASE, TITLE_CASE"
     pass
 
+def capitalize(unicode_object: str, locale: str | None) -> str:
+    "capitalize(unicode object, locale) -> title case the first character and lower case the rest, treating the string as a single word"
+    pass
+
 def swap_case(unicode_object: str) -> str:
     "swap_case(unicode object) -> swaps the case using the simple, locale independent unicode algorithm"
     pass

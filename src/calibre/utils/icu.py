@@ -115,7 +115,6 @@ def change_locale(locale: str | None = None) -> None:
     _locale = locale
     _ascii_no_punc_tables.clear()
     ascii_primary_no_punc_matcher.cache_clear()
-    _title_case_non_ascii_letter.cache_clear()
     try:
         thread_local_collator_cache.cache.clear()
     except AttributeError:
@@ -270,28 +269,19 @@ lower = make_change_case_func(_icu.LOWER_CASE, 'lower')
 title_case = make_change_case_func(_icu.TITLE_CASE, 'title_case')
 
 
-@lru_cache(maxsize=1024)
-def _title_case_non_ascii_letter(x: str) -> str:
-    # Some letters, such as the Georgian ones used only in all caps text, have
-    # no title case form other than their lower case form
-    ans = lower(x)
-    return ans if title_case(ans) == ans else title_case(x)
-
-
-def title_case_first_letter(x: str) -> str:
-    """
-    The form of the single character x to use at the start of a capitalized word.
-    This is not always the same as its upper case form.
-    """
-    # title_case() is much slower than upper() and they agree for ASCII
-    return upper(x) if x.isascii() else _title_case_non_ascii_letter(x)
-
-
 def capitalize(x: str) -> str:
-    try:
-        return title_case_first_letter(x[0]) + lower(x[1:])
-    except IndexError, TypeError, AttributeError:
+    """
+    Title case the first character of x and lower case the rest. Note that the
+    title case form of a character is not always the same as its upper case form.
+    """
+    if not isinstance(x, str):
         return x
+    x = str.__str__(x)  # the C code does not accept subclasses of str
+    try:
+        return _icu.capitalize(x, _locale)
+    except NotImplementedError:
+        collator()  # sets _locale
+        return _icu.capitalize(x, _locale)
 
 
 swapcase = swap_case = _icu.swap_case

@@ -1,6 +1,7 @@
 #include "icu_calibre_utils.h"
 
 #include <stdbool.h>
+#include <unicode/ucasemap.h>
 
 #define UPPER_CASE 0
 #define LOWER_CASE 1
@@ -1638,6 +1639,94 @@ end:
 
 } // }}}
 
+// capitalize {{{
+
+// Fix up the first letter of text before it is title cased, returning the new
+// length of text.
+static int32_t
+prepare_first_letter(UChar *text, int32_t sz, const char *locale) {
+    UChar lower[8], title[8];
+    UChar32 ch;
+    int32_t first_sz = 0, lower_sz, title_sz;
+    UErrorCode status = U_ZERO_ERROR;
+
+    U16_NEXT(text, first_sz, sz, ch);
+    lower_sz = u_strToLower(lower, 8, text, first_sz, locale, &status);
+    if (U_FAILURE(status)) return sz;
+    // In Turkic languages the dot is removed from a decomposed İ when lower
+    // casing it, which would also happen here even though the I is not lower
+    // cased. So compose it.
+    if (ch == 'I' && sz > 1 && text[1] == 0x307 && lower[0] == 0x131) {
+        text[0] = 0x130;
+        u_memmove(text + 1, text + 2, sz - 2);
+        return sz - 1;
+    }
+    // Some letters, such as the Georgian ones used only in all caps text, have
+    // no title case form other than their lower case form, but title casing
+    // leaves them unchanged. So lower case such a letter.
+    if (ch < 128 || lower_sz != first_sz) return sz;
+    title_sz = u_strToTitle(title, 8, lower, lower_sz, NULL, locale, &status);
+    if (U_SUCCESS(status) && title_sz == lower_sz && u_memcmp(title, lower, lower_sz) == 0) u_memcpy(text, lower, lower_sz);
+    return sz;
+}
+
+static PyObject *
+icu_capitalize(PyObject *self, PyObject *const *args, Py_ssize_t nargs) {
+    const char *locale = NULL;
+    PyObject *result = NULL;
+    UErrorCode status = U_ZERO_ERROR;
+    UChar *input_buf = NULL, *output_buf = NULL;
+    UCaseMap *case_map = NULL;
+    int32_t sz = 0, capacity = 0;
+
+    if (nargs != 2) {
+        PyErr_SetString(PyExc_TypeError, "capitalize takes exactly 2 arguments");
+        return NULL;
+    }
+    if (args[1] == Py_None) {
+        // As for change_case(), so that this error can be unambiguously identified
+        PyErr_SetString(PyExc_NotImplementedError, "You must specify a locale");
+        return NULL;
+    }
+    locale = PyUnicode_AsUTF8(args[1]);
+    if (!locale) return NULL;
+
+    input_buf = python_to_icu(args[0], &sz);
+    if (input_buf == NULL) goto end;
+    if (sz == 0) {
+        result = PyUnicode_FromString("");
+        goto end;
+    }
+    capacity = 3 * sz; // the maximum expansion of a full case mapping
+    output_buf = (UChar *)calloc(capacity, sizeof(UChar));
+    if (output_buf == NULL) {
+        PyErr_NoMemory();
+        goto end;
+    }
+    // Treat the whole string as a single word and titlecase exactly its first
+    // character. All other characters are lower cased with the full string as
+    // context, which matters, for example, for the Greek final sigma.
+    case_map = ucasemap_open(locale, U_TITLECASE_WHOLE_STRING | U_TITLECASE_NO_BREAK_ADJUSTMENT, &status);
+    if (U_FAILURE(status)) {
+        PyErr_SetString(PyExc_ValueError, u_errorName(status));
+        goto end;
+    }
+    sz = prepare_first_letter(input_buf, sz, locale);
+    sz = ucasemap_toTitle(case_map, output_buf, capacity, input_buf, sz, &status);
+    if (U_FAILURE(status)) {
+        PyErr_SetString(PyExc_ValueError, u_errorName(status));
+        goto end;
+    }
+    result = icu_to_python(output_buf, sz);
+
+end:
+    if (case_map != NULL) ucasemap_close(case_map);
+    if (input_buf != NULL) free(input_buf);
+    if (output_buf != NULL) free(output_buf);
+    return result;
+
+} // }}}
+
 // swap_case {{{
 
 static PyObject *
@@ -2242,6 +2331,11 @@ static PyMethodDef icu_methods[] = {
      (PyCFunction)(void (*)(void))icu_change_case,
      METH_FASTCALL,
      "change_case(unicode object, which, locale) -> change case to one of UPPER_CASE, LOWER_CASE, TITLE_CASE"},
+
+    {"capitalize",
+     (PyCFunction)(void (*)(void))icu_capitalize,
+     METH_FASTCALL,
+     "capitalize(unicode object, locale) -> title case the first character and lower case the rest, treating the string as a single word"},
 
     {"swap_case", icu_swap_case, METH_O, "swap_case(unicode object) -> swaps the case using the simple, locale independent unicode algorithm"},
 

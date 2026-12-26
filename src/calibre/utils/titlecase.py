@@ -9,7 +9,7 @@ License: http://www.opensource.org/licenses/mit-license.php
 
 import re
 
-from calibre.utils.icu import capitalize, title_case_first_letter
+from calibre.utils.icu import capitalize
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import title_case as icu_title
 from calibre.utils.icu import upper as icu_upper
@@ -50,7 +50,7 @@ def capitalize_word_start(m: re.Match[str]) -> str:
     # In a word that is otherwise lower case, an all caps only letter, as in
     # Georgian, is wrong and gets lower cased. In an all caps word it is kept.
     if letter.isascii() or rest == icu_lower(rest):
-        letter = title_case_first_letter(letter)
+        letter = capitalize(letter)
     else:
         letter = icu_title(letter)
     return m.group(0)[:-1] + letter

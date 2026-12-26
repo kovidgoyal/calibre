@@ -127,12 +127,34 @@ class TestICU(unittest.TestCase):
             self.ae(icu.capitalize(x), y)
             self.ae(titlecase(x), y)
 
+        # The rest of the string is lower cased with the whole string as context,
+        # which decides which form of the Greek final sigma to use
+        for x, y in {'ΩΣ': 'Ως', 'ΑΣ': 'Ας', 'ΟΔΟΣ': 'Οδος', 'ΩΣ ΩΣ': 'Ως ως', '(Σ)': '(σ)', 'Σ': 'Σ', 'ΣΑ': 'Σα'}.items():
+            self.ae(icu.capitalize(x), y)
+
+        # Characters outside the BMP, expanding case mappings and non strings
+        class Str(str):
+            pass
+
+        for x, y in {'': '', '𐐨𐐀': '𐐀𐐨', 'İİİ': 'İi̇i̇', Str('aB'): 'Ab'}.items():
+            self.ae(icu.capitalize(x), y)
+        for x in (None, 1, b'ab'):
+            self.assertIs(icu.capitalize(x), x)  # ty: ignore[invalid-argument-type]
+
         # The title case of a letter depends on the locale
         try:
             for locale, y in (('tr', 'İi'), ('en', 'Ii'), ('el', 'Ii')):
                 icu.change_locale(locale)
                 self.ae(icu.capitalize('ii'), y)
                 self.ae(icu.capitalize('άa'), 'Άa')
+            # The dot of a decomposed İ must not be lost
+            for locale, y in (('tr', 'İi'), ('az', 'İi'), ('en', 'I\u0307i')):
+                icu.change_locale(locale)
+                self.ae(icu.capitalize('I\u0307I\u0307' if locale != 'en' else 'I\u0307I'), y)
+            # In Dutch ij is a single letter
+            for locale, y in (('nl', 'IJs'), ('en', 'Ijs')):
+                icu.change_locale(locale)
+                self.ae(icu.capitalize('ijS'), y)
         finally:
             icu.change_locale('en')
 
