@@ -1219,6 +1219,52 @@ class SavedSearchesTest(BaseTest):
                 self.run_saved_searches(db, *args)
         self.assertIsNone(db.saved_search_lookup('one'))
 
+    def test_saved_searches_rename(self) -> None:
+        from calibre.db.cli.cmd_saved_searches import implementation
+
+        db = self.init_cache()
+        self.addCleanup(db.close)
+        self.run_saved_searches(db, 'add', 'one', 'id:1')
+        self.run_saved_searches(db, 'add', 'two', 'id:2')
+        self.assertEqual(self.run_saved_searches(db, 'rename', 'one', 'renamed'), 'one renamed to renamed\n')
+        self.assertIsNone(db.saved_search_lookup('one'))
+        self.assertEqual(db.saved_search_lookup('renamed'), 'id:1')
+        # Case-insensitive old name and case-only target change
+        self.assertEqual(self.run_saved_searches(db, 'rename', 'RENAMED', 'Renamed2'), 'RENAMED renamed to Renamed2\n')
+        self.assertEqual(db.saved_search_lookup('renamed2'), 'id:1')
+        # Renaming to an existing name or a missing name never overwrites data
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            implementation(db, None, 'rename', 'renamed2', 'two')
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            implementation(db, None, 'rename', 'renamed2', 'TWO')
+        with self.assertRaisesRegex(ValueError, 'No saved search named'):
+            implementation(db, None, 'rename', 'missing', 'three')
+        with self.assertRaisesRegex(ValueError, 'must not be empty'):
+            implementation(db, None, 'rename', 'renamed2', '   ')
+        self.assertEqual(db.saved_search_lookup('renamed2'), 'id:1')
+        self.assertEqual(db.saved_search_lookup('two'), 'id:2')
+        # No-op when old and new names match
+        implementation(db, None, 'rename', 'renamed2', 'renamed2')
+        self.assertEqual(db.saved_search_lookup('renamed2'), 'id:1')
+        # Remote clients get change notifications for removed and added names
+        changes = []
+        implementation(db, changes.append, 'rename', 'renamed2', 'three')
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(set(changes[0].added), {'three'})
+        self.assertEqual(set(changes[0].removed), {'renamed2'})
+        self.assertEqual(db.saved_search_lookup('three'), 'id:1')
+        for args, msg in (
+            (('rename',), 'must specify'),
+            (('rename', 'a'), 'must specify'),
+            (('rename', 'a', 'b', 'c'), 'Too many arguments: c'),
+            (('rename', 'a"b', 'c'), 'cannot contain'),
+            (('rename', 'a', 'b"c'), 'cannot contain'),
+            (('rename', 'missing', 'x'), 'No saved search named'),
+            (('rename', 'two', 'three'), 'already exists'),
+        ):
+            with self.subTest(args=args), self.assertRaisesRegex(SystemExit, msg):
+                self.run_saved_searches(db, *args)
+
 
 class DataFilesTest(BaseTest):
     def run_data_files(self, db: Cache, *args: str, is_remote: bool = False) -> str:
