@@ -299,3 +299,48 @@ def fts_status_set_while_building_panel_is_delayed():
         assert_true(component('results').textContent.indexOf('pending') > -1)
 
     with_search_panel(run)
+
+
+@test
+def fts_each_snippet_opens_the_book_at_that_snippet():
+    def run(search, finish, requests):
+        finish(search('test'), [1])
+        snippets = requests[-1]
+        params = new window.URL(snippets.request_path, window.location.href).searchParams
+        assert_equal(params.get('snippets_per_format'), '3')
+        snippets.responseText = JSON.stringify({'query_id': params.get('query_id'), 'snippets': {1: [
+            {'formats': ['EPUB'], 'text': '…first \x1cmatch\x1e…'},
+            {'formats': ['EPUB'], 'text': '…second \x1cmatch\x1e…'},
+        ]}})
+        snippets.dispatchEvent(new Event('load'))
+        lines = component('results').querySelectorAll('.fts-snippet')
+        assert_equal(lines.length, 2)
+        assert_equal(lines[1].tagName, 'BUTTON')
+        assert_equal(lines[1].type, 'button')
+        assert_equal(lines[1].getAttribute('aria-haspopup'), 'dialog')
+        opened = []
+        previous_open = window.open
+
+        def fake_open(url):
+            w = {'url': url}
+            opened.push(w)
+            return w
+
+        def open_epub(clicked):
+            clicked.click()
+            links = document.getElementById('modal-container').querySelectorAll('a')
+            [a for a in links if a.textContent is 'EPUB'][0].click()
+            return opened[-1].read_book_initial_open_search_text.text
+
+        window.open = fake_open
+        create_modal_container()
+        try:
+            # Clicking anywhere in a snippet, such as on its match, opens the book at that snippet
+            assert_equal(open_epub(lines[1].querySelector('.fts-highlight-match')), 'second match')
+            # Clicking elsewhere in the result opens it at the first snippet
+            assert_equal(open_epub(component('results').querySelector('.fts-result-cover')), 'first match')
+        finally:
+            window.open = previous_open
+            close_all_modals()
+
+    with_search_panel(run)

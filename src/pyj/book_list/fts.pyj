@@ -35,6 +35,10 @@ add_extra_css(def ():
     # The cover button must look exactly like a bare cover image
     style += '.fts-result-cover { display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer }\n'
     style += '.fts-result-cover:focus-visible { outline: 2px solid var(--calibre-color-link-foreground); outline-offset: 2px }\n'
+    # Each snippet is a button that must look like a line of plain text
+    style += '.fts-snippet { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit;'
+    style += ' text-align: left; cursor: pointer }\n'
+    style += '.fts-snippet:focus-visible { outline: 2px solid var(--calibre-color-link-foreground); outline-offset: -2px }\n'
     return style
 )
 
@@ -298,13 +302,16 @@ def apply_search_panel_state():
     show_initial_results()
 
 
-def open_format(book_id, fmt):
+def open_format(book_id, fmt, snippet_index=None):
     snippets = current_fts_query.results?.snippets
     if snippets:
         snippets = snippets[book_id]
     text = ''
     if snippets and fmt is not 'PDF':
-        for s in snippets:
+        # Open at the chosen snippet if it is in this format, otherwise at the
+        # first snippet that is
+        chosen = snippets[snippet_index] if snippet_index is not None else None
+        for s in ([chosen] if chosen else []).concat(snippets):
             if s.formats.indexOf(fmt) > -1:
                 text = s.text
                 break
@@ -393,7 +400,10 @@ def restore_result_focus(button, container_id):
 
 def book_result_tile_clicked(ev):
     result_tile = ev.currentTarget
-    button = result_tile.querySelector('.fts-result-cover')
+    # A click on a snippet opens the book at that snippet, one elsewhere at the first one
+    snippet = ev.target.closest('.fts-snippet')
+    snippet_index = int(snippet.dataset.snippetIndex) if snippet else None
+    button = snippet or result_tile.querySelector('.fts-result-cover')
     container_id = overall_container_id
 
     def on_close():
@@ -410,7 +420,7 @@ def book_result_tile_clicked(ev):
             style='display: flex; flex-wrap: wrap; margin-top: 1ex'
         )
         def open_format_and_close(book_id, fmt):
-            open_format(book_id, fmt)
+            open_format(book_id, fmt, snippet_index)
             close_modal()
         def reindex(book_id):
             close_modal()
@@ -505,11 +515,13 @@ def show_snippets(snippets):
             v'delete c.dataset.snippetsNeeded'
             s = c.querySelector('.snippets_container')
             clear(s)
-            for x in snippets[book_id]:
+            for i, x in enumerate(snippets[book_id]):
                 f = ' '.join(x.formats)
-                e = E.div(E.code(
-                    style='border: var(--calibre-border-style-strong); border-radius: 6px; padding: 0 4px; font-size: smaller',
-                    data_formats=f, f)
+                e = E.button(
+                    type='button', class_='fts-snippet', data_snippet_index=str(i), aria_haspopup='dialog',
+                    E.code(
+                        style='border: var(--calibre-border-style-strong); border-radius: 6px; padding: 0 4px; font-size: smaller',
+                        data_formats=f, f)
                 )
                 e.appendChild(E.span(' '))
                 render_text(e, x.text)
@@ -532,6 +544,8 @@ def fetch_snippets():
     q = {}
     Object.assign(q, current_fts_query)
     q.results = v'undefined'
+    # There is room in each result for a few snippets
+    q.snippets_per_format = '3'
     xhr = ajax(f'fts/snippets/{ids}', on_snippets_fetched.bind(None, current_fts_query, overall_container_id), query=q, bypass_cache=True)
     xhr.send()
 

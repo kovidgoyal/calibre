@@ -148,6 +148,46 @@ class FTSTest(BaseTest):
 
     # }}}
 
+    def test_fts_snippets(self) -> None:  # {{{
+        from calibre.db.fts.snippets import parse_highlighted_text, snippets_from_highlighted_text
+
+        self.ae(parse_highlighted_text('a >b< c >d e<', '>', '<'), ('a b c d e', [(2, 3), (6, 9)]))
+        self.ae(parse_highlighted_text('a >b c', '>', '<'), ('a >b c', []))
+
+        def s(text: str, query: str, snippet_size: int = 4, max_snippets: int = 3) -> list[str]:
+            conn = TestConn()
+            conn.insert_text(text)
+            ((best, highlighted),) = conn.execute(
+                f"SELECT snippet(fts_table, 0, '>', '<', '…', {snippet_size}), highlight(fts_table, 0, '>', '<') FROM fts_table WHERE fts_table MATCH ?",
+                (unicode_normalize(query),),
+            )
+            return snippets_from_highlighted_text(highlighted, best, '>', '<', snippet_size, max_snippets)
+
+        filler = ' '.join(f'w{i}' for i in range(20))
+        text = f'alpha one two. {filler} beta alpha three four. {filler} alpha five six. {filler} last alpha'
+        # The other matches follow in the order they occur
+        self.ae(s(text, 'alpha'), ['>alpha< one two. w0…', '…beta >alpha< three four…', '…w19 >alpha< five six…'])
+        self.ae(s(text, 'alpha', max_snippets=1), ['>alpha< one two. w0…'])
+        # The snippet SQLite chooses comes first, even when it is not the first match
+        self.ae(s(f'alpha one. {filler} alpha beta gamma.', 'alpha beta'), ['…w19 >alpha< >beta< gamma.', '>alpha< one. w0 w1…'])
+        # Snippets do not overlap, and a match that is in an earlier snippet is not repeated
+        self.ae(s('alpha beta alpha beta alpha', 'alpha'), ['>alpha< beta >alpha< beta…', '…>alpha<'])
+        # A snippet at the end of the text has all its spare tokens before the match, even when the words are long
+        long_words = ' '.join(f'longer{i:02}word' for i in range(20))
+        self.ae(
+            s(f'alpha {long_words} alpha', 'alpha', snippet_size=6),
+            [
+                '>alpha< longer00word longer01word longer02word longer03word longer04word…',
+                '…longer15word longer16word longer17word longer18word longer19word >alpha<',
+            ],
+        )
+        # Snippets are cut at the same word boundaries as the index uses
+        self.ae(s('Ünïcode wörds 😀 alpha 你叫什么名字 alpha end', 'alpha', snippet_size=3), ['…😀 >alpha< 你…', '…名字 >alpha< end'])
+        # The same passage is not returned twice, only the last match, at the end of the text, gives a different one
+        self.ae(s('你叫什么名字' * 10, '名字', snippet_size=3), ['…什么>名字<你…', '…叫什么>名字<'])
+
+    # }}}
+
     def test_fts_stemming(self) -> None:  # {{{
         from calibre_extensions.sqlite_extension import stem
 
