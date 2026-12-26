@@ -454,6 +454,20 @@ class ContainerTests(BaseTest):
             self.assertIsNone(at_once(body, points), f'Fast path wrongly used for: {body} split at: {points}')
             self.assertGreater(len(sequential(body, points)), 1)
 
+    def test_split_large_pre(self) -> None:
+        "Splitting a large <pre> tag must keep all of its text"
+        from calibre.ebooks.oeb.transforms.split import FlowSplitter
+
+        paras = [f'{i} ' + 'x' * 100 for i in range(500)]
+        root = etree.fromstring('<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><pre/><p>end</p></body></html>')
+        root[1][0].text = '\n\n'.join(paras)
+        fs = FlowSplitter.__new__(FlowSplitter)
+        fs.log, fs.max_flow_size, fs.split_trees = DevNull(), 30 * 1024, []
+        fs.split_to_size(root.getroottree())
+        self.assertGreater(len(fs.split_trees), 1)
+        pres = [pre.text for t in fs.split_trees for pre in t.getroot().iterdescendants('{*}pre')]
+        self.assertEqual(paras + ['end'], '\n\n'.join(pres + ['end']).split('\n\n'))
+
     def test_split_on_page_breaks_duplicate_ids(self) -> None:
         "Page breaks on elements with duplicate ids must split as they always did"
         from calibre.ebooks.oeb.transforms.split import FlowSplitter, XPath
