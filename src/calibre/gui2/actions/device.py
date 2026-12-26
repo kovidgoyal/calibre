@@ -15,11 +15,38 @@ from calibre.utils.localization import _
 from calibre.utils.smtp import config as email_config
 
 if TYPE_CHECKING:
+    import unittest
+
     from qt.core import QAction
 
     from calibre.devices.interface import DevicePlugin
     from calibre.gui2.device import DeviceAction, DeviceMenu
+    from calibre.gui2.keyboard import Manager
     from calibre.gui2.ui import Main
+
+
+DEFAULT_EMAIL_SHORTCUT_NAME = 'Share/Connect Menu email default'
+
+
+def update_default_email_shortcut(keyboard: Manager, action: QAction | None) -> None:
+    name = DEFAULT_EMAIL_SHORTCUT_NAME
+    if action is None:
+        if name in keyboard.shortcuts:
+            keyboard.unregister_shortcut(name)
+            keyboard.finalize()
+        return
+    if name in keyboard.shortcuts:
+        keyboard.replace_action(name, action)
+    else:
+        keyboard.register_shortcut(
+            name,
+            _('Email to default email address'),
+            description=_('Send the selected books via email to the default email address'),
+            action=action,
+            group=ConnectShareAction.action_spec[0],
+            persist_shortcut=True,
+        )
+    keyboard.finalize()
 
 
 def local_url_for_content_server() -> str:
@@ -62,6 +89,7 @@ class ShareConnMenu(QMenu):  # {{{
 
     def __init__(self, parent: Main | None = None) -> None:
         QMenu.__init__(self, parent)
+        self.gui: Main | None = parent
         self.ip_text = ''
         mitem = self.addAction(QIcon.ic('devices/folder.png'), _('Connect to folder'))
         assert mitem is not None
@@ -138,6 +166,13 @@ class ShareConnMenu(QMenu):  # {{{
         assert control_smartdevice_action is not None
         control_smartdevice_action.setVisible(False)
 
+    def sync_default_email_shortcut(self, action: QAction | None) -> None:
+        from calibre.gui2.ui import get_gui
+
+        gui = self.gui if self.gui is not None and hasattr(self.gui, 'keyboard') else get_gui()
+        if gui is not None and hasattr(gui, 'keyboard'):
+            update_default_email_shortcut(gui.keyboard, action)
+
     def build_email_entries(self, sync_menu: DeviceMenu) -> None:
         from calibre.gui2.device import DeviceAction
 
@@ -145,6 +180,7 @@ class ShareConnMenu(QMenu):  # {{{
             self.removeAction(ac)
         self.email_actions = []
         self.memory: list[DeviceAction] = []
+        default_email_action: DeviceAction | None = None
         opts = email_config().parse()
         if opts.accounts:
             self.email_to_menu = QMenu(_('Email to') + '...', self)
@@ -172,6 +208,7 @@ class ShareConnMenu(QMenu):  # {{{
                     self.addAction(ac)
                     self.email_actions.append(ac)
                     ac.a_s.connect(sync_menu.action_triggered)
+                    default_email_action = ac
                 action1.a_s.connect(sync_menu.action_triggered)
                 action2.a_s.connect(sync_menu.action_triggered)
             action1 = DeviceAction('choosemail:', False, False, 'mail.png', _('Select recipients'))
@@ -194,6 +231,7 @@ class ShareConnMenu(QMenu):  # {{{
             assert ac is not None
             self.email_actions.append(ac)
             ac.triggered.connect(self.setup_email)
+        self.sync_default_email_shortcut(default_email_action)
 
     def setup_email(self, *args: object) -> None:
         self.config_email.emit()
@@ -355,3 +393,84 @@ class ConnectShareAction(InterfaceAction):
         assert ac is not None
         ac.setIcon(QIcon.ic(f'dot_{icon}.png'))
         ac.setText(text)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from typing import cast
+
+    class FakeKeyboard:
+        def __init__(self) -> None:
+            self.shortcuts: dict[str, dict] = {}
+            self.calls: list[str] = []
+            self.finalize_count = 0
+
+        def register_shortcut(
+            self,
+            unique_name: str,
+            name: str,
+            default_keys: tuple = (),
+            description: str | None = None,
+            action: object = None,
+            group: str | None = None,
+            persist_shortcut: bool = False,
+        ) -> None:
+            assert unique_name not in self.shortcuts, f'duplicate registration: {unique_name}'
+            self.calls.append('register')
+            self.shortcuts[unique_name] = {
+                'name': name,
+                'desc': description,
+                'action': action,
+                'default_keys': tuple(default_keys),
+                'persist_shortcut': persist_shortcut,
+                'group': group,
+            }
+
+        def replace_action(self, unique_name: str, new_action: object) -> None:
+            assert unique_name in self.shortcuts
+            self.calls.append('replace')
+            self.shortcuts[unique_name]['action'] = new_action
+
+        def unregister_shortcut(self, unique_name: str) -> None:
+            self.calls.append('unregister')
+            self.shortcuts.pop(unique_name, None)
+
+        def finalize(self) -> None:
+            self.finalize_count += 1
+
+    class EmailDefaultShortcutUnitTest(unittest.TestCase):
+        def setUp(self) -> None:
+            self.kb = FakeKeyboard()
+
+        def update(self, action: object | None) -> None:
+            update_default_email_shortcut(cast('Manager', self.kb), cast('QAction', action))
+
+        def test_registers_default_unbound_persistent_shortcut(self) -> None:
+            a1 = object()
+            self.update(a1)
+            sc = self.kb.shortcuts[DEFAULT_EMAIL_SHORTCUT_NAME]
+            self.assertIs(sc['action'], a1)
+            self.assertTrue(sc['persist_shortcut'])
+            self.assertEqual(sc['default_keys'], ())
+            self.assertEqual(sc['group'], ConnectShareAction.action_spec[0])
+            self.assertEqual(self.kb.calls, ['register'])
+            self.assertEqual(self.kb.finalize_count, 1)
+
+        def test_rebuild_replaces_action_without_reregistering(self) -> None:
+            a1, a2, a3 = object(), object(), object()
+            self.update(a1)
+            self.update(a2)
+            self.update(a3)
+            self.assertEqual(self.kb.calls, ['register', 'replace', 'replace'])
+            self.assertIs(self.kb.shortcuts[DEFAULT_EMAIL_SHORTCUT_NAME]['action'], a3)
+            self.assertEqual(self.kb.finalize_count, 3)
+
+        def test_unregisters_only_once_when_action_removed(self) -> None:
+            self.update(object())
+            self.update(None)
+            self.update(None)
+            self.assertEqual(self.kb.shortcuts, {})
+            self.assertEqual(self.kb.calls, ['register', 'unregister'])
+            self.assertEqual(self.kb.finalize_count, 2)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(EmailDefaultShortcutUnitTest)
