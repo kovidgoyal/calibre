@@ -4,6 +4,7 @@
 from collections import deque
 from typing import TYPE_CHECKING, Protocol
 
+from calibre.utils.icu import capitalize
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import upper as icu_upper
 from polyglot.builtins import as_unicode
@@ -112,7 +113,7 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                         tags.appendleft((tag, depth + 1))
                     break
                 if ac == 'capitalize':
-                    ans.append(tag.capitalize())
+                    ans.append(capitalize(tag))
                     break
                 if ac == 'titlecase':
                     from calibre.utils.titlecase import titlecase
@@ -185,6 +186,7 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(ans, expected)
 
             run(rule('capitalize', 't1,t2'), 't1,x1', 'T1,x1')
+            run(rule('capitalize', 'თბილისი'), 'ᲗᲑᲘᲚᲘᲡᲘ,x1', 'თბილისი,x1')
             run(rule('titlecase', 'some tag'), 'some tag,x1', 'Some Tag,x1')
             run(rule('upper', 'ta,t2'), 'ta,x1', 'TA,x1')
             run(rule('lower', 'ta,x1'), 'TA,X1', 'ta,x1')
