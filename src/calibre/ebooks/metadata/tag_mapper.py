@@ -4,7 +4,7 @@
 from collections import deque
 from typing import TYPE_CHECKING, Protocol
 
-from calibre.utils.icu import capitalize
+from calibre.utils.icu import capitalize as icu_capitalize
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import upper as icu_upper
 from polyglot.builtins import as_unicode
@@ -113,7 +113,7 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                         tags.appendleft((tag, depth + 1))
                     break
                 if ac == 'capitalize':
-                    ans.append(capitalize(tag))
+                    ans.append(icu_capitalize(tag))
                     break
                 if ac == 'titlecase':
                     from calibre.utils.titlecase import titlecase
