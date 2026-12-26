@@ -108,6 +108,11 @@ def do_split(split_point: _Element, log: Log, before: bool = True) -> tuple[_Ele
     hit_split_point = False
     keep_descendants = False
     split_point_descendants = frozenset(split_point.iterdescendants())
+    # The text after an ancestor of the split point is also after the split
+    # point, so it must only be in Tree 2
+    for elem in XPath('ancestor::*[ancestor::h:body]')(split_point):
+        if elem.tail and not elem.tail.isspace():
+            elem.tail = '\n'
     for elem in tuple(body.iterdescendants()):
         if elem is split_point:
             hit_split_point = True
@@ -133,6 +138,7 @@ def do_split(split_point: _Element, log: Log, before: bool = True) -> tuple[_Ele
             nix_element(elem)
 
     # Tree 2
+    body2.text = '\n'
     ancestors = frozenset(XPath('ancestor::*')(split_point2))
     for elem in tuple(body2.iterdescendants()):
         if elem is split_point2:
@@ -158,8 +164,6 @@ def do_split(split_point: _Element, log: Log, before: bool = True) -> tuple[_Ele
             elem.text = '\n'
         else:
             nix_element(elem, top=False)
-
-    body2.text = '\n'
 
     return tree, tree2
 
