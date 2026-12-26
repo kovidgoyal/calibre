@@ -672,6 +672,9 @@ to construct some of the URLs. See :doc:`url_scheme` for details on the URLs ava
     program: make_url_extended('calibre', '', 'search/_hex_-' & to_hex(current_library_name()),
                                'eq', to_hex('tags:"=.AA"'))
 
+  As templates can run arbitrary code, if the search expression uses a template, either directly or via a saved
+  search, calibre will ask for confirmation before running the search.
+
 * Open a book details window on a book in some library. The syntax for this URL is::
 
     calibre://book-details/Library_Name/book_id

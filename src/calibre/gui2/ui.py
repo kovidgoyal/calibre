@@ -10,6 +10,7 @@ import re
 import sys
 import textwrap
 from collections import OrderedDict, deque
+from functools import partial
 from io import BytesIO
 from queue import Empty, Queue
 from typing import TYPE_CHECKING, Literal, cast, overload
@@ -116,6 +117,54 @@ def parse_calibre_url(url: str) -> tuple[str, tuple[str, ...], dict[str, list[st
     return purl.netloc, tuple(unquote(x) for x in purl.path.split('/') if x), parse_qs(purl.query)
 
 
+class RequestQueue:
+    """
+    Run requests from outside calibre, such as calibre:// URLs, strictly one
+    at a time and in order. A request can run a nested event loop, for example,
+    to ask the user for confirmation, during which more requests can arrive.
+    These have to wait for the current one to finish, otherwise they could
+    change the library underneath it or show dialogs on top of its dialog.
+    """
+
+    def __init__(self, schedule: Callable[[Callable[[], None]], object]) -> None:
+        # schedule must call the function passed to it from the event loop
+        self.schedule = schedule
+        self.pending: deque[tuple[Callable[[], object], object]] = deque()
+        self.running = False
+        self.current_key: object = None
+
+    def add(self, func: Callable[[], object], key: object = None) -> None:
+        """Add a request. If key is not None and is the same as the key of the
+        request immediately before this one and that is not yet finished, the
+        request is ignored, as happens when a link is double clicked."""
+        previous_key = self.pending[-1][1] if self.pending else self.current_key
+        if key is not None and key == previous_key:
+            return
+        self.pending.append((func, key))
+        self.schedule(self.run_next)
+
+    def continue_with(self, func: Callable[[], object]) -> None:
+        "Run func in a future iteration of the event loop, but before all other pending requests"
+        self.pending.appendleft((func, None))
+        self.schedule(self.run_next)
+
+    def clear(self) -> None:
+        self.pending.clear()
+
+    def run_next(self) -> None:
+        if self.running or not self.pending:
+            return
+        func, self.current_key = self.pending.popleft()
+        self.running = True
+        try:
+            func()
+        finally:
+            self.running = False
+            self.current_key = None
+            if self.pending:
+                self.schedule(self.run_next)
+
+
 def add_quick_start_guide(library_view: BooksView, refresh_cover_browser: Callable[[], object] | None = None) -> None:
     from calibre.ebooks.covers import calibre_cover2
     from calibre.ebooks.metadata.meta import get_metadata
@@ -185,6 +234,7 @@ class Main(
         self.setVisible(False)
         if not ismacos:
             self.setWindowIcon(qapplication_or_fail().windowIcon())
+        self.external_requests = RequestQueue(lambda func: QTimer.singleShot(0, func))
         self.extra_files_watcher = ExtraFilesWatcher(self)
         self.jobs_pointer = Pointer(self)
         self.proceed_requested.connect(self.do_proceed, type=Qt.ConnectionType.QueuedConnection)
@@ -810,10 +860,10 @@ class Main(
         if files or urls:
 
             def doit() -> None:
-                for action, parts, query in urls:
-                    self.handle_url_action(action, parts, query)
+                for url in urls:
+                    self.external_requests.add(partial(self.handle_url_action, *url), key=url)
                 if files:
-                    self.iactions['Add Books'].add_filesystem_book(files, delete_after_add=tuple(temp_files))
+                    self.external_requests.add(partial(self.iactions['Add Books'].add_filesystem_book, files, delete_after_add=tuple(temp_files)))
 
             QTimer.singleShot(10, doit)
 
@@ -977,18 +1027,73 @@ class Main(
             vl = get_virtual_library(query)
 
             def doit() -> None:
+                # This must be done after switching to the library as saved
+                # searches and grouped search terms are specific to a library
+                if not self.confirm_search_from_url(sq):
+                    return
+                # The confirmation runs an event loop, so check that things
+                # have not changed in the meantime
+                if self.shutting_down or not db_matches(self.current_db, library_id, library_path):
+                    return
                 if vl != '_':
                     self.apply_virtual_library(vl)
                 self.search.set_search_string(sq)
 
             self.perform_url_action(library_id, library_path, doit)
 
+    def confirm_search_from_url(self, query: str) -> bool:
+        """
+        Return True if it is OK to run the search query from a calibre:// URL.
+        Such URLs can come from anywhere, for example, web pages, and searches
+        that use templates can run arbitrary code, so ask the user about them.
+        """
+        from calibre.gui2.dialogs.message_box import MessageBox
+        from calibre.utils.search_query_parser import ParseException
+
+        if not query.strip():
+            return True
+        try:
+            if not self.current_db.new_api.search_uses_templates(query):
+                return True
+        except ParseException as e:
+            # The query cannot be checked, and part of it could still be
+            # evaluated before the error is hit, so do not run it
+            error_dialog(self, _('Invalid search'), _('The search in the link that was opened is not valid'), det_msg=str(e.msg), show=True)
+            return False
+        d = MessageBox(
+            MessageBox.QUESTION,
+            _('Run search from link?'),
+            _(
+                'A link is trying to run the search shown below. The search uses a template, which'
+                ' can <b>run arbitrary code on your computer</b>. Only allow it if you trust the'
+                ' source of the link and understand what the search does.'
+            ),
+            parent=self,
+            show_copy_button=False,
+            default_yes=False,
+            q_icon='dialog_warning.png',
+            yes_text=_('&Run the search'),
+            no_text=_('&Cancel'),
+        )
+        # The query is untrusted. Do not pass it to MessageBox as that displays
+        # text that looks like HTML as HTML, which can be used to disguise it.
+        d.det_msg.setPlainText(query)
+        d.det_msg.setVisible(True)
+        d.do_resize()
+        return d.exec() == QDialog.DialogCode.Accepted
+
     def perform_url_action(self, library_id: str, library_path: str, func: Callable[[], object]) -> None:
-        if not db_matches(self.current_db, library_id, library_path):
-            self.library_moved(library_path)
-            QTimer.singleShot(0, func)
-        else:
+        if db_matches(self.current_db, library_id, library_path):
             func()
+            return
+
+        def after_library_change() -> None:
+            # Changing the library can fail or be canceled
+            if not self.shutting_down and db_matches(self.current_db, library_id, library_path):
+                func()
+
+        self.library_moved(library_path)
+        self.external_requests.continue_with(after_library_change)
 
     def message_from_another_instance(self, msg: str | bytes) -> None:
         if isinstance(msg, bytes):
@@ -1499,6 +1604,7 @@ class Main(
         st = monotonic()
         timed_print('Shutdown starting...')
         self.shutting_down = True
+        self.external_requests.clear()
         if (dm := self.device_manager).is_running('smartdevice'):
             dm.stop_plugin('smartdevice')
         if hasattr(self.library_view, 'connect_to_book_display_timer'):
@@ -1704,6 +1810,62 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(called, [3])
             self.assertTrue(call.finished.is_set())
 
+    class TestRequestQueue(unittest.TestCase):
+        def setUp(self) -> None:
+            self.scheduled: deque[Callable[[], None]] = deque()
+            self.queue = RequestQueue(self.scheduled.append)
+            self.log: list[str] = []
+
+        def process_events(self) -> None:
+            while self.scheduled:
+                self.scheduled.popleft()()
+
+        def test_request_queue_nested(self) -> None:
+            q, log = self.queue, self.log
+
+            def confirm() -> None:
+                log.append('ask')
+                # A second click on the same link and other links arriving
+                # while the dialog is being shown
+                q.add(confirm, key='confirm')
+                q.add(partial(log.append, 'b'), key='b')
+                q.add(partial(log.append, 'b'), key='b')
+                q.add(partial(log.append, 'c'), key='c')
+                self.process_events()
+                log.append('answered')
+
+            q.add(confirm, key='confirm')
+            self.process_events()
+            self.assertEqual(log, ['ask', 'answered', 'b', 'c'])
+            # The same request is allowed once the previous one is finished
+            q.add(partial(log.append, 'c'), key='c')
+            self.process_events()
+            self.assertEqual(log[-2:], ['c', 'c'])
+
+        def test_request_queue_continuation(self) -> None:
+            q, log = self.queue, self.log
+            q.add(lambda: q.continue_with(partial(log.append, 'after switch')))
+            q.add(partial(log.append, 'next'))
+            self.process_events()
+            self.assertEqual(log, ['after switch', 'next'])
+
+        def test_request_queue_failure_and_clear(self) -> None:
+            q, log = self.queue, self.log
+
+            def fail() -> None:
+                raise ValueError('failed')
+
+            q.add(fail)
+            q.add(partial(log.append, 'next'))
+            with self.assertRaises(ValueError):
+                self.process_events()
+            self.process_events()
+            self.assertEqual(log, ['next'])
+            q.add(partial(log.append, 'dropped'))
+            q.clear()
+            self.process_events()
+            self.assertEqual(log, ['next'])
+
     class TestURLScheme(unittest.TestCase):
         def test_parse_calibre_url(self) -> None:
             for q, expected in (('title%3A%22%3DR%26D%22', 'title:"=R&D"'), ('title%3A%22%3DC%2B%2B%22', 'title:"=C++"'), ('a+b%20c', 'a b c')):
@@ -1715,4 +1877,5 @@ def find_tests() -> unittest.TestSuite:
 
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestURLScheme)
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestFunctionDispatcher))
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestRequestQueue))
     return ans
