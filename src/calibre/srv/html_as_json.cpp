@@ -92,15 +92,6 @@ write_hex16(char *out, uint16_t val) {
 }
 
 
-static inline bool
-namespaces_are_equal(const char *a, const char *b, size_t len) {
-    for (size_t i = 0; i < len; i++) {
-        if (a[i] != b[i]) return false;
-        if (!b[i]) return true;
-    }
-    return true;
-}
-
 class StringOrNone {
     PyObject *orig;
     const char *data;
@@ -250,7 +241,7 @@ class Serializer {
     inline int
     namespace_index(const char *ns, size_t nslen) {
         for (size_t i = 0; i < this->nsmap.size(); i++) {
-            if (namespaces_are_equal(this->nsmap[i].c_str(), ns, nslen)) return (int)i;
+            if (this->nsmap[i].compare(0, std::string::npos, ns, nslen) == 0) return (int)i;
         }
         this->nsmap.push_back(std::string(ns, nslen));
         return ((int)(this->nsmap.size())) - 1;

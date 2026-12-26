@@ -649,6 +649,14 @@ class ContentTest(LibraryBaseTest):
         raw = serialize(lxml_html.fromstring('<p }=1 }a=2 b}c=3></p>'), Comment)
         self.ae(json.loads(raw)['tree']['a'], [['}', '1'], ['}a', '2'], ['b}c', '3']])
 
+        # A namespace that is a prefix of an earlier one is a different namespace
+        root = lxml_html.fromstring('<p></p>')
+        root.set('{urn:ab}x', '1')
+        root.set('{urn:a}y', '2')
+        data = json.loads(serialize(root, Comment))
+        self.ae(data['ns_map'], ['urn:ab', 'urn:a'])
+        self.ae(data['tree']['a'], [['x', '1', 0], ['y', '2', 1]])
+
     # }}}
 
     def test_last_read_cache(self) -> None:  # {{{
