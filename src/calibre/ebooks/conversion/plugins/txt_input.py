@@ -467,6 +467,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(txtz_formatting_for_extension('.textile'), 'textile')
             self.assertIsNone(txtz_formatting_for_extension('.txt'))
 
+        def test_txt_unwrap_lines(self) -> None:
+            from calibre.ebooks.conversion.utils import HeuristicProcessor
+
+            unwrap = HeuristicProcessor().punctuation_unwrap
+            for line in ('The sea was calm', 'Η θάλασσα ήταν ήρεμη', 'ἐν τῇ θαλάσσῃ', 'הים היה שקט', 'הַיָּם הָיָה רָגוּעַ', 'كان البحر هادئًا،', 'دریا آرام بود'):
+                self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line} {line}')
+            for line in ('هل كان البحر هادئا؟', 'سمندر پرسکون تھا۔', 'الفصل ٤', 'ــ المترجم ــ'):
+                self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line}\n{line}')
+
         def test_txt_decode_bom(self) -> None:
             text = '\ufeffHello world.'
             for enc in ('utf-16-be', 'utf-16-le', 'utf-32-be', 'utf-32-le'):
