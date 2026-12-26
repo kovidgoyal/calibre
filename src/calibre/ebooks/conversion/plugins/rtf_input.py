@@ -334,6 +334,7 @@ class RTFInput(InputFormatPlugin):
 def find_tests() -> unittest.TestSuite:
     import unittest
     from optparse import Values
+    from unittest.mock import patch
 
     from calibre import CurrentDir
     from calibre.ptempfile import TemporaryDirectory
@@ -525,6 +526,22 @@ def find_tests() -> unittest.TestSuite:
             for note in ('{\\footnote\\chftn  N {x} y}', '\\footnote{\\chftn  N {x} y}'):
                 body = 'A\\chftn' + note + ' B{x} C'
                 self.assertEqual(self.footnotes(body), (['A^1 Bx C'], ['^1 N x y']), body)
+
+        def test_footnote_separation_brackets(self) -> None:
+            from calibre.ebooks.rtf2xml.check_brackets import CheckBrackets
+            from calibre.ebooks.rtf2xml.footnote import Footnote
+
+            separate_footnotes = Footnote.separate_footnotes
+            results: list[tuple[bool, str]] = []
+
+            def separate_and_check(self: Footnote) -> None:
+                separate_footnotes(self)
+                results.append(CheckBrackets(file=getattr(self, '_Footnote__file')).check_brackets())
+
+            # unbalanced brackets here do not necessarily change the output
+            with patch.object(Footnote, 'separate_footnotes', separate_and_check):
+                convert(rtf('1252', 'A\\footnote{\\i N {\\b x}} B{\\footnote M {y}} C'))
+            self.assertEqual(results, [(True, 'Brackets match!')])
 
         def test_footnote_in_table(self) -> None:
             body = '\\trowd\\cellx2000\\intbl\\clbrdrt\\brdrs A\\footnote{Note.} B\\cell\\row\\pard C\\footnote{Other.}'
