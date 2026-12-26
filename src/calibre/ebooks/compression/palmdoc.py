@@ -119,6 +119,19 @@ def find_tests() -> unittest.TestSuite:
             self.check(bytes(range(1, 9)) * 3 + bytes(range(0x80, 0x100)) + b'end')
             self.check(b'abc\x01' + b'\x80' * 20 + b'abc\x01' + b'\x80' * 20)
 
+        def test_palmdoc_invalid_back_reference(self) -> None:
+            # A back-reference with a distance of zero, or one pointing before
+            # the start of the output, must be ignored, not copy memory that
+            # has not been written to
+            for test, expected in [
+                (b'\x80\x00', b''),
+                (b'\x80\x07' * 50, b''),
+                (b'abc\x80\x00d', b'abcd'),
+                (b'abc\x80\x20d', b'abcd'),  # distance 4 with only 3 bytes of output
+                (b'abc\x80\x18', b'abcabc'),  # distance 3 is valid
+            ]:
+                self.assertEqual(decompress_doc(test), expected, f'decompress_doc({test!r})')
+
         def test_palmdoc_space_and_char_at_end(self) -> None:
             # A space followed by a character in 0x40-0x7F is packed into a
             # single byte, also when that character is the last byte of the input

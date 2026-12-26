@@ -90,7 +90,9 @@ cpalmdoc_decompress(PyObject *self, PyObject *args) {
         } else if (i < input_len) { // 80-BF repeat sequences
             c = (c << 8) + input[i++];
             di = (c & 0x3FFF) >> 3;
-            if (di <= o) {
+            // ignore invalid back-references: a distance of zero or one larger than
+            // the output so far would read memory that has not been written to
+            if (di > 0 && di <= o) {
                 for (n = (c & 7) + 3; n--; ++o) {
                     if (!write_to_bytes_object(&ans, o, PyBytes_AS_STRING(ans)[o - di])) {
                         PyMem_Free(input);
