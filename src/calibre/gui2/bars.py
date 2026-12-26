@@ -17,6 +17,7 @@ from qt.core import (
     QPalette,
     QPropertyAnimation,
     QSize,
+    QSizePolicy,
     Qt,
     QTimer,
     QToolBar,
@@ -674,6 +675,7 @@ class SearchToolBar(QHBoxLayout):
         self.search_tool_bar_widgets: list[QFrame | RightClickButton] = []
         self.gui = gui
         self.has_sort_by_button = False
+        self.has_reverse_sort_button = False
         self.donate_button = None
 
     def init_bar(self, actions: Iterable[str | None]) -> None:
@@ -686,6 +688,7 @@ class SearchToolBar(QHBoxLayout):
         self.search_tool_bar_widgets = []
         self.search_tool_bar_actions: list[QAction | None] = []
         self.has_sort_by_button = False
+        self.has_reverse_sort_button = False
         for what in gprefs['action-layout-searchbar']:
             if what is None:
                 frame = QFrame()
@@ -699,14 +702,20 @@ class SearchToolBar(QHBoxLayout):
             elif what in self.gui.iactions:
                 if what == 'Sort By':
                     self.has_sort_by_button = True
+                elif what == 'Reverse Sort':
+                    self.has_reverse_sort_button = True
                 act = self.gui.iactions[what]
                 qact = act.qaction
                 tb = RightClickButton()
                 tb.menu = qact.menu
                 tb.setContentsMargins(0, 0, 0, 0)
                 tb.setDefaultAction(qact)
-                if not gprefs['search_tool_bar_shows_text']:
+                if not gprefs['search_tool_bar_shows_text'] or getattr(act, 'search_bar_icon_only', False):
                     tb.setText(None)
+                    tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+                    if getattr(act, 'search_bar_icon_only', False):
+                        tb.setMinimumWidth(28)
+                        tb.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
                 else:
                     tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 self.addWidget(tb)

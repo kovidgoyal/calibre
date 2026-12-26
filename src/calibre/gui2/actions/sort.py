@@ -18,6 +18,7 @@ from qt.core import (
     QSize,
     Qt,
     QToolButton,
+    QTransform,
     QVBoxLayout,
     pyqtSignal,
 )
@@ -237,3 +238,69 @@ class SortByAction(InterfaceAction):
             self.gui.library_view.intelligent_sort(key, True)
         else:
             self.gui.library_view.sort_by_named_field(key, ascending)
+
+
+def flipped_icon(icon: QIcon) -> QIcon:
+    sizes = icon.availableSizes() or [QSize(128, 128)]
+    t = QTransform().scale(1, -1)
+    ans = QIcon()
+    for sz in sizes:
+        pm = icon.pixmap(sz)
+        if not pm.isNull():
+            ans.addPixmap(pm.transformed(t, Qt.TransformationMode.SmoothTransformation))
+    return ans if not ans.isNull() else icon
+
+
+class ReverseSortAction(InterfaceAction):
+    name = 'Reverse Sort'
+    action_spec = (_('Reverse sort'), 'auto_author_sort.png', _('Reverse the current sort order'), None)
+    action_type = 'current'
+    search_bar_icon_only = True
+    dont_add_to = frozenset(('context-menu-cover-browser',))
+
+    def genesis(self) -> None:
+        self.desc_icon = QIcon.ic('auto_author_sort.png')
+        self.asc_icon = flipped_icon(self.desc_icon)
+        self.qaction.triggered.connect(self.reverse_sort)
+
+    def reverse_sort(self) -> None:
+        view = self.gui.current_view()
+        assert view is not None
+        view.reverse_sort()
+
+    def location_selected(self, loc: str) -> None:
+        enabled = loc == 'library'
+        self.qaction.setEnabled(enabled)
+        self.menuless_qaction.setEnabled(enabled)
+        if enabled:
+            self.update_state()
+
+    def library_changed(self, db: LibraryDatabase) -> None:
+        self.update_state()
+
+    def initialization_complete(self) -> None:
+        m = self.gui.library_view.model()
+        assert m is not None
+        m.sorting_done.connect(self.update_state)
+        self.update_state()
+
+    def update_state(self, *args: object) -> None:
+        lv = getattr(self.gui, 'library_view', None)
+        if lv is None:
+            return
+        m = lv.model()
+        if m is None:
+            return
+        db = self.gui.current_db
+        try:
+            sort_col, ascending = m.sorted_on
+        except AttributeError, TypeError:
+            sort_col, ascending = 'date', False
+        self.qaction.setIcon(self.asc_icon if ascending else self.desc_icon)
+        col_name = sort_col
+        if db is not None:
+            fm = db.field_metadata.get(sort_col)
+            if fm and fm.get('name'):
+                col_name = fm['name']
+        direction = _('ascending') if ascending else _('descending')
+        self.qaction.setToolTip(_('Reverse the current sort order (currently: {col}, {direction})').format(col=col_name, direction=direction))
