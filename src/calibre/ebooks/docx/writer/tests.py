@@ -1112,9 +1112,12 @@ class TestConversion(BaseTest):
 
     def merged_rows(self, root: etree._Element) -> list[list[str]]:
         # The text of every cell, cells merged with the one above are shown as ^
+        # and cells merged with the one to the left as <
         def cell(tc: etree._Element) -> str:
             if self.xpath('./w:tcPr/w:vMerge[@w:val="continue"]', tc):
                 return '^'
+            if self.xpath('./w:tcPr/w:hMerge[@w:val="continue"]', tc):
+                return '<'
             return ''.join(self.xpath('.//w:t/text()', tc))
 
         return [[cell(tc) for tc in self.xpath('./w:tc', tr)] for tr in self.xpath('//w:tbl/w:tr', root)]
@@ -1127,6 +1130,18 @@ class TestConversion(BaseTest):
             <tr><td>d</td><td>e</td></tr>
             </table></body></html>''')
         self.assertEqual(self.merged_rows(root), [['a', 'b'], ['^', 'c'], ['d', 'e']])
+
+    def test_row_and_column_span(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><table>
+            <tr><td>a</td><td rowspan="3" colspan="2">b</td></tr>
+            <tr><td>c</td><td>d</td></tr>
+            <tr></tr>
+            <tr><td>e</td><td colspan="2">f</td></tr>
+            </table></body></html>''')
+        self.assertEqual(self.merged_rows(root), [['a', 'b', '<'], ['c', '^', '<', 'd'], ['e', 'f', '<']])
+        # The merged cell starts in the same column in every row
+        self.assertEqual(len(self.xpath('//w:tbl/w:tr[2]/w:tc[2]/w:tcPr/w:hMerge[@w:val="restart"]', root)), 1)
 
     def test_row_span_over_empty_row(self) -> None:
         root = self.convert('''

@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2015, Kovid Goyal <kovid at kovidgoyal.net>
 
+from collections import deque
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from calibre.ebooks.docx.writer.styles import border_edges
@@ -45,6 +46,8 @@ class SpannedCell:
         tc = makeelement(tr, 'w:tc')
         tcPr = makeelement(tc, 'w:tcPr')
         makeelement(tcPr, 'w:{}Merge'.format('h' if self.horizontal else 'v'), w_val='continue')
+        if self.col_span > 1:  # a row covered by a cell that spans both rows and columns
+            makeelement(tcPr, 'w:hMerge', w_val='restart')
         makeelement(tc, 'w:p')
 
     def applicable_borders(self, edge: str) -> set[Border]:
@@ -334,33 +337,43 @@ class Table:
         return table_ended
 
     def expand_spanned_cells(self) -> None:
-        # Expand horizontally
+        # Lay the cells out on a grid, as a browser does. Columns covered by a
+        # cell with a rowspan are skipped when placing the cells of later rows.
+        covered: dict[int, tuple[Cell, int, int]] = {}  # column -> (cell, offset in the cell, rows left)
         for row in self.rows:
-            for cell in tuple(row.cells):
-                idx = row.cells.index(cell)
-                if cell.col_span > 1 and (cell is row.cells[-1] or not isinstance(row.cells[idx + 1], SpannedCell)):
-                    row.cells[idx : idx + 1] = [cell] + [SpannedCell(cell, horizontal=True) for i in range(1, cell.col_span)]
-
-        # Expand vertically
-        for r, row in enumerate(self.rows):
-            for idx, cell in enumerate(row.cells):
-                if cell.row_span > 1:
-                    for nrow in self.rows[r + 1 : r + cell.row_span]:
-                        if idx and not nrow.cells:
-                            continue  # there is nothing to put before the merged cell in an empty row
-                        sc = SpannedCell(cell, horizontal=False)
-                        try:
-                            tcell = nrow.cells[idx]
-                        except Exception:
-                            tcell = None
-                        if tcell is None:
-                            nrow.cells.extend([SpannedCell(nrow.cells[-1], horizontal=True) for i in range(idx - len(nrow.cells))])
-                            nrow.cells.append(sc)
-                        elif isinstance(tcell, SpannedCell):
-                            # Conflict between rowspan and colspan
-                            break
-                        else:
-                            nrow.cells.insert(idx, sc)
+            cells = deque(row.cells)
+            grid: list[Cell | SpannedCell] = []
+            next_covered: dict[int, tuple[Cell, int, int]] = {}
+            while cells or any(col >= len(grid) for col in covered):
+                col = len(grid)
+                if col in covered:
+                    cell, offset, rows_left = covered[col]
+                    sc = SpannedCell(cell, horizontal=offset > 0)
+                    if offset == 0:
+                        sc.col_span = cell.col_span
+                    grid.append(sc)
+                    if rows_left > 1:
+                        next_covered[col] = cell, offset, rows_left - 1
+                elif cells:
+                    cell = cast('Cell', cells.popleft())  # spanned cells are only created here
+                    width = 1
+                    while width < cell.col_span and col + width not in covered:
+                        width += 1
+                    cell.col_span = width
+                    grid.append(cell)
+                    grid.extend(SpannedCell(cell, horizontal=True) for i in range(1, width))
+                    if cell.row_span > 1:
+                        for offset in range(width):
+                            next_covered[col + offset] = cell, offset, cell.row_span - 1
+                elif grid:
+                    # A short row, stretch its last cell up to the covered column
+                    grid.append(SpannedCell(grid[-1], horizontal=True))
+                else:
+                    # Nothing to put before the covered columns in an empty row, so leave it empty
+                    next_covered = {col: (cell, offset, rows_left - 1) for col, (cell, offset, rows_left) in covered.items() if rows_left > 1}
+                    break
+            row.cells = grid
+            covered = next_covered
 
         width = max((len(row.cells) for row in self.rows), default=0)
         for row in self.rows:
