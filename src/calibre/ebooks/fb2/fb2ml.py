@@ -45,6 +45,8 @@ def xhtml_tag(elem: _Element) -> str:
 
 
 BLOCK_DISPLAYS = frozenset({'block', 'list-item', 'table', 'table-caption', 'table-row', 'table-cell'})
+# Elements that stay in the text around them when they are floated, as drop caps are
+FLOATABLE_INLINE_TAGS = frozenset({'a', 'b', 'big', 'em', 'font', 'i', 'img', 'small', 'span', 'strong'})
 
 
 class FB2MLizer:
@@ -569,7 +571,14 @@ class FB2MLizer:
 
     def is_block(self, elem: _Element, stylizer: Stylizer) -> bool:
         tag = xhtml_tag(elem)
-        return tag in ('div', 'li', 'p', 'hr') or (tag != 'br' and stylizer.style(elem)['display'] in BLOCK_DISPLAYS)
+        if tag in ('div', 'li', 'p', 'hr'):
+            return True
+        if tag == 'br':
+            return False
+        style = stylizer.style(elem)
+        if tag in FLOATABLE_INLINE_TAGS and style['float'] in ('left', 'right'):
+            return False
+        return style['display'] in BLOCK_DISPLAYS
 
     def starts_section(self, elem: _Element, page: Manifest.Item, tag_stack: list[str]) -> bool:
         """
@@ -1070,6 +1079,13 @@ def find_tests() -> unittest.TestSuite:
             check('<div>one<blockquote>two</blockquote><b>three</b> four<pre>five</pre></div>', 'one', 'two', 'three four', 'five')
             check('<ul><li>one<ul><li>two</li></ul>three</li><li>four</li></ul>', 'one', 'two', 'three', 'four')
             check('<div><b><span>one</span><span style="display:block">two</span>three</b></div>', 'one', 'two', 'three')
+            # floated inline elements, such as drop caps, do not split words
+            drop_cap = '<span style="display:block; float:left">T</span>he end.'
+            check(f'<p>{drop_cap}</p>', 'The end.')
+            check(f'<blockquote>{drop_cap}</blockquote>', 'The end.')
+            root = convert({'a.html': f'<body><table><tr><td>{drop_cap}</td></tr></table></body>'}, {})
+            self.assertEqual(root.xpath('string(//*[local-name()="td"])'), 'The end.')
+            check('<p><span style="display:block">one</span>two</p>', 'one', 'two')
             root = convert({'a.html': '<body><table><tr><td><p>one</p>two <b>three</b></td></tr></table></body>'}, {})
             self.assertEqual(' '.join(root.xpath('string(//*[local-name()="td"])').split()), 'one two three')
 
