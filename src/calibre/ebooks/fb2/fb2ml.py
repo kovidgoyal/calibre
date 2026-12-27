@@ -15,7 +15,9 @@ from lxml import etree
 
 from calibre import prepare_string_for_xml
 from calibre.constants import __appname__, __version__
+from calibre.ebooks.docx.footnotes import format_note_number
 from calibre.ebooks.oeb.base import urlnormalize
+from calibre.ebooks.rtf.rtfml import BULLETS, LIST_FORMATS, LIST_TAGS, MAX_BULLET_LENGTH, MAX_LIST_NUMBER, OpenList, css_string
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.localization import lang_as_iso639_1
 from calibre.utils.xml_parse import prepare_for_parsing, safe_xml_fromstring
@@ -29,7 +31,7 @@ if TYPE_CHECKING:
     from lxml.etree import _Element
 
     from calibre.ebooks.oeb.base import TOC, Manifest, OEBBook
-    from calibre.ebooks.oeb.stylizer import Stylizer
+    from calibre.ebooks.oeb.stylizer import Style, Stylizer
     from calibre.utils.logging import Log
 
 
@@ -47,6 +49,25 @@ def xhtml_tag(elem: _Element) -> str:
 BLOCK_DISPLAYS = frozenset({'block', 'flex', 'flow-root', 'grid', 'list-item', 'table', 'table-caption', 'table-row', 'table-cell'})
 # Elements that stay in the text around them when they are floated, as drop caps are
 FLOATABLE_INLINE_TAGS = frozenset({'a', 'b', 'big', 'em', 'font', 'i', 'img', 'small', 'span', 'strong'})
+
+# Put around the markers of list items until clean_text(), cannot be present in XML
+MARKER_START, MARKER_END = '\x01', '\x02'
+
+
+def list_marker(style: Style, number: int) -> str:
+    name = str(style['list-style-type'])
+    if name.startswith(('"', "'")):
+        return css_string(name).strip()[:MAX_BULLET_LENGTH]
+    name = name.lower()
+    if name == 'none':
+        return ''
+    if bullet := BULLETS.get(name):
+        return bullet
+    word_name = LIST_FORMATS.get(name, LIST_FORMATS['decimal'])[1]
+    if not 0 < number <= MAX_LIST_NUMBER:
+        # Only decimal numbers have no limits
+        return f'{number}.'
+    return f'{format_note_number(number, word_name)}.'
 
 
 class FB2MLizer:
@@ -88,6 +109,8 @@ class FB2MLizer:
         self.pending_anchors: list[str] = []
         # The start tag of the open link, to reopen it after closing it
         self.link_start_tag = '<a>'
+        # The lists that are being converted, the innermost one is last
+        self.open_lists: list[OpenList] = []
 
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to FB2 markup...')
@@ -238,6 +261,11 @@ class FB2MLizer:
     def clean_text(self, text: str) -> str:
         # Remove pointless tags, but keep their contents.
         text = re.sub(r'(?mu)<(strong|emphasis|strikethrough|sub|sup)>(\s*)</\1>', r'\2', text)
+
+        # Put the marker of a list item in its first paragraph, unless that is
+        # the first item of a nested list, which has its own marker.
+        text = re.sub(rf'<p>({MARKER_START}[^{MARKER_END}]*{MARKER_END})\s*</p>((?:\s|<empty-line/>|<p>\s*</p>)*)<p>(?!{MARKER_START})', r'\2<p>\1', text)
+        text = re.sub(rf'{MARKER_START}([^{MARKER_END}]*){MARKER_END}\s*', r'\1 ', text)
 
         # Clean up paragraphs endings.
         text = re.sub(r'(?ma)\s+</p>', '</p>', text)
@@ -893,6 +921,12 @@ class FB2MLizer:
         elif self.in_table_cell and tag not in ('br', 'hr') and (tag in ('table', 'tr', 'td', 'th') or is_block):
             # Separate the blocks in table cells, which cannot have paragraphs
             fb2_out.append(' ')
+        if tag in LIST_TAGS:
+            self.open_lists.append(OpenList(elem_tree, stylizer))
+        elif tag == 'li' and self.open_lists and style['display'] == 'list-item':
+            marker = list_marker(style, self.open_lists[-1].number_item(elem_tree))
+            if marker:
+                fb2_out.append(f'{MARKER_START}{prepare_string_for_xml(marker)}{MARKER_END}')
         if tag == 'a' and (href := elem_tree.attrib.get('href', None)) and 'a' not in tag_stack + tags:
             if urlparse(href).netloc:
                 fb2_href = urlnormalize(href)
@@ -965,6 +999,9 @@ class FB2MLizer:
                     fb2_out.append(prepare_string_for_xml(item.tail))
                 else:
                     fb2_out += self.text_in_p(item.tail)
+
+        if tag in LIST_TAGS:
+            self.open_lists.pop()
 
         # Close open FB2 tags.
         fb2_out += self.close_tags(p_tags)
@@ -1068,6 +1105,29 @@ def find_tests() -> unittest.TestSuite:
             root = convert({'a.html': '<body><p>one</p>text<!-- c --> more<p>two</p></body>'}, {})
             self.assertEqual([''.join(p.itertext()) for p in root.xpath('//*[local-name()="p"]')], ['one', 'text more', 'two'])
 
+        def test_lists(self) -> None:
+            def check(body: str, *expected: str) -> None:
+                root = convert({'a.html': f'<body>{body}</body>'}, {})
+                self.assertEqual([' '.join(''.join(p.itertext()).split()) for p in root.xpath('//*[local-name()="p"]')], list(expected), body)
+
+            check('<ul><li>a</li><li><b>b</b> c</li></ul><p>d</p>', '\u2022 a', '\u2022 b c', 'd')
+            check('<ol start="3"><li>a</li><li value="7">b</li><li>c</li></ol>', '3. a', '7. b', '8. c')
+            check('<ol reversed="reversed" type="a"><li>a</li><li>b</li></ol><ol type="I" start="4"><li>c</li></ol>', 'b. a', 'a. b', 'IV. c')
+            check('<ol start="-1"><li>a</li></ol><ol type="i" start="0"><li>b</li></ol>', '-1. a', '0. b')
+            # the marker is in the first paragraph of the item
+            check('<ol><li><p>a</p><p>b</p></li><li> <div><p><i>c</i></p></div>d</li></ol>', '1. a', 'b', '2. c', 'd')
+            check('<ol><li><p style="margin-top: 3em">a</p></li><li></li><li>b</li></ol>', '1. a', '2.', '3. b')
+            # nested lists
+            check('<ol><li>a<ul><li>b</li></ul>c</li><li><ol><li>d</li></ol></li><li>e</li></ol>', '1. a', '\u25e6 b', 'c', '2.', '1. d', '3. e')
+            # items with no marker
+            check(
+                '<ol><li>a</li><li style="display: none">b</li><li style="list-style-type: none">c</li><li style="display: block">d</li><li>e</li></ol>',
+                '1. a', 'c', 'd', '3. e',
+            )  # fmt: skip
+            check('<ul style="list-style-type: \'&lt;- \'"><li>a</li></ul>', '<- a')
+            root = convert({'a.html': '<body><table><tr><td><ol><li><p>a</p></li><li>b</li></ol></td></tr></table></body>'}, {})
+            self.assertEqual(' '.join(root.xpath('string(//*[local-name()="td"])').split()), '1. a 2. b')
+
         def test_block_and_inline_content(self) -> None:
             def check(body: str, *expected: str) -> None:
                 root = convert({'a.html': f'<body>{body}</body>'}, {})
@@ -1081,7 +1141,7 @@ def find_tests() -> unittest.TestSuite:
             check('<div><p>one</p><h2>two</h2><p>three</p></div>', 'one', 'two', 'three')
             check('<div><p>one</p>two <b>three</b> four</div>', 'one', 'two three four')
             check('<div>one<blockquote>two</blockquote><b>three</b> four<pre>five</pre></div>', 'one', 'two', 'three four', 'five')
-            check('<ul><li>one<ul><li>two</li></ul>three</li><li>four</li></ul>', 'one', 'two', 'three', 'four')
+            check('<ul><li>one<ul><li>two</li></ul>three</li><li>four</li></ul>', '\u2022 one', '\u25e6 two', 'three', '\u2022 four')
             check('<div><b><span>one</span><span style="display:block">two</span>three</b></div>', 'one', 'two', 'three')
             # floated inline elements, such as drop caps, do not split words
             drop_cap = '<span style="display:block; float:left">T</span>he end.'
