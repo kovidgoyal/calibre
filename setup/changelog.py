@@ -3,6 +3,8 @@
 
 from datetime import date
 
+SECURITY_SEVERITIES = ('low', 'medium', 'high', 'critical')
+
 
 def parse(raw, parse_dates=True):
     entries = []
@@ -69,6 +71,14 @@ def parse(raw, parse_dates=True):
             for x in line[1:idx].split():
                 if x == 'major':
                     item['type'] = x
+                    continue
+                key, sep, severity = x.partition(':')
+                if key == 'security':
+                    if severity not in SECURITY_SEVERITIES:
+                        raise ValueError(f'Security severity must be one of {", ".join(SECURITY_SEVERITIES)} at line: {linenum}')
+                    if 'security' in item:
+                        raise ValueError(f'Multiple security annotations at line: {linenum}')
+                    item['security'] = severity
                     continue
                 num = int(x)
                 item.setdefault('tickets', []).append(num)

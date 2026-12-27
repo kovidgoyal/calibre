@@ -5,6 +5,7 @@
 
 import errno
 import os
+import re
 import stat
 import sys
 import textwrap
@@ -1412,7 +1413,10 @@ def changelog_bullet_to_text(bullet: dict[str, Any]) -> str:
     # It would be great if we could use any fancier formatting here, but the
     # only allowed inline formatting within the AppData description bullet
     # points are emphasis (italics) and code (monospaced font)
-    text = [bullet['title']]
+    text = []
+    if 'security' in bullet:
+        text.append(f'Security ({bullet["security"]}): ')
+    text.append(bullet['title'])
     if 'author' in bullet:
         text.append(' by ')
         text.append(bullet['author'])
@@ -1429,12 +1433,27 @@ def changelog_bullet_to_text(bullet: dict[str, Any]) -> str:
     return ''.join(text)
 
 
-def make_appdata_releases() -> _Element:
+def add_security_metadata(release: _Element, revision: dict[str, Any]) -> None:
+    from lxml.builder import E
+
+    severities = ('low', 'medium', 'high', 'critical')  # in increasing order
+    bullets = revision.get('new features', []) + revision.get('bug fixes', [])
+    found = [b['security'] for b in bullets if 'security' in b]
+    if found:
+        release.set('urgency', max(found, key=severities.index))
+    text = ' '.join(f'{b["title"]} {b.get("description", "")}' for b in bullets)
+    cves = dict.fromkeys(re.findall(r'CVE-\d{4}-\d{4,}', text))
+    if cves:
+        release.append(E.issues(*(E.issue(cve, type='cve') for cve in cves)))
+
+
+def make_appdata_releases(changelog: list[dict[str, Any]] | None = None) -> _Element:
     import json
 
     from lxml.builder import E
 
-    changelog = json.loads(P('changelog.json', data=True))
+    if changelog is None:
+        changelog = json.loads(P('changelog.json', data=True))
 
     releases = E.releases()
     for revision in changelog:
@@ -1454,7 +1473,9 @@ def make_appdata_releases() -> _Element:
         if 'improved recipes' in revision:
             description.append(E.p('Improved news sources:'))
             description.append(E.ol(*(E.li(name) for name in revision['improved recipes'])))
-        releases.append(E.release(description, version=revision['version'], date=revision['date']))
+        release = E.release(description, version=revision['version'], date=revision['date'])
+        add_security_metadata(release, revision)
+        releases.append(release)
     return releases
 
 
