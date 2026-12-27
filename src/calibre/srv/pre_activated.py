@@ -47,6 +47,8 @@ if islinux:
 
         def pre_activated_socket() -> socket.socket | None:
             num = systemd.sd_listen_fds(1)  # Remove systemd env vars so that child processes do not inherit them
+            if num < 0:  # negated errno
+                raise OSError(-num, f'Failed to get the sockets passed by systemd: {os.strerror(-num)}')
             if num > 1:
                 raise OSError('Too many file descriptors received from systemd')
             if num != 1:

@@ -12,6 +12,7 @@ from threading import Event
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Never
 from unittest import skipIf
+from unittest.mock import patch
 
 from calibre.ptempfile import TemporaryDirectory
 from calibre.srv.pre_activated import has_preactivated_support
@@ -321,6 +322,14 @@ class LoopTest(BaseTest):
             with self.assertRaises(IncompleteSSLConfig) as cm:
                 ServerLoop(lambda *a: None, opts=Options(**kw))  # ty: ignore[invalid-argument-type]
             self.assertIn(missing, str(cm.exception))
+
+    @skipIf(not has_preactivated_support, 'pre_activated_socket not available')
+    def test_broken_socket_activation(self) -> None:
+        "Test that errors from systemd socket activation are not ignored"
+        from calibre.srv.pre_activated import pre_activated_socket
+
+        with patch.dict(os.environ, {'LISTEN_PID': str(os.getpid()), 'LISTEN_FDS': 'invalid'}), self.assertRaises(OSError):
+            pre_activated_socket()
 
     @skipIf(not has_preactivated_support, 'pre_activated_socket not available')
     def test_socket_activation(self) -> None:
