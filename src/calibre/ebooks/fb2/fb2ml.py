@@ -44,7 +44,7 @@ def xhtml_tag(elem: _Element) -> str:
     return barename(tag) if isinstance(tag, str) and namespace(tag) == XHTML_NS else ''
 
 
-BLOCK_DISPLAYS = frozenset({'block', 'list-item', 'table', 'table-caption', 'table-row', 'table-cell'})
+BLOCK_DISPLAYS = frozenset({'block', 'flex', 'flow-root', 'grid', 'list-item', 'table', 'table-caption', 'table-row', 'table-cell'})
 # Elements that stay in the text around them when they are floated, as drop caps are
 FLOATABLE_INLINE_TAGS = frozenset({'a', 'b', 'big', 'em', 'font', 'i', 'img', 'small', 'span', 'strong'})
 
@@ -1090,6 +1090,8 @@ def find_tests() -> unittest.TestSuite:
             root = convert({'a.html': f'<body><table><tr><td>{drop_cap}</td></tr></table></body>'}, {})
             self.assertEqual(root.xpath('string(//*[local-name()="td"])'), 'The end.')
             check('<p><span style="display:block">one</span>two</p>', 'one', 'two')
+            for display in ('flex', 'flow-root', 'grid'):
+                check(f'<p>one<span style="display:{display}">two</span>three</p>', 'one', 'two', 'three')
             root = convert({'a.html': '<body><table><tr><td><p>one</p>two <b>three</b></td></tr></table></body>'}, {})
             self.assertEqual(' '.join(root.xpath('string(//*[local-name()="td"])').split()), 'one two three')
 
