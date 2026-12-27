@@ -477,18 +477,26 @@ class RTFMLizer:
         def is_visible(elem: _Element) -> bool:
             return stylizer.style(elem)['display'] != 'none'
 
-        sections: dict[str, list[_Element]] = {'thead': [], 'tbody': [], 'tfoot': []}
+        # The row groups of each type, rows that are direct children of the
+        # table form a row group as well
+        groups: dict[str, list[list[_Element]]] = {'thead': [], 'tbody': [], 'tfoot': []}
+        direct_rows: list[_Element] | None = None
         for child in filter(is_visible, table.iterchildren('{*}thead', '{*}tbody', '{*}tfoot', '{*}tr')):
             assert isinstance(child.tag, str)  # comments are not matched by the names above
             name = child.tag.rpartition('}')[2]
             if name == 'tr':
-                sections['tbody'].append(child)
+                if direct_rows is None:
+                    direct_rows = []
+                    groups['tbody'].append(direct_rows)
+                direct_rows.append(child)
             else:
-                sections[name].extend(filter(is_visible, child.iterchildren('{*}tr')))
+                direct_rows = None
+                groups[name].append(list(filter(is_visible, child.iterchildren('{*}tr'))))
 
         ans: list[list[TableCell]] = []
         num_columns = 0
-        for section in sections.values():
+        # Cells cannot span more than one row group
+        for section in (*groups['thead'], *groups['tbody'], *groups['tfoot']):
             # The cells from previous rows that extend into the current row
             spans: list[TableCell] = []
             for i, tr in enumerate(section):
@@ -612,5 +620,13 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn(r'{\ul {\qc c}', rtf)
             self.assertIn(r'\intbl {\strike {\ul a\cell }}', rtf)
             self.assertIn(r'\intbl {\ul b\cell }', rtf)
+
+        def test_rtf_table_row_groups(self) -> None:
+            rtf = convert(
+                '<html><body><table><tbody><tr><td rowspan="0">a</td><td>b</td></tr></tbody><tbody><tr><td>c</td><td>d</td></tr></tbody></table></body></html>'
+            )
+            self.assertNotIn(r'\clvm', rtf)
+            self.assertEqual(rtf.count(r'\cellx9000'), 2)
+            self.assertEqual(rtf.count(r'\cellx4500'), 2)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
