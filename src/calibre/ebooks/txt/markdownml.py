@@ -152,6 +152,14 @@ class MarkdownMLizer(OEB2HTML):
     def has_blocks(self, elem: _Element) -> bool:
         return any(isinstance(x.tag, str) and barename(x.tag) in BLOCK_TAGS for x in elem.iterdescendants())
 
+    def ensure_line_break(self, text: list[str]) -> None:
+        # Blocks inside pre start and end lines, without adding blank lines
+        for x in reversed(text):
+            if x:
+                if not x.endswith('\n'):
+                    text.append('\n')
+                break
+
     def start_text(self, text: list[str]) -> None:
         # Text that follows a block must not become a part of it
         if self.after_block and not self.in_pre and not self.in_inline and self.trailing_newlines(text) == 1:
@@ -411,8 +419,12 @@ class MarkdownMLizer(OEB2HTML):
             if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and not self.in_inline:
                 self.in_heading = True
                 h_tag = '#' * int(tag[1]) + ' '
-            self.start_block(text, '' if self.in_pre else h_tag)
-            tags.append('\n')
+            if self.in_pre:
+                self.ensure_line_break(text)
+                tags.append('pre-line')
+            else:
+                self.start_block(text, h_tag)
+                tags.append('\n')
             self.remove_space_after_newline = True
 
         if style['font-style'] == 'italic' or tag in ('i', 'em'):
@@ -555,6 +567,8 @@ class MarkdownMLizer(OEB2HTML):
                     text[block_start:] = [''.join(text[block_start:]).expandtabs()]
                     self.indent_block(text, block_start, '    ', '    ')
                     text.append('\n\n')
+            elif t == 'pre-line':
+                self.ensure_line_break(text)
             elif t == '>':
                 self.emit_break(text, '\n')
                 # Tabs are only allowed at the start of a line

@@ -506,6 +506,13 @@ def find_tests() -> unittest.TestSuite:
                 md('<table><tr><td><pre>a_b <a href="http://x.com/a_b">l</a> <img src="a_b.png" alt="i"></pre></td></tr></table>'),
             )
 
+        def test_markdown_pre_blocks(self) -> None:
+            def md(html: str) -> str:
+                recs = (('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3), ('keep_image_references', True, 3))
+                return re.sub(r'\n{3,}', '\n\n', convert(f'<html><body>{html}</body></html>', *recs)).rstrip()
+
+            self.assertEqual(md('<pre>a<div>b</div>c<div>d</div><div><br/></div><div>e</div></pre>'), '    a\n    b\n    c\n    d\n\n    e')
+
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3))
