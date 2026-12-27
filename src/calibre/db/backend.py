@@ -1520,6 +1520,7 @@ class DB:
         restrict_to_book_ids: Collection[int] | None,
         return_text: bool,
         process_each_result: Callable[[FTSSearchResult], FTSSearchResult] | None,
+        max_snippets: int = 1,
     ) -> Generator[FTSSearchResult, bool | None]:
         assert self.fts is not None
         yield from self.fts.search(
@@ -1531,6 +1532,7 @@ class DB:
             restrict_to_book_ids,
             return_text,
             process_each_result,
+            max_snippets,
         )
 
     def shutdown_fts(self) -> None:

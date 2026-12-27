@@ -823,6 +823,7 @@ class Cache:
         return_text: bool = True,
         *,
         process_each_result: Callable[[FTSSearchResult], FTSSearchResult] | None = None,
+        max_snippets: int = 1,
     ) -> tuple[FTSSearchResult, ...]: ...
     @overload
     def fts_search[T](
@@ -837,6 +838,7 @@ class Cache:
         *,
         result_type: Callable[[Iterator[FTSSearchResult]], T],
         process_each_result: Callable[[FTSSearchResult], FTSSearchResult] | None = None,
+        max_snippets: int = 1,
     ) -> T: ...
     @quiet_write_api  # we need to use write locking as SQLITE gives a locked table error if multiple FTS queries are made at the same time
     def fts_search(
@@ -850,6 +852,7 @@ class Cache:
         return_text: bool = True,
         result_type: Callable[[Iterator[FTSSearchResult]], object] = tuple,
         process_each_result: Callable[[FTSSearchResult], FTSSearchResult] | None = None,
+        max_snippets: int = 1,
     ) -> object:
         return result_type(
             self.backend.fts_search(
@@ -861,6 +864,7 @@ class Cache:
                 return_text=return_text,
                 restrict_to_book_ids=restrict_to_book_ids,
                 process_each_result=process_each_result,
+                max_snippets=max_snippets,
             )
         )
 
