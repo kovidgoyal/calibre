@@ -370,15 +370,18 @@ class FlowSplitter:
     def split_text(self, text: str, root: _Element, size: int) -> list[str]:
         self.log.debug(f'\t\t\tSplitting text of length: {len(text)}')
         rest = text.replace('\r', '')
-        parts = rest.split('\n\n')
+        for sep in ('\n\n', '\n'):
+            parts = rest.split(sep)
+            if max(map(len, parts)) <= size:
+                break
+        else:
+            raise SplitError('Cannot split as file contains a <pre> tag with a very large line', root)
         self.log.debug(f'\t\t\t\tFound {len(parts)} parts')
-        if max(map(len, parts)) > size:
-            raise SplitError('Cannot split as file contains a <pre> tag with a very large paragraph', root)
         ans: list[str] = []
         buf = parts[0]
         for part in parts[1:]:
             if len(buf) + len(part) < size:
-                buf += '\n\n' + part
+                buf += sep + part
             else:
                 ans.append(buf)
                 buf = part
@@ -398,6 +401,8 @@ class FlowSplitter:
                 new_pres = []
                 for frag in frags:
                     pre2 = copy.copy(pre)
+                    if new_pres:
+                        pre2.attrib.pop('id', None)
                     pre2.text = frag
                     pre2.tail = ''
                     new_pres.append(pre2)
@@ -440,6 +445,7 @@ class FlowSplitter:
             * <p> tags
             * <br> tags
             * <li> tags
+            * <tr>, <dt> and <dd> tags
 
         We try to split in the "middle" of the file (as defined by tag counts.
         '''
@@ -461,6 +467,9 @@ class FlowSplitter:
             '//h:div',
             '//h:br',
             '//h:li',
+            '//h:tr',
+            '//h:dt',
+            '//h:dd',
         ):
             elems = root.xpath(path, namespaces=NAMESPACES)
             elem = pick_elem(elems)

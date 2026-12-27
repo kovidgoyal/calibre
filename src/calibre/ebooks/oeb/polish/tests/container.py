@@ -477,15 +477,38 @@ class ContainerTests(BaseTest):
         from calibre.ebooks.oeb.transforms.split import FlowSplitter
 
         paras = [f'{i} ' + 'x' * 100 for i in range(500)]
-        root = etree.fromstring('<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><pre/><p>end</p></body></html>')
-        root[1][0].text = '\n\n'.join(paras)
-        fs = FlowSplitter.__new__(FlowSplitter)
-        fs.log, fs.max_flow_size, fs.split_trees = DevNull(), 30 * 1024, []
-        fs.split_to_size(root.getroottree())
-        self.assertGreater(len(fs.split_trees), 1)
-        pres = [pre.text for t in fs.split_trees for pre in t.getroot().iterdescendants('{*}pre')]
-        self.assertEqual(paras, '\n\n'.join(pres).split('\n\n'))
-        self.assertEqual(['end'], [p.text for t in fs.split_trees for p in t.getroot().iterdescendants('{*}p')])
+        for sep in ('\n\n', '\n'):
+            root = etree.fromstring('<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><pre id="p"/><p>end</p></body></html>')
+            root[1][0].text = sep.join(paras)
+            fs = FlowSplitter.__new__(FlowSplitter)
+            fs.log, fs.max_flow_size, fs.split_trees = DevNull(), 30 * 1024, []
+            fs.split_to_size(root.getroottree())
+            self.assertGreater(len(fs.split_trees), 1)
+            pres = [pre for t in fs.split_trees for pre in t.getroot().iterdescendants('{*}pre')]
+            self.assertEqual(paras, sep.join(pre.text for pre in pres).split(sep))
+            self.assertEqual(['p'] + [None] * (len(pres) - 1), [pre.get('id') for pre in pres])
+            self.assertEqual(['end'], [p.text for t in fs.split_trees for p in t.getroot().iterdescendants('{*}p')])
+
+    def test_split_large_tables_and_lists(self) -> None:
+        "Large tables and definition lists must be split between their rows and items"
+        from calibre.ebooks.oeb.transforms.split import SPLIT_POINT_ATTR, FlowSplitter
+
+        for tag, item in (
+            ('table', '<tr><td>a{0}</td><td>b{0}</td></tr>'),
+            ('dl', '<dt>a{0}</dt><dd>b{0}</dd>'),
+            ('dl', '<dd>a{0}</dd><dd>b{0}</dd>'),
+        ):
+            items = [item.format(i) for i in range(1000)]
+            root = etree.fromstring(f'<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><{tag}>{"".join(items)}</{tag}></body></html>')
+            fs = FlowSplitter.__new__(FlowSplitter)
+            fs.log, fs.max_flow_size, fs.split_trees = DevNull(), 20 * 1024, []
+            fs.split_to_size(root.getroottree())
+            parts = []
+            for t in fs.split_trees:
+                etree.strip_attributes(t, SPLIT_POINT_ATTR)
+                parts.append(etree.tostring(t, encoding='unicode'))
+            self.assertLessEqual(max(map(len, parts)), fs.max_flow_size)
+            self.assertEqual(items, re.findall(item.format(r'\d+'), ''.join(parts)))
 
     def test_split_on_page_breaks_duplicate_ids(self) -> None:
         "Page breaks on elements with duplicate ids must split as they always did"
