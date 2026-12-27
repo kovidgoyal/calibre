@@ -522,7 +522,9 @@ def check_doi(doi: str | None) -> str | None:
     "Check if something that looks like a DOI is present anywhere in the string"
     if not doi:
         return None
-    doi_check = re.search(r'10\.\d{4}/\S+', doi)
+    # The registrant code has four or more digits (for example 10.48550 is
+    # used by arXiv) and can have subdivisions, such as 10.1000.10
+    doi_check = re.search(r'10\.\d{4,9}(?:\.\d+)*/\S+', doi)
     if doi_check is not None:
         return doi_check.group()
     return None
