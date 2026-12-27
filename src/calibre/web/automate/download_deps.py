@@ -1257,7 +1257,9 @@ def packaged_browserforge_data_dir() -> str:
     if browserforge_installer.bundled:
         import browserforge
 
-        return os.path.join(os.path.dirname(os.path.abspath(browserforge.__file__)), 'data')
+        # Frozen calibre builds have the data files outside the browserforge
+        # package and use this variable to tell browserforge where they are
+        return os.environ.get('BROWSERFORGE_DATA') or os.path.join(os.path.dirname(os.path.abspath(browserforge.__file__)), 'data')
     import apify_fingerprint_datapoints  # ty: ignore[import-not-found]
 
     return os.path.dirname(os.path.abspath(apify_fingerprint_datapoints.get_fingerprint_network()))

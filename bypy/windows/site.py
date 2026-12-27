@@ -57,6 +57,12 @@ def setup_langtool():
     os.environ['LANGTOOL_RESOURCE_DIR'] = os.path.join(sys.resources_location, 'langtool')
 
 
+def setup_browserforge():
+    # The browserforge data files are placed in resources/browserforge by the
+    # freeze scripts, as they are not python modules
+    os.environ['BROWSERFORGE_DATA'] = os.path.join(sys.resources_location, 'browserforge')
+
+
 def set_helper():
     builtins.help = _sitebuiltins._Helper()
 
@@ -90,6 +96,7 @@ def main():
     set_helper()
     set_quit()
     setup_langtool()
+    setup_browserforge()
 
     return run_entry_point()
 

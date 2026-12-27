@@ -132,6 +132,7 @@ def freeze(env, ext_dir, incdir):
         shutil.rmtree(tgt)
     shutil.copytree(j(env.src_root, 'resources'), tgt)
     langtool_resources = iv['copy_langtool_resources'](j(tgt, 'langtool'))
+    iv['copy_browserforge_resources'](j(tgt, 'browserforge'))
 
     printf('\tAdding misc binary deps')
 

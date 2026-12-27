@@ -54,6 +54,12 @@ def setup_langtool():
     os.environ['LANGTOOL_RESOURCE_DIR'] = os.path.join(sys.resources_location, 'langtool')
 
 
+def setup_browserforge():
+    # The browserforge data files are placed in resources/browserforge by the
+    # freeze scripts, as they are not python modules
+    os.environ['BROWSERFORGE_DATA'] = os.path.join(sys.resources_location, 'browserforge')
+
+
 def set_helper():
     builtins.help = _sitebuiltins._Helper()
 
@@ -71,6 +77,7 @@ def main():
     set_helper()
     setup_openssl_environment()
     setup_langtool()
+    setup_browserforge()
     preload_libxml2()
     set_quit()
     mod = __import__(sys.calibre_module, fromlist=[1])

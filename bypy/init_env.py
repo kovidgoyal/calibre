@@ -222,6 +222,20 @@ def remove_langtool_resources(package_dir, copied):
             os.remove(path)
 
 
+def copy_browserforge_resources(dest):
+    '''
+    Copy the data files browserforge needs at runtime into dest. They are not
+    python modules, so freezing would lose them. At runtime, BROWSERFORGE_DATA is
+    set to point to dest by site.py.
+    '''
+    script = 'import browserforge, os; print(os.path.dirname(os.path.abspath(browserforge.__file__)))'
+    try:
+        package_dir = subprocess.check_output([PYTHON, '-c', script], env=worker_environ(), cwd=CALIBRE_DIR, text=True).strip()
+    except subprocess.CalledProcessError as err:
+        raise SystemExit(f'Finding the browserforge package failed with return code: {err.returncode}')
+    shutil.copytree(os.path.join(package_dir, 'data'), dest)
+
+
 def build_c_extensions(ext_dir, args):
     bdir = os.path.join(build_dir(), 'calibre-extension-objects')
     cmd = [

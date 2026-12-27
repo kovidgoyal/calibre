@@ -877,6 +877,10 @@ class TestDownloadDeps(unittest.TestCase):
         self.assertEqual(tag, dd.browserforge2_data_tag(packaged))
         self.assertEqual(dd.browserforge2_data_tag(self.tdir), '0')
 
+        # Frozen builds keep the data files outside the browserforge package
+        with unittest.mock.patch.object(dd.browserforge_installer, 'bundled', True), unittest.mock.patch.dict(os.environ, {'BROWSERFORGE_DATA': data_dir}):
+            self.assertEqual(dd.packaged_browserforge_data_dir(), data_dir)
+
         original = generator._SHARED
         try:
             dd.patch_browserforge2_data_files(data_dir)

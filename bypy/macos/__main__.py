@@ -247,6 +247,7 @@ class Freeze:
         shutil.copytree('resources', join(self.resources_dir,
                                                   'resources'))
         iv['copy_langtool_resources'](join(self.resources_dir, 'resources', 'langtool'))
+        iv['copy_browserforge_resources'](join(self.resources_dir, 'resources', 'browserforge'))
 
     @flush
     def strip_files(self):
