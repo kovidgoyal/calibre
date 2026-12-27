@@ -1733,7 +1733,14 @@ class TestCamoucatBrowser(unittest.TestCase):
             # Any other tab asked for is closed, one whose request was still
             # unanswered only once the answer arrives
             await asyncio.wait_for(asyncio.gather(*replies), 30)
-            await asyncio.wait_for(asyncio.gather(*browser.closing_abandoned), 30)
+
+            async def abandoned_tabs_closed() -> None:
+                # A tab answered for late is only closed once the browser has
+                # attached to it, which can be after its answer has arrived
+                while browser.abandoned_targets or browser.closing_abandoned:
+                    await asyncio.gather(asyncio.sleep(0.01), *browser.closing_abandoned)
+
+            await asyncio.wait_for(abandoned_tabs_closed(), 30)
             self.assertEqual(set(browser.open_pages) - before, {page})
             self.assertEqual(await browser.popup_pages(), ())
             self.assertEqual(await page.evaluate('1 + 1'), 2)
