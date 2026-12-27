@@ -94,6 +94,15 @@ class FTSTest(BaseTest):
         self.ae(tokenize('a(b[{^c'), [t('a', 0, 1), t('b', 2, 3), t('c', 6, 7)])
         self.ae(tokenize('a😀smile'), [t('a', 0, 1), t('😀', 1, 5), t('smile', 5, 10)])
 
+        # Auxiliary functions get the same token positions without the text
+        from calibre_extensions.sqlite_extension import FTS5_TOKENIZE_AUX
+
+        for text in ('Some wörds. 😀 你叫什么名字 ภาษาไทย', '', ' .,'):
+            self.ae(
+                tokenize(text, flags=FTS5_TOKENIZE_AUX),
+                [t('', x['start'], x['end']) for x in tokenize(text) if not x['flags']],
+            )
+
         tt("你don't叫mess", '你', "don't", '叫', 'mess')
         tt("你don't叫mess", '你', "don't", '叫', 'mess', for_query=True)
         tt('你叫什么名字', '你', '叫', '什么', '名字')

@@ -270,6 +270,7 @@ class Tokenizer {
         int32_t block_start,
         int32_t block_limit,
         bool for_query_or_aux,
+        bool offsets_only,
         token_callback_func callback,
         void *callback_ctx,
         BreakIterator &word_iterator,
@@ -287,6 +288,12 @@ class Tokenizer {
                     if (is_token_char(str.char32At(pos))) is_token = true;
                 }
                 if (is_token) {
+                    if (offsets_only) {
+                        rc = callback(callback_ctx, 0, "", 0, byte_offsets.at(token_start_pos), byte_offsets.at(token_end_pos));
+                        if (rc != SQLITE_OK) return rc;
+                        token_start_pos = token_end_pos;
+                        continue;
+                    }
                     icu::UnicodeString token(str, token_start_pos, token_end_pos - token_start_pos);
                     token.foldCase();
                     if ((rc = send_token(token, token_start_pos, token_end_pos, stemmer)) != SQLITE_OK) return rc;
@@ -349,6 +356,9 @@ class Tokenizer {
         int32_t offset = str.getChar32Start(0);
         int rc = SQLITE_OK;
         const bool for_query_or_aux = (flags & (FTS5_TOKENIZE_QUERY | FTS5_TOKENIZE_AUX)) != 0;
+        // Auxiliary functions such as snippet() and highlight() only use the
+        // positions of the tokens, so do not waste time producing their text
+        const bool offsets_only = (flags & FTS5_TOKENIZE_AUX) != 0;
         IteratorDescription state;
         state.language = "";
         state.script = USCRIPT_COMMON;
@@ -359,8 +369,8 @@ class Tokenizer {
             UChar32 ch = str.char32At(offset);
             if (at_script_boundary(state, ch)) {
                 if (offset > start_script_block_at) {
-                    if ((rc = tokenize_script_block(str, start_script_block_at, offset, for_query_or_aux, callback, callback_ctx, word_iterator, stemmer)) !=
-                        SQLITE_OK)
+                    if ((rc = tokenize_script_block(
+                             str, start_script_block_at, offset, for_query_or_aux, offsets_only, callback, callback_ctx, word_iterator, stemmer)) != SQLITE_OK)
                         return rc;
                 }
                 start_script_block_at = offset;
@@ -370,7 +380,7 @@ class Tokenizer {
             offset = str.moveIndex32(offset, 1);
         }
         if (offset > start_script_block_at) {
-            rc = tokenize_script_block(str, start_script_block_at, offset, for_query_or_aux, callback, callback_ctx, word_iterator, stemmer);
+            rc = tokenize_script_block(str, start_script_block_at, offset, for_query_or_aux, offsets_only, callback, callback_ctx, word_iterator, stemmer);
         }
         return rc;
     }
