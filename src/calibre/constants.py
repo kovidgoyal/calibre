@@ -563,6 +563,7 @@ def sanitize_env_vars_in(env: MutableMapping[str, str]) -> dict[str, str]:
     conflicts when launching external utilities. Returns the original values
     of the variables that were changed."""
 
+    env_vars: dict[str, str | None]
     if islinux and isfrozen:
         env_vars = {
             'LD_LIBRARY_PATH': '/lib',
@@ -578,6 +579,9 @@ def sanitize_env_vars_in(env: MutableMapping[str, str]) -> dict[str, str]:
             env_vars['SSL_CERT_DIR'] = None
     else:
         env_vars = {}
+    if isfrozen:
+        # Set by site.py in frozen builds to point into the bundle
+        env_vars['BROWSERFORGE_DATA'] = env_vars['LANGTOOL_RESOURCE_DIR'] = None
 
     changed = {}
     for var, suffix in env_vars.items():
