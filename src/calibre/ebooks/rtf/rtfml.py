@@ -113,6 +113,7 @@ def has_content_outside_cells(elem: _Element) -> bool:
 
     if has_content(elem.text):
         return True
+    assert isinstance(elem.tag, str)  # only called for tables and their rows and row groups
     allowed = TABLE_CHILDREN[barename(elem.tag)]
     for child in elem:
         if has_content(child.tail):
