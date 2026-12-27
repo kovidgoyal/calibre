@@ -617,6 +617,17 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(len(root.xpath('.//*[local-name()="table"]')), 1, body)
                 self.assertEqual(root.xpath('.//*[local-name()="footnote"]//text()'), ['n'], body)
 
+        def test_spaces_before_a_table(self) -> None:
+            row = '\\trowd\\cellx2000\\pard\\intbl a\\cell\\row'
+            for before in ('T\\par\\pard  ', '{T\\par\\pard} ', '{T\\par\\pard} {\\b ', row + '  '):
+                body = self.body_of(before + row + ('}' if before.endswith('{\\b ') else '') + '\\pard b')
+                cells = body.xpath('.//*[local-name()="cell"]')
+                self.assertEqual([''.join(x.itertext()).strip() for x in cells], ['a'] * (before.count('a\\cell') + 1), before)
+            # other spaces are kept
+            for text in ('a\\par  b', 'a\\par {\\b  }b', 'a\\par  {\\b b}'):
+                body = self.body_of(text)
+                self.assertEqual(''.join(body.xpath('(.//*[local-name()="para"])[2]//text()')), ' b', text)
+
         def test_unbalanced_braces(self) -> None:
             from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
 

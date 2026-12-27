@@ -201,6 +201,10 @@ class RTFMLizer:
         return self.nested_block_break()
 
     def dump_string(self, text: str) -> str:
+        # Spaces at the start of a paragraph are not displayed, and those before
+        # a table can be read as the start of a paragraph
+        if not (text.strip(' \t\r\n') or self.para_has_content or self.para_has_spacing):
+            return ''
         self.note_content(text)
         ans = txt2rtf(text)
         if not text.strip():
@@ -752,6 +756,14 @@ def find_tests() -> unittest.TestSuite:
             # the text around a table
             rtf = convert('<html><body><div>one<table><caption>cap</caption><tr><td>a</td></tr></table>two</div><p>three</p></body></html>')
             self.assertEqual(paragraphs(re.sub(r'\\(cell|row|trowd)(?![a-z])', r'\\par', rtf)), ['one', 'cap', 'a', 'two', 'three'])
+
+        def test_rtf_space_before_tables(self) -> None:
+            table = '<table><tr><td>a</td></tr></table>'
+            rtf = convert(f'<html><body><h2>b</h2>\n{table}\n<div>\n{table}</div> <p> <b>c</b> <i>d</i></p></body></html>')
+            self.assertIsNone(re.search(r'\} \s*\\trowd', rtf))
+            self.assertEqual(rtf.count(r'\trowd'), 2)
+            # other spaces are kept
+            self.assertRegex(rtf, r'c\}\s* \{\\i')
 
         def test_rtf_table_spacing(self) -> None:
             def body(html: str) -> str:

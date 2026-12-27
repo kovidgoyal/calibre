@@ -73,6 +73,8 @@ class Paragraphs:
         Initiate all values.
         """
         self.__state = 'before_body'
+        # The lines from the start of a paragraph that has only spaces so far
+        self.__pending_lines: list[str] = []
         self.__start_marker = 'mi<mk<para-start\n'  # outside para tags
         self.__start2_marker = 'mi<mk<par-start_\n'  # inside para tags
         self.__end2_marker = 'mi<mk<par-end___\n'  # inside para tags
@@ -81,6 +83,7 @@ class Paragraphs:
             'before_body': self.__before_body_func,
             'not_paragraph': self.__not_paragraph_func,
             'paragraph': self.__paragraph_func,
+            'only_spaces': self.__only_spaces_func,
         }
         self.__paragraph_dict = {
             'cw<pf<par-end___': self.__close_para_func,  # end of paragraph
@@ -133,10 +136,49 @@ class Paragraphs:
             It looks for clues that start a paragraph, and when found,
             switches states and writes the start tags.
         """
+        if self.__is_space(line):
+            self.__pending_lines = [line]
+            self.__state = 'only_spaces'
+            return
         action = self.__not_paragraph_dict.get(self.__token_info)
         if action:
             action(line)
         self.__write_obj.write(line)
+
+    def __is_space(self, line: str) -> bool:
+        return self.__token_info == 'tx<nu<__________' and not line[17:-1].strip(' ')
+
+    def __only_spaces_func(self, line: str) -> None:
+        """
+        Requires:
+            line --line to parse
+        Returns:
+            nothing
+        Logic:
+            Spaces before the start of a table, as in "\\par \\trowd", must not
+            start a paragraph, as the first row of the table would become part
+            of it. So wait to see what follows the spaces.
+        """
+        if self.__token_info in {'cw<tb<row-def___', 'cw<tb<in-table__', 'cw<tb<row_______'}:
+            # Drop the spaces
+            self.__state = 'not_paragraph'
+            for pending in (*self.__pending_lines, line):
+                self.__token_info = pending[:16]
+                if not self.__is_space(pending):
+                    self.__not_paragraph_func(pending)
+            self.__pending_lines = []
+            return
+        starts_content = self.__token_info in self.__not_paragraph_dict and self.__token_info != 'cw<pf<page-break'
+        ends_paragraph = self.__token_info in self.__paragraph_dict and self.__token_info != 'cw<pf<par-def___'
+        if (starts_content and not self.__is_space(line)) or ends_paragraph:
+            self.__start_para_func(line)
+            for pending in (*self.__pending_lines, line):
+                self.__token_info = pending[:16]
+                # an earlier line can end the paragraph
+                self.__state_dict[self.__state](pending)
+            self.__pending_lines = []
+        else:
+            self.__pending_lines.append(line)
 
     def __paragraph_func(self, line: str) -> None:
         """
