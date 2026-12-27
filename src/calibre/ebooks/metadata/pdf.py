@@ -17,6 +17,7 @@ from calibre.utils.ipc.simple_worker import WorkerError, fork_job
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Collection
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -42,6 +43,24 @@ def check_call(*a: str) -> None:
     from calibre.ebooks.pdf.pdftohtml import creationflags
 
     subprocess.check_call(list(a), creationflags=creationflags)
+
+
+def read_custom_doi(pdfinfo: str) -> str | None:
+    "Read the DOI from the custom /DOI entry of the info dict of src.pdf"
+    try:
+        # This replaces the normal output of pdfinfo, rather than adding to it
+        raw = check_output(pdfinfo, '-enc', 'UTF-8', '-custom', 'src.pdf')
+    except subprocess.CalledProcessError as e:
+        prints(f'pdfinfo failed to read custom metadata with return code: {e.returncode}')
+        return None
+    for line in raw.decode('utf-8', 'replace').splitlines():
+        field, val = line.partition(':')[::2]
+        # The name is not standardised, both /DOI and /doi are in use
+        if field.lower() == 'doi':
+            doi = check_doi(val.strip())
+            if doi:
+                return doi
+    return None
 
 
 def read_info(outputdir: str, get_cover: bool) -> dict[str, str | bytes] | None:
@@ -73,6 +92,11 @@ def read_info(outputdir: str, get_cover: bool) -> dict[str, str | bytes] | None:
         val = val.strip()
         if field and val:
             ans[field] = val.strip()
+
+    if ans.get('Custom Metadata') == 'yes':
+        doi = read_custom_doi(pdfinfo)
+        if doi:
+            ans['custom_doi'] = doi
 
     # Now read XMP metadata
     # Versions of poppler before 0.47.0 used to print out both the Info dict and
@@ -243,6 +267,12 @@ def get_metadata(stream: IO[bytes], cover: bool = True) -> Metadata:
 
         mi = consolidate_metadata(mi, info)
 
+    # A custom /DOI entry is more reliable than a DOI that happens to be present
+    # in some other field. Removed from info so it is not searched for an ISBN.
+    custom_doi = info.pop('custom_doi', None)
+    if isinstance(custom_doi, str) and 'doi' not in mi.get_identifiers():
+        mi.set_identifier('doi', custom_doi)
+
     # Look for recognizable identifiers in the info dict, if they were not
     # found in the XMP metadata
     for scheme, check_func in {'doi': check_doi, 'isbn': check_isbn}.items():
@@ -267,3 +297,32 @@ from calibre.utils.podofo import set_metadata as podofo_set_metadata
 def set_metadata(stream: IO[bytes], mi: Metadata, null_fields: Collection[str] = ()) -> None:
     stream.seek(0)
     return podofo_set_metadata(stream, mi, null_fields=null_fields)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from io import BytesIO
+
+    def pdf_with_info(info: bytes) -> BytesIO:
+        objects = (
+            b'<</Type/Catalog/Pages 2 0 R>>',
+            b'<</Type/Pages/Kids[3 0 R]/Count 1>>',
+            b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]>>',
+            b'<<' + info + b'>>',
+        )
+        raw, offsets = bytearray(b'%PDF-1.4\n'), []
+        for num, obj in enumerate(objects, 1):
+            offsets.append(len(raw))
+            raw += b'%d 0 obj\n%s\nendobj\n' % (num, obj)
+        xref = len(raw)
+        raw += b'xref\n0 5\n0000000000 65535 f \n' + b''.join(b'%010d 00000 n \n' % x for x in offsets)
+        raw += b'trailer\n<</Size 5/Root 1 0 R/Info 4 0 R>>\nstartxref\n%d\n%%%%EOF\n' % xref
+        return BytesIO(bytes(raw))
+
+    class TestPDFMetadata(unittest.TestCase):
+        def test_pdf_custom_doi(self) -> None:
+            stream = pdf_with_info(b'/Subject(See 10.1000/182)/DOI(https://doi.org/10.48550/arXiv.2301.00001)')
+            mi = get_metadata(stream, cover=False)
+            self.assertEqual(mi.get_identifiers(), {'doi': '10.48550/arXiv.2301.00001'})
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestPDFMetadata)
