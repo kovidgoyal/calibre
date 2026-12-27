@@ -443,3 +443,36 @@ def fts_each_snippet_opens_the_book_at_that_snippet():
             close_all_modals()
 
     with_search_panel(run)
+
+
+@test
+def fts_long_context_before_a_match_is_shortened_only_for_display():
+    def run(search, finish, requests):
+        finish(search('test'), [1])
+        snippets = requests[-1]
+        params = new window.URL(snippets.request_path, window.location.href).searchParams
+        long_text = '…one two three four five six seven eight nine ten \x1cmatch\x1e after…'
+        unspaced = '漢' * 40 + '\x1cmatch\x1e'
+        snippets.responseText = JSON.stringify({'query_id': params.get('query_id'), 'snippets': {1: [
+            {'formats': ['EPUB'], 'text': long_text},
+            {'formats': ['EPUB'], 'text': unspaced},
+        ]}})
+        snippets.dispatchEvent(new Event('load'))
+        lines = component('results').querySelectorAll('.fts-snippet')
+        assert_equal(lines[0].textContent, 'EPUB …five six seven eight nine ten match after…')
+        assert_equal(lines[1].textContent, 'EPUB …' + '漢' * 30 + 'match')
+        opened = {}
+        previous_open = window.open
+        window.open = def (url): return opened
+        create_modal_container()
+        try:
+            lines[0].click()
+            links = document.getElementById('modal-container').querySelectorAll('a')
+            [a for a in links if a.textContent is 'EPUB'][0].click()
+            # The reader searches for the whole snippet
+            assert_equal(opened.read_book_initial_open_search_text.text, str.strip(long_text, '…').replace('\x1c', '').replace('\x1e', ''))
+        finally:
+            window.open = previous_open
+            close_all_modals()
+
+    with_search_panel(run)

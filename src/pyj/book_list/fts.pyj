@@ -39,8 +39,12 @@ add_extra_css(def ():
     style += '.fts-result-cover { display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer }\n'
     style += '.fts-result-cover:focus-visible { outline: 2px solid var(--calibre-color-link-foreground); outline-offset: 2px }\n'
     # Each snippet is a button that must look like a line of plain text
-    style += '.fts-snippet { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit;'
-    style += ' text-align: left; cursor: pointer }\n'
+    style += '.fts-snippet { display: block; width: 100%; margin: 0; padding: 0.25ex 0.5ex; border: 0; border-radius: 4px; background: none;'
+    style += ' color: inherit; font: inherit; text-align: start; cursor: pointer }\n'
+    style += '.fts-snippet + .fts-snippet { margin-top: 0.75ex }\n'
+    style += '@media (hover: hover) { .fts-snippet:hover { background: var(--calibre-color-faint-background) } }\n'
+    # Limit each snippet to two lines, so that they are all visible and easy to tell apart
+    style += '.fts-snippet-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }\n'
     style += '.fts-snippet:focus-visible { outline: 2px solid var(--calibre-color-link-foreground); outline-offset: -2px }\n'
     return style
 )
@@ -619,6 +623,27 @@ def render_text(parent, text):
             in_highlighted = True
 
 
+# Enough context to read, while keeping the match on the first two lines of a narrow screen
+MAX_CHARS_BEFORE_MATCH = 30
+
+
+def trim_leading_context(text):
+    # The end of a snippet is clipped, so the match must be near its start
+    idx = text.indexOf('\x1c')
+    before = text[:idx].replace(/\s+/g, ' ')
+    if idx < 0 or before.length <= MAX_CHARS_BEFORE_MATCH:
+        return text
+    start = before.length - MAX_CHARS_BEFORE_MATCH
+    # The space can be just before start, when start is already at a word
+    space = before.indexOf(' ', start - 1)
+    if -1 < space < before.length - 1:
+        # Start at a word
+        start = space + 1
+    elif 0xdc00 <= before.charCodeAt(start) <= 0xdfff:
+        start += 1  # do not split a surrogate pair
+    return '…' + before[start:] + text[idx:]
+
+
 def show_snippets(snippets):
     container = component('results')
     for book_id in Object.keys(snippets):
@@ -629,15 +654,16 @@ def show_snippets(snippets):
             clear(s)
             for i, x in enumerate(snippets[book_id]):
                 f = ' '.join(x.formats)
-                e = E.button(
-                    type='button', class_='fts-snippet', data_snippet_index=str(i), aria_haspopup='dialog',
+                text = E.span(
+                    class_='fts-snippet-text',
                     E.code(
                         style='border: var(--calibre-border-style-strong); border-radius: 6px; padding: 0 4px; font-size: smaller',
-                        data_formats=f, f)
+                        data_formats=f, f),
+                    ' '
                 )
-                e.appendChild(E.span(' '))
-                render_text(e, x.text)
-                s.appendChild(e)
+                render_text(text, trim_leading_context(x.text))
+                s.appendChild(E.button(
+                    text, type='button', class_='fts-snippet', data_snippet_index=str(i), aria_haspopup='dialog'))
 
 
 def fetch_snippets():
