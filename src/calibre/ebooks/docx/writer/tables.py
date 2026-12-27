@@ -248,13 +248,17 @@ class Row:
         return self.cells[-1] if self.cells else None
 
     def start_new_cell(self, html_tag: _Element, tag_style: Style | None) -> None:
+        self.end_current_cell()
         self.current_cell = Cell(self, html_tag, tag_style)
 
-    def finish_tag(self, html_tag: _Element) -> None:
+    def end_current_cell(self) -> None:
         if self.current_cell is not None:
-            if html_tag is self.current_cell.html_tag:
-                self.cells.append(self.current_cell)
-                self.current_cell = None
+            self.cells.append(self.current_cell)
+            self.current_cell = None
+
+    def finish_tag(self, html_tag: _Element) -> None:
+        if self.current_cell is not None and html_tag is self.current_cell.html_tag:
+            self.end_current_cell()
 
     def add_block(self, block: Block) -> None:
         if self.current_cell is None:
@@ -297,6 +301,10 @@ class Table:
             for edge in border_edges:
                 setattr(self, 'margin_' + edge, tag_style['margin-' + edge])
         read_css_block_borders(self, tag_style)
+
+    @property
+    def has_rows(self) -> bool:
+        return bool(self.rows) or self.current_row is not None
 
     @property
     def first_row(self) -> Row | None:
@@ -349,6 +357,7 @@ class Table:
 
     def start_new_row(self, html_tag: _Element, html_style: Style | None) -> None:
         if self.current_row is not None:
+            self.current_row.end_current_cell()
             self.rows.append(self.current_row)
         self.current_row = Row(self, html_tag, html_style)
 
@@ -359,9 +368,10 @@ class Table:
         self.current_row.start_new_cell(html_tag, html_style)
 
     def add_block(self, block: Block) -> None:
-        current_row = self.current_row
-        assert current_row is not None
-        current_row.add_block(block)
+        if self.current_row is None:
+            self.start_new_row(self.html_tag, None)
+        assert self.current_row is not None
+        self.current_row.add_block(block)
 
     def add_table(self, table: Table) -> Table:
         if self.current_row is None:
