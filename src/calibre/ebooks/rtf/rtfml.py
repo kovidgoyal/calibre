@@ -13,6 +13,7 @@ from urllib.parse import quote, unquote, urldefrag, urlparse
 
 from lxml import etree
 
+from calibre.ebooks.docx.footnotes import format_note_number
 from calibre.ebooks.metadata import authors_to_string
 from calibre.ebooks.metadata.rtf import txt2rtf
 from calibre.ebooks.oeb.base import XHTML, XHTML_NS, barename, namespace, urlnormalize
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
     from lxml.etree import _Element
 
     from calibre.ebooks.oeb.base import Manifest, OEBBook
-    from calibre.ebooks.oeb.stylizer import Stylizer
+    from calibre.ebooks.oeb.stylizer import Style, Stylizer
     from calibre.utils.logging import Log
 
 TAGS = {
@@ -78,6 +79,8 @@ TABLE_BLOCK_TAGS = [
 
 BLOCK_STYLES = ['block']
 
+LIST_TAGS = {'ol', 'ul', 'menu', 'dir'}
+
 # In twips
 TABLE_WIDTH = 9000
 # The maximum supported by Word
@@ -87,6 +90,24 @@ MAX_TABLE_COLUMNS = 63
 TODO:
     * Fonts
 '''
+
+# The number formats for list markers, as (levelnfc in RTF, name used by Word)
+LIST_FORMATS = {
+    'decimal': (0, 'decimal'),
+    'upper-roman': (1, 'upperRoman'),
+    'lower-roman': (2, 'lowerRoman'),
+    'upper-alpha': (3, 'upperLetter'),
+    'upper-latin': (3, 'upperLetter'),
+    'lower-alpha': (4, 'lowerLetter'),
+    'lower-latin': (4, 'lowerLetter'),
+    'decimal-leading-zero': (22, 'decimalZero'),
+}
+BULLETS = {'disc': '\u2022', 'circle': '\u25e6', 'square': '\u25aa'}
+BULLET_FORMAT = 23
+MAX_LIST_LEVELS = 9
+# In twips
+LIST_INDENT = 720
+LIST_MARKER_WIDTH = 360
 
 LINK_SCHEMES = {'http', 'https', 'ftp', 'mailto'}
 # Marks the end of a link or bookmark, so that they are not changed when a cell
@@ -155,6 +176,60 @@ class TableCell(NamedTuple):
         return ans
 
 
+class ListDefinition(NamedTuple):
+    number_format: int
+    start: int = 1
+    bullet: str = ''
+
+    def as_rtf(self, num: int) -> str:
+        levels = ''
+        for level in range(MAX_LIST_LEVELS):
+            if self.number_format == BULLET_FORMAT:
+                text = f"{{\\leveltext\\'01{txt2rtf(self.bullet)};}}{{\\levelnumbers;}}"
+            else:
+                text = f"{{\\leveltext\\'02\\'0{level}.;}}{{\\levelnumbers\\'01;}}"
+            levels += (
+                f'{{\\listlevel\\levelnfc{self.number_format}\\leveljc0\\levelfollow0\\levelstartat{self.start}'
+                f'\\levelspace0\\levelindent0{text}{list_indent(level + 1, True)}}}\n'
+            )
+        return f'{{\\list\\listtemplateid{num}\\listhybrid\n{levels}{{\\listname ;}}\\listid{num}}}\n'
+
+
+def as_int(val: str | None, default: int) -> int:
+    try:
+        return int(val or '')
+    except ValueError:
+        return default
+
+
+class OpenList:
+    # A <ol> or <ul> element that is being converted
+
+    def __init__(self, elem: _Element) -> None:
+        self.step = 1
+        self.number = 1
+        if barename(elem.tag) == 'ol':
+            if elem.get('reversed') is not None:
+                self.step = -1
+                self.number = sum(1 for _ in elem.iterchildren('{*}li'))
+            self.number = as_int(elem.get('start'), self.number)
+        # The RTF list used for the previous item and the number that the next
+        # item in it will have
+        self.definition: ListDefinition | None = None
+        self.rtf_list = 0
+        self.next_number = 0
+
+    def number_item(self, item: _Element) -> int:
+        ans = as_int(item.get('value'), self.number)
+        self.number = ans + self.step
+        return ans
+
+
+def list_indent(level: int, has_marker: bool = False) -> str:
+    left = LIST_INDENT * min(level, MAX_LIST_LEVELS)
+    return f'\\fi{-LIST_MARKER_WIDTH if has_marker else 0}\\li{left}\\lin{left}'
+
+
 class RTFMLizer:
     def __init__(self, log: Log) -> None:
         self.log = log
@@ -177,11 +252,17 @@ class RTFMLizer:
         # The names of the bookmarks to be output before the next content
         self.pending_bookmarks: list[str] = []
         self.used_bookmarks: set[str] = set()
+        # The lists that contain the current element, innermost last
+        self.open_lists: list[OpenList] = []
+        # True if nothing has been output after the marker of a list item
+        self.marker_pending = False
+        # All lists in the document, a list can be used more than once if it has bullets
+        self.list_definitions: list[ListDefinition] = []
 
     def note_content(self, text: str) -> None:
         if text.strip():
             self.para_has_content = True
-            self.nested_break_pending = False
+            self.nested_break_pending = self.marker_pending = False
         elif text.strip(' \t\r\n'):
             self.para_has_spacing = True
 
@@ -198,7 +279,60 @@ class RTFMLizer:
         # Anything left in the paragraph would become part of the next cell
         if self.para_has_spacing:
             self.para_has_content = True
+        return self.end_marker_paragraph() + self.nested_block_break()
+
+    def end_marker_paragraph(self) -> str:
+        # An item with only a marker is a paragraph as well
+        if not self.marker_pending:
+            return ''
+        self.marker_pending = False
+        self.para_has_content = True
         return self.nested_block_break()
+
+    def paragraph_format(self, tag_stack: list[str], extra: str = '') -> str:
+        # Start a paragraph that is not a list item, unless that is added by extra
+        ans = '\\pard' + ('\\intbl' if self.in_table_cell else '\\hyphpar')
+        if extra or self.open_lists:
+            ans += extra or list_indent(len(self.open_lists))
+        return ans + ''.join(x for x in tag_stack if x in {'\\qc', '\\ql', '\\qr'}) + ' '
+
+    def start_list_item(self, item: _Element, style: Style, tag_stack: list[str]) -> str:
+        ans = self.end_marker_paragraph()
+        current = self.open_lists[-1]
+        number = current.number_item(item)
+        name = str(style['list-style-type']).lower()
+        if name == 'none' or style['display'] != 'list-item':
+            return ans + self.paragraph_format(tag_stack)
+        if name in BULLETS:
+            definition = ListDefinition(BULLET_FORMAT, bullet=BULLETS[name])
+            marker = definition.bullet
+            if definition != current.definition:
+                current.definition = definition
+                if definition not in self.list_definitions:
+                    self.list_definitions.append(definition)
+                current.rtf_list = self.list_definitions.index(definition) + 1
+        else:
+            number_format, word_name = LIST_FORMATS.get(name, LIST_FORMATS['decimal'])
+            # There are no negative numbers in RTF lists
+            number = max(0, number)
+            marker = f'{format_note_number(number, word_name)}.'
+            if current.definition is None or current.definition.number_format != number_format or current.next_number != number:
+                current.definition = ListDefinition(number_format, number)
+                self.list_definitions.append(current.definition)
+                current.rtf_list = len(self.list_definitions)
+            current.next_number = number + 1
+        self.marker_pending = True
+        level = len(self.open_lists)
+        extra = f'\\ls{current.rtf_list}\\ilvl{min(level, MAX_LIST_LEVELS) - 1}{list_indent(level, True)}'
+        # The text of the marker is used only by programs that do not support lists
+        return f'{ans}{self.paragraph_format(tag_stack, extra)}{{\\listtext {txt2rtf(marker)}\\tab }}'
+
+    def list_tables(self) -> str:
+        if not self.list_definitions:
+            return ''
+        lists = ''.join(x.as_rtf(i) for i, x in enumerate(self.list_definitions, 1))
+        overrides = ''.join(f'{{\\listoverride\\listid{i}\\listoverridecount0\\ls{i}}}\n' for i in range(1, len(self.list_definitions) + 1))
+        return f'{{\\*\\listtable\n{lists}}}\n{{\\*\\listoverridetable\n{overrides}}}\n'
 
     def dump_string(self, text: str) -> str:
         # Spaces at the start of a paragraph are not displayed, and those before
@@ -326,7 +460,7 @@ class RTFMLizer:
         from calibre.ebooks.oeb.stylizer import Stylizer
         from calibre.utils.xml_parse import safe_xml_fromstring
 
-        output = self.header()
+        output = ''
         titlepage = None
         if 'titlepage' in self.oeb_book.guide:
             titlepage = self.oeb_book.manifest.hrefs[self.oeb_book.guide['titlepage'].href]
@@ -358,7 +492,7 @@ class RTFMLizer:
             assert body is not None  # spine items always have a body, see parse_html()
             output += self.dump_body(body, stylizer)
             output += r'{\page }'
-        output += self.footer()
+        output = self.header() + self.list_tables() + output + self.footer()
         output = self.insert_images(output)
         output = self.clean_text(output)
 
@@ -488,6 +622,14 @@ class RTFMLizer:
                 tag_count += 1
                 tag_stack.append('block')
                 self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
+        is_list = tag in LIST_TAGS
+        if is_list:
+            self.open_lists.append(OpenList(elem))
+        is_list_item = tag == 'li' and bool(self.open_lists)
+        if is_list_item:
+            text += self.start_list_item(elem, style, tag_stack)
+        elif self.open_lists and self.nested_break_pending and not self.marker_pending:
+            text += self.paragraph_format(tag_stack)
 
         # Bookmarks are written before the next content, as LibreOffice ignores
         # them at the end of a paragraph that has links
@@ -517,7 +659,7 @@ class RTFMLizer:
             self.para_has_spacing = True
 
         rtf_tag = TAGS.get(tag)
-        if rtf_tag and rtf_tag not in tag_stack and not (self.in_table_cell and rtf_tag == '\t'):
+        if rtf_tag and rtf_tag not in tag_stack and not ((self.in_table_cell or self.open_lists) and rtf_tag == '\t'):
             tag_count += 1
             text += f'{{{rtf_tag}\n'
             tag_stack.append(rtf_tag)
@@ -558,8 +700,9 @@ class RTFMLizer:
         for i in range(tag_count):
             end_tag = tag_stack.pop()
             if end_tag != 'block':
-                if self.in_table_cell:
-                    # The last paragraph of a cell is ended by the cell itself
+                if self.in_table_cell or self.open_lists:
+                    # The last paragraph of a cell is ended by the cell itself and
+                    # an item can have more paragraphs after this one
                     text += (self.nested_block_break() if tag in BLOCK_TAGS else '') + '}'
                 elif tag in BLOCK_TAGS:
                     # Avoid an empty paragraph if the paragraph was already
@@ -569,8 +712,16 @@ class RTFMLizer:
                 else:
                     text += '}'
 
-        if is_nested_block:
+        if is_list_item:
+            text += self.end_marker_paragraph()
+        if is_nested_block or is_list:
             text += self.nested_block_break()
+        if is_list:
+            self.open_lists.pop()
+        if is_list or (self.open_lists and not self.marker_pending and (self.nested_break_pending or re.search(r'(?<!\\)\\pard', content))):
+            # Closing the groups above restored the format of the paragraph before
+            # them, but only the first paragraph of an item has a marker
+            text += self.paragraph_format(tag_stack)
 
         self.link = outer_link
         return text + self.dump_tail(elem, tag_stack)
@@ -615,7 +766,7 @@ class RTFMLizer:
                 text += '\\pard\\intbl ' + self.dump_table_cell(cell, table, stylizer) + '\n'
             text += '\\row\n'
         # Text after the table continues with the alignment of its block
-        text += '\\pard\\hyphpar' + ''.join(x for x in tag_stack if x in {'\\qc', '\\ql', '\\qr'}) + ' '
+        text += self.paragraph_format(tag_stack)
         self.para_has_content = self.para_has_spacing = False
         self.nested_break_pending = True
         return text
@@ -628,16 +779,22 @@ class RTFMLizer:
             return '\\cell '
         self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
         self.in_table_cell = True
+        open_lists, self.open_lists = self.open_lists, []
         self.add_bookmarks(*cell.elem.iterancestors('{*}tr', '{*}thead', '{*}tbody', '{*}tfoot'))
         tags = self.table_decorations(cell.elem.getparent(), table, stylizer)
         text = self.dump_text(cell.elem, stylizer, ['block', *tags])
         if not (self.para_has_content or self.nested_break_pending):
             text += self.take_bookmarks()
         self.in_table_cell = False
+        self.open_lists = open_lists
+
         # The cell must end inside the groups of its last paragraph, as the
         # formatting of that paragraph is lost when they are closed. A paragraph
         # break with nothing after it is replaced, to avoid an empty paragraph.
-        text = re.sub(r'(?<!\\)((?:\\\\)*)(?:\\par )?((?:\}|\s)*)$', lambda m: f'{m[1]}\\cell {m[2]}', text, count=1)
+        def end_cell(m: re.Match) -> str:
+            return f'{m[1]}\\cell ' + re.sub(r'\\pard\S* ', '', m[2])
+
+        text = re.sub(r'(?<!\\)((?:\\\\)*)(?:\\par )?((?:\}|\s|\\pard\\intbl\S* )*)$', end_cell, text, count=1)
         return self.in_groups(tags, text)
 
     def layout_table(self, table: _Element, stylizer: Stylizer) -> tuple[list[list[TableCell]], int]:
@@ -718,8 +875,12 @@ def find_tests() -> unittest.TestSuite:
             Plumber(str(src), str(dest), DevNull()).run()
             return dest.read_text(encoding='ascii')
 
+    def body_of(rtf: str) -> str:
+        ans = rtf.rpartition('heading 6;}}')[2]
+        return ans.partition('\\listoverridetable')[2].partition('\n}\n')[2] or ans
+
     def paragraphs(rtf: str) -> list[str]:
-        body = rtf.rpartition('heading 6;}}')[2]
+        body = re.sub(r'\{\\listtext .+?\}', '', body_of(rtf))
         body = re.sub(r'\\[a-z]+-?\d* ?|[{}\t]', lambda m: '\n' if m.group().startswith('\\par') else '', body)
         return [x.strip() for x in body.splitlines() if x.strip()]
 
@@ -730,6 +891,54 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(paragraphs(rtf), ['foo', 'bar', 'baz', 'a', 'b'])
             # no empty paragraphs
             self.assertIsNone(re.search(r'\\par(?![a-z])\s*\\par(?![a-z])', rtf))
+
+        def test_rtf_lists(self) -> None:
+            def items(html: str) -> list[str]:
+                # The marker, level and text of all paragraphs
+                rtf = convert(f'<html><body>{html}</body></html>')
+                self.assertEqual(rtf.count('{') - rtf.count(r'\{'), rtf.count('}') - rtf.count(r'\}'))
+                lists = re.findall(r'\\levelnfc(\d+)\\leveljc0\\levelfollow0\\levelstartat(\d+)', rtf)[::MAX_LIST_LEVELS]
+                self.assertEqual(rtf.count(r'\listoverride\listid'), len(lists))
+                numbers = [int(start) for _, start in lists]
+                ans, current, fmt = [], '', ''
+                for m in re.finditer(r'\\pard(\S*)|\\(par|cell)(?![a-z]) ?|\{\\listtext (.+?)\\tab \}|\\[a-z]+-?\d* ?|[^\\{}]+', body_of(rtf)):
+                    if m.group().startswith('\\pard'):
+                        fmt = m[1]
+                    elif m[3]:
+                        ls, level = map(int, re.search(r'\\ls(\d+)\\ilvl(\d+)', fmt).groups())
+                        marker = '*' if lists[ls - 1][0] == '23' else m[3]
+                        if marker[:-1].isdigit():
+                            self.assertEqual(int(marker[:-1]), numbers[ls - 1])
+                        numbers[ls - 1] += 1
+                        current += f'{level}{marker} '
+                    elif m[2]:
+                        # Only paragraphs with a marker are in a list
+                        self.assertEqual(r'\ls' in fmt, bool(re.match(r'\d\S+ ', current.lstrip())), current)
+                        ans.append(current.strip())
+                        current = ''
+                    elif not m.group().startswith('\\'):
+                        current += m.group().replace('\n', '')
+                return ans + [current.strip()] if current.strip() else ans
+
+            self.assertEqual(items('<p>a</p><ul><li>b</li><li><p>c</p></li></ul><p>d</p>'), ['a', '0* b', '0* c', 'd'])
+            self.assertEqual(items('<ol><li>a</li><li>b</li></ol><ol><li>c</li></ol>e'), ['01. a', '02. b', '01. c', 'e'])
+            # items with several blocks and nested lists
+            self.assertEqual(
+                items('<ol><li><p>a</p><p>b</p></li><li><h3>c</h3>d<ul><li>e</li></ul>f</li><li><b>g<ol><li>h</li></ol></b>i</li></ol>j'),
+                ['01. a', 'b', '02. c', 'd', '1* e', 'f', '03. g', '11. h', 'i', 'j'],
+            )
+            # empty items
+            self.assertEqual(items('<ol><li></li><li><ol><li>a</li></ol></li><li>b</li></ol>'), ['01.', '02.', '11. a', '03. b'])
+            # numbering
+            self.assertEqual(items('<ol start="3"><li>a</li><li value="7">b</li><li>c</li></ol>'), ['03. a', '07. b', '08. c'])
+            self.assertEqual(items('<ol reversed><li>a</li><li>b</li></ol>'), ['02. a', '01. b'])
+            self.assertEqual(items('<ol type="a" start="26"><li>a</li><li>b</li></ol><ol type="I" start="4"><li>c</li></ol>'), ['0z. a', '0aa. b', '0IV. c'])
+            self.assertEqual(
+                items('<ol><li>a</li><li style="display: none">b</li><li style="list-style-type: none">c</li><li>d</li></ol>'), ['01. a', 'c', '03. d']
+            )
+            # tables
+            self.assertEqual(items('<table><tr><td><ul><li>a</li><li>b</li></ul></td><td>c</td></tr></table><p>d</p>'), ['0* a', '0* b', 'c', 'd'])
+            self.assertEqual(items('<ol><li>a<table><tr><td>b</td></tr></table>c</li><li>d</li></ol>'), ['01. a', 'b', 'c', '02. d'])
 
         def test_rtf_tables(self) -> None:
             def rows(table: str, before: str = '', after: str = '') -> list[tuple[list[int], list[str]]]:
@@ -820,7 +1029,7 @@ def find_tests() -> unittest.TestSuite:
                 rtf = convert(f'<html><body>{html}</body></html>')
                 self.assertEqual(rtf.count('{') - rtf.count(r'\{'), rtf.count('}') - rtf.count(r'\}'))
                 self.assertNotIn(GROUP_END, rtf)
-                rtf = rtf.rpartition('heading 6;}}')[2].replace('\n', ' ')
+                rtf = body_of(rtf).replace('\n', ' ')
                 return re.sub(r'\{\\field\{\\\*\\fldinst \{HYPERLINK (.+?)\}\}\{\\fldrslt \{\\ul\\cf1 (.*?)\}\}\}(?!\})', r'<\1|\2>', rtf)
 
             url = '"http://x.com/"'
