@@ -349,3 +349,25 @@ def fts_sort_is_sent_with_the_search_and_remembered_per_library():
             library_data.for_library, library_data.sortable_fields = previous
 
     with_search_panel(run)
+
+
+@test
+def fts_sort_change_keeps_unsubmitted_input():
+    def run(search, finish, requests):
+        get_session_data().set_library_option('test', 'fts_sort', 'sort.asc')
+        update_sort_controls()
+        finish(search('test'), [1])
+        query = component('query').querySelector('input')
+        restriction = component('restrict').querySelector('input')
+        related = component('related_words')
+        query.value, restriction.value, related.checked = 'typed', 'tags:x', False
+        num = requests.length
+        component('sort_reverse').click()
+        assert_equal(requests.length, num + 1)
+        params = new window.URL(requests[-1].request_path, window.location.href).searchParams
+        assert_equal(params.get('query'), 'test')
+        assert_equal(query.value, 'typed')
+        assert_equal(restriction.value, 'tags:x')
+        assert_false(related.checked)
+
+    with_search_panel(run)

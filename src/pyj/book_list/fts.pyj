@@ -163,8 +163,10 @@ def set_sort(field, order):
     val = 'relevance' if field is 'relevance' else field + '.' + order
     get_session_data().set_library_option(current_library_id(), 'fts_sort', val)
     update_sort_controls()
+    # Not apply_search_panel_state() as that would discard anything typed but
+    # not yet searched for
     if get_current_query().fts_query:
-        apply_search_panel_state()
+        update_results()
 
 
 def sort_field_changed():
@@ -350,18 +352,30 @@ def clear_to_help():
     a.classList.add('blue-link')
 
 
-def apply_search_panel_state():
-    nonlocal current_fts_query
+def search_from_url():
     q = get_current_query()
     ftsq = {
         'query': q.fts_query or '', 'use_stemming': q.fts_use_stemming or 'y',
         'restriction': q.restriction if q.restricted is 'y' else '', 'vl': q.vl or ''}
     ftsq.sort, ftsq.sort_order = current_sort()
+    return ftsq
+
+
+def apply_search_panel_state():
+    q = get_current_query()
+    ftsq = search_from_url()
     component('query').querySelector('input').value = ftsq.query
     component('related_words').checked = ftsq.use_stemming is 'y'
     r = component('restrict')
     r.parentNode.style.display = 'flex' if ftsq.restriction is not '' else 'none'
     r.querySelector('input').value = q.restriction or ''
+    update_results()
+
+
+def update_results():
+    # Show the results of the search in the URL, performing it if needed
+    nonlocal current_fts_query
+    ftsq = search_from_url()
     if not ftsq.query:
         abort_current_search()
         current_fts_query = {}
