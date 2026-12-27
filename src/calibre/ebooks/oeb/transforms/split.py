@@ -85,14 +85,18 @@ def places_to_avoid_splitting(root: _Element) -> Iterator[frozenset[_Element]]:
     done only if there is nowhere else to split.
     """
     spanned = rows_crossed_by_rowspans(root)
-    nesting = 1
+    tr = XHTML('tr')
+    rows = list(root.iter(tr))
+    outermost = True
     # The elements inside rows, then inside rows of nested tables and so on, for
-    # the sake of tables used for layout
-    while inside := frozenset(root.xpath('//h:tr' * nesting + '//*', namespaces=NAMESPACES)):
+    # the sake of tables used for layout. Not done with XPath as //h:tr//* takes
+    # quadratic time.
+    while inside := frozenset(x for row in rows for x in row.iterdescendants(etree.Element)):
         yield inside | spanned
-        if nesting == 1 and spanned:
+        if outermost and spanned:
             yield inside
-        nesting += 1
+        outermost = False
+        rows = [x for x in inside if x.tag == tr]
     if spanned:
         yield spanned
     yield frozenset()
