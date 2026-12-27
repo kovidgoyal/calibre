@@ -266,7 +266,8 @@ class ContentTest(LibraryBaseTest):
             by_book = [(2, 'FMT1'), (2, 'EPUB'), (1, 'EPUB'), (3, 'TXT')]
             self.ae(search(sort='rating', sort_order='asc'), by_book)
             self.ae(search(sort='rating', sort_order='desc'), by_book)
-            self.ae(search(sort='no-such-field'), BAD_REQUEST)
+            for field in ('no-such-field', 'marked', 'series_sort', 'au_map'):
+                self.ae(search(sort=field), BAD_REQUEST, field)
 
     # }}}
 

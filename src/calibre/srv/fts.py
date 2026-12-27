@@ -59,7 +59,8 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
     sort_field = rd.query.get('sort') or 'relevance'
     if sort_field != 'relevance':
         sort_field = sanitize_sort_field_name(db.field_metadata, sort_field)
-        if sort_field not in db.field_metadata.sortable_field_keys():
+        # Not sortable_field_keys() as that includes fields multisort() fails on
+        if sort_field not in {sanitize_sort_field_name(db.field_metadata, k) for k in db.field_metadata.ui_sortable_field_keys()}:
             raise HTTPBadRequest(f'{sort_field} is not a valid sort field')
     sort_ascending = rd.query.get('sort_order', 'desc') == 'asc'
     book_ids = book_ids_from_user_restriction(ctx, rd, db)
