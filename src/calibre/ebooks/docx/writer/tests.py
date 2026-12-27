@@ -354,6 +354,37 @@ class TestWhitespace(BaseTest):
             self.assertIn('\xa0Leading: indented', paragraphs)
             self.assertIn('Trailing: text\xa0', paragraphs)
 
+    def test_line_breaks_in_inline_elements(self) -> None:
+        from calibre.ebooks.conversion.plumber import Plumber
+
+        # | is a line break
+        tests = (
+            ('one<br/>two', 'one|two'),
+            ('one<br/>', 'one'),
+            ('<b>one<br/></b>two', 'one|two'),
+            ('<span>one<br/></span><span>two<br/></span><span>three</span>', 'one|two|three'),
+            ('<i><b>one<br/></b></i> <i>two</i>', 'one| two'),
+            ('<b>one<br/></b><!-- comment -->two', 'one|two'),
+            ('<b>one<br/></b><br/>two', 'one||two'),
+            ('<b>one<br/></b>', 'one'),
+            ('<i><b>one<br/></b></i> <a id="x"></a> ', 'one'),
+        )
+        body = ''.join(f'<p>{html}</p>' for html, expected in tests) + '<div><b>one<br/></b><p>two</p></div>'
+        with TemporaryDirectory() as tdir:
+            html, docx = Path(tdir) / 'input.html', Path(tdir) / 'output.docx'
+            html.write_text(f'<html><head><title>Breaks</title></head><body>{body}</body></html>', encoding='utf-8')
+            plumber = Plumber(str(html), str(docx), DevNull())
+            plumber.merge_ui_recommendations([('docx_no_toc', True, 3), ('docx_no_cover', True, 3)])
+            plumber.run()
+            with ZipFile(docx) as zf:
+                document = etree.fromstring(zf.read('word/document.xml'))
+
+        def text(p: etree._Element) -> str:
+            return ''.join('|' if x.tag.endswith('}br') else x.text or '' for x in self.xpath('.//w:t|.//w:br', p)).strip()
+
+        paragraphs = [text(p) for p in self.xpath('.//w:p', document)]
+        self.assertEqual(paragraphs, [expected for html, expected in tests] + ['one', 'two'])
+
 
 class TestStyles(BaseTest):
     def test_css_font_family_to_docx(self) -> None:
