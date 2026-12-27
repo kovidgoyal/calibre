@@ -565,6 +565,37 @@ def find_tests() -> unittest.TestSuite:
             root = safe_xml_fromstring(convert_xml('{\\rtf1\\ansi\\pard\\qc a\\par}'))
             self.assertEqual(root.xpath('//*[local-name()="body"]//*[local-name()="paragraph-definition"]/@align'), ['cent'])
 
+        def test_header_groups_before_the_body(self) -> None:
+            # paragraph and row definitions in unknown groups of the header
+            # must not start the body
+            for group in ('{\\foo{\\bar }\\pard}', '{\\foo{\\bar{\\baz }}\\pard}', '{\\foo{\\bar }\\trowd}'):
+                rtf_text = '{\\rtf1\\ansi{\\fonttbl{\\f0 Font;}}' + group + '{\\info{\\title T}}\\pard a\\par}'
+                root = safe_xml_fromstring(convert_xml(rtf_text), recover=False)
+                self.assertEqual(root.xpath('//*[local-name()="title"]//text()'), ['T'], group)
+                self.assertEqual(''.join(root.xpath('//*[local-name()="body"]//text()')).strip(), 'a', group)
+
+        def body_of(self, body: str) -> _Element:
+            # parsed strictly, as a lenient parser hides mis-nested tags
+            root = safe_xml_fromstring(convert_xml('{\\rtf1\\ansi{\\fonttbl{\\f0 Font;}}' + body + '\\par}'), recover=False)
+            return root.xpath('//*[local-name()="body"]')[0]
+
+        def test_formatting_of_groups_starting_the_body(self) -> None:
+            body = self.body_of('{\\b {\\line }a} b')
+            self.assertEqual(body.xpath('.//*[@bold="true"]//text()'), ['a'])
+            self.assertEqual(len(body.xpath('.//*[local-name()="hardline-break"]')), 1)
+            body = self.body_of('{{\\b }{\\i\\pard\\qc a}} b')
+            self.assertEqual(body.xpath('.//*[@italics="true"]//text()'), ['a'])
+            self.assertEqual(body.xpath('.//*[local-name()="paragraph-definition"]/@align'), ['cent'])
+
+        def test_content_before_the_first_text(self) -> None:
+            for before, xpath in (
+                ('{\\b {\\field{\\*\\fldinst HYPERLINK "u"}{\\fldrslt a}}}', './/*[local-name()="field"][@type="hyperlink"]'),
+                ('{{\\*\\bkmkstart k}{\\*\\bkmkend k}a}', './/*[local-name()="field"][@type="bookmark-start"]'),
+                ('{\\tab a}', './/*[local-name()="para"]'),
+                ('{\\footnote n}a', './/*[local-name()="footnote"]'),
+            ):
+                self.assertTrue(self.body_of(before + ' b').xpath(xpath), before)
+
         def test_unbalanced_braces(self) -> None:
             from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
 
