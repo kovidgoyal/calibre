@@ -424,38 +424,22 @@ mi<tg<close_____<style-table
         pass
 
     def __para_def_func(self, line: str) -> None:
-        # if self.__ob_group == 1
-        # this tells dept of group
-        if self.__cb_count == '0002':
-            self.__state = 'body'
-            self.__write_preamble()
+        self.__state = 'body'
+        self.__write_preamble()
         self.__write_obj.write(line)
 
     def __text_func(self, line: str) -> None:
         """
-        If the cb_count is less than 1, you have hit the body
-        For older RTF
-        Newer RTF should never have to use this function
+        The body can start with text, in groups of any depth, for example:
+        {\\b {\\line }text}
         """
-        if self.__cb_count == '':
-            cb_count = '0002'
-        else:
-            cb_count = self.__cb_count
-        # ignore previous lines
-        # should be
-        # if self.__ob_group == 1
-        # this tells dept of group
-        if cb_count == '0002':
-            self.__state = 'body'
-            self.__write_preamble()
+        self.__state = 'body'
+        self.__write_preamble()
         self.__write_obj.write(line)
 
     def __row_def_func(self, line: str) -> None:
-        # if self.__ob_group == 1
-        # this tells dept of group
-        if self.__cb_count == '0002':
-            self.__state = 'body'
-            self.__write_preamble()
+        self.__state = 'body'
+        self.__write_preamble()
         self.__write_obj.write(line)
 
     def __new_section_func(self, line: str) -> None:
