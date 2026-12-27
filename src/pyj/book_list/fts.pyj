@@ -165,7 +165,13 @@ def current_sort():
 
 def set_sort(field, order):
     val = 'relevance' if field is 'relevance' else field + '.' + order
-    get_session_data().set_library_option(current_library_id(), 'fts_sort', val)
+    sd = get_session_data()
+    sd.set_library_option(current_library_id(), 'fts_sort', val)
+    if field is not 'relevance':
+        # Shared with the book list, used when a field is chosen again
+        so = Object.assign({}, sd.get('last_sort_order'))
+        so[field] = order
+        sd.set('last_sort_order', so)
     update_sort_controls()
     # Not apply_search_panel_state() as that would discard anything typed but
     # not yet searched for

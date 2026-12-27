@@ -345,6 +345,10 @@ def fts_sort_is_sent_with_the_search_and_remembered_per_library():
             assert_equal(sort_of(requests[-1]), ['relevance', 'desc'])
             assert_equal(sd.get_library_option('test', 'fts_sort'), 'relevance')
             assert_equal(reverse.style.visibility, 'hidden')
+            # The reversed order of a field is used when it is chosen again
+            select.value = '#words'
+            select.dispatchEvent(new Event('change'))
+            assert_equal(sort_of(requests[-1]), ['#words', 'desc'])
         finally:
             library_data.for_library, library_data.sortable_fields = previous
 
