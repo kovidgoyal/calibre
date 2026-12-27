@@ -1584,6 +1584,18 @@ def webengine_args(disable_gpu: bool = False) -> list[str]:
     return ans
 
 
+def qt_graphics_backend() -> Literal['default', 'opengl', 'software']:
+    val = tweaks['qt_graphics_backend']
+    q = str(val).strip().lower()
+    if q == 'opengl':
+        return 'opengl'
+    if q == 'software':
+        return 'software'
+    if q != 'default':
+        print(f'Ignoring unknown value for the tweak qt_graphics_backend: {val!r}', file=sys.stderr)
+    return 'default'
+
+
 def setup_to_run_webengine() -> None:
     # Allow import of webengine after construction of QApplication on new enough PyQt
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
@@ -1593,7 +1605,13 @@ def setup_to_run_webengine() -> None:
     del QOpenGLWidget
     from qt.core import QQuickWindow, QSGRendererInterface
 
-    QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
+    # Otherwise Qt chooses the platform default: Direct3D on Windows, Metal on
+    # macOS and OpenGL on Linux
+    match qt_graphics_backend():
+        case 'opengl':
+            QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
+        case 'software':
+            QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.Software)
 
 
 class Application(QApplication):
@@ -1639,7 +1657,7 @@ class Application(QApplication):
             args.extend(self.palette_manager.args_to_qt)
         # We disable GPU acceleration as it causes crashes/black screen in some Windows systems and
         # isnt really needed for performance for our use cases.
-        args.extend(webengine_args(disable_gpu=not tweaks['qt_webengine_uses_gpu']))
+        args.extend(webengine_args(disable_gpu=not tweaks['qt_webengine_uses_gpu'] or qt_graphics_backend() == 'software'))
         self.headless = headless
         from calibre_extensions import progress_indicator
 

@@ -654,8 +654,21 @@ hide_ai_features = False
 
 #: Control GPU usage in Qt WebEngine
 # Qt WebEngine is the library that is used to render content in the calibre
-# viewer and editor. It can optionally use the GPU for enhanced performance,
-# however, this can cause crashes/black screens on some older systems, so it
-# is disabled by default. In normal usage, the performance difference is not
-# noticeable anyway.
+# viewer and editor. Content gets to the screen in two steps, each of which is
+# controlled by one of the settings below. If you see black windows, crashes or
+# garbled text, try changing them. calibre must be restarted for changes to
+# take effect.
+#
+# Step 1: qt_webengine_uses_gpu controls how Qt WebEngine turns a page into an
+# image. When False, the default, this is done by the CPU. When True, the GPU
+# is used, which can cause crashes or black screens on some systems. In normal
+# usage, the performance difference is not noticeable.
+#
+# Step 2: qt_graphics_backend controls how Qt draws that image on the screen.
+# This uses the GPU even when qt_webengine_uses_gpu is False. Possible values:
+#   'default'  - Direct3D on Windows, Metal on macOS and OpenGL on Linux
+#   'opengl'   - Use OpenGL
+#   'software' - Do not use the GPU for either step
+# Setting it to 'software' overrides qt_webengine_uses_gpu.
 qt_webengine_uses_gpu = False
+qt_graphics_backend = 'default'
