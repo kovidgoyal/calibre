@@ -7,6 +7,7 @@
 
 #include "global.h"
 #include <algorithm>
+#include <cctype>
 #include <new>
 
 using namespace pdf;
@@ -699,6 +700,45 @@ get_or_create_info(PDFDoc *self) {
 }
 
 
+// set_existing_info_entries() {{{
+static PyObject *
+PDFDoc_set_existing_info_entries(PDFDoc *self, PyObject *args) {
+    const char *name = NULL, *value = NULL;
+    Py_ssize_t name_len = 0, value_len = 0;
+    if (!PyArg_ParseTuple(args, "s#s#", &name, &name_len, &value, &value_len)) return NULL;
+    const std::string_view wanted(name, name_len), val(value, value_len);
+    auto lower = [](char c) { return std::tolower(static_cast<unsigned char>(c)); };
+    bool changed = false;
+    try {
+        PdfDictionary *info_dict = get_or_create_info(self);
+        std::vector<PdfName> matches;
+        for (const auto &item : *info_dict) {
+            const std::string_view key(item.first.GetString());
+            if (std::equal(key.begin(), key.end(), wanted.begin(), wanted.end(), [&](char a, char b) { return lower(a) == lower(b); }))
+                matches.push_back(item.first);
+        }
+        for (const auto &key : matches) {
+            if (val.empty()) {
+                info_dict->RemoveKey(key);
+                changed = true;
+                continue;
+            }
+            const PdfObject *current = info_dict->FindKey(key);
+            const PdfString *str;
+            if (current && current->TryGetString(str) && str->GetString() == val) continue;
+            info_dict->AddKey(key, PdfString(val));
+            changed = true;
+        }
+    } catch (const PdfError &err) {
+        podofo_set_exception(err);
+        return NULL;
+    } catch (...) {
+        PyErr_SetString(PyExc_ValueError, "An unknown error occurred while trying to set entries in the Info dictionary");
+        return NULL;
+    }
+    return PyBool_FromLong(changed);
+} // }}}
+
 static inline PyObject *
 string_metadata_getter(PDFDoc *self, const std::string_view name) {
     PdfDictionary *info_dict = get_or_create_info(self);
@@ -882,6 +922,12 @@ static PyMethodDef PDFDoc_methods[] = {
      (PyCFunction)PDFDoc_set_xmp_metadata,
      METH_VARARGS,
      "set_xmp_metadata(raw) -> Set the XMP metadata to the raw bytes (which must be a valid XML packet)"},
+    {"set_existing_info_entries",
+     (PyCFunction)PDFDoc_set_existing_info_entries,
+     METH_VARARGS,
+     "set_existing_info_entries(name, value) -> Set the entries of the Info dictionary whose name matches name, ignoring case, to value, removing them if "
+     "value "
+     "is empty. Entries are never added. Returns True if anything was changed."},
     {"add_image_page",
      (PyCFunction)PDFDoc_add_image_page,
      METH_VARARGS,

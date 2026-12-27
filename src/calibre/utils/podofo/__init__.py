@@ -51,7 +51,16 @@ def set_metadata(stream: IO[bytes], mi: Metadata, null_fields: Collection[str] =
             result = fork_job(
                 'calibre.utils.podofo',
                 'set_metadata_',
-                (tdir, mi.title, mi.authors, mi.book_producer, mi.tags, xmp_packet, sorted(null_fields)),
+                (
+                    tdir,
+                    mi.title,
+                    mi.authors,
+                    mi.book_producer,
+                    mi.tags,
+                    xmp_packet,
+                    sorted(null_fields),
+                    mi.get_identifiers().get('doi', ''),
+                ),
             )
             touched = result['result']
         except WorkerError as e:
@@ -76,11 +85,14 @@ def set_metadata_implementation(
     tags: Iterable[str],
     xmp_packet: bytes,
     null_fields: Collection[str] = (),
+    doi: str | None = None,
 ) -> bool:
     """
     Set the metadata in the Info dictionary and the XMP packet of pdf_doc. The
     XMP packet replaces all the fields calibre writes, but in the Info
     dictionary only the fields in null_fields are removed if they are null.
+    The exception is a custom /DOI entry, which is made to match doi, unless
+    doi is None.
     """
     title = prep(title)
     touched = False
@@ -121,6 +133,12 @@ def set_metadata_implementation(
     except Exception:
         pass
 
+    # A custom /DOI entry is read as the DOI, so update or remove an existing one,
+    # as is done for the DOI in the XMP packet. Otherwise a DOI that was removed
+    # would be read from the file again.
+    if doi is not None and pdf_doc.set_existing_info_entries('doi', prep(doi)):
+        touched = True
+
     try:
         current_xmp_packet = pdf_doc.get_xmp_metadata()
         if current_xmp_packet:
@@ -135,14 +153,21 @@ def set_metadata_implementation(
 
 
 def set_metadata_(
-    tdir: str, title: str | None, authors: list[str], bkp: str | None, tags: Iterable[str], xmp_packet: bytes, null_fields: Collection[str] = ()
+    tdir: str,
+    title: str | None,
+    authors: list[str],
+    bkp: str | None,
+    tags: Iterable[str],
+    xmp_packet: bytes,
+    null_fields: Collection[str] = (),
+    doi: str | None = None,
 ) -> bool:
     podofo = get_podofo()
     os.chdir(tdir)
     p = podofo.PDFDoc()
     p.open('input.pdf')
 
-    touched = set_metadata_implementation(p, title, authors, bkp, tags, xmp_packet, null_fields)
+    touched = set_metadata_implementation(p, title, authors, bkp, tags, xmp_packet, null_fields, doi)
     if touched:
         p.save('output.pdf')
 
@@ -565,6 +590,29 @@ def find_tests() -> unittest.TestSuite:
             # Fields that are not null are written
             set_metadata_implementation(q := doc(), 'T', ['A'], 'New BP', ['Beta'], xmp, ('tags', 'book_producer'))
             self.assertEqual((q.subject, q.keywords, q.creator), ('Subj', 'Beta', 'New BP'))
+
+        def test_podofo_set_metadata_custom_doi(self) -> None:
+            def doc(info: bytes) -> PDFDoc:
+                b = Builder()
+                b.add(b'<</Type/Catalog/Pages 2 0 R>>')
+                b.add(b'<</Type/Pages/Count 0/Kids[]>>')
+                return load(b.build(info=b.add(b'<<' + info + b'>>')))
+
+            def write(p: PDFDoc, doi: str | None) -> bytes:
+                set_metadata_implementation(p, 'T', ['A'], None, (), b'', doi=doi)
+                return p.write()
+
+            # Existing entries are updated or removed, whatever their case
+            info = b'/DOI(10.1000/old)/doi(10.1000/older)/DOIx(keep)'
+            raw = write(doc(info), '10.1000/new')
+            self.assertEqual(raw.count(b'(10.1000/new)'), 2)
+            self.assertNotIn(b'10.1000/old', raw)
+            raw = write(doc(info), '')
+            self.assertNotIn(b'10.1000/old', raw)
+            self.assertIn(b'/DOIx', raw)
+            self.assertIn(b'10.1000/old', write(doc(info), None))
+            # and are never added
+            self.assertNotIn(b'10.1000/new', write(doc(b''), '10.1000/new'))
 
         def test_podofo_pages(self) -> None:
             p = load(multi_page_pdf(num_pages=3))

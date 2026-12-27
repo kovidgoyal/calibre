@@ -149,6 +149,11 @@ class PDFDoc:
         "get_xmp_metadata(raw) -> Get the XMP metadata as raw bytes"
         pass
 
+    def set_existing_info_entries(self, name: str, value: str) -> bool:
+        """set_existing_info_entries(name, value) -> Set the entries of the Info dictionary whose name matches name, ignoring case, to value,
+        removing them if value is empty. Entries are never added. Returns True if anything was changed."""
+        ...
+
     def set_xmp_metadata(self, raw: bytes) -> None:
         "set_xmp_metadata(raw) -> Set the XMP metadata to the raw bytes (which must be a valid XML packet)"
         pass
