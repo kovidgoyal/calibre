@@ -1159,7 +1159,7 @@ class TestConversion(BaseTest):
         # The first part has the borders of the whole cell, the others the edges they touch
         self.assertEqual([borders(row, 1) for row in (1, 2, 3)], [{'left', 'top', 'bottom'}, {'left'}, {'left', 'bottom'}])
         self.assertEqual([borders(row, 3) for row in (1, 2, 3)], [{'right', 'top', 'bottom'}, {'right'}, {'right', 'bottom'}])
-        self.assertEqual([borders(row, 4) for row in (2, 3)], [{'right'}, {'right', 'bottom'}])
+        self.assertEqual([borders(row, 4) for row in (1, 2, 3)], [{'right'}, {'right'}, {'right', 'bottom'}])
 
     def test_row_span_over_empty_row(self) -> None:
         root = self.convert('''

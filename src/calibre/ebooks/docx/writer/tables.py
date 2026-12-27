@@ -38,8 +38,7 @@ class SpannedCell:
         self.spanning_cell = spanning_cell
         self.horizontal = horizontal
         self.row_span = self.col_span = 1
-        # Only set for the parts of a cell that are merged with the one above
-        self.row: Row | None = None
+        self.row: Row | None = None  # only set for the parts merged with the one above
         self.offset = 0  # the column within the merged cell
 
     def resolve_borders(self) -> None:
@@ -52,15 +51,16 @@ class SpannedCell:
         if self.col_span > 1:  # a row covered by a cell that spans both rows and columns
             makeelement(tcPr, 'w:hMerge', w_val='restart')
         cell = self.spanning_cell
-        if self.row is not None and isinstance(cell, Cell):
-            # Word draws the borders of every part of a vertically merged cell separately
+        if isinstance(cell, Cell):
+            # Word draws the borders of every part of a merged cell separately
             edges = []
-            if self.offset == 0:  # this stands for the whole width of the cell in this row
-                edges += ['left', 'right']
-            elif self.offset == cell.col_span - 1:
+            if self.row is not None:
+                if self.offset == 0:  # this stands for the whole width of the cell in this row
+                    edges += ['left', 'right']
+                if self.row is cell.bottom_row:
+                    edges.append('bottom')
+            if self.offset and self.offset == cell.col_span - 1:
                 edges.append('right')
-            if self.row is cell.bottom_row:
-                edges.append('bottom')
             serialize_cell_borders(tcPr, {edge: cell.borders[edge] for edge in edges}, makeelement)
         makeelement(tc, 'w:p')
 
@@ -144,6 +144,15 @@ class Cell:
         self.width = convert_width(tag_style)
         self.background_color = None if tag_style is None else convert_color(tag_style.backgroundColor)
         read_css_block_borders(self, tag_style)
+
+    def horizontal_parts(self) -> list[SpannedCell]:
+        "The cells to the right of this one, in its row, that it is merged with"
+        ans = []
+        for offset in range(1, self.col_span):
+            sc = SpannedCell(self, horizontal=True)
+            sc.offset = offset
+            ans.append(sc)
+        return ans
 
     def add_block(self, block: Block) -> None:
         self.items.append(block)
@@ -383,7 +392,7 @@ class Table:
                         width += 1
                     cell.col_span = width
                     grid.append(cell)
-                    grid.extend(SpannedCell(cell, horizontal=True) for i in range(1, width))
+                    grid.extend(cell.horizontal_parts())
                     if cell.row_span > 1:
                         for offset in range(width):
                             next_covered[col + offset] = cell, offset, cell.row_span - 1
@@ -402,7 +411,7 @@ class Table:
             if row.spans_table and len(row.cells) == 1 and width > 1:
                 cell = row.cells[0]
                 cell.col_span = width
-                row.cells.extend(SpannedCell(cell, horizontal=True) for i in range(1, width))
+                row.cells.extend(cast('Cell', cell).horizontal_parts())
 
     def start_new_row(self, html_tag: _Element, html_style: Style | None) -> None:
         if self.current_row is not None:
