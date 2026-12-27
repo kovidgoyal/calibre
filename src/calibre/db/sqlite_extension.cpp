@@ -55,7 +55,9 @@ static const uint8_t utf8_data[] = {
 };
 
 
-typedef enum UTF8State { UTF8_ACCEPT = 0, UTF8_REJECT = 1 } UTF8State;
+// The decoder has more states than these two, so the type cannot be an enum
+typedef uint8_t UTF8State;
+static const UTF8State UTF8_ACCEPT = 0, UTF8_REJECT = 1;
 
 uint32_t
 decode_utf8(UTF8State *state, uint32_t *codep, uint8_t byte) {
@@ -63,7 +65,7 @@ decode_utf8(UTF8State *state, uint32_t *codep, uint8_t byte) {
 
     *codep = (*state != UTF8_ACCEPT) ? (byte & 0x3fu) | (*codep << 6) : (0xff >> type) & (byte);
 
-    *state = (UTF8State)utf8_data[256 + *state * 16 + type];
+    *state = utf8_data[256 + *state * 16 + type];
     return *state;
 }
 
@@ -842,10 +844,15 @@ tokenize(PyObject *self, PyObject *args) {
     if (!PyArg_ParseTuple(args, "s#|pi", &text, &text_length, &remove_diacritics, &flags)) return NULL;
     const char *targs[2] = {"remove_diacritics", "2"};
     if (!remove_diacritics) targs[1] = "0";
-    Tokenizer t(targs, sizeof(targs) / sizeof(targs[0]));
     pyobject_raii ans(PyList_New(0));
     if (!ans) return NULL;
-    t.tokenize(ans.ptr(), flags, text, text_length, py_callback);
+    try {
+        Tokenizer t(targs, sizeof(targs) / sizeof(targs[0]));
+        t.tokenize(ans.ptr(), flags, text, text_length, py_callback);
+    } catch (std::bad_alloc const &) { return PyErr_NoMemory(); } catch (std::exception const &e) {
+        PyErr_SetString(PyExc_RuntimeError, e.what());
+        return NULL;
+    }
     return ans.detach();
 }
 
