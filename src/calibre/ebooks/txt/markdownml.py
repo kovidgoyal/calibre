@@ -172,9 +172,14 @@ class MarkdownMLizer(OEB2HTML):
         del text[start:]
         lines = content.strip('\n').split('\n')
         lines = [((rest if i else first) + line if line.strip() or not i else rest.rstrip()) for i, line in enumerate(lines)]
+        # More than two newlines are a scene break, which must be preserved
+        leading = len(content) - len(content.lstrip('\n'))
+        trailing = len(content) - len(content.rstrip('\n'))
+        if leading > 2:
+            text.append('\n' * (leading - 1))
         text.append('\n'.join(lines))
-        if content.endswith('\n'):
-            text.append('\n')
+        if trailing:
+            text.append('\n' * (trailing if trailing > 2 else 1))
 
     def convert_text(self, txt: str) -> str:
         if self.in_pre:

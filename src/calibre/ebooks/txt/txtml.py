@@ -513,6 +513,12 @@ def find_tests() -> unittest.TestSuite:
 
             self.assertEqual(md('<pre>a<div>b</div>c<div>d</div><div><br/></div><div>e</div></pre>'), '    a\n    b\n    c\n    d\n\n    e')
 
+        def test_markdown_scene_breaks(self) -> None:
+            gap = 'style="margin-bottom: 4em"'
+            for html in (f'<blockquote><p {gap}>a</p></blockquote>b', f'<ul><li><p {gap}>a</p></li></ul>b'):
+                text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
+                self.assertIn('a\n\n\n\n', text)
+
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3))
