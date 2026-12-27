@@ -1128,6 +1128,17 @@ class TestConversion(BaseTest):
             </table></body></html>''')
         self.assertEqual(self.merged_rows(root), [['a', 'b'], ['^', 'c'], ['d', 'e']])
 
+    def test_empty_anchor_in_preformatted_text(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <p style="white-space: pre">one <a id="pre"></a>two</p>
+            <p style="white-space: pre-line">three <a id="preline"></a>four</p>
+            <p><a href="#pre">a</a> <a href="#preline">b</a></p>
+            </body></html>''')
+        anchors = self.xpath('//w:hyperlink/@w:anchor', root)
+        self.assertEqual(len(anchors), 2)
+        self.assertLessEqual(set(anchors), set(self.xpath('//w:bookmarkStart/@w:name', root)))
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader

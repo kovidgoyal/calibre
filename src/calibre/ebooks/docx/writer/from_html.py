@@ -300,6 +300,8 @@ class Block:
                 run.add_text(line, preserve_whitespace, bookmark=bookmark, link=link)
                 bookmark = None
                 run.add_break()
+            if bookmark is not None:  # there was no text, as for an empty anchor
+                run.add_text('', False, bookmark=bookmark, link=link)
         else:
             run.add_text(text, preserve_whitespace, bookmark=bookmark, link=link)
 
