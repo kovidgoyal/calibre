@@ -18,7 +18,7 @@ from calibre.utils.date import EPOCH, utcnow
 
 from .pool import Pool
 from .schema_upgrade import SchemaUpgrade
-from .snippets import snippets_from_highlighted_text
+from .snippets import MATCH_END, MATCH_START, snippets_from_highlighted_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator
@@ -192,11 +192,12 @@ class FTS:
                 if snippet_size is not None:
                     snippet_size = max(1, min(snippet_size, 64))
                     text = f'''snippet("{fts_table}", 0, ?, ?, '…', {snippet_size})'''
-                    data.extend((highlight_start, highlight_end))
                     if max_snippets > 1:
                         # The other snippets are cut from the highlighted full text
                         snippet_args = highlight_start, highlight_end, snippet_size, max_snippets
                         text += f''', highlight("{fts_table}", 0, ?, ?)'''
+                        data.extend((MATCH_START, MATCH_END, MATCH_START, MATCH_END))
+                    else:
                         data.extend((highlight_start, highlight_end))
                 else:
                     text = f'''highlight("{fts_table}", 0, ?, ?)'''
@@ -232,7 +233,11 @@ class FTS:
                     'text': record[3] if return_text else '',
                 }
                 if snippet_args is not None:
-                    result['snippets'] = snippets_from_highlighted_text(record[4], record[3], *snippet_args)
+                    start, end, size, limit = snippet_args
+                    result['snippets'] = [
+                        x.replace(MATCH_START, start).replace(MATCH_END, end) for x in snippets_from_highlighted_text(record[4], record[3], size, limit)
+                    ]
+                    result['text'] = result['snippets'][0]
                 if process_each_result is not None:
                     result = process_each_result(result)
                 ret = yield result

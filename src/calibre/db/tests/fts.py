@@ -149,19 +149,20 @@ class FTSTest(BaseTest):
     # }}}
 
     def test_fts_snippets(self) -> None:  # {{{
-        from calibre.db.fts.snippets import parse_highlighted_text, snippets_from_highlighted_text
+        from calibre.db.fts.snippets import MATCH_END, MATCH_START, parse_highlighted_text, snippets_from_highlighted_text
 
-        self.ae(parse_highlighted_text('a >b< c >d e<', '>', '<'), ('a b c d e', [(2, 3), (6, 9)]))
-        self.ae(parse_highlighted_text('a >b c', '>', '<'), ('a >b c', []))
+        self.ae(parse_highlighted_text(f'a {MATCH_START}b{MATCH_END} c {MATCH_START}d e{MATCH_END}'), ('a b c d e', [(2, 3), (6, 9)]))
+        self.ae(parse_highlighted_text(f'a {MATCH_START}b c'), (f'a {MATCH_START}b c', []))
 
         def s(text: str, query: str, snippet_size: int = 4, max_snippets: int = 3) -> list[str]:
             conn = TestConn()
             conn.insert_text(text)
             ((best, highlighted),) = conn.execute(
-                f"SELECT snippet(fts_table, 0, '>', '<', '…', {snippet_size}), highlight(fts_table, 0, '>', '<') FROM fts_table WHERE fts_table MATCH ?",
-                (unicode_normalize(query),),
+                f"SELECT snippet(fts_table, 0, ?, ?, '…', {snippet_size}), highlight(fts_table, 0, ?, ?) FROM fts_table WHERE fts_table MATCH ?",
+                (MATCH_START, MATCH_END, MATCH_START, MATCH_END, unicode_normalize(query)),
             )
-            return snippets_from_highlighted_text(highlighted, best, '>', '<', snippet_size, max_snippets)
+            ans = snippets_from_highlighted_text(highlighted, best, snippet_size, max_snippets)
+            return [x.replace(MATCH_START, '>').replace(MATCH_END, '<') for x in ans]
 
         filler = ' '.join(f'w{i}' for i in range(20))
         text = f'alpha one two. {filler} beta alpha three four. {filler} alpha five six. {filler} last alpha'

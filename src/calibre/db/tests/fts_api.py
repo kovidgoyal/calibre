@@ -205,6 +205,16 @@ class FTSAPITest(BaseTest):
             [x['snippets'] for x in cache.fts_search('text OR search', highlight_start='[', highlight_end=']', snippet_size=3, max_snippets=3) if x['id'] == 2],
             [['…long [text] that…', '…testing of [search]']],
         )
+        # Markers can be empty, which once caused an infinite loop, or occur in the text of the book
+        for marker in ('', 'e'):
+            self.ae(
+                [
+                    x['snippets']
+                    for x in cache.fts_search('text OR search', highlight_start=marker, highlight_end=marker, snippet_size=3, max_snippets=3)
+                    if x['id'] == 2
+                ],
+                [[f'…long {marker}text{marker} that…', f'…testing of {marker}search{marker}']],
+            )
         self.assertNotIn('snippets', cache.fts_search('help', highlight_start='[', highlight_end=']', snippet_size=3)[0])
         self.ae({x['text'] for x in cache.fts_search('also', return_text=False)}, {''})
         fts = cache.reindex_fts()

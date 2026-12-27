@@ -10,6 +10,10 @@
 from typing import NamedTuple
 
 ELLIPSIS = '…'
+# Matches are marked with these noncharacters, and the markers the caller asked
+# for substituted afterwards, as those can be empty or occur in the book's text
+MATCH_START = '\ufdd0'
+MATCH_END = '\ufdd1'
 
 
 class Span(NamedTuple):
@@ -17,21 +21,21 @@ class Span(NamedTuple):
     end: int
 
 
-def parse_highlighted_text(text: str, highlight_start: str, highlight_end: str) -> tuple[str, list[Span]]:
-    "Return the text without highlight markers and the spans of the highlighted matches in it"
+def parse_highlighted_text(text: str) -> tuple[str, list[Span]]:
+    "Return the text without match markers and the spans of the marked matches in it"
     parts: list[str] = []
     matches: list[Span] = []
     pos = length = 0
-    while (s := text.find(highlight_start, pos)) > -1:
-        if (e := text.find(highlight_end, s + len(highlight_start))) < 0:
+    while (s := text.find(MATCH_START, pos)) > -1:
+        if (e := text.find(MATCH_END, s + len(MATCH_START))) < 0:
             break
-        before, match = text[pos:s], text[s + len(highlight_start) : e]
+        before, match = text[pos:s], text[s + len(MATCH_START) : e]
         parts.append(before)
         parts.append(match)
         length += len(before)
         matches.append(Span(length, length + len(match)))
         length += len(match)
-        pos = e + len(highlight_end)
+        pos = e + len(MATCH_END)
     parts.append(text[pos:])
     return ''.join(parts), matches
 
@@ -66,12 +70,10 @@ def tokens_in(text: str, start: int, end: int, start_is_boundary: bool, end_is_b
     return ans
 
 
-def snippet_around(
-    text: str, matches: list[Span], match: Span, taken: list[Span], snippet_size: int, highlight_start: str, highlight_end: str
-) -> tuple[str, Span]:
+def snippet_around(text: str, matches: list[Span], match: Span, taken: list[Span], snippet_size: int) -> tuple[str, Span]:
     """
     Return a snippet of up to snippet_size tokens centered on match, with all
-    matches in it highlighted, and its span. The snippet does not overlap the
+    matches in it marked, and its span. The snippet does not overlap the
     spans in taken, which are those of the other snippets.
     """
     lo = max((t.end for t in taken if t.end <= match.start), default=0)
@@ -98,7 +100,7 @@ def snippet_around(
     for m in matches:
         s, e = max(m.start, span.start), min(m.end, span.end)
         if s < e:
-            parts.extend((text[pos:s], highlight_start, text[s:e], highlight_end))
+            parts.extend((text[pos:s], MATCH_START, text[s:e], MATCH_END))
             pos = e
     parts.append(text[pos : span.end])
     if text[span.end :].strip():
@@ -106,19 +108,19 @@ def snippet_around(
     return ''.join(parts), span
 
 
-def snippets_from_highlighted_text(
-    highlighted_text: str, best_snippet: str, highlight_start: str, highlight_end: str, snippet_size: int, max_snippets: int
-) -> list[str]:
+def snippets_from_highlighted_text(highlighted_text: str, best_snippet: str, snippet_size: int, max_snippets: int) -> list[str]:
     """
     Return up to max_snippets snippets from highlighted_text: best_snippet,
     as SQLite's snippet() function chose it, followed by snippets around the
     earliest matches it does not contain, in the order they occur in the text.
+    Matches are marked with MATCH_START and MATCH_END, both in the arguments
+    and in the returned snippets.
     """
     ans = [best_snippet]
     if max_snippets < 2:
         return ans
-    text, matches = parse_highlighted_text(highlighted_text, highlight_start, highlight_end)
-    core = best_snippet.removeprefix(ELLIPSIS).removesuffix(ELLIPSIS).replace(highlight_start, '').replace(highlight_end, '')
+    text, matches = parse_highlighted_text(highlighted_text)
+    core = best_snippet.removeprefix(ELLIPSIS).removesuffix(ELLIPSIS).replace(MATCH_START, '').replace(MATCH_END, '')
     taken: list[Span] = []
     if core and (pos := text.find(core)) > -1:
         taken.append(Span(pos, pos + len(core)))
@@ -127,7 +129,7 @@ def snippets_from_highlighted_text(
             break
         if any(t.start < match.end and match.start < t.end for t in taken):
             continue
-        snippet, span = snippet_around(text, matches, match, taken, snippet_size, highlight_start, highlight_end)
+        snippet, span = snippet_around(text, matches, match, taken, snippet_size)
         taken.append(span)
         # The same passage can occur more than once in a book
         if snippet and snippet not in ans:
