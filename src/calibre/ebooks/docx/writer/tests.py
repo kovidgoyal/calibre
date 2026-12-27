@@ -1110,6 +1110,24 @@ class TestConversion(BaseTest):
             style = self.xpath(f'//w:style[@w:styleId="{style_id}"]', self.styles)[0]
             self.assertEqual(self.xpath('.//w:pBdr/*[@w:val!="none"]|.//w:ind[@w:left!="0"]', style), [])
 
+    def merged_rows(self, root: etree._Element) -> list[list[str]]:
+        # The text of every cell, cells merged with the one above are shown as ^
+        def cell(tc: etree._Element) -> str:
+            if self.xpath('./w:tcPr/w:vMerge[@w:val="continue"]', tc):
+                return '^'
+            return ''.join(self.xpath('.//w:t/text()', tc))
+
+        return [[cell(tc) for tc in self.xpath('./w:tc', tr)] for tr in self.xpath('//w:tbl/w:tr', root)]
+
+    def test_row_span(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><table>
+            <tr><td rowspan="2">a</td><td>b</td></tr>
+            <tr><td>c</td></tr>
+            <tr><td>d</td><td>e</td></tr>
+            </table></body></html>''')
+        self.assertEqual(self.merged_rows(root), [['a', 'b'], ['^', 'c'], ['d', 'e']])
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
