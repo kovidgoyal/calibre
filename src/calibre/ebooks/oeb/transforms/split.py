@@ -39,6 +39,8 @@ if TYPE_CHECKING:
 XPath = functools.partial(_XPath, namespaces=NAMESPACES)
 
 SPLIT_POINT_ATTR = 'csp'
+SPLIT_TABLE_ATTR = 'csptable'
+MAX_REPEATED_TABLE_HEADER_SIZE = 3 * 1024
 
 
 def tostring(root: _Element) -> bytes:
@@ -93,6 +95,27 @@ def places_to_avoid_splitting(root: _Element) -> Iterator[frozenset[_Element]]:
     if spanned:
         yield spanned
     yield frozenset()
+
+
+def repeat_table_header(table: _Element, continuation: _Element) -> None:
+    "Copy the column definitions and header of table into continuation, the part of it after a split point"
+    header = [
+        child
+        for child in table.iterchildren(XHTML('colgroup'), XHTML('col'), XHTML('thead'))
+        # Those containing the split point are still present
+        if continuation.find(child.tag) is None
+    ]
+    # A large header would make the parts too large
+    if sum(len(tostring(x)) for x in header) > MAX_REPEATED_TABLE_HEADER_SIZE:
+        return
+    pos = 1 if len(continuation) and continuation[0].tag == XHTML('caption') else 0
+    for i, child in enumerate(header):
+        clone = copy.deepcopy(child)
+        for elem in clone.iter(etree.Element):
+            elem.attrib.pop('id', None)
+            elem.attrib.pop('name', None)
+            elem.set(SPLIT_POINT_ATTR, '1')  # splitting inside the copy achieves nothing
+        continuation.insert(pos + i, clone)
 
 
 class Split:
@@ -458,12 +481,28 @@ class FlowSplitter:
             raise SplitError(self.item.href, root)
         self.log.debug('\t\t\tSplit point:', split_point.tag, tree.getpath(split_point))
 
+        tables = tuple(split_point.iterancestors(XHTML('table')))
+        for i, table in enumerate(tables):
+            table.set(SPLIT_TABLE_ATTR, str(i))
         trees = self.do_split(tree, split_point, before)
+        continuations = []
+        for i, table in enumerate(tables):
+            del table.attrib[SPLIT_TABLE_ATTR]
+            for t in trees:
+                for elem in t.getroot().xpath(f'//*[@{SPLIT_TABLE_ATTR}="{i}"]'):
+                    del elem.attrib[SPLIT_TABLE_ATTR]
+                    if t is trees[1]:
+                        continuations.append((table, elem))
         sizes = [len(tostring(t.getroot())) for t in trees]
         if min(sizes) < 5 * 1024:
             self.log.debug('\t\t\tSplit tree too small')
             self.split_to_size(tree)
             return
+
+        # Done after the size check above, so that the copies do not count towards it
+        for table, continuation in continuations:
+            repeat_table_header(table, continuation)
+        sizes[1] = len(tostring(trees[1].getroot()))
 
         for t, size in zip(trees, sizes):
             r = t.getroot()

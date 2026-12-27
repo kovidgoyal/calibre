@@ -529,6 +529,20 @@ class ContainerTests(BaseTest):
         rows = ''.join(f'<tr><td>row {i} of a table with one long span</td></tr>' for i in range(600))
         self.assertGreater(len(self.split_body_to_size(f'<table><tr><td rowspan="0">g</td></tr>{rows}</table>', 12 * 1024)), 1)
 
+    def test_split_large_tables_repeats_headers(self) -> None:
+        "Every part of a split table must have its column definitions and header"
+        rows = ''.join(f'<tr><td>row {i} of the table</td></tr>' for i in range(1000))
+        parts = self.split_body_to_size(
+            f'<table><caption>c</caption><colgroup><col/></colgroup><thead><tr id="h"><th>head</th></tr></thead><tbody>{rows}</tbody></table>', 12 * 1024
+        )
+        self.assertGreater(len(parts), 2)
+        for i, part in enumerate(parts):
+            table = etree.fromstring(part).xpath('//*[local-name()="table"]')[0]
+            tags = [x.tag.rpartition('}')[2] for x in table]
+            self.assertEqual((['caption'] if i == 0 else []) + ['colgroup', 'thead', 'tbody'], tags)
+        self.assertEqual(1, ''.join(parts).count('id="h"'))
+        self.assertNotIn('csptable', ''.join(parts))
+
     def test_split_large_tables_and_lists(self) -> None:
         "Large tables and definition lists must be split between their rows and items"
         from calibre.ebooks.oeb.transforms.split import SPLIT_POINT_ATTR, FlowSplitter
