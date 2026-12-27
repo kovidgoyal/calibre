@@ -204,17 +204,22 @@ def as_int(val: str | None, default: int) -> int:
         return default
 
 
+def is_numbered(style: Style) -> bool:
+    # Only list items that are output are counted
+    return style['display'] == 'list-item' and style['visibility'] != 'hidden'
+
+
 class OpenList:
     # A <ol> or <ul> element that is being converted
 
-    def __init__(self, elem: _Element) -> None:
+    def __init__(self, elem: _Element, stylizer: Stylizer) -> None:
         self.step = 1
         self.number = 1
         assert isinstance(elem.tag, str)  # only elements are converted
         if barename(elem.tag) == 'ol':
             if elem.get('reversed') is not None:
                 self.step = -1
-                self.number = sum(1 for _ in elem.iterchildren('{*}li'))
+                self.number = sum(1 for li in elem.iterchildren('{*}li') if is_numbered(stylizer.style(li)))
             self.number = as_int(elem.get('start'), self.number)
         # The RTF list used for the previous item and the number that the next
         # item in it will have
@@ -304,10 +309,12 @@ class RTFMLizer:
 
     def start_list_item(self, item: _Element, style: Style, tag_stack: list[str]) -> str:
         ans = self.end_marker_paragraph()
+        if style['display'] != 'list-item':
+            return ans + self.paragraph_format(tag_stack)
         current = self.open_lists[-1]
         number = current.number_item(item)
         name = str(style['list-style-type']).lower()
-        if name == 'none' or style['display'] != 'list-item':
+        if name == 'none':
             return ans + self.paragraph_format(tag_stack)
         if name in BULLETS:
             definition = ListDefinition(BULLET_FORMAT, bullet=BULLETS[name])
@@ -630,7 +637,7 @@ class RTFMLizer:
                 self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
         is_list = tag in LIST_TAGS
         if is_list:
-            self.open_lists.append(OpenList(elem))
+            self.open_lists.append(OpenList(elem, stylizer))
         is_list_item = tag == 'li' and bool(self.open_lists)
         if is_list_item:
             text += self.start_list_item(elem, style, tag_stack)
@@ -950,6 +957,9 @@ def find_tests() -> unittest.TestSuite:
                 items('<ol><li>a</li><li style="display: none">b</li><li style="list-style-type: none">c</li><li>d</li></ol>'), ['01. a', 'c', '03. d']
             )
             self.assertEqual(items('<ol start="-2"><li>a</li></ol><ol type="a" start="1000000000000"><li>b</li></ol>'), ['00. a', f'0{"v" * 1154}. b'])
+            self.assertEqual(
+                items('<ol reversed><li>a</li><li style="display: none">b</li><li style="display: block">c</li><li>d</li></ol>'), ['02. a', 'c', '01. d']
+            )
             # tables
             self.assertEqual(items('<table><tr><td><ul><li>a</li><li>b</li></ul></td><td>c</td></tr></table><p>d</p>'), ['0* a', '0* b', 'c', 'd'])
             self.assertEqual(items('<ol><li>a<table><tr><td>b</td></tr></table>c</li><li>d</li></ol>'), ['01. a', 'b', 'c', '02. d'])
