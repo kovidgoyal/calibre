@@ -1025,7 +1025,7 @@ class TestDocProps(unittest.TestCase):
             self.assertTrue(plumber.opts.docx_no_cover)
 
 
-class TestEmptyDocument(BaseTest):
+class TestConversion(BaseTest):
     def convert(self, source: str) -> etree._Element:
         from calibre.ebooks.conversion.plumber import Plumber
 
@@ -1033,10 +1033,12 @@ class TestEmptyDocument(BaseTest):
             base = Path(tdir)
             src, docx = base / 'input.xhtml', base / 'output.docx'
             src.write_text(source, encoding='utf-8')
+            (base / 'image.png').write_bytes(I('blank.png', data=True, allow_user_override=False))
             plumber = Plumber(str(src), str(docx), DevNull())
             plumber.merge_ui_recommendations([('docx_no_toc', True, 3), ('docx_no_cover', True, 3)])
             plumber.run()
             with ZipFile(docx) as zf:
+                self.styles = etree.fromstring(zf.read('word/styles.xml'))
                 return etree.fromstring(zf.read('word/document.xml'))
 
     def test_document_without_blocks(self) -> None:
@@ -1046,9 +1048,157 @@ class TestEmptyDocument(BaseTest):
         self.assertEqual(self.xpath('./w:body/w:p', root), [])
         self.assertEqual(len(self.xpath('./w:body/w:sectPr', root)), 1)
 
+    def test_content_outside_table_cells(self) -> None:
+        # Paragraphs become strings and tables become lists of rows, which are lists of cells
+        def content(parent: etree._Element) -> list[object]:
+            ans: list[object] = []
+            for x in self.xpath('./w:p|./w:tbl', parent):
+                if x.tag == self.namespace.expand('w:tbl'):
+                    ans.append([[content(tc) for tc in self.xpath('./w:tc', tr)] for tr in self.xpath('./w:tr', x)])
+                elif self.xpath('.//pic:pic', x):
+                    ans.append('image')
+                elif text := ''.join(self.xpath('.//w:t/text()', x)).strip():
+                    ans.append(text)
+            return ans
+
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <table><caption>one</caption><tr><td>a</td><td>b</td></tr></table>
+            <table><tr><td>c<table><caption><b>two</b> three</caption><tr><td>d</td></tr></table></td><td>e</td></tr></table>
+            <h1 style="display: table; margin: auto">four</h1>
+            <img style="display: table; margin: auto" src="image.png"/>
+            <div style="display: table">five
+                <div style="display: table-row">six<div style="display: table-cell">seven</div></div>eight
+                <div style="display: table-row">nine</div>
+            </div>
+            <table>
+                <!-- comments, empty tags and blank blocks must not add cells or rows -->
+                <tr><td>f</td><!-- x --> <td>g</td><span></span> </tr>
+                <a id="marker"></a>
+                <!-- x -->
+                <div></div>
+                <tr><img style="display: table-cell" src="image.png"/> <td><a href="#marker">h</a></td></tr>
+            </table>
+            <div style="display: table"><img style="display: table-cell" src="image.png"/><div style="display: table-cell">i</div></div>
+            <table style="border: 1px solid black; margin-left: 40pt">j<tr><td>k</td><td>l</td></tr>m</table>
+            <table style="white-space: pre"><tr><td>n</td></tr><!-- x -->  <tr><td>o</td></tr></table>
+            </body></html>''')
+        self.assertEqual(
+            content(self.xpath('./w:body', root)[0]),
+            [
+                'one',
+                [[['a'], ['b']]],
+                [[['c', 'two three', [[['d']]]], ['e']]],
+                'four',
+                'image',
+                'five',
+                [[['six'], ['seven']], [['eight'], []], [['nine']]],
+                [[['f'], ['g']], [['image'], ['h']]],
+                [[['image']], [['i']]],  # cells without a row element get one each
+                'j',
+                [[['k'], ['l']], [['m'], []]],
+                [[['n']], [['o']]],
+            ],
+        )
+        # The link target between the rows is not lost
+        anchor = self.xpath('//w:hyperlink/@w:anchor', root)[0]
+        self.assertIn(anchor, self.xpath('//w:bookmarkStart/@w:name', root))
+        # Loose text does not get the borders and margins of its table
+        for text in 'jm':
+            p = self.xpath(f'//w:p[descendant::w:t="{text}"]', root)[0]
+            style_id = self.xpath('string(./w:pPr/w:pStyle/@w:val)', p)
+            style = self.xpath(f'//w:style[@w:styleId="{style_id}"]', self.styles)[0]
+            self.assertEqual(self.xpath('.//w:pBdr/*[@w:val!="none"]|.//w:ind[@w:left!="0"]', style), [])
+
+    def merged_rows(self, root: etree._Element) -> list[list[str]]:
+        # The text of every cell, cells merged with the one above are shown as ^
+        # and cells merged with the one to the left as <
+        def cell(tc: etree._Element) -> str:
+            if self.xpath('./w:tcPr/w:vMerge[@w:val="continue"]', tc):
+                return '^'
+            if self.xpath('./w:tcPr/w:hMerge[@w:val="continue"]', tc):
+                return '<'
+            return ''.join(self.xpath('.//w:t/text()', tc))
+
+        return [[cell(tc) for tc in self.xpath('./w:tc', tr)] for tr in self.xpath('//w:tbl/w:tr', root)]
+
+    def test_row_span(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><table>
+            <tr><td rowspan="2">a</td><td>b</td></tr>
+            <tr><td>c</td></tr>
+            <tr><td>d</td><td>e</td></tr>
+            </table></body></html>''')
+        self.assertEqual(self.merged_rows(root), [['a', 'b'], ['^', 'c'], ['d', 'e']])
+
+    def test_row_and_column_span(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><table>
+            <tr><td>a</td><td rowspan="3" colspan="2">b</td></tr>
+            <tr><td>c</td><td>d</td></tr>
+            <tr></tr>
+            <tr><td>e</td><td colspan="2">f</td></tr>
+            </table></body></html>''')
+        self.assertEqual(self.merged_rows(root), [['a', 'b', '<'], ['c', '^', '<', 'd'], ['e', 'f', '<']])
+        # The merged cell starts in the same column in every row
+        self.assertEqual(len(self.xpath('//w:tbl/w:tr[2]/w:tc[2]/w:tcPr/w:hMerge[@w:val="restart"]', root)), 1)
+
+    def test_borders_of_vertically_merged_cells(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <table style="border: 1px solid black">
+            <tr><td rowspan="3">a</td><td>b</td><td rowspan="3" colspan="2">c</td></tr>
+            <tr><td>d</td></tr>
+            <tr><td>e</td></tr>
+            </table></body></html>''')
+
+        def borders(row: int, column: int) -> set[str]:
+            tc = self.xpath(f'//w:tbl/w:tr[{row}]/w:tc[{column}]', root)[0]
+            return {etree.QName(x).localname for x in self.xpath('./w:tcPr/w:tcBorders/*', tc)}
+
+        # The first part has the borders of the whole cell, the others the edges they touch
+        self.assertEqual([borders(row, 1) for row in (1, 2, 3)], [{'left', 'top', 'bottom'}, {'left'}, {'left', 'bottom'}])
+        self.assertEqual([borders(row, 3) for row in (1, 2, 3)], [{'right', 'top', 'bottom'}, {'right'}, {'right', 'bottom'}])
+        self.assertEqual([borders(row, 4) for row in (1, 2, 3)], [{'right'}, {'right'}, {'right', 'bottom'}])
+
+    def test_row_span_over_empty_row(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><table>
+            <tr><td>a</td><td rowspan="3">b</td></tr>
+            <tr></tr>
+            <tr><td>c</td></tr>
+            </table></body></html>''')
+        self.assertEqual(self.merged_rows(root), [['a', 'b'], ['c', '^']])
+
+    def test_empty_anchor_in_preformatted_text(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <p style="white-space: pre">one <a id="pre"></a>two</p>
+            <p style="white-space: pre-line">three <a id="preline"></a>four</p>
+            <p><a href="#pre">a</a> <a href="#preline">b</a></p>
+            </body></html>''')
+        anchors = self.xpath('//w:hyperlink/@w:anchor', root)
+        self.assertEqual(len(anchors), 2)
+        self.assertLessEqual(set(anchors), set(self.xpath('//w:bookmarkStart/@w:name', root)))
+
+    def test_line_breaks_in_preformatted_text(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <p style="white-space: pre">a<b>b</b>c <a id="x"></a>d</p>
+            <p style="white-space: pre">e\n<b>f</b>\n\n<i>g\n</i></p>
+            <p style="white-space: pre">h\n\n</p>
+            <p style="white-space: pre">i\n<br/></p>
+            <p style="white-space: pre-line">j <b>k</b>\n<i>\nl</i>\n</p>
+            </body></html>''')
+        paragraphs = [
+            ''.join(x.text or '' if x.tag == self.namespace.expand('w:t') else '\n' for x in self.xpath('.//w:t|.//w:br', p))
+            for p in self.xpath('//w:body/w:p', root)
+        ]
+        self.assertEqual(paragraphs, ['abc d', 'e\nf\n\ng', 'h\n', 'i\n', 'j k\n\nl'])
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
     return unittest.TestSuite(
-        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestEmptyDocument)
+        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestConversion)
     )
