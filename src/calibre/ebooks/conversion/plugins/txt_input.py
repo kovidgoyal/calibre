@@ -70,6 +70,16 @@ def big5_extensions_error_handler(exc: UnicodeError) -> tuple[str, int]:
 def detect_txt_encoding(raw: bytes) -> str:
     from calibre.ebooks.chardet import detect
 
+    if not raw.isascii():
+        # uchardet often detects UTF-8 text with only a few non-ASCII
+        # characters as a single byte encoding, but text in other encodings
+        # is very unlikely to be valid UTF-8
+        try:
+            raw.decode('utf-8')
+        except UnicodeDecodeError:
+            pass
+        else:
+            return 'utf-8'
     enc = detect(raw[:4096])['encoding']
     if enc and enc.lower().replace('_', '-').strip() in (
         'gb2312',
@@ -509,6 +519,21 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(decode_txt(raw, enc.rpartition('-')[0]), 'Hello world.')
             self.assertEqual(decode_txt(text.encode('utf-8'), 'utf-8'), 'Hello world.')
             self.assertEqual(decode_txt(text.encode('utf-8'), 'cp1252'), 'Hello world.')
+
+        def test_detect_txt_encoding(self) -> None:
+            def t(text: str, enc: str = 'utf-8') -> None:
+                raw = text.encode(enc)
+                self.assertEqual(decode_txt(raw, detect_txt_encoding(raw), autodetected=True), text, enc)
+
+            # UTF-8 with only a few non-ASCII characters
+            text = 'The quick brown fox jumps over the lazy dog. ' * 40
+            for extra in ('it’s', 'café', '—', '🔥', '中文'):
+                t(f'{text}{extra}{text}')
+            t(text)
+            text = '話說天下大勢，分久必合，合久必分。' * 20
+            for enc in ('utf-8', 'big5', 'utf-16'):
+                t(text, enc)
+            t('Ça a été très agréable. ' * 20, 'cp1252')
 
         def test_detected_big5_extensions(self) -> None:
             # 裏 and € are CP950 extensions, ‧ and ～ are valid Big5 bytes that keep
