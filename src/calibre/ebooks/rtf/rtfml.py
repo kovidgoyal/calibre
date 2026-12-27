@@ -277,11 +277,26 @@ class RTFMLizer:
         self.pending_bookmarks.clear()
         return ans
 
+    def add_table_bookmarks(self, table: _Element, rows: list[list[TableCell]]) -> None:
+        # Elements of a table that are not passed to dump_text(), such as hidden
+        # rows, are bookmarked at the start of the table
+        dumped = {cell.elem for row in rows for cell in row if cell.elem is not None}
+        dumped.update(table.iterchildren('{*}caption'))
+        # The rows and row groups of the cells are bookmarked at their first cell
+        containers = {x for elem in dumped for x in elem.iterancestors() if x is not table}
+        stack = [table]
+        while stack:
+            elem = stack.pop()
+            if elem not in dumped:
+                if elem not in containers:
+                    self.add_bookmarks(elem)
+                stack.extend(reversed(tuple(elem.iterchildren(etree.Element))))
+
     def dump_body(self, body: _Element, stylizer: Stylizer) -> str:
         href = self.currently_dumping_item.href
         self.add_bookmark(href, '')
         text = self.dump_text(body, stylizer)
-        # The targets that have no content after them or are not output
+        # The targets that have no content after them
         for item_href, anchor in self.link_targets:
             if item_href == href:
                 self.add_bookmark(href, anchor)
@@ -434,6 +449,7 @@ class RTFMLizer:
         if tag_stack is None:
             tag_stack = []
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
+            self.add_bookmarks(*elem.iter(etree.Element))
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
                 return self.dump_string(elem.tail)
@@ -443,6 +459,8 @@ class RTFMLizer:
         style = stylizer.style(elem)
 
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
+            # Links to hidden content go to the content that follows it
+            self.add_bookmarks(*elem.iter(etree.Element))
             if hasattr(elem, 'tail') and elem.tail:
                 return self.dump_string(elem.tail)
             return ''
@@ -577,7 +595,7 @@ class RTFMLizer:
             return ''
 
         text = self.end_paragraph_before_table()
-        self.add_bookmarks(table)
+        self.add_table_bookmarks(table, rows)
         for caption in table.iterchildren('{*}caption'):
             tags = [x for x in self.table_decorations(table, table, stylizer) if x not in tag_stack]
             content = self.dump_text(caption, stylizer, [*tag_stack, *tags]) + self.end_paragraph_before_table()
@@ -830,6 +848,16 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn(r'[0]\cell', body('<table><tr><td id="a"></td><td><a href="#a">b</a></td></tr></table>'))
             self.assertIn('y [4]{\\field', text)
             self.assertIn('[5]', text)
+            # hidden and SVG anchors go to the content that follows them
+            for anchor in (
+                '<span id="t" style="display: none"></span>',
+                '<div style="visibility: hidden"><span id="t">h</span></div>',
+                '<svg xmlns="http://www.w3.org/2000/svg" id="t"/>',
+            ):
+                self.assertIn('[0]B', body(f'<p><a href="#t">a</a></p>{anchor}<p>B</p><p>C</p>'))
+            # and those in parts of tables that are not output to the table
+            for anchor in ('<col id="t"/>', '<tr id="t"></tr>', '<tr style="display: none"><td id="t">h</td></tr>'):
+                self.assertRegex(body(f'<p><a href="#t">a</a></p><table>{anchor}<tr><td>B</td></tr></table><p>C</p>'), r'\[0\]B')
             # missing anchors
             self.assertRegex(body('<p>a <a href="#missing">b</a></p>'), r'\[0\]a ')
 
