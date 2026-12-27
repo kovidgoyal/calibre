@@ -6,6 +6,7 @@ Transform OEB content into RTF markup
 
 import os
 import re
+from array import array
 from binascii import hexlify
 from bisect import bisect_left
 from typing import TYPE_CHECKING, NamedTuple
@@ -102,7 +103,9 @@ LIST_FORMATS = {
     'lower-latin': (4, 'lowerLetter'),
     'decimal-leading-zero': (22, 'decimalZero'),
 }
-BULLETS = {'disc': '\u2022', 'circle': '\u25e6', 'square': '\u25aa'}
+BULLETS = {'disc': '\u2022', 'circle': '\u25e6', 'square': '\u25aa', 'disclosure-open': '\u25be', 'disclosure-closed': '\u25b8'}
+# Longer custom markers are truncated
+MAX_BULLET_LENGTH = 16
 BULLET_FORMAT = 23
 MAX_LIST_LEVELS = 9
 # Word displays numbers larger than about 31000 as zero
@@ -189,7 +192,12 @@ class ListDefinition(NamedTuple):
         levels = ''
         for level in range(MAX_LIST_LEVELS):
             if self.number_format == BULLET_FORMAT:
-                text = f"{{\\leveltext\\'01{txt2rtf(self.bullet)};}}{{\\levelnumbers;}}"
+                # Word does not skip the fallback characters of \u here and
+                # misreads escaped braces, so all characters are written as \u
+                # with no fallback. The length is in UTF-16 code units.
+                units = array('h', self.bullet.encode('utf-16-le'))
+                chars = ''.join(f'\\u{x} ' for x in units)
+                text = f"{{\\leveltext\\'{len(units):02x}\\uc0{chars};}}{{\\levelnumbers;}}"
             else:
                 text = f"{{\\leveltext\\'02\\'0{level}.;}}{{\\levelnumbers\\'01;}}"
             levels += (
@@ -197,6 +205,17 @@ class ListDefinition(NamedTuple):
                 f'\\levelspace0\\levelindent0{text}{list_indent(level + 1, True)}}}\n'
             )
         return f'{{\\list\\listtemplateid{num}\\listhybrid\n{levels}{{\\listname ;}}\\listid{num}}}\n'
+
+
+def css_string(value: str) -> str:
+    # The text of a quoted CSS string
+    def unescape(m: re.Match) -> str:
+        if not m[1]:
+            return m[2]
+        code = int(m[1], 16)
+        return chr(code) if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF else '\ufffd'
+
+    return re.sub(r'\\(?:([0-9a-fA-F]{1,6})\s?|(.))', unescape, value[1:-1])
 
 
 def as_int(val: str | None, default: int) -> int:
@@ -375,11 +394,17 @@ class RTFMLizer:
             return ans + self.paragraph_format(tag_stack)
         current = self.open_lists[-1]
         number = current.number_item(item)
-        name = str(style['list-style-type']).lower()
-        if name == 'none':
+        name = str(style['list-style-type'])
+        bullet = BULLETS.get(name.lower(), '')
+        if name.startswith(('"', "'")):
+            # A custom marker, the trailing space is replaced by the tab
+            bullet = css_string(name).strip()[:MAX_BULLET_LENGTH]
+            name = 'none'
+        name = name.lower()
+        if not bullet and name == 'none':
             return ans + self.paragraph_format(tag_stack)
-        if name in BULLETS:
-            marker = BULLETS[name]
+        if bullet:
+            marker = bullet
             ls = self.bullet_list(current, ListDefinition(BULLET_FORMAT, bullet=marker))
         else:
             number_format, word_name = LIST_FORMATS.get(name, LIST_FORMATS['decimal'])
@@ -1039,6 +1064,13 @@ def find_tests() -> unittest.TestSuite:
                 rtf = convert(f'<html><body>{"<ol><li>a</li></ol>" * 3}<ul><li>b</li></ul></body></html>')
             self.assertEqual(rtf.count(r'\listoverride\listid'), 2)
             self.assertEqual(paragraphs(rtf), ['a', 'a', '1.a', '?b'])
+            # custom markers
+            rtf = convert(
+                "<html><body><ul style='list-style-type: \"-; \"'><li>a</li></ul><ul style='list-style-type: \"\\2013\"'><li>b</li></ul>"
+                "<ul style='list-style-type: \"\"'><li>c</li></ul></body></html>"
+            )
+            self.assertEqual(re.findall(r'\{\\listtext (.+?)\\tab \}', rtf), ['-;', '\\u8211?'])
+            self.assertIn("\\leveltext\\'02\\uc0\\u45 \\u59 ;", rtf)
             # tables
             self.assertEqual(items('<table><tr><td><ul><li>a</li><li>b</li></ul></td><td>c</td></tr></table><p>d</p>'), ['0* a', '0* b', 'c', 'd'])
             self.assertEqual(items('<ol><li>a<table><tr><td>b</td></tr></table>c</li><li>d</li></ol>'), ['01. a', 'b', 'c', '02. d'])
