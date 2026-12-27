@@ -508,10 +508,11 @@ class HeuristicProcessor:
         letters = r'a-zა-ჰäëïöüàèìòùáćéíĺóŕńśúýźâêîôûçąężłıãõñæøþðßěľščťžňďřůёђєіїјљњћўџѣа-я' + greek + hebrew + arabic
         # (?<!\&\w{4});) is a semicolon not part of an entity
         lookahead = '(?<=.{' + str(length) + r'}([' + letters + r',:)\\IAß]|(?<!\&\w{4});))'
-        # Chinese and Japanese ideographs, kana, commas, colon and semicolon. These languages
+        # Chinese and Japanese ideographs, kana (including decomposed voicing marks), commas,
+        # colon, semicolon and closing parenthesis. These languages
         # are written without spaces, so their lines are joined without one.
-        cjk = r'\u3005-\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f'
-        cjk += r'\u3001\uff0c\uff1a\uff1b'
+        cjk = r'\u3005-\u3007\u3041-\u3096\u3099\u309a\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66-\uff9f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f'
+        cjk += r'\u3001\uff09\uff0c\uff1a\uff1b'
         cjk_lookahead = '(?<=.{' + str(length) + '}[' + cjk + '])'
 
         def visible_line(text: str) -> str:
@@ -543,7 +544,7 @@ class HeuristicProcessor:
             unwrap_regex = lookahead + txt_line_wrap
             # Also remove the indent of the next line, there is no space for it to collapse into.
             # A line indented with ideographic spaces starts a new paragraph.
-            cjk_unwrap_regex = cjk_lookahead + txt_line_wrap + r'[ \t]*(?![ \t\n\u3000])'
+            cjk_unwrap_regex = cjk_lookahead + txt_line_wrap.replace('\u0009', '\u0009|\u3000') + r'[ \t]*(?![ \t\n\u3000])'
             em_en_unwrap_regex = em_en_lookahead + txt_line_wrap
             shy_unwrap_regex = soft_hyphen + txt_line_wrap
         else:

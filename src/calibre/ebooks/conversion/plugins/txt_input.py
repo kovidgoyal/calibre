@@ -480,6 +480,9 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), line + line)
                 self.assertEqual(unwrap(5, f'  {line}\n    {line}', 'txt'), f'  {line}{line}')
                 self.assertEqual(unwrap(5, f'<p>{line}</p>\n<p><i>{line}</i></p>', 'html'), f'<p>{line}<i>{line}</i></p>')
+            for line in ('海上風平浪靜（其一）', '本を読んだのて\u3099', 'ﾊﾝｶｸﾉﾓｼﾞﾃﾞｽ', 'アイヌ語のㇷ'):
+                self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), line + line)
+                self.assertEqual(unwrap(5, f'{line}\u3000\n{line}', 'txt'), line + line)
             # Lines much shorter than the longest ones are not hard wrapped
             heading, long_line = '第一章重新回到那個夏天', '海上風平浪靜' * 5
             for fmt, template in (('txt', '{}\n{}'), ('html', '<p><span class="a long class name">{}</span></p>\n<p>{}</p>')):
