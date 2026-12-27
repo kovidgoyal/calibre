@@ -511,7 +511,8 @@ class HeuristicProcessor:
         # Chinese and Japanese ideographs, kana (including decomposed voicing marks), commas,
         # colon, semicolon and closing parenthesis. These languages
         # are written without spaces, so their lines are joined without one.
-        cjk = r'\u3005-\u3007\u3041-\u3096\u3099\u309a\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66-\uff9f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f'
+        cjk = r'\u3005-\u3007\u3041-\u3096\u3099\u309a\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66-\uff9f'
+        cjk += r'\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f'
         cjk += r'\u3001\uff09\uff0c\uff1a\uff1b'
         cjk_lookahead = '(?<=.{' + str(length) + '}[' + cjk + '])'
 
