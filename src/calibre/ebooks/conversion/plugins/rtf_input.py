@@ -596,6 +596,13 @@ def find_tests() -> unittest.TestSuite:
             ):
                 self.assertTrue(self.body_of(before + ' b').xpath(xpath), before)
 
+        def test_internal_hyperlinks(self) -> None:
+            # with and without a space after the anchor, quoted or not
+            for instruction in ('"a_1"', '"a_1" ', 'a_1', 'a_1 ', '"a_1" \\\\o "tip" \\\\t "_blank"'):
+                body = self.body_of('{\\field{\\*\\fldinst {HYPERLINK \\\\l ' + instruction + '}}{\\fldrslt go}}')
+                field = body.xpath('.//*[local-name()="field"][@type="hyperlink"]')[0]
+                self.assertEqual((field.get('link'), field.get('argument')), ('a_1', None), instruction)
+
         def test_section_before_the_body(self) -> None:
             for before in ('{{\\b }\\sectd a}', '{\\b }\\sect\\tab a', '{\\b }\\sect{\\footnote n}a', '\\sectd a'):
                 body = self.body_of(before + ' b')

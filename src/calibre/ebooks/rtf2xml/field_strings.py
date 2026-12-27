@@ -399,16 +399,18 @@ class FieldStrings:
         Returns:
             The name of the field
         """
-        self.__link_switch = re.compile(r'\\l\s{1,}"{0,1}(.*?)"{0,1}\s')
+        # The anchor, quoted or not, can be at the end of the instruction
+        self.__link_switch = re.compile(r'\\l\s+(?:"([^"]*)"|([^\s"]+))')
         the_string = name
         match_group = re.search(self.__link_switch, line)
         if match_group:
-            link = match_group.group(1)
-            link = link.replace('"', '&quot;')
+            link = match_group.group(1) or match_group.group(2) or ''
             the_string += f'<link>{link}'
         # \l "txt" "link"
         # want "file name" so must get rid of \c "txt"
         line = re.sub(self.__link_switch, '', line)
+        # The values of the tooltip and target frame switches are not the address
+        line = re.sub(r'\\[ot]\s+"[^"]*"', '', line)
         match_group = re.search(self.__quote_exp, line)
         if match_group:
             arg = match_group.group(1)
