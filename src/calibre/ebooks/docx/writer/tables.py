@@ -236,6 +236,7 @@ class Row:
         self.orig_tag_style = tag_style
         self.cells: list[Cell | SpannedCell] = []
         self.current_cell: Cell | None = None
+        self.spans_table = False  # True for rows created to hold content that is not in any row
         self.background_color = None if tag_style is None else convert_color(tag_style.backgroundColor)
         read_css_block_borders(self, tag_style)
 
@@ -307,6 +308,10 @@ class Table:
         return bool(self.rows) or self.current_row is not None
 
     @property
+    def needs_new_cell(self) -> bool:
+        return self.current_row is None or self.current_row.current_cell is None
+
+    @property
     def first_row(self) -> Row | None:
         return self.rows[0] if self.rows else None
 
@@ -355,6 +360,13 @@ class Table:
                         else:
                             nrow.cells.insert(idx, sc)
 
+        width = max((len(row.cells) for row in self.rows), default=0)
+        for row in self.rows:
+            if row.spans_table and len(row.cells) == 1 and width > 1:
+                cell = row.cells[0]
+                cell.col_span = width
+                row.cells.extend(SpannedCell(cell, horizontal=True) for i in range(1, width))
+
     def start_new_row(self, html_tag: _Element, html_style: Style | None) -> None:
         if self.current_row is not None:
             self.current_row.end_current_cell()
@@ -370,12 +382,14 @@ class Table:
     def add_block(self, block: Block) -> None:
         if self.current_row is None:
             self.start_new_row(self.html_tag, None)
-        assert self.current_row is not None
+            assert self.current_row is not None
+            self.current_row.spans_table = True
         self.current_row.add_block(block)
 
     def add_table(self, table: Table) -> Table:
         if self.current_row is None:
             self.current_row = Row(self, self.html_tag, self.orig_tag_style)
+            self.current_row.spans_table = True
         return self.current_row.add_table(table)
 
     def serialize(self, parent: _Element) -> None:

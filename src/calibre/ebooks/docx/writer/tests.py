@@ -1038,6 +1038,7 @@ class TestConversion(BaseTest):
             plumber.merge_ui_recommendations([('docx_no_toc', True, 3), ('docx_no_cover', True, 3)])
             plumber.run()
             with ZipFile(docx) as zf:
+                self.styles = etree.fromstring(zf.read('word/styles.xml'))
                 return etree.fromstring(zf.read('word/document.xml'))
 
     def test_document_without_blocks(self) -> None:
@@ -1070,6 +1071,17 @@ class TestConversion(BaseTest):
                 <div style="display: table-row">six<div style="display: table-cell">seven</div></div>eight
                 <div style="display: table-row">nine</div>
             </div>
+            <table>
+                <!-- comments, empty tags and blank blocks must not add cells or rows -->
+                <tr><td>f</td><!-- x --> <td>g</td><span></span> </tr>
+                <a id="marker"></a>
+                <!-- x -->
+                <div></div>
+                <tr><img style="display: table-cell" src="image.png"/> <td><a href="#marker">h</a></td></tr>
+            </table>
+            <div style="display: table"><img style="display: table-cell" src="image.png"/><div style="display: table-cell">i</div></div>
+            <table style="border: 1px solid black; margin-left: 40pt">j<tr><td>k</td><td>l</td></tr>m</table>
+            <table style="white-space: pre"><tr><td>n</td></tr><!-- x -->  <tr><td>o</td></tr></table>
             </body></html>''')
         self.assertEqual(
             content(self.xpath('./w:body', root)[0]),
@@ -1080,9 +1092,23 @@ class TestConversion(BaseTest):
                 'four',
                 'image',
                 'five',
-                [[['six'], ['seven']], [['eight']], [['nine']]],
+                [[['six'], ['seven']], [['eight'], []], [['nine']]],
+                [[['f'], ['g']], [['image'], ['h']]],
+                [[['image']], [['i']]],  # cells without a row element get one each
+                'j',
+                [[['k'], ['l']], [['m'], []]],
+                [[['n']], [['o']]],
             ],
         )
+        # The link target between the rows is not lost
+        anchor = self.xpath('//w:hyperlink/@w:anchor', root)[0]
+        self.assertIn(anchor, self.xpath('//w:bookmarkStart/@w:name', root))
+        # Loose text does not get the borders and margins of its table
+        for text in 'jm':
+            p = self.xpath(f'//w:p[descendant::w:t="{text}"]', root)[0]
+            style_id = self.xpath('string(./w:pPr/w:pStyle/@w:val)', p)
+            style = self.xpath(f'//w:style[@w:styleId="{style_id}"]', self.styles)[0]
+            self.assertEqual(self.xpath('.//w:pBdr/*[@w:val!="none"]|.//w:ind[@w:left!="0"]', style), [])
 
 
 def find_tests() -> unittest.TestSuite:
