@@ -10,6 +10,7 @@
 #include <Python.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -502,7 +503,14 @@ class SnippetMaker {
     best_start() const {
         int best_score = 0, ans = 0;
         const std::vector<int> &ss = doc.sentence_starts;
+        // Only a strictly higher score replaces the best one, so a start that
+        // has already been scored is skipped. There is an instance per phrase
+        // for each match, so this matters for queries with many phrases.
+        int scored_offset = -1;
+        size_t scored_sentence = SIZE_MAX;
         for (const auto &x : instances) {
+            if (x.offset == scored_offset) continue;
+            scored_offset = x.offset;
             int adjusted, s = score(x.offset, &adjusted);
             if (s > best_score) {
                 best_score = s;
@@ -512,7 +520,8 @@ class SnippetMaker {
                 // The start of the sentence containing this match
                 size_t jj = std::upper_bound(ss.begin(), ss.end(), x.offset) - ss.begin();
                 jj = jj ? jj - 1 : 0;
-                if (ss[jj] < x.offset) {
+                if (ss[jj] < x.offset && jj != scored_sentence) {
+                    scored_sentence = jj;
                     s = score(ss[jj], NULL) + (ss[jj] == 0 ? 120 : 100);
                     if (s > best_score) {
                         best_score = s;
@@ -529,8 +538,8 @@ class SnippetMaker {
     text(int range_start, int range_end) const {
         std::string ans;
         if (range_start > 0) ans += ellipsis;
-        size_t ci = 0;
-        while (ci < coalesced.size() && coalesced[ci].start < range_start) ci++;
+        size_t ci =
+            std::lower_bound(coalesced.begin(), coalesced.end(), range_start, [](const TokenRange &x, int o) { return x.start < o; }) - coalesced.begin();
         int offset = 0;
         bool is_open = false;
         auto append = [&](int start, int end) { ans.append(doc.text + start, end - start); };
@@ -582,22 +591,21 @@ class SnippetMaker {
     snippets(int max_snippets) const {
         std::vector<std::string> ans;
         const int first = best_start();
-        std::vector<TokenRange> taken{{first, first + num_tokens - 1}};
+        // The token ranges of the snippets so far, which do not overlap, as start to end
+        std::map<int, int> taken{{first, first + num_tokens - 1}};
         ans.push_back(text(first, first + num_tokens - 1));
         const int last_token = static_cast<int>(doc.tokens.size()) - 1;
         for (const auto &c : coalesced) {
             if (static_cast<int>(ans.size()) >= max_snippets) break;
+            // Only the ranges on either side of the match need to be checked
             int lo = 0, hi = last_token;
-            bool overlaps = false;
-            for (const auto &t : taken) {
-                if (t.start <= c.end && c.start <= t.end) {
-                    overlaps = true;
-                    break;
-                }
-                if (t.end < c.start) lo = std::max(lo, t.end + 1);
-                else hi = std::min(hi, t.start - 1);
+            const auto next = taken.upper_bound(c.end);
+            if (next != taken.end()) hi = std::min(hi, next->first - 1);
+            if (next != taken.begin()) {
+                const int prev_end = std::prev(next)->second;
+                if (prev_end >= c.start) continue;
+                lo = prev_end + 1;
             }
-            if (overlaps) continue;
             // Center the snippet on the match, within the tokens no other snippet has
             int begin = c.start - std::max(0, num_tokens - (c.end - c.start + 1)) / 2;
             int end = begin + num_tokens - 1;
@@ -609,7 +617,7 @@ class SnippetMaker {
                 begin = lo;
                 end = std::min(hi, begin + num_tokens - 1);
             }
-            taken.push_back({begin, end});
+            taken.emplace(begin, end);
             std::string s = text(begin, end);
             // The same passage can occur more than once in a document
             if (std::find(ans.begin(), ans.end(), s) == ans.end()) ans.push_back(std::move(s));
@@ -685,7 +693,7 @@ calibre_snippets(const Fts5ExtensionApi *api, Fts5Context *fts, sqlite3_context 
             append_json_string(ans, s);
         }
         ans += ']';
-        sqlite3_result_text(ctx, ans.c_str(), static_cast<int>(ans.size()), SQLITE_TRANSIENT);
+        sqlite3_result_text64(ctx, ans.c_str(), ans.size(), SQLITE_TRANSIENT, SQLITE_UTF8);
     } catch (std::bad_alloc const &) { sqlite3_result_error_nomem(ctx); } catch (...) {
         sqlite3_result_error(ctx, "unknown error in calibre_snippets()", -1);
     }

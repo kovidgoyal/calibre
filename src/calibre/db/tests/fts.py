@@ -191,6 +191,9 @@ class FTSTest(BaseTest):
                 '…longer15word longer16word longer17word longer18word longer19word >alpha<',
             ],
         )
+        # Many identical passages, and a phrase repeated in the query
+        self.ae(s(' '.join(['alpha'] * 50), 'alpha', snippet_size=1), ['>alpha<…', '…>alpha<…', '…>alpha<'])
+        self.ae(s(text, 'alpha OR alpha OR alpha'), s(text, 'alpha'))
         # Characters that must be escaped in JSON survive
         self.ae(s('"quoted" \\ back\tslash\nnew alpha', 'alpha', snippet_size=8), ['"quoted" \\ back\tslash\nnew >alpha<'])
         # Snippets are cut at the same word boundaries as the index uses
