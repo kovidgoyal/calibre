@@ -487,7 +487,7 @@ class HeuristicProcessor:
         dehyphenate routine in a separate step
         """
 
-        def style_unwrap(match: re.Match[str]) -> str:
+        def style_unwrap(match: re.Match[str], sep: str = ' ') -> str:
             style_close = match.group('style_close') or ''
             style_open = match.group('style_open') or ''
             # Preserve the ids of removed tags, as they may be link targets,
@@ -498,7 +498,7 @@ class HeuristicProcessor:
                 start, end = match.span('style_open')
                 start, end = start - match.start(), end - match.start()
                 removed = removed[:start] + removed[end:]
-            return style_close + ' ' + anchors_for_ids(removed) + style_open
+            return style_close + sep + anchors_for_ids(removed) + style_open
 
         # define the pieces of the regex
         greek = r'\u0390\u03ac-\u03ce\u1f00-\u1ffc'
@@ -508,6 +508,11 @@ class HeuristicProcessor:
         letters = r'a-zა-ჰäëïöüàèìòùáćéíĺóŕńśúýźâêîôûçąężłıãõñæøþðßěľščťžňďřůёђєіїјљњћўџѣа-я' + greek + hebrew + arabic
         # (?<!\&\w{4});) is a semicolon not part of an entity
         lookahead = '(?<=.{' + str(length) + r'}([' + letters + r',:)\\IAß]|(?<!\&\w{4});))'
+        # Chinese and Japanese ideographs, kana, commas, colon and semicolon. These languages
+        # are written without spaces, so their lines are joined without one.
+        cjk = r'\u3005-\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f'
+        cjk += r'\u3001\uff0c\uff1a\uff1b'
+        cjk_lookahead = '(?<=.{' + str(length) + '}[' + cjk + '])'
         em_en_lookahead = '(?<=.{' + str(length) + '}[\u2013\u2014])'
         soft_hyphen = '\xad'
         line_ending = r'\s*(?P<style_close></(span|[iub])>)?(\s*</(p|div)>)?'
@@ -517,23 +522,29 @@ class HeuristicProcessor:
 
         if format == 'txt':
             unwrap_regex = lookahead + txt_line_wrap
+            # Also remove the indent of the next line, there is no space for it to collapse into
+            cjk_unwrap_regex = cjk_lookahead + txt_line_wrap + r'[ \t]*'
             em_en_unwrap_regex = em_en_lookahead + txt_line_wrap
             shy_unwrap_regex = soft_hyphen + txt_line_wrap
         else:
             unwrap_regex = lookahead + line_ending + blanklines + line_opening
+            cjk_unwrap_regex = cjk_lookahead + line_ending + blanklines + line_opening
             em_en_unwrap_regex = em_en_lookahead + line_ending + blanklines + line_opening
             shy_unwrap_regex = soft_hyphen + line_ending + blanklines + line_opening
 
         unwrap = re.compile(f'{unwrap_regex}', re.UNICODE)
+        cjk_unwrap = re.compile(f'{cjk_unwrap_regex}', re.UNICODE)
         em_en_unwrap = re.compile(f'{em_en_unwrap_regex}', re.UNICODE)
         shy_unwrap = re.compile(f'{shy_unwrap_regex}', re.UNICODE)
 
         if format == 'txt':
             content = unwrap.sub(' ', content)
+            content = cjk_unwrap.sub('', content)
             content = em_en_unwrap.sub('', content)
             content = shy_unwrap.sub('', content)
         else:
             content = unwrap.sub(style_unwrap, content)
+            content = cjk_unwrap.sub(lambda m: style_unwrap(m, ''), content)
             content = em_en_unwrap.sub(style_unwrap, content)
             content = shy_unwrap.sub(style_unwrap, content)
 

@@ -475,6 +475,13 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line} {line}')
             for line in ('هل كان البحر هادئا؟', 'سمندر پرسکون تھا۔', 'الفصل ٤', 'ــ المترجم ــ'):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line}\n{line}')
+            # Chinese and Japanese lines are joined without a space
+            for line in ('海上風平浪靜', '海は穏やかだった、そして', '風很大，我們沿著河岸走'):
+                self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), line + line)
+                self.assertEqual(unwrap(5, f'  {line}\n    {line}', 'txt'), f'  {line}{line}')
+                self.assertEqual(unwrap(5, f'<p>{line}</p>\n<p><i>{line}</i></p>', 'html'), f'<p>{line}<i>{line}</i></p>')
+            for line in ('海上風平浪靜。', '海は穏やかだった！', '他說：「走吧」'):
+                self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line}\n{line}')
 
         def test_txt_decode_bom(self) -> None:
             text = '\ufeffHello world.'
