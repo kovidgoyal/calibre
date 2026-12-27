@@ -3,6 +3,7 @@
 
 import os
 import pickle
+import re
 import shutil
 import subprocess
 from typing import TYPE_CHECKING
@@ -453,6 +454,34 @@ class ContainerTests(BaseTest):
         ):
             self.assertIsNone(at_once(body, points), f'Fast path wrongly used for: {body} split at: {points}')
             self.assertGreater(len(sequential(body, points)), 1)
+
+    def test_split_keeps_text(self) -> None:
+        "Every bit of text must be in exactly one of the trees after a split"
+        body = (
+            't1<p>t2</p>t3<div>t4<blockquote>t5<h2>t6</h2>t7<p>t8<b>t9</b>t10</p>t11</blockquote>t12<p>t13</p>t14</div>t15'
+            '<hr/>t16<!-- c -->t17<center><h2>t18</h2>t19</center>t20<p>t21</p>'
+        )
+        tree = etree.fromstring(f'<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>{body}</body></html>').getroottree()
+        text = re.findall(r't\d+', body)
+        for elem in tree.getroot()[1].iterdescendants(etree.Element):
+            for before in (True, False):
+                trees = do_split(elem, DevNull(), before=before)
+                found = [re.findall(r't\d+', etree.tostring(t, method='text', encoding='unicode')) for t in trees]
+                self.assertEqual(text, found[0] + found[1], f'Split {"before" if before else "after"} {tree.getpath(elem)} gave: {found}')
+
+    def test_split_large_pre(self) -> None:
+        "Splitting a large <pre> tag must keep all of its text"
+        from calibre.ebooks.oeb.transforms.split import FlowSplitter
+
+        paras = [f'{i} ' + 'x' * 100 for i in range(500)]
+        root = etree.fromstring('<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><pre/><p>end</p></body></html>')
+        root[1][0].text = '\n\n'.join(paras)
+        fs = FlowSplitter.__new__(FlowSplitter)
+        fs.log, fs.max_flow_size, fs.split_trees = DevNull(), 30 * 1024, []
+        fs.split_to_size(root.getroottree())
+        self.assertGreater(len(fs.split_trees), 1)
+        pres = [pre.text for t in fs.split_trees for pre in t.getroot().iterdescendants('{*}pre')]
+        self.assertEqual(paras + ['end'], '\n\n'.join(pres + ['end']).split('\n\n'))
 
     def test_split_on_page_breaks_duplicate_ids(self) -> None:
         "Page breaks on elements with duplicate ids must split as they always did"

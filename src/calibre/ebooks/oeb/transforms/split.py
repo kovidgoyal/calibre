@@ -375,13 +375,14 @@ class FlowSplitter:
         if max(map(len, parts)) > size:
             raise SplitError('Cannot split as file contains a <pre> tag with a very large paragraph', root)
         ans: list[str] = []
-        buf = ''
-        for part in parts:
+        buf = parts[0]
+        for part in parts[1:]:
             if len(buf) + len(part) < size:
                 buf += '\n\n' + part
             else:
                 ans.append(buf)
                 buf = part
+        ans.append(buf)
         return ans
 
     def split_to_size(self, tree: _ElementTree) -> None:
