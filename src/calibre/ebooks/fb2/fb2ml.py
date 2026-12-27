@@ -951,7 +951,7 @@ class FB2MLizer:
                 if self.is_block(item, stylizer) or self.starts_section(item, page, parents):
                     fb2_out += self.close_tags(p_tags)
                     p_tags = []
-                elif xhtml_tag(item) == 'img' or ''.join(item.itertext()).strip():
+                elif any(xhtml_tag(x) == 'img' for x in item.iter(etree.Element)) or ''.join(item.itertext()).strip():
                     p_text, new_p_tags = self.start_inline_content(parents + p_tags)
                     fb2_out += p_text
                     p_tags += new_p_tags
@@ -987,6 +987,7 @@ class FB2MLizer:
 
 def find_tests() -> unittest.TestSuite:
     import unittest
+    from base64 import standard_b64decode
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
@@ -1001,6 +1002,9 @@ def find_tests() -> unittest.TestSuite:
                 (base / name).write_text(f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head>{body}</html>', encoding='utf-8')
                 manifest.append(f'<item id="i{i}" href="{name}" media-type="application/xhtml+xml"/>')
                 spine.append(f'<itemref idref="i{i}"/>')
+            # A 1x1 image that the pages can use
+            (base / 'i.png').write_bytes(standard_b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='))
+            manifest.append('<item id="img" href="i.png" media-type="image/png"/>')
             for i, (href, title) in enumerate(toc.items()):
                 nav.append(f'<navPoint id="n{i}" playOrder="{i + 1}"><navLabel><text>{title}</text></navLabel><content src="{href}"/></navPoint>')
             (base / 'toc.ncx').write_text(
@@ -1088,6 +1092,15 @@ def find_tests() -> unittest.TestSuite:
             check('<p><span style="display:block">one</span>two</p>', 'one', 'two')
             root = convert({'a.html': '<body><table><tr><td><p>one</p>two <b>three</b></td></tr></table></body>'}, {})
             self.assertEqual(' '.join(root.xpath('string(//*[local-name()="td"])').split()), 'one two three')
+
+        def test_wrapped_images_after_blocks(self) -> None:
+            for wrapper in ('a href="http://example.com"', 'b', 'span'):
+                name = wrapper.split()[0]
+                root = convert({'a.html': f'<body><div><h2>one</h2><{wrapper}><img src="i.png"/></{name}></div></body>'}, {})
+                paragraphs = root.xpath('//*[local-name()="p"]')
+                self.assertEqual([(''.join(p.itertext()), len(p.xpath('.//*[local-name()="image"]'))) for p in paragraphs], [('one', 0), ('', 1)])
+                # no empty link is left behind in the heading
+                self.assertEqual(len(root.xpath('//*[local-name()="a"]')), int(name == 'a'))
 
         def test_inline_content_and_sections(self) -> None:
             files = {'a.html': '<body>a <b>b</b> c <span id="ch1">One</span> d <i>e</i> f<p>g</p></body>'}
