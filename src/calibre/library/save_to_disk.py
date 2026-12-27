@@ -7,13 +7,13 @@ import traceback
 from typing import TYPE_CHECKING, cast, overload
 
 from calibre import prints, sanitize_file_name, strftime
-from calibre.constants import DEBUG, iswindows, preferred_encoding
+from calibre.constants import DEBUG, ismacos, iswindows, preferred_encoding
 from calibre.db.errors import NoSuchFormat
 from calibre.db.lazy import FormatsList
 from calibre.ebooks.metadata import fmt_sidx, title_sort
 from calibre.utils.config import Config, StringConfig, tweaks
 from calibre.utils.date import as_local_time, is_date_undefined
-from calibre.utils.filenames import ascii_filename, make_long_path_useable, shorten_components_to
+from calibre.utils.filenames import ascii_filename, limit_component, make_long_path_useable, shorten_components_to
 from calibre.utils.formatter import TemplateFormatter
 from calibre.utils.formatter_functions import load_user_template_functions
 from calibre.utils.localization import _
@@ -355,7 +355,7 @@ def save_book_to_disk(book_id: int, db: LibraryDatabase, root: str, opts: SaveOp
     return do_save_book_to_disk(cache, book_id, mi, plugboards, formats, root, opts, length)
 
 
-def get_path_components(opts: SaveOptions, mi: Metadata, book_id: int, path_length: int) -> list[str]:
+def get_path_components(opts: SaveOptions, mi: Metadata, book_id: int, path_length: int, formats: Iterable[str] = (), has_cover: bool = True) -> list[str]:
     try:
         components = get_components(
             opts.template,
@@ -374,6 +374,18 @@ def get_path_components(opts: SaveOptions, mi: Metadata, book_id: int, path_leng
         raise ValueError(_('Failed to calculate path for save to disk. Template: %(templ)s\nError: %(err)s') % dict(templ=opts.template, err=e))
     if not components:
         raise ValueError(_('Template evaluation resulted in no path components. Template: %s') % opts.template)
+    if not iswindows and not ismacos:
+        # File names can be at most 255 bytes long, including the extension
+        extensions = get_formats(formats, opts.formats or 'all')
+        if opts.write_opf:
+            extensions.add('opf')
+        if opts.save_cover and has_cover:
+            extensions.add('jpg')
+        if any(len(f'{components[-1]}.{ext}'.encode()) > 255 for ext in extensions):
+            # Add the id, if it is not there already, to keep similar names different.
+            # Leave space for the number that is added to duplicate names.
+            suffix = f'_({book_id})' if opts.replace_whitespace else f' ({book_id})'
+            components[-1] = limit_component(components[-1], 220).removesuffix(suffix) + suffix
     return components
 
 
@@ -433,21 +445,21 @@ def do_save_book_to_disk(
         if mi.timestamp:
             mi.timestamp = as_local_time(mi.timestamp)
 
-        components = get_path_components(opts, mi, book_id, length)
-        base_path = os.path.join(root, *components)
-        base_name = os.path.basename(base_path)
-        dirpath = os.path.dirname(base_path)
-        os.makedirs(dirpath, exist_ok=True)
         cdata = None
         if opts.save_cover or opts.update_metadata:
             # The cover is also needed to update the metadata in the saved
             # files, as is done when saving from the GUI
             cdata = db.cover(book_id)
-            if cdata and opts.save_cover:
-                cpath = base_path + '.jpg'
-                with open(make_long_path_useable(cpath), 'wb') as f:
-                    f.write(cdata)
-                mi.cover = base_name + '.jpg'
+        components = get_path_components(opts, mi, book_id, length, formats, bool(cdata))
+        base_path = os.path.join(root, *components)
+        base_name = os.path.basename(base_path)
+        dirpath = os.path.dirname(base_path)
+        os.makedirs(dirpath, exist_ok=True)
+        if cdata and opts.save_cover:
+            cpath = base_path + '.jpg'
+            with open(make_long_path_useable(cpath), 'wb') as f:
+                f.write(cdata)
+            mi.cover = base_name + '.jpg'
         if opts.write_opf:
             from calibre.ebooks.metadata.opf2 import metadata_to_opf
 
