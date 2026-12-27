@@ -277,9 +277,6 @@ class ParagraphDef:
         }
         self.__collect_tokens_dict = {
             'mi<mk<para-start': self.__end_para_def_func,
-            # Written after the list text, which LibreOffice puts before the
-            # rest of the paragraph formatting
-            'mi<mk<list-type_': self.__keep_collecting_func,
             'cw<pf<par-def___': self.__para_def_in_para_def_func,
             'cw<tb<cell______': self.__empty_table_element_func,
             'cw<tb<row_______': self.__empty_table_element_func,
@@ -365,9 +362,6 @@ class ParagraphDef:
                 token = self.__token_dict.get(line[6:16])
                 if token:
                     self.__att_val_dict[token] = line[20:-1]
-
-    def __keep_collecting_func(self, line: str) -> None:
-        self.__write_obj.write(line)
 
     def __tab_stop_func(self, line: str) -> None:
         self.__att_val_dict['tabs'] += f'{self.__tab_type}:'

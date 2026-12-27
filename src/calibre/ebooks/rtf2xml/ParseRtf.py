@@ -41,7 +41,6 @@ from calibre.ebooks.rtf2xml import (
     inline,
     line_endings,
     list_numbers,
-    make_lists,
     output,
     paragraph_def,
     paragraphs,
@@ -79,8 +78,6 @@ def Handle_Main():
             # Indent resulting XML.
             # Default is 0 (no indent).
             indent = 1,
-            # Form lists from RTF. Default is 1.
-            form_lists = 1,
             # Convert headings to sections. Default is 0.
             headings_to_sections = 1,
             # Group paragraphs with the same style name. Default is 1.
@@ -136,7 +133,6 @@ class ParseRtf:
         run_level: int = 1,
         indent: int | None = None,
         replace_illegals: int = 1,
-        form_lists: int = 1,
         headings_to_sections: int = 1,
         group_styles: int = 1,
         group_borders: int = 1,
@@ -180,7 +176,6 @@ class ParseRtf:
         self.__exit_level = 0
         self.__indent = indent
         self.__replace_illegals = replace_illegals
-        self.__form_lists = form_lists
         self.__headings_to_sections = headings_to_sections
         self.__group_styles = group_styles
         self.__group_borders = group_borders
@@ -345,7 +340,7 @@ class ParseRtf:
             copy=self.__copy,
             run_level=self.__run_level,
         )
-        list_of_lists = preamble_div_obj.make_preamble_divisions()
+        preamble_div_obj.make_preamble_divisions()
         self.__bracket_match('make_preamble_divisions')
         encode_obj = default_encoding.DefaultEncoding(
             in_file=self.__temp_file,
@@ -497,17 +492,6 @@ class ParseRtf:
         )
         table_info_obj.insert_info()
         self.__bracket_match('table__data_info')
-        if self.__form_lists:
-            make_list_obj = make_lists.MakeLists(
-                in_file=self.__temp_file,
-                bug_handler=RtfInvalidCodeException,
-                copy=self.__copy,
-                headings_to_sections=self.__headings_to_sections,
-                run_level=self.__run_level,
-                list_of_lists=list_of_lists,
-            )
-            make_list_obj.make_lists()
-            self.__bracket_match('form_lists_info')
         if self.__headings_to_sections:
             headings_to_sections_obj = headings_to_sections.HeadingsToSections(
                 in_file=self.__temp_file,

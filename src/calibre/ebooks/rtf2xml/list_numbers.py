@@ -93,38 +93,12 @@ class ListNumbers:
             self.__write_obj.write('mi<mk<lst-txbeg_\n')
             self.__write_obj.write('mi<mk<para-beg__\n')
             self.__write_obj.write('mi<mk<lst-tx-beg\n')
-            self.__write_obj.write(
-                # 'mi<tg<open-att__<list-text<type>%s\n' % self.__list_type)
-                'mi<tg<open-att__<list-text\n'
-            )
+            self.__write_obj.write('mi<tg<open-att__<list-text\n')
             self.__write_obj.write(self.__list_chunk)
             self.__write_obj.write('mi<tg<close_____<list-text\n')
             self.__write_obj.write('mi<mk<lst-tx-end\n')
             self.__list_chunk = ''
         self.__write_obj.write(line)
-
-    def __determine_list_type(self, chunk: str) -> str:
-        """
-        Determine if the list is ordered or itemized
-        """
-        lines = chunk.split('\n')
-        text_string = ''
-        for line in lines:
-            if line[0:5] == 'tx<hx':
-                if line[17:] == "'B7":
-                    return 'unordered'
-            elif line[0:5] == 'tx<nu':
-                text_string += line[17:]
-        text_string = text_string.replace('.', '')
-        text_string = text_string.replace('(', '')
-        text_string = text_string.replace(')', '')
-        if text_string.isdigit():
-            return 'ordered'
-        # sys.stderr.write('module is list_numbers\n')
-        # sys.stderr.write('method is __determine type\n')
-        # sys.stderr.write("Couldn't get type of list\n")
-        # must be some type of ordered list -- just a guess!
-        return 'unordered'
 
     def __list_text_func(self, line: str) -> None:
         """
@@ -139,8 +113,6 @@ class ListNumbers:
         if self.__list_text_ob == self.__cb_count:
             self.__state = 'after_list_text'
             self.__right_after_list_text = 1
-            self.__list_type = self.__determine_list_type(self.__list_chunk)
-            self.__write_obj.write(f'mi<mk<list-type_<{self.__list_type}\n')
         if self.__token_info != 'cw<pf<par-def___':
             self.__list_chunk = self.__list_chunk + line
 

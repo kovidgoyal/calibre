@@ -101,8 +101,6 @@ class RTFInput(InputFormatPlugin):
             # Indent resulting XML.
             # Default is 0 (no indent).
             indent=indent_out,
-            # Lists are formed from the XML by form_lists()
-            form_lists=0,
             # Convert headings to sections. Default is 0.
             headings_to_sections=1,
             # Group paragraphs with the same style name. Default is 1.
