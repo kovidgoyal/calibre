@@ -113,10 +113,9 @@ def fts_result_focus_is_restored_only_for_current_visible_results():
         finish(search('test'), [1])
         button = component('results').querySelector('.fts-result-cover')
         input = component('query').querySelector('input')
-        # Focusing the button must not scroll a tile's snippets back to the
-        # top, so it must not be inside the scrollable snippets column
+        # The result grows to fit its snippets rather than scrolling them
         column = component('results').querySelector('.snippets_container').parentNode
-        assert_equal(window.getComputedStyle(column).overflowY, 'auto')
+        assert_equal(window.getComputedStyle(column).overflowY, 'visible')
         assert_false(column.contains(button))
         input.focus()
         restore_result_focus(button, 'test-fts')

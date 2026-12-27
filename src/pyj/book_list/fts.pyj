@@ -45,6 +45,9 @@ add_extra_css(def ():
     style += '@media (hover: hover) { .fts-snippet:hover { background: var(--calibre-color-faint-background) } }\n'
     # Limit each snippet to two lines, so that they are all visible and easy to tell apart
     style += '.fts-snippet-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }\n'
+    # Narrow screens have less room for the cover and need more lines for a snippet
+    style += '.fts-result-cover-column { flex-shrink: 0; width: 12ex; margin-right: 1ex }\n'
+    style += '@media (max-width: 600px) { .fts-result-cover-column { width: 8ex } .fts-snippet-text { -webkit-line-clamp: 3 } }\n'
     style += '.fts-snippet:focus-visible { outline: 2px solid var(--calibre-color-link-foreground); outline-offset: -2px }\n'
     return style
 )
@@ -561,10 +564,10 @@ def book_result_tile_clicked(ev):
 
 
 def book_result_tile(book_id, title, authors):
-    tile_height, img_max_width = '16ex', '12ex'
+    tile_height = '16ex'
     img = create_image(book_id, THUMBNAIL_MAX_WIDTH, THUMBNAIL_MAX_HEIGHT, def (): pass;)
     img.style.maxHeight = tile_height
-    img.style.maxWidth = img_max_width
+    img.style.maxWidth = '100%'
     tooltip = (title) + ' ' + _('by') + ' ' + (authors)
     # The cover is decorative, the button wrapping it is labelled with the title
     img.alt = ''
@@ -572,13 +575,14 @@ def book_result_tile(book_id, title, authors):
         onclick=book_result_tile_clicked,
         title=tooltip,
         data_book_id=book_id + '', data_snippets_needed='1',
-        style=f'cursor: pointer; margin-bottom: 1ex; display:flex; height: {tile_height}; max-height: {tile_height}; width: 100%; align-items: stretch',
+        # The result grows to fit its snippets, so that they never need to be scrolled
+        style=f'cursor: pointer; margin-bottom: 1ex; display:flex; min-height: {tile_height}; width: 100%; align-items: stretch',
         E.div(
-            style=f'margin-right: 1ex; width: {img_max_width}',
+            class_='fts-result-cover-column',
             E.button(img, type='button', class_='fts-result-cover', aria_label=tooltip, aria_haspopup='dialog'),
         ),
         E.div(
-            style=f'display:flex; flex-direction: column; height: 100%; overflow-y: auto',
+            style='display:flex; flex-direction: column; flex-grow: 1; min-width: 0',
             E.div(E.span(style='font-size: small; font-style: normal; font-weight: 600; opacity: 0.5;', _('loading'), '…'), class_='snippets_container'),
         )
     )
