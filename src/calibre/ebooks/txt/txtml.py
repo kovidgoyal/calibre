@@ -454,9 +454,8 @@ def find_tests() -> unittest.TestSuite:
                     '<h1>a <span style="font-weight:normal">n <span style="font-weight:bold">b</span></span></h1>'
                 ),
                 [
-                    '**[t',
-                    'u',
-                    r'](http://x.com) xy\*z**',
+                    r'**[t u](http://x.com)**',
+                    r'**xy\*z**',
                     '# a n **b**',
                 ],
             )
@@ -490,6 +489,21 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(
                 md('<p>- a<br/>&gt; b</p><p>1984. c 1. -</p><p>---</p><p>&lt;p&gt; &amp;lt; 1 &lt; 2 &amp; 3</p><table><tr><td>- d</td></tr></table>'),
                 '\\- a  \n\\> b\n\n1984\\. c 1. -\n\n\\---\n\n&lt;p> &amp;lt; 1 < 2 & 3\n\n|     |\n| --- |\n| - d |',
+            )
+
+        def test_markdown_inline_blocks(self) -> None:
+            def md(html: str) -> str:
+                recs = (('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3), ('keep_image_references', True, 3))
+                return re.sub(r'\n{3,}', '\n\n', convert(f'<html><body>{html}</body></html>', *recs)).rstrip()
+
+            # Links and headings containing blocks are a single line
+            self.assertEqual(md('a<a href="http://x.com"><p>b</p><p>c</p></a>d'), 'a\n\n[b c](http://x.com)\n\nd')
+            self.assertEqual(md('<h1><div>a</div><div>b</div></h1>'), '# a b')
+            self.assertEqual(md('<h2><a href="http://x.com"><div>a</div></a></h2>'), '## [a](http://x.com)')
+            # Links and images in pre blocks in tables are not escaped
+            self.assertIn(
+                r'| a\_b [l](http://x.com/a_b) ![i](a_b.png) |',
+                md('<table><tr><td><pre>a_b <a href="http://x.com/a_b">l</a> <img src="a_b.png" alt="i"></pre></td></tr></table>'),
             )
 
         def test_textile_text_after_comment(self) -> None:

@@ -33,7 +33,9 @@ class MarkdownMLizer(OEB2HTML):
         self.in_code = False
         self.in_pre = False
         self.list: list = []
-        self.in_table = False
+        # Inside table cells, and links and headings containing blocks, where
+        # block level syntax cannot be used
+        self.in_inline = False
         self.in_heading = False
         # Whether a block has ended and no text has been output since
         self.after_block = False
@@ -147,9 +149,12 @@ class MarkdownMLizer(OEB2HTML):
         self.emit_break(text, ('\n' if self.trailing_newlines(text) else '\n\n') + txt)
         self.after_block = False
 
+    def has_blocks(self, elem: _Element) -> bool:
+        return any(isinstance(x.tag, str) and barename(x.tag) in BLOCK_TAGS for x in elem.iterdescendants())
+
     def start_text(self, text: list[str]) -> None:
         # Text that follows a block must not become a part of it
-        if self.after_block and not self.in_pre and not self.in_table and self.trailing_newlines(text) == 1:
+        if self.after_block and not self.in_pre and not self.in_inline and self.trailing_newlines(text) == 1:
             text.append('\n')
         self.after_block = False
 
@@ -165,7 +170,8 @@ class MarkdownMLizer(OEB2HTML):
 
     def convert_text(self, txt: str) -> str:
         if self.in_pre:
-            return txt
+            # Pre blocks that cannot be output as code must be escaped
+            return self.prepare_string_for_markdown(txt) if self.in_inline else txt
         if self.in_code:
             return self.remove_newlines(txt)
         return self.prepare_string_for_markdown(self.remove_newlines(txt))
@@ -219,7 +225,7 @@ class MarkdownMLizer(OEB2HTML):
             if leading := txt[: len(txt) - len(content)]:
                 text.append(leading)
             self.start_text(text)
-            if not self.in_table and self.trailing_newlines(text):
+            if not self.in_inline and self.trailing_newlines(text):
                 content = self.escape_line_start(content)
             self.sync_emphasis(text)
             text.append(content)
@@ -243,7 +249,7 @@ class MarkdownMLizer(OEB2HTML):
         # Table cells must fit on a single line and literal pipes must be
         # escaped so they are not treated as cell separators. GFM handles \|
         # even inside code spans and links. Block level Markdown syntax cannot
-        # be used inside cells, see the in_table checks in dump_text().
+        # be used inside cells, see the in_inline checks in dump_text().
         saved = self.remove_space_after_newline
         self.remove_space_after_newline = True
         try:
@@ -280,8 +286,8 @@ class MarkdownMLizer(OEB2HTML):
                     spans[len(row)] -= 1
                 row.append('')
 
-        flatten = self.in_table or self.in_pre
-        was_in_table, self.in_table = self.in_table, True
+        flatten = self.in_inline or self.in_pre
+        was_in_inline, self.in_inline = self.in_inline, True
         try:
             caption = ''
             # Row groups, rowspans do not extend past the end of their group
@@ -323,7 +329,7 @@ class MarkdownMLizer(OEB2HTML):
                     fill_spanned(row, spans, max((col + 1 for col, n in spans.items() if n > 0), default=0))
                     rows.append(row)
         finally:
-            self.in_table = was_in_table
+            self.in_inline = was_in_inline
 
         if flatten:
             return ' ' + ' '.join(filter(None, [caption] + [c for row in rows for c in row])) + ' '
@@ -371,6 +377,10 @@ class MarkdownMLizer(OEB2HTML):
         # Setup our variables.
         saved_emphasis_floor: int | None = None
         block_start = 0
+        marker = ''
+        # Where the contents of a link or heading that must be joined into a
+        # single line start
+        line_start: int | None = None
         style = stylizer.style(elem)
         tags = []
         tag = barename(elem.tag)
@@ -398,7 +408,7 @@ class MarkdownMLizer(OEB2HTML):
         # headings, quotes, rules and list markers cannot be used.
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div'):
             h_tag = ''
-            if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and not self.in_table:
+            if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and not self.in_inline:
                 self.in_heading = True
                 h_tag = '#' * int(tag[1]) + ' '
             self.start_block(text, '' if self.in_pre else h_tag)
@@ -411,7 +421,7 @@ class MarkdownMLizer(OEB2HTML):
                     tags.append('*')
                     self.style_italic = True
         is_bold = style['font-weight'] in ('bold', 'bolder')
-        bold_block_tags = ('th',) if self.in_table else ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th')
+        bold_block_tags = ('th',) if self.in_inline else ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th')
         was_in_bold_block = self.in_bold_block
         if tag in bold_block_tags:
             self.in_bold_block = is_bold
@@ -432,7 +442,7 @@ class MarkdownMLizer(OEB2HTML):
                 # Headings must fit on a single line
                 text.append(' ' if self.in_heading else '  \n')
                 self.remove_space_after_newline = True
-        if tag == 'blockquote' and not self.in_table and not self.in_pre:
+        if tag == 'blockquote' and not self.in_inline and not self.in_pre:
             self.start_block(text)
             block_start = len(text)
             tags.append('>')
@@ -450,7 +460,7 @@ class MarkdownMLizer(OEB2HTML):
                 block_start = len(text)
                 tags.append('pre')
                 self.in_pre = True
-        elif tag == 'hr' and not self.in_table and not self.in_pre:
+        elif tag == 'hr' and not self.in_inline and not self.in_pre:
             self.start_block(text, '* * *')
             tags.append('\n')
         elif tag == 'a':
@@ -465,6 +475,10 @@ class MarkdownMLizer(OEB2HTML):
                     remove_space = self.remove_space_after_newline
                     title = self.remove_newlines(title)
                     self.remove_space_after_newline = remove_space
+                if not self.in_inline and not self.in_pre and not self.in_heading and self.has_blocks(elem):
+                    # The link as a whole is a block
+                    self.start_block(text)
+                    tags.append('\n')
                 self.start_text(text)
                 self.sync_emphasis(text)
                 # Emphasis opened inside the link text must be closed inside it
@@ -482,12 +496,12 @@ class MarkdownMLizer(OEB2HTML):
                     self.emit(text, self.prepare_string_for_markdown(self.remove_newlines(alt)))
         elif tag in ('ol', 'ul'):
             tags.append(tag)
-            if not self.list and not self.in_table and not self.trailing_newlines(text):
+            if not self.list and not self.in_inline and not self.trailing_newlines(text):
                 self.start_block(text)
             # Add the list to our lists of lists so we can track
             # nested lists.
             self.list.append({'name': tag, 'num': 0})
-        elif tag == 'li' and (self.in_table or self.in_pre):
+        elif tag == 'li' and (self.in_inline or self.in_pre):
             text.append('\n' if self.in_pre else ' ')
         elif tag == 'li':
             # Get the last list from our list of lists
@@ -508,6 +522,12 @@ class MarkdownMLizer(OEB2HTML):
             tags.append(marker)
             self.remove_space_after_newline = True
 
+        is_heading = tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and not self.in_inline
+        was_in_inline = self.in_inline
+        if (is_heading or saved_emphasis_floor is not None) and not self.in_pre and self.has_blocks(elem):
+            self.in_inline = True
+            line_start = len(text)
+
         # Process tags that contain text.
         if elem.text:
             self.emit(text, self.convert_text(elem.text))
@@ -520,15 +540,18 @@ class MarkdownMLizer(OEB2HTML):
                 self.close_emphasis(text)
             self.dump_text(item, stylizer, out=text)
 
+        if line_start is not None:
+            self.close_emphasis(text)
+            text[line_start:] = [re.sub(r'[ \t\r\n]+', ' ', ''.join(text[line_start:])).strip()]
+            self.in_inline = was_in_inline
+
         # Close all open tags.
         tags.reverse()
         for t in tags:
             if t == 'pre':
                 self.in_pre = False
                 self.close_emphasis(text)
-                if self.in_table:
-                    text[block_start:] = [self.prepare_string_for_markdown(''.join(text[block_start:]))]
-                else:
+                if not self.in_inline:
                     text[block_start:] = [''.join(text[block_start:]).expandtabs()]
                     self.indent_block(text, block_start, '    ', '    ')
                     text.append('\n\n')
