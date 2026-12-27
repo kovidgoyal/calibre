@@ -461,6 +461,37 @@ def find_tests() -> unittest.TestSuite:
                 ],
             )
 
+        def test_markdown_blocks(self) -> None:
+            def md(html: str) -> str:
+                text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
+                return re.sub(r'\n{3,}', '\n\n', text).rstrip()
+
+            # Preformatted text keeps its lines and indentation
+            self.assertEqual(
+                md('<pre><b>def</b> f(x):\n    <i>return</i> x &lt; 1\n\n\tend</pre><p>a</p>'),
+                '    def f(x):\n        return x < 1\n\n            end\n\na',
+            )
+            # All the blocks in list items and quotes are inside them
+            self.assertEqual(
+                md('<ul><li><p>a</p><p>b</p></li><li>c<ul><li>d<p>e</p></li></ul>f</li></ul>g'),
+                '+ a\n\n\tb\n\n+ c\n\t+ d\n\n\t\te\n\n\tf\n\ng',
+            )
+            self.assertEqual(
+                md('<ol><li>a<pre>b\n  c</pre></li><li>d</li></ol>'),
+                '1.  a\n\n\t    b\n\t      c\n\n2. d',
+            )
+            self.assertEqual(
+                md('<blockquote><p>a</p><ul><li><p>b</p><p>c</p></li></ul></blockquote><p>d</p>'),
+                '>\n> a\n>\n> + b\n>\n>     c\n\nd',
+            )
+            # Text next to a block is not joined to it, headings are a single line
+            self.assertEqual(md('x<p>a</p>y<h1>b<br/>c</h1>z<ul><li>d</li></ul>'), 'x\n\na\n\ny\n\n# b c\n\nz\n\n+ d')
+            # Text that looks like Markdown or HTML
+            self.assertEqual(
+                md('<p>- a<br/>&gt; b</p><p>1984. c 1. -</p><p>---</p><p>&lt;p&gt; &amp;lt; 1 &lt; 2 &amp; 3</p><table><tr><td>- d</td></tr></table>'),
+                '\\- a  \n\\> b\n\n1984\\. c 1. -\n\n\\---\n\n&lt;p> &amp;lt; 1 < 2 & 3\n\n|     |\n| --- |\n| - d |',
+            )
+
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3))
