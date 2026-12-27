@@ -204,7 +204,10 @@ class StatusBar(QStatusBar):  # {{{
         self.base_msg = f'{get_appname_for_display()} {self.version}'
         self.device_string = ''
         self.update_label = UpdateLabel('')
+        self.security_label = UpdateLabel('')
         self.total = self.current = self.selected = self.library_total = 0
+        self.addPermanentWidget(self.security_label)
+        self.security_label.setVisible(False)
         self.addPermanentWidget(self.update_label)
         self.update_label.setVisible(False)
         self.defmsg = VersionLabel(self)
@@ -718,6 +721,7 @@ class LayoutMixin:  # {{{
         self.status_bar.addPermanentWidget(self.jobs_button)
         self.setStatusBar(self.status_bar)
         self.status_bar.update_label.linkActivated.connect(self.update_link_clicked)
+        self.status_bar.security_label.linkActivated.connect(self.show_security_notification)
 
     def finalize_layout(self: Main) -> None:
         self.status_bar.initialize(self.system_tray_icon)

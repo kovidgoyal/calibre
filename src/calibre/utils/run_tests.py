@@ -824,6 +824,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.test_changelog import find_tests
 
         a(find_tests())
+        from calibre.test_security_updates import find_tests
+
+        a(find_tests())
     if ok('srv'):
         from calibre.srv.tests.main import find_tests
 

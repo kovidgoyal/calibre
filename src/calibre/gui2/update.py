@@ -5,15 +5,16 @@ import ssl
 from threading import Event, Thread
 from typing import TYPE_CHECKING
 
-from qt.core import QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QIcon, QLabel, QObject, Qt, QUrl, pyqtSignal
+from qt.core import QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QIcon, QLabel, QObject, Qt, QTextBrowser, QUrl, QVBoxLayout, pyqtSignal
 
-from calibre import as_unicode, prints
+from calibre import as_unicode, prepare_string_for_xml, prints
 from calibre.constants import __appname__, __version__, ismacos, isportable, iswindows, numeric_version
 from calibre.gui2 import config, dynamic, icon_resource_manager, open_url, qapplication_or_fail
 from calibre.gui2.dialogs.plugin_updater import get_plugin_updates_available
 from calibre.utils.config import prefs
 from calibre.utils.https import get_https_resource_securely
 from calibre.utils.localization import _, localize_website_link, ngettext
+from calibre.utils.security_updates import SecurityFix, get_security_fixes, has_critical_fix, is_reminder_due, is_security_check_enabled, reminder_record
 from calibre.utils.serialize import msgpack_dumps, msgpack_loads
 from polyglot.binary import as_hex_unicode, from_hex_bytes
 
@@ -106,6 +107,7 @@ def get_newest_version() -> tuple[int, ...]:
 
 class Signal(QObject):
     update_found = pyqtSignal(object, object)
+    security_fixes_found = pyqtSignal(object)
 
 
 class CheckForUpdates(Thread):
@@ -119,6 +121,15 @@ class CheckForUpdates(Thread):
 
     def run(self) -> None:
         while not self.shutdown_event.is_set():
+            # This must come first so that the security notification takes
+            # precedence over the normal update notification
+            if is_security_check_enabled():
+                security_fixes = None  # None means the check failed
+                try:
+                    security_fixes = get_security_fixes()
+                except Exception as e:
+                    prints('Failed to check for security updates:', as_unicode(e))
+                self.signal.security_fixes_found.emit(security_fixes)
             calibre_update_version: tuple[int, ...] = NO_CALIBRE_UPDATE
             plugins_update_found = 0
             try:
@@ -227,13 +238,100 @@ class UpdateNotification(QDialog):
         QDialog.accept(self)
 
 
+def security_fixes_as_html(fixes: list[SecurityFix]) -> str:
+    labels = {'critical': _('Critical'), 'high': _('High')}
+    items = []
+    for fix in fixes:
+        title = fix.title
+        cves = ', '.join(c for c in fix.cves if c not in title)
+        if cves:
+            title += f' ({cves})'
+        version = '.'.join(map(str, fix.fixed_in)).removesuffix('.0')
+        items.append(
+            '<li><b>{}:</b> {} <i>{}</i></li>'.format(
+                prepare_string_for_xml(labels[fix.severity]),
+                prepare_string_for_xml(title),
+                prepare_string_for_xml(_('Fixed in version {}').format(version)),
+            )
+        )
+    return '<ul>{}</ul>'.format(''.join(items))
+
+
+class SecurityNotification(QDialog):
+    def __init__(self, fixes: list[SecurityFix], parent: QWidget | None = None) -> None:
+        QDialog.__init__(self, parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
+        self.setWindowTitle(_('Critical security update!') if has_critical_fix(fixes) else _('Security update'))
+        self.setWindowIcon(QIcon.ic('lt.png'))
+        layout = QVBoxLayout(self)
+        msg = _(
+            'This version of {app} has known security problems that are fixed in newer versions.'
+            ' You should update as soon as possible. See <a href="{url}">what has changed</a>.'
+        ).format(app=__appname__, url=localize_website_link('https://calibre-ebook.com/whats-new'))
+        self.label = QLabel(f'<p>{msg}')
+        self.label.setOpenExternalLinks(True)
+        self.label.setWordWrap(True)
+        layout.addWidget(self.label)
+        self.details = QTextBrowser(self)
+        self.details.setHtml(security_fixes_as_html(fixes))
+        layout.addWidget(self.details)
+        self.bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        b = self.bb.addButton(_('&Get update'), QDialogButtonBox.ButtonRole.AcceptRole)
+        assert b is not None
+        b.setDefault(True)
+        b.setIcon(QIcon.ic('arrow-down.png'))
+        layout.addWidget(self.bb)
+        self.bb.accepted.connect(self.accept)
+        self.bb.rejected.connect(self.reject)
+        self.resize(500, 350)
+
+    def accept(self) -> None:
+        open_url(QUrl(get_download_url()))
+        QDialog.accept(self)
+
+
 class UpdateMixin:
     def init_update_mixin(self: Main, opts: Values) -> None:
         self.last_newest_calibre_version = NO_CALIBRE_UPDATE
+        self.security_fixes: list[SecurityFix] = []
+        self._security_notification__: SecurityNotification | None = None
+        self._security_replaces_update_popup = False
         if not opts.no_update_check:
             self.update_checker = CheckForUpdates(self)
             self.update_checker.signal.update_found.connect(self.update_found, type=Qt.ConnectionType.QueuedConnection)
+            self.update_checker.signal.security_fixes_found.connect(self.security_fixes_found, type=Qt.ConnectionType.QueuedConnection)
             self.update_checker.start()
+
+    def security_fixes_found(self: Main, fixes: list[SecurityFix] | None) -> None:
+        # The result of the normal update check arrives after this one, possibly
+        # much later, by which time the user might have closed the dialog
+        self._security_replaces_update_popup = False
+        if fixes is None:
+            return
+        self.security_fixes = fixes
+        label = self.status_bar.security_label
+        label.setVisible(bool(fixes))
+        if not fixes:
+            return
+        color = qapplication_or_fail().error_text_color
+        label.setText(f'<span style="color:{color}; font-weight: bold"><a href="security:">{_("Security update")}</a></span>')
+        if is_reminder_due(fixes, dynamic.get('security-update-notice')):
+            self.show_security_notification()
+        self._security_replaces_update_popup = self.is_security_notification_open()
+
+    def is_security_notification_open(self: Main) -> bool:
+        d = self._security_notification__
+        # a dialog hidden because calibre was minimized to the tray will be shown again
+        return d is not None and (d.isVisible() or getattr(d, '__systray_minimized', False))
+
+    def show_security_notification(self: Main, *args: object) -> None:
+        if not self.security_fixes or self.is_security_notification_open():
+            return
+        if self._security_notification__ is not None:
+            self._security_notification__.deleteLater()
+        self._security_notification__ = SecurityNotification(self.security_fixes, parent=self)
+        self._security_notification__.show()
+        dynamic.set('security-update-notice', reminder_record(self.security_fixes))
 
     def recalc_update_label(self: Main, number_of_plugin_updates: int) -> None:
         self.update_found(self.last_newest_calibre_version, number_of_plugin_updates)
@@ -264,7 +362,10 @@ class UpdateMixin:
 
         if has_calibre_update:
             if force or (config.get('new_version_notification') and not is_version_notified(calibre_version_str)):
-                if not no_show_popup:
+                if not force and (self._security_replaces_update_popup or self.is_security_notification_open()):
+                    # the security notification replaces this one
+                    save_version_notified(calibre_version_str)
+                elif not no_show_popup:
                     self._update_notification__ = UpdateNotification(calibre_version_str, number_of_plugin_updates, parent=self)
                     self._update_notification__.show()
         elif has_plugin_updates:

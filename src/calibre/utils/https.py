@@ -97,7 +97,8 @@ def get_https_resource_securely(
     securely. Needs a CA certificates bundle (in PEM format) to verify the
     server's certificates.
 
-    You can pass cacerts=None to download using SSL but without verifying the server certificate.
+    You can pass cacerts=None to verify the server certificate against the public
+    certificate authorities instead of the private calibre one.
     """
     disable_x509_strict_checking = cacerts == 'calibre-ebook-root-CA.crt'
     cert_file = None
