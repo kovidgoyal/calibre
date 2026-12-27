@@ -21,14 +21,15 @@ from calibre.ebooks.metadata import authors_to_string
 from calibre.ebooks.metadata.opf2 import metadata_to_opf
 from calibre.gui2 import error_dialog, gprefs, open_local_file, warning_dialog
 from calibre.gui2.dialogs.progress import ProgressDialog
-from calibre.library.save_to_disk import find_plugboard, get_path_components, plugboard_save_to_disk_value, sanitize_args
+from calibre.library.save_to_disk import find_plugboard, get_path_components, max_file_name_size, plugboard_save_to_disk_value, sanitize_args
 from calibre.ptempfile import PersistentTemporaryDirectory
-from calibre.utils.filenames import make_long_path_useable
+from calibre.utils.filenames import limit_component, make_long_path_useable
 from calibre.utils.ipc.pool import Failure, Pool
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
+    from unittest import TestSuite
 
     from qt.core import QWidget
 
@@ -42,7 +43,7 @@ class BookId(NamedTuple):
     authors: Sequence[str]
 
 
-def ensure_unique_components(data: Mapping[int, tuple[Metadata, list[str], set[str]]]) -> None:  # {{{
+def ensure_unique_components(data: Mapping[int, tuple[Metadata, list[str], set[str]]], opts: SaveOptions) -> None:  # {{{
     cmap = defaultdict(set)
     bid_map = {}
     for book_id, (mi, components, fmts) in data.items():
@@ -55,10 +56,16 @@ def ensure_unique_components(data: Mapping[int, tuple[Metadata, list[str], set[s
         if len(book_ids) > 1:
             n = 0
             for book_id in sorted(book_ids)[1:]:
-                components = bid_map[book_id]
+                mi, components, fmts = data[book_id]
+                limit = max_file_name_size(opts, fmts, bool(mi.has_cover))
                 while True:
                     n += 1
-                    candidate = (*components[:-1], f'{components[-1]} ({n})')
+                    suffix = f' ({n})'
+                    name = components[-1]
+                    if limit is not None:
+                        # The name with the number added must still fit
+                        name = limit_component(name, limit - len(suffix))
+                    candidate = (*components[:-1], name + suffix)
                     if candidate not in used_components:
                         break
                 used_components.add(candidate)
@@ -170,7 +177,7 @@ class Saver(QObject):
         self.do_one = self.do_one_write
         collected_data = self.collected_data
         assert collected_data is not None
-        ensure_unique_components(collected_data)
+        ensure_unique_components(collected_data, self.opts)
         self.ids_to_write = iter(collected_data)
         pd = self.pd
         assert pd is not None
@@ -472,3 +479,35 @@ class Saver(QObject):
             d = warning_dialog
         # The parent passed to __init__() is a QWidget
         d(cast('QWidget | None', self.parent()), _('Error while saving'), msg, det_msg=self.format_report(), show=True)
+
+
+def find_tests() -> TestSuite:
+    import unittest
+
+    from calibre.constants import ismacos, iswindows
+    from calibre.ebooks.metadata.book.base import Metadata
+    from calibre.library.save_to_disk import config
+    from calibre.ptempfile import TemporaryDirectory
+
+    class TestUniqueComponents(unittest.TestCase):
+        @unittest.skipIf(iswindows or ismacos, 'File name lengths are only limited in bytes on other platforms')
+        def test_numbered_duplicates_fit_in_a_file_name(self) -> None:
+            opts = config().parse()
+            opts.formats, opts.write_opf, opts.save_cover = 'all', True, True
+            # The longest names that fit with a .epub extension, and a short one
+            for name in ('a' * 250, 'ع' * 125, 'short'):
+                mi = Metadata('t')
+                mi.has_cover = 'Yes'  # as set by the database
+                data = {book_id: (mi, ['author', name], {'epub'}) for book_id in (1, 2, 3)}
+                ensure_unique_components(data, opts)
+                names = [data[book_id][1][-1] for book_id in data]
+                self.assertEqual(names[0], name)
+                self.assertEqual(len(set(names)), 3)
+                if name == 'short':
+                    self.assertEqual(names[1:], ['short (1)', 'short (2)'])
+                with TemporaryDirectory() as tdir:
+                    for x in names:
+                        with open(os.path.join(tdir, f'{x}.epub'), 'wb'):
+                            pass
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestUniqueComponents)

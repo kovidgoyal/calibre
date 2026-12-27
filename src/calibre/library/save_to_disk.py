@@ -355,6 +355,23 @@ def save_book_to_disk(book_id: int, db: LibraryDatabase, root: str, opts: SaveOp
     return do_save_book_to_disk(cache, book_id, mi, plugboards, formats, root, opts, length)
 
 
+def max_file_name_size(opts: SaveOptions, formats: Iterable[str], has_cover: bool) -> int | None:
+    """
+    The maximum size in bytes of the name, without extension, of the files a
+    book is saved to. None if there is no limit beyond the one already applied
+    by get_components().
+    """
+    if iswindows or ismacos:
+        return None
+    # File names can be at most 255 bytes long, including the extension
+    extensions = get_formats(formats, opts.formats or 'all')
+    if opts.write_opf:
+        extensions.add('opf')
+    if opts.save_cover and has_cover:
+        extensions.add('jpg')
+    return 255 - max((len(f'.{ext}'.encode()) for ext in extensions), default=0)
+
+
 def get_path_components(opts: SaveOptions, mi: Metadata, book_id: int, path_length: int, formats: Iterable[str] = (), has_cover: bool = True) -> list[str]:
     try:
         components = get_components(
@@ -374,18 +391,12 @@ def get_path_components(opts: SaveOptions, mi: Metadata, book_id: int, path_leng
         raise ValueError(_('Failed to calculate path for save to disk. Template: %(templ)s\nError: %(err)s') % dict(templ=opts.template, err=e))
     if not components:
         raise ValueError(_('Template evaluation resulted in no path components. Template: %s') % opts.template)
-    if not iswindows and not ismacos:
-        # File names can be at most 255 bytes long, including the extension
-        extensions = get_formats(formats, opts.formats or 'all')
-        if opts.write_opf:
-            extensions.add('opf')
-        if opts.save_cover and has_cover:
-            extensions.add('jpg')
-        if any(len(f'{components[-1]}.{ext}'.encode()) > 255 for ext in extensions):
-            # Add the id, if it is not there already, to keep similar names different.
-            # Leave space for the number that is added to duplicate names.
-            suffix = f'_({book_id})' if opts.replace_whitespace else f' ({book_id})'
-            components[-1] = limit_component(components[-1], 220).removesuffix(suffix) + suffix
+    limit = max_file_name_size(opts, formats, has_cover)
+    if limit is not None and len(components[-1].encode()) > limit:
+        # Add the id, if it is not there already, to keep similar names different.
+        # Leave space for the extension.
+        suffix = f'_({book_id})' if opts.replace_whitespace else f' ({book_id})'
+        components[-1] = limit_component(components[-1], 220).removesuffix(suffix) + suffix
     return components
 
 
