@@ -485,9 +485,9 @@ class RTFMLizer:
                 tag_stack.append('block')
                 self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
 
+        # Bookmarks are written before the next content, as LibreOffice ignores
+        # them at the end of a paragraph that has links
         self.add_bookmarks(elem)
-        if self.para_has_content:
-            text += self.take_bookmarks()
         outer_link = self.link
         if tag == 'a' and (href := elem.get('href')):
             self.link = self.link_instruction(href)
@@ -864,6 +864,8 @@ def find_tests() -> unittest.TestSuite:
             text = body('<table><tr><td><p>a</p><a id="t" href="http://x.com/"><span></span></a></td><td><a href="#t">b</a></td></tr></table>')
             self.assertIn(r'a\cell', text)
             self.assertIn(r'\intbl [0]{\field', text)
+            # an anchor at the end of a paragraph goes to the content that follows it
+            self.assertIn('[0]B', body('<p><a href="#t">a</a><span id="t"></span></p><p>B</p>'))
             # missing anchors
             self.assertRegex(body('<p>a <a href="#missing">b</a></p>'), r'\[0\]a ')
 
