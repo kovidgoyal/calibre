@@ -164,6 +164,8 @@ class FTSAPITest(BaseTest):
         # the constructor and dropped the first book it tried to index.
         cache = Cache(DB(self.library_path))
         self.libraries_to_close.append(cache)
+        # This is the actual regression check. Whether the first book gets dropped
+        # depends on thread timing, so the checks below can pass even if it breaks.
         self.assertIsNone(cache.fts_queue_thread)
         cache.init()
         self.assertIsNotNone(cache.fts_queue_thread)
