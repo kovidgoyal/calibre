@@ -445,7 +445,7 @@ class FlowSplitter:
         ans: list[str] = []
         buf = parts[0]
         for part in parts[1:]:
-            if len(buf) + len(part) < size:
+            if not buf or len(buf) + len(part) < size:
                 buf += sep + part
             else:
                 ans.append(buf)

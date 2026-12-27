@@ -529,6 +529,14 @@ class ContainerTests(BaseTest):
         rows = ''.join(f'<tr><td>row {i} of a table with one long span</td></tr>' for i in range(600))
         self.assertGreater(len(self.split_body_to_size(f'<table><tr><td rowspan="0">g</td></tr>{rows}</table>', 12 * 1024)), 1)
 
+    def test_split_large_pre_no_empty_parts(self) -> None:
+        "A <pre> tag starting with a blank line must not produce an empty part"
+        text = '\n' + 'z' * 2048 + '\nshort line' * 1000
+        parts = self.split_body_to_size(f'<pre>{text}</pre>', 10 * 1024)
+        pres = [str(pre.xpath('string()')) for part in parts for pre in etree.fromstring(part).iter('{*}pre')]
+        self.assertTrue(all(pres))
+        self.assertEqual(text, '\n'.join(pres))
+
     def test_split_large_tables_repeats_headers(self) -> None:
         "Every part of a split table must have its column definitions and header"
         rows = ''.join(f'<tr><td>row {i} of the table</td></tr>' for i in range(1000))
