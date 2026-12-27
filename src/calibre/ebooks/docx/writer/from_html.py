@@ -410,8 +410,10 @@ class Blocks:
     def end_current_block(self) -> None:
         if self.current_block is not None:
             self.all_blocks.append(self.current_block)
-            if self.current_table is not None and self.current_table.current_row is not None:
-                self.current_table.add_block(self.current_block)
+            # Text before the first row of a table, such as its caption, is placed before the table
+            table = next((t for t in reversed(self.tables) if t.has_rows), None)
+            if table is not None:
+                table.add_block(self.current_block)
             else:
                 self.block_map[self.current_block] = len(self.items)
                 self.items.append(self.current_block)
@@ -450,12 +452,14 @@ class Blocks:
         self.tables.append(self.current_table)
 
     def start_new_row(self, html_tag: _Element, tag_style: St) -> None:
+        self.end_current_block()
         if self.current_table is None:
             self.start_new_table(html_tag)
         assert self.current_table is not None
         self.current_table.start_new_row(html_tag, tag_style)
 
     def start_new_cell(self, html_tag: _Element, tag_style: St) -> None:
+        self.end_current_block()
         if self.current_table is None:
             self.start_new_table(html_tag)
         assert self.current_table is not None
@@ -698,15 +702,19 @@ class Convert:
                     self.add_inline_tag(tagname, html_tag, tag_style, stylizer)
             elif display == 'list-item':
                 self.add_block_tag(tagname, html_tag, tag_style, stylizer, is_list_item=True)
-            elif display.startswith('table') or display == 'inline-table':
+            elif (display.startswith('table') or display == 'inline-table') and tagname != 'img':
                 if display == 'table-cell':
                     self.blocks.start_new_cell(html_tag, tag_style)
                     self.add_block_tag(tagname, html_tag, tag_style, stylizer, is_table_cell=True)
-                elif display == 'table-row':
-                    self.blocks.start_new_row(html_tag, tag_style)
-                elif display in {'table', 'inline-table'}:
-                    self.blocks.end_current_block()
-                    self.blocks.start_new_table(html_tag, tag_style)
+                else:
+                    if display == 'table-row':
+                        self.blocks.start_new_row(html_tag, tag_style)
+                    elif display in {'table', 'inline-table'}:
+                        self.blocks.end_current_block()
+                        self.blocks.start_new_table(html_tag, tag_style)
+                    if html_tag.text and html_tag.text.strip(COLLAPSIBLE_WS):
+                        # Captions and other text that is not in a cell
+                        self.add_block_tag(tagname, html_tag, tag_style, stylizer, float_spec=float_spec)
             elif tagname == 'img' and is_float:
                 # Image is floating so don't start a new paragraph for it
                 self.add_inline_tag(tagname, html_tag, tag_style, stylizer)
@@ -734,9 +742,6 @@ class Convert:
             self.current_lang = previous_lang
 
         # Now, process the tail if any
-
-        if display == 'table-row':
-            return  # We ignore the tail for these tags
 
         ignore_whitespace_tail = is_block or display.startswith('table')
         if not is_first_tag and html_tag.tail and (not ignore_whitespace_tail or html_tag.tail.strip(COLLAPSIBLE_WS)):

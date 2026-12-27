@@ -1025,7 +1025,7 @@ class TestDocProps(unittest.TestCase):
             self.assertTrue(plumber.opts.docx_no_cover)
 
 
-class TestEmptyDocument(BaseTest):
+class TestConversion(BaseTest):
     def convert(self, source: str) -> etree._Element:
         from calibre.ebooks.conversion.plumber import Plumber
 
@@ -1033,6 +1033,7 @@ class TestEmptyDocument(BaseTest):
             base = Path(tdir)
             src, docx = base / 'input.xhtml', base / 'output.docx'
             src.write_text(source, encoding='utf-8')
+            (base / 'image.png').write_bytes(I('blank.png', data=True, allow_user_override=False))
             plumber = Plumber(str(src), str(docx), DevNull())
             plumber.merge_ui_recommendations([('docx_no_toc', True, 3), ('docx_no_cover', True, 3)])
             plumber.run()
@@ -1046,9 +1047,46 @@ class TestEmptyDocument(BaseTest):
         self.assertEqual(self.xpath('./w:body/w:p', root), [])
         self.assertEqual(len(self.xpath('./w:body/w:sectPr', root)), 1)
 
+    def test_content_outside_table_cells(self) -> None:
+        # Paragraphs become strings and tables become lists of rows, which are lists of cells
+        def content(parent: etree._Element) -> list[object]:
+            ans: list[object] = []
+            for x in self.xpath('./w:p|./w:tbl', parent):
+                if x.tag == self.namespace.expand('w:tbl'):
+                    ans.append([[content(tc) for tc in self.xpath('./w:tc', tr)] for tr in self.xpath('./w:tr', x)])
+                elif self.xpath('.//pic:pic', x):
+                    ans.append('image')
+                elif text := ''.join(self.xpath('.//w:t/text()', x)).strip():
+                    ans.append(text)
+            return ans
+
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <table><caption>one</caption><tr><td>a</td><td>b</td></tr></table>
+            <table><tr><td>c<table><caption><b>two</b> three</caption><tr><td>d</td></tr></table></td><td>e</td></tr></table>
+            <h1 style="display: table; margin: auto">four</h1>
+            <img style="display: table; margin: auto" src="image.png"/>
+            <div style="display: table">five
+                <div style="display: table-row">six<div style="display: table-cell">seven</div></div>eight
+                <div style="display: table-row">nine</div>
+            </div>
+            </body></html>''')
+        self.assertEqual(
+            content(self.xpath('./w:body', root)[0]),
+            [
+                'one',
+                [[['a'], ['b']]],
+                [[['c', 'two three', [[['d']]]], ['e']]],
+                'four',
+                'image',
+                'five',
+                [[['six'], ['seven']], [['eight']], [['nine']]],
+            ],
+        )
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
     return unittest.TestSuite(
-        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestEmptyDocument)
+        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestConversion)
     )
