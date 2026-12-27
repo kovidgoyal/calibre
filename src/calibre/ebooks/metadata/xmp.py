@@ -760,9 +760,20 @@ def find_tests() -> unittest.TestSuite:
                     prism = f'<rdf:Description rdf:about="" xmlns:prism="{prism_ns}"><prism:doi>{doi}</prism:doi></rdf:Description>'
                     raw = packet('App', title='T').replace(b'</rdf:RDF>', prism.encode() + b'</rdf:RDF>')
                     self.assertEqual(metadata_from_xmp_packet(raw).get_identifiers().get('doi'), doi)
-            for val in ('10.123/x', '10.1234', 'ISBN 9780306406157'):
+            for val in ('10.123/x', '10.1234', 'ISBN 9780306406157', 'v210.12345/6', 'build 3.10.20230/1', '(10.1234/).'):
                 with self.subTest(val=val):
                     self.assertIsNone(check_doi(val))
+            sici = '10.1002/(SICI)1097-4636(199709)36:4<433::AID-JBM1>3.0.CO;2-#'
+            for val, expected in (
+                ('JOSS, 10.21105/joss.01234, 2022', '10.21105/joss.01234'),
+                ('(doi:10.21105/joss.01234).', '10.21105/joss.01234'),
+                ('<https://doi.org/10.1000/182>;', '10.1000/182'),
+                ('"10.1000/a(b)"', '10.1000/a(b)'),
+                (f'[{sici}]', sici),
+                ('doi.10.1000/182', '10.1000/182'),
+            ):
+                with self.subTest(val=val):
+                    self.assertEqual(check_doi(val), expected)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestXMP)
 

@@ -518,15 +518,34 @@ def format_isbn(isbn: str | None) -> str | None:
     return '-'.join((i[:3], i[3:5], i[5:9], i[9:12], i[12]))
 
 
+def strip_doi_punctuation(doi: str) -> str:
+    "Remove punctuation from the end of a DOI that belongs to the surrounding text"
+    # DOIs can contain brackets, so only closing brackets without a matching
+    # opening bracket are removed
+    brackets = {')': '(', ']': '[', '}': '{', '>': '<'}
+    unmatched = {closing: doi.count(closing) - doi.count(opening) for closing, opening in brackets.items()}
+    end = len(doi)
+    while end:
+        char = doi[end - 1]
+        if unmatched.get(char, 0) > 0:
+            unmatched[char] -= 1
+        elif char not in '.,;:"\'':
+            break
+        end -= 1
+    return doi[:end]
+
+
 def check_doi(doi: str | None) -> str | None:
     "Check if something that looks like a DOI is present anywhere in the string"
     if not doi:
         return None
     # The registrant code has four or more digits (for example 10.48550 is
-    # used by arXiv) and can have subdivisions, such as 10.1000.10
-    doi_check = re.search(r'10\.\d{4,9}(?:\.\d+)*/\S+', doi)
-    if doi_check is not None:
-        return doi_check.group()
+    # used by arXiv) and can have subdivisions, such as 10.1000.10. The
+    # lookbehinds prevent matching in the middle of a number or version string.
+    for match in re.finditer(r'(?<!\d)(?<!\d\.)10\.\d{4,9}(?:\.\d+)*/\S+', doi):
+        ans = strip_doi_punctuation(match.group())
+        if not ans.endswith('/'):
+            return ans
     return None
 
 
