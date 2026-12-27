@@ -120,21 +120,32 @@ class RTFMLizer:
         # True if the current paragraph was ended by a break for a nested block
         # element, with no content written since
         self.nested_break_pending = False
+        # True if line breaks or non-breaking spaces, which do not count as
+        # content, have been output in the current paragraph
+        self.para_has_spacing = False
         self.in_table_cell = False
 
     def note_content(self, text: str) -> None:
         if text.strip():
             self.para_has_content = True
             self.nested_break_pending = False
+        elif text.strip(' \t\r\n'):
+            self.para_has_spacing = True
 
     def nested_block_break(self) -> str:
         # End the current paragraph, used for block elements nested inside
         # other block elements, such as nested lists or paragraphs in list items
         if self.para_has_content:
-            self.para_has_content = False
+            self.para_has_content = self.para_has_spacing = False
             self.nested_break_pending = True
             return '\\par '
         return ''
+
+    def end_paragraph_before_table(self) -> str:
+        # Anything left in the paragraph would become part of the next cell
+        if self.para_has_spacing:
+            self.para_has_content = True
+        return self.nested_block_break()
 
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to RTF markup...')
@@ -269,6 +280,7 @@ class RTFMLizer:
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
+                self.note_content(elem.tail)
                 return txt2rtf(elem.tail)
             return ''
 
@@ -277,6 +289,7 @@ class RTFMLizer:
 
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if hasattr(elem, 'tail') and elem.tail:
+                self.note_content(elem.tail)
                 return txt2rtf(elem.tail)
             return ''
 
@@ -301,7 +314,7 @@ class RTFMLizer:
             else:
                 tag_count += 1
                 tag_stack.append('block')
-                self.para_has_content = self.nested_break_pending = False
+                self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
 
         # Process tags that need special processing and that do not have inner
         # text. Usually these require an argument
@@ -320,6 +333,7 @@ class RTFMLizer:
         single_tag = SINGLE_TAGS.get(tag)
         if single_tag:
             text += single_tag
+            self.para_has_spacing = True
 
         rtf_tag = TAGS.get(tag)
         if rtf_tag and rtf_tag not in tag_stack and not (self.in_table_cell and rtf_tag == '\t'):
@@ -353,7 +367,7 @@ class RTFMLizer:
                     # Avoid an empty paragraph if the paragraph was already
                     # ended by a nested block element
                     text += r'\pard\plain\hyphpar}' if self.nested_break_pending else r'\par\pard\plain\hyphpar}'
-                    self.para_has_content = False
+                    self.para_has_content = self.para_has_spacing = False
                 else:
                     text += '}'
 
@@ -375,9 +389,9 @@ class RTFMLizer:
         if not 0 < num_columns <= MAX_TABLE_COLUMNS:
             return ''
 
-        text = self.nested_block_break()
+        text = self.end_paragraph_before_table()
         for caption in table.iterchildren('{*}caption'):
-            text += self.dump_text(caption, stylizer, tag_stack) + self.nested_block_break()
+            text += self.dump_text(caption, stylizer, tag_stack) + self.end_paragraph_before_table()
         for row in rows:
             text += '\n\\trowd\\trgaph108'
             for cell in row:
@@ -388,23 +402,21 @@ class RTFMLizer:
             text += '\\row\n'
         # Text after the table continues with the alignment of its block
         text += '\\pard\\hyphpar' + ''.join(x for x in tag_stack if x in {'\\qc', '\\ql', '\\qr'}) + ' '
-        self.para_has_content = False
+        self.para_has_content = self.para_has_spacing = False
         self.nested_break_pending = True
         return text
 
     def dump_table_cell(self, cell: TableCell, stylizer: Stylizer) -> str:
         if cell.elem is None or cell.merge == 'continue':
             return '\\cell '
-        self.para_has_content = self.nested_break_pending = False
+        self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
         self.in_table_cell = True
         text = self.dump_text(cell.elem, stylizer, ['block'])
         self.in_table_cell = False
         # The cell must end inside the groups of its last paragraph, as the
-        # formatting of that paragraph is lost when they are closed
-        if self.nested_break_pending:
-            before, _, after = text.rpartition('\\par ')
-            return f'{before}\\cell {after}'
-        return re.sub(r'(?:(?<!\\)\}|\s)*$', lambda m: '\\cell ' + m.group(), text, count=1)
+        # formatting of that paragraph is lost when they are closed. A paragraph
+        # break with nothing after it is replaced, to avoid an empty paragraph.
+        return re.sub(r'(?<!\\)((?:\\\\)*)(?:\\par )?((?:\}|\s)*)$', lambda m: f'{m[1]}\\cell {m[2]}', text, count=1)
 
     def layout_table(self, table: _Element, stylizer: Stylizer) -> tuple[list[list[TableCell]], int]:
         def is_visible(elem: _Element) -> bool:
@@ -507,5 +519,22 @@ def find_tests() -> unittest.TestSuite:
             # the text around a table
             rtf = convert('<html><body><div>one<table><caption>cap</caption><tr><td>a</td></tr></table>two</div><p>three</p></body></html>')
             self.assertEqual(paragraphs(re.sub(r'\\(cell|row|trowd)(?![a-z])', r'\\par', rtf)), ['one', 'cap', 'a', 'two', 'three'])
+
+        def test_rtf_table_spacing(self) -> None:
+            def body(html: str) -> str:
+                rtf = convert(f'<html><body>{html}</body></html>').rpartition('heading 6;}}')[2]
+                return re.sub(r'\s+', ' ', rtf)
+
+            # line breaks, non-breaking spaces and text after a paragraph stay in their cell
+            for after in ('<br/>', '&#160;', '<span style="display: none">x</span>y'):
+                rtf = body(f'<table><tr><td><p>a</p>{after}</td><td>b</td></tr></table>')
+                first, second = rtf.split(r'\intbl ')[1:]
+                self.assertRegex(first, r'^a\\par .*(line|\\~|y).*\\cell')
+                self.assertRegex(second, r'^b\\cell')
+            # and before a table they are not moved into its first cell
+            for before in ('<br/>', '<div>&#160;</div>', '<span style="display: none">x</span>y'):
+                rtf = body(f'{before}<table><tr><td>a</td></tr></table>')
+                self.assertRegex(rtf, r'(line \}|\\~|y) ?\\par \\trowd')
+                self.assertIn(r'\intbl a\cell', rtf)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
