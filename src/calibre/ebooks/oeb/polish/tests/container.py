@@ -537,6 +537,22 @@ class ContainerTests(BaseTest):
         self.assertTrue(all(pres))
         self.assertEqual(text, '\n'.join(pres))
 
+    def test_split_large_pre_with_markup(self) -> None:
+        "A large <pre> tag containing markup, such as a code listing, must be split keeping the markup"
+        lines = [f'line {i} of a listing' for i in range(1000)]
+        for body, markup in (
+            ('<code class="c">{}</code>', '\n'.join(lines)),
+            ('<code class="c"><!-- c -->{}</code>', '\n'.join(f'<span>{x}</span>' for x in lines)),
+            ('<code class="c"><span>{}</span></code>', '\n'.join(lines)),  # an element spanning all lines
+        ):
+            parts = self.split_body_to_size(f'<pre id="p">{body.format(markup)}</pre>', 20 * 1024)
+            self.assertGreater(len(parts), 1)
+            self.assertLessEqual(max(map(len, parts)), 20 * 1024)
+            pres = [pre for part in parts for pre in etree.fromstring(part).iter('{*}pre')]
+            self.assertEqual(lines, '\n'.join(pre.xpath('string()') for pre in pres).split('\n'))
+            self.assertEqual(['c'] * len(pres), [pre[0].get('class') for pre in pres])
+            self.assertEqual(['p'] + [None] * (len(pres) - 1), [pre.get('id') for pre in pres])
+
     def test_split_large_tables_repeats_headers(self) -> None:
         "Every part of a split table must have its column definitions and header"
         rows = ''.join(f'<tr><td>row {i} of the table</td></tr>' for i in range(1000))

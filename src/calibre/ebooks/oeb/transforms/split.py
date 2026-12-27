@@ -22,12 +22,12 @@ from lxml.etree import XPath as _XPath
 from calibre import as_unicode
 from calibre.ebooks.oeb.base import OEB_STYLES, XHTML, XHTML_MIME, rewrite_links, urldefrag, urlnormalize
 from calibre.ebooks.oeb.base import XPNSMAP as NAMESPACES
-from calibre.ebooks.oeb.polish.split import do_split, split_at_body_children
+from calibre.ebooks.oeb.polish.split import add_text, do_split, split_at_body_children
 from calibre.utils.localization import _
 from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
     from optparse import Values
 
     from lxml.etree import _Element, _ElementTree
@@ -116,6 +116,57 @@ def repeat_table_header(table: _Element, continuation: _Element) -> None:
             elem.attrib.pop('name', None)
             elem.set(SPLIT_POINT_ATTR, '1')  # splitting inside the copy achieves nothing
         continuation.insert(pos + i, clone)
+
+
+def split_element_text(elem: _Element, ranges: Sequence[tuple[int, int]]) -> list[_Element]:
+    """
+    Copies of elem, each containing only the text in one of ranges (offsets into
+    the text of elem), inside the same markup. Carriage returns are removed.
+    """
+
+    def clone(src: _Element, parent: _Element | None, keep_anchors: bool) -> _Element:
+        attrib = {k: v for k, v in src.attrib.items() if keep_anchors or k not in ('id', 'name')}
+        if parent is None:
+            return src.makeelement(src.tag, attrib, nsmap=src.nsmap)
+        return etree.SubElement(parent, src.tag, attrib)
+
+    parts = [clone(elem, None, True)]
+    open_elements = [parts[0]]  # the copies of the elements containing the current position
+    pos = 0
+
+    def add(text: str) -> None:
+        nonlocal pos
+        text = text.replace('\r', '')
+        while True:
+            start, end = ranges[len(parts) - 1]
+            if chunk := text[max(0, start - pos) : max(0, end - pos)]:
+                add_text(open_elements[-1], chunk)
+            if pos + len(text) <= end or len(parts) == len(ranges):
+                break
+            parent = None
+            for i, src in enumerate(open_elements):
+                open_elements[i] = parent = clone(src, parent, False)
+            parts.append(open_elements[0])
+        pos += len(text)
+
+    def walk(src: _Element) -> None:
+        if src.text:
+            add(src.text)
+        for child in src:
+            if isinstance(child.tag, str):
+                open_elements.append(clone(child, open_elements[-1], True))
+                walk(child)
+                open_elements.pop()
+            else:  # comments and processing instructions
+                node = copy.copy(child)
+                node.tail = None
+                open_elements[-1].append(node)
+            if child.tail:
+                add(child.tail)
+
+    walk(elem)
+    parts[-1].tail = elem.tail
+    return parts
 
 
 class Split:
@@ -432,7 +483,7 @@ class FlowSplitter:
             return False
         return True
 
-    def split_text(self, text: str, root: _Element, size: int) -> list[str]:
+    def split_text(self, text: str, root: _Element, size: int) -> tuple[list[str], str]:
         self.log.debug(f'\t\t\tSplitting text of length: {len(text)}')
         rest = text.replace('\r', '')
         for sep in ('\n\n', '\n'):
@@ -451,7 +502,38 @@ class FlowSplitter:
                 ans.append(buf)
                 buf = part
         ans.append(buf)
-        return ans
+        return ans, sep
+
+    def split_pre(self, pre: _Element, root: _Element, size: int) -> bool:
+        "Replace pre with multiple <pre> tags having at most about size characters of text each"
+        frags, sep = self.split_text(str(pre.xpath('string()')), root, size)
+        if len(frags) < 2:
+            return False
+        ranges, start = [], 0
+        for frag in frags:
+            ranges.append((start, start + len(frag)))
+            start += len(frag) + len(sep)
+        parent = pre.getparent()
+        assert parent is not None  # a <pre> is never the root
+        i = parent.index(pre)
+        parent[i : i + 1] = split_element_text(pre, ranges)
+        return True
+
+    def split_pres_with_markup(self, root: _Element) -> bool:
+        """
+        Split large <pre> tags that contain other tags, such as <code>. Done only
+        when there is nowhere else to split, as it is better to keep them whole.
+        """
+        changed = False
+        for pre in XPath('//h:pre[*]')(root):
+            size = len(tostring(pre))
+            if size > self.max_flow_size * 0.5:
+                self.log.debug('\t\tSplitting large <pre> tag containing markup')
+                pre.attrib.pop(SPLIT_POINT_ATTR, None)
+                # The markup counts towards the size of the parts
+                text_size = len(str(pre.xpath('string()')))
+                changed |= self.split_pre(pre, root, int(0.2 * self.max_flow_size * text_size / size))
+        return changed
 
     def split_to_size(self, tree: _ElementTree) -> None:
         self.log.debug('\t\tSplitting...')
@@ -462,22 +544,13 @@ class FlowSplitter:
                 continue
             if pre.text and len(pre.text) > self.max_flow_size * 0.5:
                 self.log.debug('\t\tSplitting large <pre> tag')
-                frags = self.split_text(pre.text, root, int(0.2 * self.max_flow_size))
-                new_pres = []
-                for frag in frags:
-                    pre2 = copy.copy(pre)
-                    if new_pres:
-                        pre2.attrib.pop('id', None)
-                    pre2.text = frag
-                    pre2.tail = ''
-                    new_pres.append(pre2)
-                new_pres[-1].tail = pre.tail
-                p = pre.getparent()
-                i = p.index(pre)
-                p[i : i + 1] = new_pres
+                self.split_pre(pre, root, int(0.2 * self.max_flow_size))
 
         split_point, before = self.find_split_point(root)
         if split_point is None:
+            if self.split_pres_with_markup(root):
+                self.split_to_size(tree)
+                return
             raise SplitError(self.item.href, root)
         self.log.debug('\t\t\tSplit point:', split_point.tag, tree.getpath(split_point))
 
