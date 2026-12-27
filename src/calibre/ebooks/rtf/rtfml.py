@@ -9,21 +9,24 @@ import re
 from binascii import hexlify
 from bisect import bisect_left
 from typing import TYPE_CHECKING, NamedTuple
+from urllib.parse import quote, unquote, urldefrag, urlparse
 
 from lxml import etree
 
 from calibre.ebooks.metadata import authors_to_string
 from calibre.ebooks.metadata.rtf import txt2rtf
+from calibre.ebooks.oeb.base import XHTML_NS, barename, namespace, urlnormalize
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.imghdr import identify
 
 if TYPE_CHECKING:
     import unittest
+    from collections.abc import Iterable, Iterator
     from optparse import Values
 
     from lxml.etree import _Element
 
-    from calibre.ebooks.oeb.base import OEBBook
+    from calibre.ebooks.oeb.base import Manifest, OEBBook
     from calibre.ebooks.oeb.stylizer import Stylizer
     from calibre.utils.logging import Log
 
@@ -85,6 +88,11 @@ TODO:
     * Fonts
 '''
 
+LINK_SCHEMES = {'http', 'https', 'ftp', 'mailto'}
+# Marks the end of a link or bookmark, so that they are not changed when a cell
+# is ended after them, removed from the output
+GROUP_END = '\x01'
+
 
 def get_span(elem: _Element, attr: str) -> int:
     try:
@@ -109,8 +117,6 @@ def has_content(text: str | None) -> bool:
 
 def has_content_outside_cells(elem: _Element) -> bool:
     # Invalid markup, but it occurs in books and its content must not be lost
-    from calibre.ebooks.oeb.base import XHTML_NS, barename, namespace
-
     if has_content(elem.text):
         return True
     assert isinstance(elem.tag, str)  # only called for tables and their rows and row groups
@@ -161,6 +167,16 @@ class RTFMLizer:
         # content, have been output in the current paragraph
         self.para_has_spacing = False
         self.in_table_cell = False
+        # The field instruction for the link being converted, if any
+        self.link = ''
+        # True if converting the contents of a field, that is, a link
+        self.in_field = False
+        # Maps the targets of internal links, (href, id) or (href, '') for the
+        # start of a file, to the names of their bookmarks
+        self.link_targets: dict[tuple[str, str], str] = {}
+        # The names of the bookmarks to be output before the next content
+        self.pending_bookmarks: list[str] = []
+        self.used_bookmarks: set[str] = set()
 
     def note_content(self, text: str) -> None:
         if text.strip():
@@ -184,6 +200,105 @@ class RTFMLizer:
             self.para_has_content = True
         return self.nested_block_break()
 
+    def dump_string(self, text: str) -> str:
+        self.note_content(text)
+        ans = txt2rtf(text)
+        if not text.strip():
+            return ans
+        return self.take_bookmarks() + self.link_content(ans)
+
+    def link_content(self, content: str) -> str:
+        # Links cannot be nested
+        if not self.link or self.in_field:
+            return content
+        return f'{{\\field{{\\*\\fldinst {{{self.link}}}}}{{\\fldrslt {{\\ul\\cf1\n{content}}}}}}}{GROUP_END}'
+
+    def anchors(self, elem: _Element) -> Iterator[str]:
+        for attr in ('id', 'name'):
+            if (attr == 'id' or elem.tag == f'{{{XHTML_NS}}}a') and (val := elem.get(attr)):
+                yield val
+
+    def link_target(self, href: str) -> tuple[str, str] | None:
+        """The file and anchor href links to, None if it is not a link to a file in the book"""
+        try:
+            if urlparse(href).scheme:
+                return None
+            href, frag = urldefrag(urlnormalize(self.currently_dumping_item.abshref(href)))
+        except ValueError:
+            return None
+        return href, unquote(frag)
+
+    def collect_link_targets(self, items: Iterable[Manifest.Item]) -> None:
+        from calibre.ebooks.oeb.base import XHTML
+
+        links: dict[tuple[str, str], None] = {}
+        anchors: dict[str, set[str]] = {}
+        for item in items:
+            root = item.data
+            assert isinstance(root, etree._Element)  # these are parsed (X)HTML documents
+            self.currently_dumping_item = item
+            anchors[item.href] = {x for elem in root.iter(etree.Element) for x in self.anchors(elem)}
+            for a in root.iter(XHTML('a')):
+                href = a.get('href')
+                if href and (target := self.link_target(href)):
+                    links[target] = None
+        for i, (href, anchor) in enumerate(links):
+            if href in anchors:
+                if anchor in anchors[href]:
+                    self.link_targets[href, anchor] = f'link{i}'
+                else:
+                    # Link to the start of the file if the anchor does not exist
+                    self.link_targets.setdefault((href, ''), f'link{i}')
+                    self.link_targets[href, anchor] = self.link_targets[href, '']
+
+    def link_instruction(self, href: str) -> str:
+        if target := self.link_target(href):
+            name = self.link_targets.get(target)
+            return f'HYPERLINK \\\\l "{name}"' if name else ''
+        if href.strip().partition(':')[0].lower() in LINK_SCHEMES:
+            # Quotes and backslashes are special in fields
+            url = re.sub(r'[^!#-;=?-\[\]_a-z~]', lambda m: quote(m.group()), href.strip())
+            return f'HYPERLINK "{url}"'
+        return ''
+
+    def add_bookmarks(self, *elems: _Element) -> None:
+        href = self.currently_dumping_item.href
+        for elem in elems:
+            for anchor in self.anchors(elem):
+                self.add_bookmark(href, anchor)
+
+    def add_bookmark(self, href: str, anchor: str) -> None:
+        if (name := self.link_targets.get((href, anchor))) and name not in self.used_bookmarks:
+            self.used_bookmarks.add(name)
+            self.pending_bookmarks.append(name)
+
+    def take_bookmarks(self) -> str:
+        ans = ''.join(f'{{\\*\\bkmkstart {x}}}{{\\*\\bkmkend {x}}}{GROUP_END}' for x in self.pending_bookmarks)
+        self.pending_bookmarks.clear()
+        return ans
+
+    def dump_body(self, body: _Element, stylizer: Stylizer) -> str:
+        href = self.currently_dumping_item.href
+        self.add_bookmark(href, '')
+        text = self.dump_text(body, stylizer)
+        # The targets that have no content after them or are not output
+        for item_href, anchor in self.link_targets:
+            if item_href == href:
+                self.add_bookmark(href, anchor)
+        return text + self.take_bookmarks()
+
+    def has_blocks(self, elem: _Element, stylizer: Stylizer, tag_stack: list[str]) -> bool:
+        for child in elem.iterdescendants(etree.Element):
+            assert isinstance(child.tag, str)
+            if namespace(child.tag) == XHTML_NS:
+                tag = barename(child.tag)
+                if tag in {'table', 'td', 'th', *BLOCK_TAGS, *TABLE_BLOCK_TAGS} or stylizer.style(child)['display'] in BLOCK_STYLES:
+                    return True
+                # Images outside a block are put in a paragraph
+                if tag == 'img' and 'block' not in tag_stack:
+                    return True
+        return False
+
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to RTF markup...')
         self.oeb_book = oeb_book
@@ -196,18 +311,21 @@ class RTFMLizer:
         from calibre.utils.xml_parse import safe_xml_fromstring
 
         output = self.header()
+        titlepage = None
         if 'titlepage' in self.oeb_book.guide:
-            href = self.oeb_book.guide['titlepage'].href
-            item = self.oeb_book.manifest.hrefs[href]
-            if item.spine_position is None:
-                root = item.data
-                assert isinstance(root, etree._Element)  # the titlepage is an (X)HTML document
-                stylizer = Stylizer(root, item.href, self.oeb_book, self.opts, self.opts.output_profile)
-                self.currently_dumping_item = item
-                body = root.find(XHTML('body'))
-                assert body is not None
-                output += self.dump_text(body, stylizer)
-                output += r'{\page }'
+            titlepage = self.oeb_book.manifest.hrefs[self.oeb_book.guide['titlepage'].href]
+            if titlepage.spine_position is not None:
+                titlepage = None
+        self.collect_link_targets((*((titlepage,) if titlepage else ()), *self.oeb_book.spine))
+        if titlepage is not None:
+            root = titlepage.data
+            assert isinstance(root, etree._Element)  # the titlepage is an (X)HTML document
+            stylizer = Stylizer(root, titlepage.href, self.oeb_book, self.opts, self.opts.output_profile)
+            self.currently_dumping_item = titlepage
+            body = root.find(XHTML('body'))
+            assert body is not None
+            output += self.dump_body(body, stylizer)
+            output += r'{\page }'
         for item in self.oeb_book.spine:
             self.log.debug(f'Converting {item.href} to RTF markup...')
             # Removing comments is needed as comments with -- inside them can
@@ -222,7 +340,7 @@ class RTFMLizer:
             self.currently_dumping_item = item
             body = content.find(XHTML('body'))
             assert body is not None  # spine items always have a body, see parse_html()
-            output += self.dump_text(body, stylizer)
+            output += self.dump_body(body, stylizer)
             output += r'{\page }'
         output += self.footer()
         output = self.insert_images(output)
@@ -250,6 +368,7 @@ class RTFMLizer:
         header = f'{{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0\\deflang1033{{\\info{{\\title {title}}}{{\\author {author}}}}}\n'
         return header + (
             '{\\fonttbl{\\f0\\froman\\fprq2\\fcharset0 Times New Roman;}}\n'
+            '{\\colortbl;\\red0\\green0\\blue255;}\n'
             '{\\stylesheet{\\ql \\li0\\ri0\\nowidctlpar\\wrapdefault\\faauto\\rin0\\lin0\\itap0 \\rtlch\\fcs1 \\af0\\afs24\\alang1033 \\ltrch\\fcs0 \\fs24\\lang1033\\cgrid\\langnp1033 \\snext0 Normal;}\n'  # ruff: ignore[line-too-long]
             '{\\s1\\ql \\li0\\ri0\\sb240\\sa120\\keepn\\nowidctlpar\\wrapdefault\\faauto\\outlinelevel0\\rin0\\lin0\\itap0 \\rtlch\\fcs1 \\ab\\af0\\afs32\\alang1033 \\ltrch\\fcs0 \\b\\fs32\\lang1033\\cgrid\\langnp1033 \\sbasedon0 \\snext0 heading 1;}\n'  # ruff: ignore[line-too-long]
             '{\\s2\\ql \\li0\\ri0\\sb240\\sa120\\keepn\\nowidctlpar\\wrapdefault\\faauto\\outlinelevel1\\rin0\\lin0\\itap0 \\rtlch\\fcs1 \\ab\\ai\\af0\\afs28\\alang1033 \\ltrch\\fcs0 \\b\\i\\fs28\\lang1033\\cgrid\\langnp1033 \\sbasedon0 \\snext0 heading 2;}\n'  # ruff: ignore[line-too-long]
@@ -292,6 +411,8 @@ class RTFMLizer:
         return hex_string, width, height
 
     def clean_text(self, text: str) -> str:
+        text = text.replace(GROUP_END, '')
+
         # Remove excessive newlines
         text = re.sub(rf'{os.linesep}{{3,}}', f'{os.linesep}{os.linesep}', text)
 
@@ -310,15 +431,12 @@ class RTFMLizer:
         return text
 
     def dump_text(self, elem: _Element, stylizer: Stylizer, tag_stack: list[str] | None = None) -> str:
-        from calibre.ebooks.oeb.base import XHTML_NS, barename, namespace, urlnormalize
-
         if tag_stack is None:
             tag_stack = []
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                self.note_content(elem.tail)
-                return txt2rtf(elem.tail)
+                return self.dump_string(elem.tail)
             return ''
 
         text = ''
@@ -326,8 +444,7 @@ class RTFMLizer:
 
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if hasattr(elem, 'tail') and elem.tail:
-                self.note_content(elem.tail)
-                return txt2rtf(elem.tail)
+                return self.dump_string(elem.tail)
             return ''
 
         tag = barename(elem.tag)
@@ -353,6 +470,13 @@ class RTFMLizer:
                 tag_stack.append('block')
                 self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
 
+        self.add_bookmarks(elem)
+        if self.para_has_content:
+            text += self.take_bookmarks()
+        outer_link = self.link
+        if tag == 'a' and (href := elem.get('href')):
+            self.link = self.link_instruction(href)
+
         # Process tags that need special processing and that do not have inner
         # text. Usually these require an argument
         if tag == 'img':
@@ -364,7 +488,8 @@ class RTFMLizer:
                 if 'block' not in tag_stack:
                     block_start = r'{\par\pard\hyphpar '
                     block_end = '}'
-                text += f'{block_start} SPECIAL_IMAGE-{src}-REPLACE_ME {block_end}'
+                image = self.take_bookmarks() + self.link_content(f' SPECIAL_IMAGE-{src}-REPLACE_ME ')
+                text += f'{block_start}{image}{block_end}'
                 self.note_content(src)
 
         single_tag = SINGLE_TAGS.get(tag)
@@ -386,13 +511,25 @@ class RTFMLizer:
                 text += f'{{{style_tag}\n'
                 tag_stack.append(style_tag)
 
-        # Process tags that contain text.
-        if hasattr(elem, 'text') and elem.text:
-            text += txt2rtf(elem.text)
-            self.note_content(elem.text)
+        # A link that contains block elements is converted to separate links for
+        # the content of each of them
+        is_field = bool(self.link) and not self.in_field and not self.has_blocks(elem, stylizer, tag_stack)
+        if is_field:
+            # Put the bookmarks before the link and not in it
+            self.add_bookmarks(*elem.iterdescendants(etree.Element))
+            text += self.take_bookmarks()
+            self.in_field = True
 
+        # Process tags that contain text.
+        content = self.dump_string(elem.text) if elem.text else ''
         for item in elem:
-            text += self.dump_text(item, stylizer, tag_stack)
+            content += self.dump_text(item, stylizer, tag_stack)
+
+        if is_field:
+            self.in_field = False
+            if content.strip():
+                content = self.link_content(content)
+        text += content
 
         for i in range(tag_count):
             end_tag = tag_stack.pop()
@@ -411,15 +548,15 @@ class RTFMLizer:
         if is_nested_block:
             text += self.nested_block_break()
 
+        self.link = outer_link
         return text + self.dump_tail(elem, tag_stack)
 
     def dump_tail(self, elem: _Element, tag_stack: list[str]) -> str:
         if not elem.tail:
             return ''
         if 'block' in tag_stack:
-            self.note_content(elem.tail)
-            return txt2rtf(elem.tail)
-        return rf'{{\par\pard\hyphpar {txt2rtf(elem.tail)}}}'
+            return self.dump_string(elem.tail)
+        return rf'{{\par\pard\hyphpar {self.dump_string(elem.tail)}}}'
 
     def table_decorations(self, elem: _Element | None, table: _Element, stylizer: Stylizer) -> list[str]:
         # text-decoration is not inherited, so it has to be read from the
@@ -440,6 +577,7 @@ class RTFMLizer:
             return ''
 
         text = self.end_paragraph_before_table()
+        self.add_bookmarks(table)
         for caption in table.iterchildren('{*}caption'):
             tags = [x for x in self.table_decorations(table, table, stylizer) if x not in tag_stack]
             content = self.dump_text(caption, stylizer, [*tag_stack, *tags]) + self.end_paragraph_before_table()
@@ -466,8 +604,11 @@ class RTFMLizer:
             return '\\cell '
         self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
         self.in_table_cell = True
+        self.add_bookmarks(*cell.elem.iterancestors('{*}tr', '{*}thead', '{*}tbody', '{*}tfoot'))
         tags = self.table_decorations(cell.elem.getparent(), table, stylizer)
         text = self.dump_text(cell.elem, stylizer, ['block', *tags])
+        if not (self.para_has_content or self.nested_break_pending):
+            text += self.take_bookmarks()
         self.in_table_cell = False
         # The cell must end inside the groups of its last paragraph, as the
         # formatting of that paragraph is lost when they are closed. A paragraph
@@ -641,5 +782,55 @@ def find_tests() -> unittest.TestSuite:
         def test_rtf_table_wide_colspan(self) -> None:
             rtf = convert('<html><body><table><tr><td colspan="100">t</td></tr><tr><td>a</td><td>b</td></tr></table></body></html>')
             self.assertEqual(re.findall(r'\\cellx(\d+)', rtf), ['9000', '4500', '9000'])
+
+        def test_rtf_links(self) -> None:
+            def body(html: str) -> str:
+                rtf = convert(f'<html><body>{html}</body></html>')
+                self.assertEqual(rtf.count('{') - rtf.count(r'\{'), rtf.count('}') - rtf.count(r'\}'))
+                self.assertNotIn(GROUP_END, rtf)
+                rtf = rtf.rpartition('heading 6;}}')[2].replace('\n', ' ')
+                return re.sub(r'\{\\field\{\\\*\\fldinst \{HYPERLINK (.+?)\}\}\{\\fldrslt \{\\ul\\cf1 (.*?)\}\}\}(?!\})', r'<\1|\2>', rtf)
+
+            url = '"http://x.com/"'
+            # external links
+            self.assertIn(f'a <{url}|b {{\\i c}}> d', body('<p>a <a href="http://x.com/">b <i>c</i></a> d</p>'))
+            self.assertIn('<"http://x.com/?a=%22&b=%5C%7B#%C3%A9"|b>', body('<p><a href="http://x.com/?a=%22&amp;b=\\{#é">b</a></p>'))
+            self.assertIn('<"mailto:a@b.com"|b>', body('<p><a href="mailto:a@b.com">b</a></p>'))
+            for html in ('<a href="javascript:x()">b</a>', '<a href="missing.html">b</a>', '<a>b</a>', '<a href="http://x.com"></a>b'):
+                self.assertNotIn('<', body(f'<p>{html}</p>'))
+            # links around blocks and images
+            text = body('<div><a href="http://x.com/">a<p>b</p><div>c <b>d</b></div>e</a>f</div>')
+            for x in ('a', 'b', 'c {\\b d}', 'e'):
+                self.assertIn(f'<{url}|{x}>', text)
+            self.assertEqual(text.count('<'), 4)
+            # a cell is not ended inside a link
+            self.assertIn(f'<{url}|a>\\cell', body('<table><tr><td><a href="http://x.com/">a</a></td></tr></table>'))
+
+        def test_rtf_internal_links(self) -> None:
+            def body(html: str) -> str:
+                rtf = convert(f'<html><body>{html}</body></html>').rpartition('heading 6;}}')[2].replace('\n', '')
+                rtf = re.sub(r'\{\\\*\\bkmkstart (\w+)\}\{\\\*\\bkmkend \1\}', r'[\1]', rtf)
+                links = re.findall(r'HYPERLINK \\\\l "(\w+)"', rtf)
+                self.assertEqual(sorted(set(links)), sorted(re.findall(r'\[(\w+)\]', rtf)))
+                for i, x in enumerate(dict.fromkeys(links)):
+                    rtf = rtf.replace(f'[{x}]', f'[{i}]')
+                return rtf
+
+            # the anchors can be on any element, empty or not output
+            text = body(
+                '<p><a href="#a">1</a><a href="#b">2</a><a href="#c">3</a><a href="#d">4</a><a href="#e">5</a><a href="#f">6</a></p>'
+                '<h2 id="a">A</h2><p>x<a name="b"></a>B</p><p id="c"></p><p>C</p><table><tr id="d"><td>D</td></tr></table>'
+                '<p>y <a id="e" href="http://x.com">E</a></p><p id="f" style="display: none">z</p>'
+            )
+            self.assertIn('[0]A', text)
+            self.assertIn('x[1]B', text)
+            self.assertIn('[2]C', text)
+            self.assertIn('[3]D', text)
+            # an empty cell
+            self.assertIn(r'[0]\cell', body('<table><tr><td id="a"></td><td><a href="#a">b</a></td></tr></table>'))
+            self.assertIn('y [4]{\\field', text)
+            self.assertIn('[5]', text)
+            # missing anchors
+            self.assertRegex(body('<p>a <a href="#missing">b</a></p>'), r'\[0\]a ')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
