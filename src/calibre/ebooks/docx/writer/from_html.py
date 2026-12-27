@@ -277,6 +277,9 @@ class Block:
         ws = style['white-space']
         preserve_whitespace = ws in {'pre', 'pre-wrap', '-o-pre-wrap'}
         ts = self.styles_manager.create_text_style(style, is_parent_style=is_parent_style)
+        if not preserve_whitespace and self.ends_with_break():
+            # Like a browser, dont indent the new line with collapsible whitespace
+            text = text.lstrip(COLLAPSIBLE_WS)
         # Each source anchor has its own link tuple, even when its destination and tooltip match another anchor.
         if self.runs and self.runs[-1].accepts_content and ts == self.runs[-1].style and link is self.runs[-1].link and lang == self.runs[-1].lang:
             run = self.runs[-1]
@@ -292,6 +295,15 @@ class Block:
                 run.add_break()
         else:
             run.add_text(text, preserve_whitespace, bookmark=bookmark, link=link)
+
+    def ends_with_break(self) -> bool:
+        for run in reversed(self.runs):
+            if not run.accepts_content:
+                return False
+            for content, _, _ in reversed(run.texts):
+                if content != '':  # empty text is used to hold bookmarks
+                    return content is None
+        return False
 
     def add_break(self, clear: str = 'none', bookmark: str | None = None) -> None:
         if self.runs and self.runs[-1].accepts_content:
@@ -815,24 +827,45 @@ class Convert:
         Whether br is at the end of its line, where it has no effect in HTML
         but would add an empty line in Word
         """
-        if br.tail or next(br.itersiblings('*'), None) is not None:
+        parent = br.getparent()
+        assert parent is not None  # all processed tags are inside <body>
+        if br.tail and stylizer.style(parent)['white-space'] in {'pre', 'pre-wrap', '-o-pre-wrap', 'pre-line'}:
             return False
-        elem = br.getparent()
-        while elem is not None and stylizer.style(elem)['display'] == 'inline':
+        # Look at what follows br and then what follows the inline elements containing it
+        elem = br
+        while True:
             if elem.tail and elem.tail.strip(COLLAPSIBLE_WS):
                 return False
             for sibling in elem.itersiblings():
                 if isinstance(sibling.tag, str) and not (style := stylizer.style(sibling)).is_hidden:
-                    if barename(sibling.tag) in ('br', 'img'):
+                    tag = barename(sibling.tag)
+                    # Floated images do not start a new paragraph
+                    if tag == 'br' or (tag == 'img' and style['float'] in ('left', 'right')):
                         return False
                     if style['display'] not in ('inline', 'inline-block'):
                         return True
-                    if ''.join(sibling.itertext()).strip(COLLAPSIBLE_WS) or next(sibling.iterdescendants('{*}img', '{*}br'), None) is not None:
+                    if tag == 'img' or self.has_inline_content(sibling, stylizer):
                         return False
                 if sibling.tail and sibling.tail.strip(COLLAPSIBLE_WS):
                     return False
             elem = elem.getparent()
-        return True
+            if elem is None or stylizer.style(elem)['display'] != 'inline':
+                return True
+
+    def has_inline_content(self, elem: _Element, stylizer: Sz) -> bool:
+        """
+        Whether there is any visible text, image or line break inside elem
+        """
+        if elem.text and elem.text.strip(COLLAPSIBLE_WS):
+            return True
+        for child in elem.iterchildren():
+            # Comments and processing instructions have no visible contents
+            if isinstance(child.tag, str) and not stylizer.style(child).is_hidden:
+                if barename(child.tag) in ('br', 'img') or self.has_inline_content(child, stylizer):
+                    return True
+            if child.tail and child.tail.strip(COLLAPSIBLE_WS):
+                return True
+        return False
 
     def bookmark_for_anchor(self, anchor: str, html_tag: _Element) -> str:
         return self.links_manager.bookmark_for_anchor(anchor, self.current_item, html_tag)

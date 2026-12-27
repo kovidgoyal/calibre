@@ -361,17 +361,31 @@ class TestWhitespace(BaseTest):
         tests = (
             ('one<br/>two', 'one|two'),
             ('one<br/>', 'one'),
+            ('one<br/>\n', 'one'),
             ('<b>one<br/></b>two', 'one|two'),
             ('<span>one<br/></span><span>two<br/></span><span>three</span>', 'one|two|three'),
-            ('<i><b>one<br/></b></i> <i>two</i>', 'one| two'),
+            ('<i><b>one<br/></b></i> <i>two</i>', 'one|two'),
+            ('one<br/>\ntwo', 'one|two'),
+            ('<b>one<br/></b>\n<b> two</b>', 'one|two'),
+            ('<b>one<br/><!-- comment -->two</b>', 'one|two'),
+            ('<b>one<br/><!-- comment --></b>', 'one'),
+            ('<b>one<br/></b><span><span style="display: none">x</span><!-- comment --></span>', 'one'),
+            ('<b>one<br/></b><span><i>two</i></span>', 'one|two'),
+            ('<b>one<br/></b><img src="i.png"/>', 'one|'),
+            ('<b>one<br/></b><img src="i.png" style="display: block; float: left"/>two', 'one|two'),
             ('<b>one<br/></b><!-- comment -->two', 'one|two'),
             ('<b>one<br/></b><br/>two', 'one||two'),
             ('<b>one<br/></b>', 'one'),
             ('<i><b>one<br/></b></i> <a id="x"></a> ', 'one'),
         )
         body = ''.join(f'<p>{html}</p>' for html, expected in tests) + '<div><b>one<br/></b><p>two</p></div>'
+        # A block image is in its own paragraph
+        body += '<p><b>one<br/></b><img src="i.png" style="display: block"/></p>'
+        body += '<p>one<br/>\n<img src="i.png" style="display: block"/></p>'
+        body += '<div>one<br/>\n<p>two</p></div>'
         with TemporaryDirectory() as tdir:
             html, docx = Path(tdir) / 'input.html', Path(tdir) / 'output.docx'
+            (Path(tdir) / 'i.png').write_bytes(I('blank.png', data=True, allow_user_override=False))
             html.write_text(f'<html><head><title>Breaks</title></head><body>{body}</body></html>', encoding='utf-8')
             plumber = Plumber(str(html), str(docx), DevNull())
             plumber.merge_ui_recommendations([('docx_no_toc', True, 3), ('docx_no_cover', True, 3)])
@@ -383,7 +397,7 @@ class TestWhitespace(BaseTest):
             return ''.join('|' if x.tag.endswith('}br') else x.text or '' for x in self.xpath('.//w:t|.//w:br', p)).strip()
 
         paragraphs = [text(p) for p in self.xpath('.//w:p', document)]
-        self.assertEqual(paragraphs, [expected for html, expected in tests] + ['one', 'two'])
+        self.assertEqual(paragraphs, [expected for html, expected in tests] + ['one', 'two', 'one', '', 'one', '', 'one', 'two'])
 
 
 class TestStyles(BaseTest):
