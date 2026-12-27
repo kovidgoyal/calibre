@@ -40,6 +40,7 @@ XPath = functools.partial(_XPath, namespaces=NAMESPACES)
 
 SPLIT_POINT_ATTR = 'csp'
 SPLIT_TABLE_ATTR = 'csptable'
+MIN_SPLIT_SIZE = 5 * 1024
 MAX_REPEATED_TABLE_HEADER_SIZE = 3 * 1024
 
 
@@ -567,8 +568,9 @@ class FlowSplitter:
                     if t is trees[1]:
                         continuations.append((table, elem))
         sizes = [len(tostring(t.getroot())) for t in trees]
-        if min(sizes) < 5 * 1024:
+        if min(sizes) < MIN_SPLIT_SIZE:
             self.log.debug('\t\t\tSplit tree too small')
+            self.discard_hopeless_split_points(root, split_point, sizes)
             self.split_to_size(tree)
             return
 
@@ -587,6 +589,20 @@ class FlowSplitter:
             else:
                 self.log.debug(f'\t\t\tSplit tree still too large: {size / 1024.0} KB')
                 self.split_to_size(t)
+
+    def discard_hopeless_split_points(self, root: _Element, split_point: _Element, sizes: Sequence[int]) -> None:
+        """
+        If splitting before a row or list item leaves too little before it,
+        then so will splitting before any earlier one, and similarly for after.
+        Marking them all avoids trying every one of thousands of them in turn.
+        """
+        if split_point.tag not in (XHTML('tr'), XHTML('dt'), XHTML('dd')):
+            return
+        elems = list(root.iter(split_point.tag))
+        i = elems.index(split_point)
+        before, after = sizes
+        for elem in (elems[:i] if before < MIN_SPLIT_SIZE else []) + (elems[i + 1 :] if after < MIN_SPLIT_SIZE else []):
+            elem.set(SPLIT_POINT_ATTR, '1')
 
     def find_split_point(self, root: _Element) -> tuple[_Element | None, bool]:
         '''

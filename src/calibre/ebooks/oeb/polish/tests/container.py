@@ -6,7 +6,9 @@ import pickle
 import re
 import shutil
 import subprocess
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from lxml import etree
@@ -552,6 +554,20 @@ class ContainerTests(BaseTest):
             self.assertEqual(lines, '\n'.join(pre.xpath('string()') for pre in pres).split('\n'))
             self.assertEqual(['c'] * len(pres), [pre[0].get('class') for pre in pres])
             self.assertEqual(['p'] + [None] * (len(pres) - 1), [pre.get('id') for pre in pres])
+
+    def test_split_unsplittable_table_fails_quickly(self) -> None:
+        "Rows that cannot possibly be split at must not all be tried"
+        from calibre.ebooks.oeb.transforms.split import FlowSplitter, SplitError
+
+        rows = '<tr><td>a</td></tr>' * 100
+        huge = 'y' * (30 * 1024)
+        for body in (f'<table>{rows}</table><blockquote>{huge}</blockquote>', f'<blockquote>{huge}</blockquote><table>{rows}</table>'):
+            root = etree.fromstring(f'<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>{body}</body></html>')
+            fs = FlowSplitter.__new__(FlowSplitter)
+            fs.log, fs.max_flow_size, fs.split_trees, fs.item = DevNull(), 20 * 1024, [], SimpleNamespace(href='x.html')
+            with patch.object(fs, 'do_split', wraps=fs.do_split) as do_split:
+                self.assertRaises(SplitError, fs.split_to_size, root.getroottree())
+            self.assertLess(do_split.call_count, 15)
 
     def test_split_large_tables_repeats_headers(self) -> None:
         "Every part of a split table must have its column definitions and header"
