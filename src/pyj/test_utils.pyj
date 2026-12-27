@@ -2,8 +2,11 @@
 # License: GPL v3 Copyright: 2020, Kovid Goyal <kovid at kovidgoyal.net>
 from __python__ import bound_methods, hash_literals
 
+from elementmaker import E
+
+from book_list.views import on_book_click
 from complete import EditWithComplete
-from dom import create_live_region, set_live_region_text
+from dom import create_live_region, set_link_action, set_live_region_text
 from modals import close_all_modals, create_modal_container, is_modal_visible, show_modal
 from session import deep_eq
 from testing import assert_equal, assert_false, assert_true, test
@@ -139,3 +142,34 @@ def push_buttons_are_activated_by_space_like_native_buttons():
         assert_equal(clicks, ['click'])
     finally:
         b.remove()
+
+
+@test
+def link_clicks_meant_for_a_new_tab_are_left_to_the_browser():
+    a = E.a('link')
+    calls = []
+    set_link_action(a, '#target', def (ev): calls.push('action');)
+    prevented = []
+
+    def record(ev):
+        prevented.push(ev.defaultPrevented)
+        ev.preventDefault()  # do not actually follow the link
+    a.addEventListener('click', record)
+
+    def click(mod):
+        init = {'bubbles': True, 'cancelable': True}
+        if mod:
+            init[mod] = True
+        a.dispatchEvent(new MouseEvent('click', init))
+
+    assert_equal(a.getAttribute('href'), '#target')
+    click()
+    assert_equal(calls, ['action'])
+    assert_equal(prevented, [True])
+    for mod in ('ctrlKey', 'metaKey', 'shiftKey'):
+        click(mod)
+        ev = new MouseEvent('click', {mod: True, 'cancelable': True})
+        on_book_click(1, ev)
+        assert_false(ev.defaultPrevented, mod)
+    assert_equal(calls, ['action'])
+    assert_equal(prevented, [True, False, False, False])

@@ -41,7 +41,9 @@ from book_list.search import (
 )
 from book_list.top_bar import add_button, create_top_bar, set_title_tooltip
 from book_list.ui import library_data_panel, panel_is_shown, query_as_href, set_panel_handler, show_panel
-from dom import add_extra_css, build_rule, clear, ensure_id, set_css, svgicon
+from dom import (
+    add_extra_css, build_rule, clear, ensure_id, is_new_tab_click, set_css, svgicon
+)
 from modals import error_dialog
 from session import get_interface_data
 from utils import conditional_timeout, parse_url_params
@@ -158,6 +160,8 @@ def add_book_list_top_bar_buttons(container):
 
 
 def on_book_click(book_id, evt):
+    if is_new_tab_click(evt):
+        return
     evt.preventDefault()
     show_subsequent_panel('book_details', {'book_id': book_id})
 

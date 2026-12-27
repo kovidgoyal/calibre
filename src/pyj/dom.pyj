@@ -266,6 +266,24 @@ def make_link_a_button(a):
     return a
 
 
+def is_new_tab_click(ev):
+    # A click the browser uses to open a link elsewhere, such as in a new tab
+    # or window, so it must be left to the browser
+    return bool(ev.button or ev.ctrlKey or ev.metaKey or ev.shiftKey or ev.altKey)
+
+
+def set_link_action(a, href, action):
+    # Run action on a plain click of a, while keeping href usable with the
+    # browser's own ways of opening a link in a new tab
+    a.setAttribute('href', href)
+
+    def onclick(ev):
+        if not is_new_tab_click(ev):
+            ev.preventDefault()
+            action(ev)
+    a.addEventListener('click', onclick)
+
+
 def get_widget_css():
     ans = []
     for func in extra_css:
