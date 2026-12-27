@@ -99,9 +99,10 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
     except FTSQueryError as e:
         raise HTTPUnprocessableEntity(str(e))
     if sort_field != 'relevance' and results:
-        sorted_ids = db.multisort([(sort_field, sort_ascending)], ids_to_sort={r['book_id'] for r in results})
+        sorted_ids = db.multisort([(sort_field, sort_ascending)], ids_to_sort=dict.fromkeys(r['book_id'] for r in results))
         position = {book_id: i for i, book_id in enumerate(sorted_ids)}
-        # The sort is stable, so the formats of each book stay in order of relevance
+        # Both sorts are stable, so books with equal values and the formats of
+        # each book stay in order of relevance
         results = tuple(sorted(results, key=lambda r: position[r['book_id']]))
     ans['results'] = results
     return ans

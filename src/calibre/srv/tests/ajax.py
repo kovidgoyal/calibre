@@ -261,6 +261,11 @@ class ContentTest(LibraryBaseTest):
             # The book list sends the hidden sort fields
             self.ae(search(sort='sort', sort_order='asc'), [(3, 'TXT'), (1, 'EPUB'), (2, 'FMT1'), (2, 'EPUB')])
             self.ae(search(sort='id'), [(3, 'TXT'), (2, 'FMT1'), (2, 'EPUB'), (1, 'EPUB')])
+            # Books with equal values stay in order of relevance
+            db.set_field('rating', {1: 4, 2: 4, 3: 4})
+            by_book = [(2, 'FMT1'), (2, 'EPUB'), (1, 'EPUB'), (3, 'TXT')]
+            self.ae(search(sort='rating', sort_order='asc'), by_book)
+            self.ae(search(sort='rating', sort_order='desc'), by_book)
             self.ae(search(sort='no-such-field'), BAD_REQUEST)
 
     # }}}
