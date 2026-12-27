@@ -513,6 +513,25 @@ class HeuristicProcessor:
         cjk = r'\u3005-\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f'
         cjk += r'\u3001\uff0c\uff1a\uff1b'
         cjk_lookahead = '(?<=.{' + str(length) + '}[' + cjk + '])'
+
+        def visible_line(text: str) -> str:
+            # The text of the last line or paragraph in text
+            if format == 'html':
+                text = re.sub(r'<[^>]*>', '', re.split(r'<(?:p|div|br)\b[^>]*>', text)[-1])
+            return text.strip()
+
+        # Text that is not hard wrapped has lines of very different lengths, so only join lines
+        # that are nearly as long as the longest ones, to avoid joining headings, lists, etc.
+        has_cjk = re.compile(f'[{cjk}]')
+        widths = sorted(len(line) for line in map(visible_line, content.split('\n')) if has_cjk.search(line))
+        min_cjk_width = int(0.8 * widths[round(0.9 * (len(widths) - 1))]) if widths else 0
+
+        def cjk_replace(match: re.Match[str]) -> str:
+            line_start = match.string.rfind('\n', 0, match.start()) + 1
+            if len(visible_line(match.string[line_start : match.start()])) < min_cjk_width:
+                return match.group()
+            return '' if format == 'txt' else style_unwrap(match, '')
+
         em_en_lookahead = '(?<=.{' + str(length) + '}[\u2013\u2014])'
         soft_hyphen = '\xad'
         line_ending = r'\s*(?P<style_close></(span|[iub])>)?(\s*</(p|div)>)?'
@@ -541,12 +560,12 @@ class HeuristicProcessor:
 
         if format == 'txt':
             content = unwrap.sub(' ', content)
-            content = cjk_unwrap.sub('', content)
+            content = cjk_unwrap.sub(cjk_replace, content)
             content = em_en_unwrap.sub('', content)
             content = shy_unwrap.sub('', content)
         else:
             content = unwrap.sub(style_unwrap, content)
-            content = cjk_unwrap.sub(lambda m: style_unwrap(m, ''), content)
+            content = cjk_unwrap.sub(cjk_replace, content)
             content = em_en_unwrap.sub(style_unwrap, content)
             content = shy_unwrap.sub(style_unwrap, content)
 

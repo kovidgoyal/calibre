@@ -480,6 +480,11 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), line + line)
                 self.assertEqual(unwrap(5, f'  {line}\n    {line}', 'txt'), f'  {line}{line}')
                 self.assertEqual(unwrap(5, f'<p>{line}</p>\n<p><i>{line}</i></p>', 'html'), f'<p>{line}<i>{line}</i></p>')
+            # Lines much shorter than the longest ones are not hard wrapped
+            heading, long_line = '第一章重新回到那個夏天', '海上風平浪靜' * 5
+            for fmt, template in (('txt', '{}\n{}'), ('html', '<p><span class="a long class name">{}</span></p>\n<p>{}</p>')):
+                text = template.format(heading, long_line)
+                self.assertEqual(unwrap(5, text, fmt), text)
             # An ideographic space indent starts a new paragraph
             for fmt, text in (('txt', '海上風平浪靜\n\u3000\u3000海上風平浪靜'), ('html', '<p>海上風平浪靜</p>\n<p><i>\u3000海上風平浪靜</i></p>')):
                 self.assertEqual(unwrap(5, text, fmt), text)
