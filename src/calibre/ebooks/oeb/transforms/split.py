@@ -27,6 +27,7 @@ from calibre.utils.localization import _
 from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from optparse import Values
 
     from lxml.etree import _Element, _ElementTree
@@ -51,6 +52,47 @@ class SplitError(ValueError):
             self,
             _('Could not find reasonable point at which to split: %(path)s Sub-tree size: %(size)d KB') % dict(path=path, size=size),
         )
+
+
+def rows_crossed_by_rowspans(root: _Element) -> frozenset[_Element]:
+    "The table rows that cannot be split before, because a cell from an earlier row extends into them"
+    crossed = set()
+    tr = XHTML('tr')
+    for group in {row.getparent() for row in root.iter(tr)}:
+        assert group is not None  # a <tr> is never the root
+        remaining = 0
+        for row in group.iterchildren(tr):
+            if remaining > 0:
+                crossed.add(row)
+            remaining -= 1
+            for cell in row.iterchildren(XHTML('td'), XHTML('th')):
+                try:
+                    span = int(cell.get('rowspan', '1'))
+                except ValueError:
+                    continue
+                # zero means all the remaining rows
+                remaining = max(remaining, span - 1 if span else len(group))
+    return frozenset(crossed)
+
+
+def places_to_avoid_splitting(root: _Element) -> Iterator[frozenset[_Element]]:
+    """
+    Progressively smaller sets of elements to not split at. Splitting inside a
+    table row or between rows joined by a rowspan breaks the table, so it is
+    done only if there is nowhere else to split.
+    """
+    spanned = rows_crossed_by_rowspans(root)
+    nesting = 1
+    # The elements inside rows, then inside rows of nested tables and so on, for
+    # the sake of tables used for layout
+    while inside := frozenset(root.xpath('//h:tr' * nesting + '//*', namespaces=NAMESPACES)):
+        yield inside | spanned
+        if nesting == 1 and spanned:
+            yield inside
+        nesting += 1
+    if spanned:
+        yield spanned
+    yield frozenset()
 
 
 class Split:
@@ -448,17 +490,18 @@ class FlowSplitter:
             * <tr>, <dt> and <dd> tags
 
         We try to split in the "middle" of the file (as defined by tag counts.
+        Places inside table rows are used only when nothing else is available.
         '''
 
-        def pick_elem(elems: list[_Element]) -> _Element | None:
+        def pick_elem(elems: list[_Element], avoid: frozenset[_Element]) -> _Element | None:
             if elems:
-                elems = [i for i in elems if i.get(SPLIT_POINT_ATTR, '0') != '1']
+                elems = [i for i in elems if i.get(SPLIT_POINT_ATTR, '0') != '1' and i not in avoid]
                 if elems:
                     i = int(len(elems) // 2)
                     elems[i].set(SPLIT_POINT_ATTR, '1')
                     return elems[i]
 
-        for path in (
+        paths = (
             '//*[re:match(name(), "h[1-6]", "i")]',
             '/h:html/h:body/h:div',
             '//h:pre',
@@ -470,15 +513,17 @@ class FlowSplitter:
             '//h:tr',
             '//h:dt',
             '//h:dd',
-        ):
-            elems = root.xpath(path, namespaces=NAMESPACES)
-            elem = pick_elem(elems)
-            if elem is not None:
-                try:
-                    XPath(elem.getroottree().getpath(elem))
-                except Exception:
-                    continue
-                return elem, True
+        )
+        for avoid in places_to_avoid_splitting(root):
+            for path in paths:
+                elems = root.xpath(path, namespaces=NAMESPACES)
+                elem = pick_elem(elems, avoid)
+                if elem is not None:
+                    try:
+                        XPath(elem.getroottree().getpath(elem))
+                    except Exception:
+                        continue
+                    return elem, True
 
         return None, True
 

@@ -489,6 +489,46 @@ class ContainerTests(BaseTest):
             self.assertEqual(['p'] + [None] * (len(pres) - 1), [pre.get('id') for pre in pres])
             self.assertEqual(['end'], [p.text for t in fs.split_trees for p in t.getroot().iterdescendants('{*}p')])
 
+    def split_body_to_size(self, body: str, max_flow_size: int) -> list[str]:
+        from calibre.ebooks.oeb.transforms.split import SPLIT_POINT_ATTR, FlowSplitter
+
+        root = etree.fromstring(f'<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>{body}</body></html>')
+        fs = FlowSplitter.__new__(FlowSplitter)
+        fs.log, fs.max_flow_size, fs.split_trees = DevNull(), max_flow_size, []
+        fs.split_to_size(root.getroottree())
+        parts = []
+        for t in fs.split_trees:
+            etree.strip_attributes(t, SPLIT_POINT_ATTR)
+            parts.append(etree.tostring(t, encoding='unicode'))
+        return parts
+
+    def test_split_large_tables_keeps_rows_whole(self) -> None:
+        "Tables must not be split inside a row or a rowspan, if it can be avoided"
+        cells = ('a<br/>b', '<p>a</p><p>b</p>', '<ul><li>a</li><li>b</li></ul>', '<table><tr><td><p>a</p></td></tr></table>')
+        rows = [f'<tr><td>{i}</td><td>{cells[i % 50] if i % 50 < len(cells) else "text"}</td></tr>' for i in range(600)]
+        parts = self.split_body_to_size(f'<table>{"".join(rows)}</table>', 12 * 1024)
+        self.assertGreater(len(parts), 1)
+        found = []
+        for part in parts:
+            for row in etree.fromstring(part).xpath(
+                '//*[local-name()="body"]/*[local-name()="table"]//*[local-name()="tr"][not(ancestor::*[local-name()="tr"])]'
+            ):
+                self.assertEqual(2, len(row), etree.tostring(row, encoding='unicode'))
+                found.append(int(row[0].text))
+        self.assertEqual(list(range(600)), found)
+
+        rows = [('<tr><td rowspan="3">g</td>' if i % 3 == 0 else '<tr>') + f'<td><p>row {i}</p></td></tr>' for i in range(600)]
+        parts = self.split_body_to_size(f'<table>{"".join(rows)}</table>', 12 * 1024)
+        self.assertGreater(len(parts), 1)
+        for part in parts:
+            self.assertEqual('g', etree.fromstring(part).xpath('//*[local-name()="td"]')[0].text)
+
+        # Splitting inside a cell or a rowspan is still done when there is nowhere else
+        paras = ''.join(f'<p>para {i} of a table used for layout</p>' for i in range(600))
+        self.assertGreater(len(self.split_body_to_size(f'<table><tr><td>{paras}</td></tr></table>', 12 * 1024)), 1)
+        rows = ''.join(f'<tr><td>row {i} of a table with one long span</td></tr>' for i in range(600))
+        self.assertGreater(len(self.split_body_to_size(f'<table><tr><td rowspan="0">g</td></tr>{rows}</table>', 12 * 1024)), 1)
+
     def test_split_large_tables_and_lists(self) -> None:
         "Large tables and definition lists must be split between their rows and items"
         from calibre.ebooks.oeb.transforms.split import SPLIT_POINT_ATTR, FlowSplitter
