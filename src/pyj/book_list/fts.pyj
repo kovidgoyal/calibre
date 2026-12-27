@@ -19,7 +19,7 @@ from book_list.views import create_image
 from complete import create_search_bar
 from dom import add_extra_css, clear, create_live_region, set_css, set_live_region_text, svgicon
 from modals import create_custom_dialog, error_dialog, info_dialog, is_modal_visible, question_dialog
-from widgets import create_spinner
+from widgets import create_select, create_spinner
 
 overall_container_id = ''
 current_fts_query = {}
@@ -219,11 +219,20 @@ def update_sort_controls():
 
 
 def build_sort_controls():
+    wrapper, select = create_select('', 'relevance', {})
+    select.dataset.component = 'sort_field'
+    select.addEventListener('change', sort_field_changed)
+    # Truncate long field names rather than overflowing on narrow screens
+    set_css(wrapper, flex_shrink='1', min_width='0')
+    set_css(select, max_width='100%', text_overflow='ellipsis')
     ans = E.div(
-        style='display: flex; align-items: center; margin-left: auto',
-        E.label(_('Sort by:'), '\xa0', E.select(data_component='sort_field', onchange=sort_field_changed)),
+        style='display: flex; align-items: center; margin-left: auto; max-width: 100%; min-width: 0',
+        E.label(E.span(_('Sort by:'), style='white-space: nowrap; margin-right: 0.5em'), wrapper,
+                style='display: flex; align-items: center; min-width: 0'),
         E.button(type='button', data_component='sort_reverse', class_='simple-link',
-                 style='margin-left: 0.5em; background: none; border: 0; color: inherit; cursor: pointer', onclick=reverse_sort_order),
+                 style=('min-width: 2.5em; min-height: 2.5em; flex-shrink: 0; margin-left: 0.25em; padding: 0;'
+                        ' background: none; border: 0; color: inherit; cursor: pointer'),
+                 onclick=reverse_sort_order),
     )
     if not library_data_loaded_for_current_library():
         on_library_data_loaded(def (ok):
