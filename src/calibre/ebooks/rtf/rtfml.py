@@ -419,6 +419,18 @@ class RTFMLizer:
             return txt2rtf(elem.tail)
         return rf'{{\par\pard\hyphpar {txt2rtf(elem.tail)}}}'
 
+    def table_decorations(self, elem: _Element | None, table: _Element, stylizer: Stylizer) -> list[str]:
+        # text-decoration is not inherited, so it has to be read from the
+        # elements of the table that are not passed to dump_text()
+        ans: list[str] = []
+        tags = dict(STYLES)['text-decoration']
+        while elem is not None:
+            tag = tags.get(stylizer.style(elem)['text-decoration'])
+            if tag and tag not in ans:
+                ans.append(tag)
+            elem = None if elem is table else elem.getparent()
+        return ans
+
     def dump_table(self, table: _Element, stylizer: Stylizer, tag_stack: list[str]) -> str:
         rows, num_columns = self.layout_table(table, stylizer)
         # Such tables are output as paragraphs, which keeps all of their content
@@ -427,14 +439,16 @@ class RTFMLizer:
 
         text = self.end_paragraph_before_table()
         for caption in table.iterchildren('{*}caption'):
-            text += self.dump_text(caption, stylizer, tag_stack) + self.end_paragraph_before_table()
+            tags = [x for x in self.table_decorations(table, table, stylizer) if x not in tag_stack]
+            content = self.dump_text(caption, stylizer, [*tag_stack, *tags]) + self.end_paragraph_before_table()
+            text += self.in_groups(tags, content)
         for row in rows:
             text += '\n\\trowd\\trgaph108'
             for cell in row:
                 text += cell.definition(stylizer) + f'\\cellx{round(TABLE_WIDTH * (cell.column + cell.colspan) / num_columns)}'
             text += '\n'
             for cell in row:
-                text += '\\pard\\intbl ' + self.dump_table_cell(cell, stylizer) + '\n'
+                text += '\\pard\\intbl ' + self.dump_table_cell(cell, table, stylizer) + '\n'
             text += '\\row\n'
         # Text after the table continues with the alignment of its block
         text += '\\pard\\hyphpar' + ''.join(x for x in tag_stack if x in {'\\qc', '\\ql', '\\qr'}) + ' '
@@ -442,17 +456,22 @@ class RTFMLizer:
         self.nested_break_pending = True
         return text
 
-    def dump_table_cell(self, cell: TableCell, stylizer: Stylizer) -> str:
+    def in_groups(self, tags: list[str], content: str) -> str:
+        return ''.join(f'{{{tag}\n' for tag in tags) + content + '}' * len(tags)
+
+    def dump_table_cell(self, cell: TableCell, table: _Element, stylizer: Stylizer) -> str:
         if cell.elem is None or cell.merge == 'continue':
             return '\\cell '
         self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
         self.in_table_cell = True
-        text = self.dump_text(cell.elem, stylizer, ['block'])
+        tags = self.table_decorations(cell.elem.getparent(), table, stylizer)
+        text = self.dump_text(cell.elem, stylizer, ['block', *tags])
         self.in_table_cell = False
         # The cell must end inside the groups of its last paragraph, as the
         # formatting of that paragraph is lost when they are closed. A paragraph
         # break with nothing after it is replaced, to avoid an empty paragraph.
-        return re.sub(r'(?<!\\)((?:\\\\)*)(?:\\par )?((?:\}|\s)*)$', lambda m: f'{m[1]}\\cell {m[2]}', text, count=1)
+        text = re.sub(r'(?<!\\)((?:\\\\)*)(?:\\par )?((?:\}|\s)*)$', lambda m: f'{m[1]}\\cell {m[2]}', text, count=1)
+        return self.in_groups(tags, text)
 
     def layout_table(self, table: _Element, stylizer: Stylizer) -> tuple[list[list[TableCell]], int]:
         def is_visible(elem: _Element) -> bool:
@@ -583,5 +602,15 @@ def find_tests() -> unittest.TestSuite:
             # empty elements do not matter
             rtf = convert('<html xmlns="http://www.w3.org/1999/xhtml"><body><table><a id="x"/><tr><td>a</td></tr></table></body></html>', 'xhtml')
             self.assertIn(r'\trowd', rtf)
+
+        def test_rtf_table_decorations(self) -> None:
+            rtf = convert(
+                '<html><body><table style="text-decoration: underline"><caption>c</caption>'
+                '<tr style="text-decoration: line-through"><td>a</td></tr><tr><td>b</td></tr></table></body></html>'
+            )
+            rtf = re.sub(r'\s+', ' ', rtf)
+            self.assertIn(r'{\ul {\qc c}', rtf)
+            self.assertIn(r'\intbl {\strike {\ul a\cell }}', rtf)
+            self.assertIn(r'\intbl {\ul b\cell }', rtf)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
