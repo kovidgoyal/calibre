@@ -107,6 +107,8 @@ BULLET_FORMAT = 23
 MAX_LIST_LEVELS = 9
 # Word displays numbers larger than about 31000 as zero
 MAX_LIST_NUMBER = 30000
+# The largest number of \ls values Word supports, it cannot open files that have more
+MAX_LISTS = 1999
 # In twips
 LIST_INDENT = 720
 LIST_MARKER_WIDTH = 360
@@ -209,6 +211,22 @@ def is_numbered(style: Style) -> bool:
     return style['display'] == 'list-item' and style['visibility'] != 'hidden'
 
 
+class ListOverride(NamedTuple):
+    # What paragraphs refer to with \ls
+    list_id: int
+    level: int = 0
+    # The number to restart the list at, if any
+    restart: int | None = None
+
+    def as_rtf(self, num: int) -> str:
+        levels = ''
+        if self.restart is not None:
+            # The levels before the one being restarted are not changed
+            levels = '{\\lfolevel}' * self.level + f'{{\\lfolevel\\listoverridestartat\\levelstartat{self.restart}}}'
+        count = 0 if self.restart is None else self.level + 1
+        return f'{{\\listoverride\\listid{self.list_id}\\listoverridecount{count}{levels}\\ls{num}}}\n'
+
+
 class OpenList:
     # A <ol> or <ul> element that is being converted
 
@@ -221,10 +239,11 @@ class OpenList:
                 self.step = -1
                 self.number = sum(1 for li in elem.iterchildren('{*}li') if is_numbered(stylizer.style(li)))
             self.number = as_int(elem.get('start'), self.number)
-        # The RTF list used for the previous item and the number that the next
-        # item in it will have
+        # The RTF list used for the previous item, its \ls value and the number
+        # that the next item in it will have
         self.definition: ListDefinition | None = None
-        self.rtf_list = 0
+        self.list_id = 0
+        self.ls = 0
         self.next_number = 0
 
     def number_item(self, item: _Element) -> int:
@@ -264,8 +283,11 @@ class RTFMLizer:
         self.open_lists: list[OpenList] = []
         # True if nothing has been output after the marker of a list item
         self.marker_pending = False
-        # All lists in the document, a list can be used more than once if it has bullets
+        # All lists in the document, a list can be used more than once if it has
+        # bullets. The \listid of a list is its position, starting at one.
         self.list_definitions: list[ListDefinition] = []
+        # The \ls value of an override is its position, starting at one
+        self.list_overrides: list[ListOverride] = []
         # The number of paragraphs started with paragraph_format()
         self.paragraph_count = 0
 
@@ -307,6 +329,46 @@ class RTFMLizer:
             ans += extra or list_indent(len(self.open_lists))
         return ans + ''.join(x for x in tag_stack if x in {'\\qc', '\\ql', '\\qr'}) + ' '
 
+    def add_list_override(self, override: ListOverride) -> int:
+        """The \\ls value for override, zero if there are too many lists"""
+        if len(self.list_overrides) >= MAX_LISTS:
+            return 0
+        self.list_overrides.append(override)
+        return len(self.list_overrides)
+
+    def add_list(self, definition: ListDefinition) -> tuple[int, int]:
+        """The \\listid and \\ls values for a new list, zeros if there are too many lists"""
+        list_id = len(self.list_definitions) + 1
+        ls = self.add_list_override(ListOverride(list_id))
+        if not ls:
+            return 0, 0
+        self.list_definitions.append(definition)
+        return list_id, ls
+
+    def bullet_list(self, current: OpenList, definition: ListDefinition) -> int:
+        if definition != current.definition:
+            current.definition = definition
+            if definition in self.list_definitions:
+                list_id = self.list_definitions.index(definition) + 1
+                current.ls = next(i for i, x in enumerate(self.list_overrides, 1) if x.list_id == list_id)
+            else:
+                current.list_id, current.ls = self.add_list(definition)
+        return current.ls
+
+    def numbered_list(self, current: OpenList, number_format: int, number: int) -> int:
+        level = min(len(self.open_lists), MAX_LIST_LEVELS) - 1
+        if current.definition is None or current.definition.number_format != number_format:
+            current.definition = ListDefinition(number_format, number)
+            current.list_id, current.ls = self.add_list(current.definition)
+        elif current.next_number != number:
+            # Restart the numbering of the same list
+            current.ls = self.add_list_override(ListOverride(current.list_id, level, number))
+        current.next_number = number + 1
+        if not current.ls:
+            # Nothing was added, the next item cannot continue the numbering
+            current.definition = None
+        return current.ls
+
     def start_list_item(self, item: _Element, style: Style, tag_stack: list[str]) -> str:
         ans = self.end_marker_paragraph()
         if style['display'] != 'list-item':
@@ -317,34 +379,31 @@ class RTFMLizer:
         if name == 'none':
             return ans + self.paragraph_format(tag_stack)
         if name in BULLETS:
-            definition = ListDefinition(BULLET_FORMAT, bullet=BULLETS[name])
-            marker = definition.bullet
-            if definition != current.definition:
-                current.definition = definition
-                if definition not in self.list_definitions:
-                    self.list_definitions.append(definition)
-                current.rtf_list = self.list_definitions.index(definition) + 1
+            marker = BULLETS[name]
+            ls = self.bullet_list(current, ListDefinition(BULLET_FORMAT, bullet=marker))
         else:
             number_format, word_name = LIST_FORMATS.get(name, LIST_FORMATS['decimal'])
             # There are no negative numbers in RTF lists
             number = min(max(0, number), MAX_LIST_NUMBER)
             marker = f'{format_note_number(number, word_name)}.'
-            if current.definition is None or current.definition.number_format != number_format or current.next_number != number:
-                current.definition = ListDefinition(number_format, number)
-                self.list_definitions.append(current.definition)
-                current.rtf_list = len(self.list_definitions)
-            current.next_number = number + 1
+            ls = self.numbered_list(current, number_format, number)
         self.marker_pending = True
         level = len(self.open_lists)
-        extra = f'\\ls{current.rtf_list}\\ilvl{min(level, MAX_LIST_LEVELS) - 1}{list_indent(level, True)}'
-        # The text of the marker is used only by programs that do not support lists
-        return f'{ans}{self.paragraph_format(tag_stack, extra)}{{\\listtext {txt2rtf(marker)}\\tab }}'
+        extra = list_indent(level, True)
+        if ls:
+            extra = f'\\ls{ls}\\ilvl{min(level, MAX_LIST_LEVELS) - 1}{extra}'
+            # The text of the marker is used only by programs that do not support lists
+            marker_text = f'{{\\listtext {txt2rtf(marker)}\\tab }}'
+        else:
+            # There are too many lists, so the marker is written as normal text
+            marker_text = f'{txt2rtf(marker)}\\tab '
+        return ans + self.paragraph_format(tag_stack, extra) + marker_text
 
     def list_tables(self) -> str:
         if not self.list_definitions:
             return ''
         lists = ''.join(x.as_rtf(i) for i, x in enumerate(self.list_definitions, 1))
-        overrides = ''.join(f'{{\\listoverride\\listid{i}\\listoverridecount0\\ls{i}}}\n' for i in range(1, len(self.list_definitions) + 1))
+        overrides = ''.join(x.as_rtf(i) for i, x in enumerate(self.list_overrides, 1))
         return f'{{\\*\\listtable\n{lists}}}\n{{\\*\\listoverridetable\n{overrides}}}\n'
 
     def dump_string(self, text: str) -> str:
@@ -880,6 +939,7 @@ def find_tests() -> unittest.TestSuite:
     import unittest
     from pathlib import Path
     from tempfile import TemporaryDirectory
+    from unittest.mock import patch
 
     from calibre.ebooks.conversion.plumber import Plumber
     from calibre.utils.logging import DevNull
@@ -914,8 +974,15 @@ def find_tests() -> unittest.TestSuite:
                 rtf = convert(f'<html><body>{html}</body></html>')
                 self.assertEqual(rtf.count('{') - rtf.count(r'\{'), rtf.count('}') - rtf.count(r'\}'))
                 lists = re.findall(r'\\levelnfc(\d+)\\leveljc0\\levelfollow0\\levelstartat(\d+)', rtf)[::MAX_LIST_LEVELS]
-                self.assertEqual(rtf.count(r'\listoverride\listid'), len(lists))
+                overrides = {
+                    int(ls): (int(list_id) - 1, restart)
+                    for list_id, restart, ls in re.findall(
+                        r'\\listoverride\\listid(\d+)\\listoverridecount\d(?:\{\\lfolevel\})*(?:\{\\lfolevel\\listoverridestartat\\levelstartat(\d+)\})?\\ls(\d+)',
+                        rtf,
+                    )
+                }
                 numbers = [int(start) for _, start in lists]
+                used: set[int] = set()
                 ans, current, fmt = [], '', ''
                 for m in re.finditer(r'\\pard(\S*)|\\(par|cell)(?![a-z]) ?|\{\\listtext (.+?)\\tab \}|\\[a-z]+-?\d* ?|[^\\{}]+', body_of(rtf)):
                     if m.group().startswith('\\pard'):
@@ -924,10 +991,14 @@ def find_tests() -> unittest.TestSuite:
                         in_list = re.search(r'\\ls(\d+)\\ilvl(\d+)', fmt)
                         assert in_list is not None, fmt
                         ls, level = map(int, in_list.groups())
-                        marker = '*' if lists[ls - 1][0] == '23' else m[3]
+                        list_num, restart = overrides[ls]
+                        if restart and ls not in used:
+                            numbers[list_num] = int(restart)
+                        used.add(ls)
+                        marker = '*' if lists[list_num][0] == '23' else m[3]
                         if marker[:-1].isdigit():
-                            self.assertEqual(int(marker[:-1]), numbers[ls - 1])
-                        numbers[ls - 1] += 1
+                            self.assertEqual(int(marker[:-1]), numbers[list_num])
+                        numbers[list_num] += 1
                         current += f'{level}{marker} '
                     elif m[2]:
                         # Only paragraphs with a marker are in a list
@@ -960,6 +1031,14 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(
                 items('<ol reversed><li>a</li><li style="display: none">b</li><li style="display: block">c</li><li>d</li></ol>'), ['02. a', 'c', '01. d']
             )
+            # restarts do not add new lists
+            rtf = convert('<html><body><ol reversed><li>a</li><li>b</li><li value="9">c</li></ol></body></html>')
+            self.assertEqual((rtf.count(r'\listtemplateid'), rtf.count(r'\listoverride\listid')), (1, 3))
+            # Word cannot open files with too many lists, the markers of the rest are text
+            with patch(f'{__name__}.MAX_LISTS', 2):
+                rtf = convert(f'<html><body>{"<ol><li>a</li></ol>" * 3}<ul><li>b</li></ul></body></html>')
+            self.assertEqual(rtf.count(r'\listoverride\listid'), 2)
+            self.assertEqual(paragraphs(rtf), ['a', 'a', '1.a', '?b'])
             # tables
             self.assertEqual(items('<table><tr><td><ul><li>a</li><li>b</li></ul></td><td>c</td></tr></table><p>d</p>'), ['0* a', '0* b', 'c', 'd'])
             self.assertEqual(items('<ol><li>a<table><tr><td>b</td></tr></table>c</li><li>d</li></ol>'), ['01. a', 'b', 'c', '02. d'])
