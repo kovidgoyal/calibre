@@ -522,13 +522,15 @@ class HeuristicProcessor:
 
         if format == 'txt':
             unwrap_regex = lookahead + txt_line_wrap
-            # Also remove the indent of the next line, there is no space for it to collapse into
-            cjk_unwrap_regex = cjk_lookahead + txt_line_wrap + r'[ \t]*'
+            # Also remove the indent of the next line, there is no space for it to collapse into.
+            # A line indented with ideographic spaces starts a new paragraph.
+            cjk_unwrap_regex = cjk_lookahead + txt_line_wrap + r'[ \t]*(?![ \t\n\u3000])'
             em_en_unwrap_regex = em_en_lookahead + txt_line_wrap
             shy_unwrap_regex = soft_hyphen + txt_line_wrap
         else:
             unwrap_regex = lookahead + line_ending + blanklines + line_opening
-            cjk_unwrap_regex = cjk_lookahead + line_ending + blanklines + line_opening
+            indented = r'(?!\s*(<(span|[iub])[^>]*>\s*)?\u3000)'
+            cjk_unwrap_regex = cjk_lookahead + line_ending + blanklines + line_opening.replace('[^>]*>', '[^>]*>' + indented, 1)
             em_en_unwrap_regex = em_en_lookahead + line_ending + blanklines + line_opening
             shy_unwrap_regex = soft_hyphen + line_ending + blanklines + line_opening
 
@@ -579,14 +581,15 @@ class HeuristicProcessor:
         html = re.sub(r'\s*</(?P<tag>p|div)>', r'</\g<tag>' + '>\n', html)
         # Optionally keep non-breaking spaces at the start of paragraphs so that
         # fix_nbsp_indents() can convert them to indents
-        trailing_space = r'[^\S\u00a0]*' if keep_leading_nbsp else r'\s*'
+        # Ideographic spaces are kept as they are used to indent Chinese and Japanese paragraphs
+        trailing_space = r'[^\S\u00a0\u3000]*' if keep_leading_nbsp else r'[^\S\u3000]*'
         html = re.sub(r'\s*<(?P<tag>p|div)(?P<style>[^>]*)>' + trailing_space, r'\n<\g<tag>\g<style>' + '>', html)
         return html
 
     def strip_leading_paragraph_space(self, html: str) -> str:
         # Remove any spaces at the start of paragraphs that were kept by
         # arrange_htm_line_endings() but not converted to indents
-        return re.sub(r'<(?P<tag>p|div)(?P<style>[^>]*)>\s+', r'<\g<tag>\g<style>' + '>', html)
+        return re.sub(r'<(?P<tag>p|div)(?P<style>[^>]*)>[^\S\u3000]+', r'<\g<tag>\g<style>' + '>', html)
 
     def fix_nbsp_indents(self, html: str) -> str:
         txtindent = re.compile(r'<(?P<tagtype>p|div)(?P<formatting>(?:\s[^>]*)?)>\s*(?P<span>(<span[^>]*>\s*)+)?\s*(\u00a0){2,}', re.IGNORECASE)

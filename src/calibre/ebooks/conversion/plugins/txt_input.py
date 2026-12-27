@@ -480,6 +480,12 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), line + line)
                 self.assertEqual(unwrap(5, f'  {line}\n    {line}', 'txt'), f'  {line}{line}')
                 self.assertEqual(unwrap(5, f'<p>{line}</p>\n<p><i>{line}</i></p>', 'html'), f'<p>{line}<i>{line}</i></p>')
+            # An ideographic space indent starts a new paragraph
+            for fmt, text in (('txt', '海上風平浪靜\n\u3000\u3000海上風平浪靜'), ('html', '<p>海上風平浪靜</p>\n<p><i>\u3000海上風平浪靜</i></p>')):
+                self.assertEqual(unwrap(5, text, fmt), text)
+            h = HeuristicProcessor()
+            text = '<p>\u3000\u3000海</p>'
+            self.assertIn(text, h.strip_leading_paragraph_space(h.arrange_htm_line_endings(text)))
             for line in ('海上風平浪靜。', '海は穏やかだった！', '他說：「走吧」'):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line}\n{line}')
 
