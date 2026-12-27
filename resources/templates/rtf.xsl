@@ -337,23 +337,27 @@
 
        <xsl:template match="rtf:list[@list-type='unordered']">
        <xsl:element name="ul">
+           <xsl:copy-of select="@style"/>
            <xsl:apply-templates/>
        </xsl:element>
    </xsl:template>
 
    <xsl:template match="rtf:list[@list-type='ordered']">
        <xsl:element name="ol">
+           <xsl:copy-of select="@style|@start|@reversed"/>
            <xsl:apply-templates/>
        </xsl:element>
    </xsl:template>
 
    <xsl:template match="rtf:item">
        <xsl:element name="li">
+           <xsl:copy-of select="@value"/>
            <xsl:apply-templates/>
        </xsl:element>
    </xsl:template>
 
-   <xsl:template match="rtf:item/rtf:style-group/rtf:paragraph-definition/rtf:para" priority="2">
+   <!-- The first paragraph of an item is its text, the others stay paragraphs -->
+   <xsl:template match="rtf:item/rtf:paragraph-definition[1]/rtf:para[1]" priority="2">
        <xsl:apply-templates/>
    </xsl:template>
 

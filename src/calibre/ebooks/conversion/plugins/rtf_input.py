@@ -101,8 +101,8 @@ class RTFInput(InputFormatPlugin):
             # Indent resulting XML.
             # Default is 0 (no indent).
             indent=indent_out,
-            # Form lists from RTF. Default is 1.
-            form_lists=1,
+            # Lists are formed from the XML by form_lists()
+            form_lists=0,
             # Convert headings to sections. Default is 0.
             headings_to_sections=1,
             # Group paragraphs with the same style name. Default is 1.
@@ -316,6 +316,7 @@ class RTFInput(InputFormatPlugin):
         from calibre.ebooks.metadata.meta import get_metadata
         from calibre.ebooks.metadata.opf2 import OPFCreator
         from calibre.ebooks.rtf.input import InlineClass
+        from calibre.ebooks.rtf.lists import form_lists
         from calibre.ebooks.rtf2xml.ParseRtf import RtfInvalidCodeException
         from calibre.utils.xml_parse import safe_xml_fromstring
 
@@ -339,6 +340,7 @@ class RTFInput(InputFormatPlugin):
         self.log('Parsing XML...')
         doc = safe_xml_fromstring(xml)
         self.merge_cells(doc)
+        form_lists(doc)
         border_styles = self.convert_borders(doc)
         for pict in doc.xpath('//rtf:pict[@num]', namespaces={'rtf': 'http://rtf2xml.sourceforge.net/'}):
             num = int(pict.get('num'))
@@ -399,8 +401,11 @@ def find_tests() -> unittest.TestSuite:
     from optparse import Values
     from unittest.mock import patch
 
+    from lxml import etree
+
     from calibre import CurrentDir
     from calibre.ptempfile import TemporaryDirectory
+    from calibre.utils.logging import DevNull
     from calibre.utils.xml_parse import safe_xml_fromstring
 
     def rtf(code_page: str, body: str, fonts: str = '{\\f0\\fnil Font;}', deff: int = 0) -> str:
@@ -636,6 +641,75 @@ def find_tests() -> unittest.TestSuite:
                 root = safe_xml_fromstring(convert_xml(rtf_text), recover=False)
                 self.assertEqual(root.xpath('//*[local-name()="title"]//text()'), ['T'], group)
                 self.assertEqual(''.join(root.xpath('//*[local-name()="body"]//text()')).strip(), 'a', group)
+
+        def test_lists(self) -> None:
+            def levels(nfc: int, start: int = 1) -> str:
+                return ''.join(f"{{\\listlevel\\levelnfc{nfc}\\levelstartat{start}{{\\leveltext\\'01-;}}\\li{720 * x}}}" for x in range(1, 4))
+
+            def li(ls: int, marker: str, text: str, level: int = 0) -> str:
+                listtext = f'{{\\listtext {marker}\\tab}}' if marker else ''
+                return f'\\pard\\ls{ls}\\ilvl{level}\\fi-360\\li{720 * (level + 1)} {listtext}{{{text}}}\\par\n'
+
+            # decimal, bullet, lower roman and lower letter lists, the last
+            # override is a second one for the decimal list
+            lists = ''.join(f'{{\\list{levels(nfc)}\\listid{i}}}' for i, nfc in enumerate((0, 23, 2, 4), 1))
+            overrides = ''.join(f'{{\\listoverride\\listid{i}\\listoverridecount0\\ls{ls}}}' for ls, i in enumerate((1, 2, 3, 4, 1), 1))
+            preamble = f'{{\\rtf1\\ansi{{\\fonttbl{{\\f0 A;}}}}{{\\*\\listtable{lists}}}{{\\*\\listoverridetable{overrides}}}\n'
+
+            def html(body: str) -> str:
+                with TemporaryDirectory() as tdir, CurrentDir(tdir):
+                    with open('input.rtf', 'w') as f:
+                        f.write(preamble + body + '}')
+                    plugin = RTFInput(None)
+                    with open('input.rtf', 'rb') as stream:
+                        plugin.convert(stream, Values({'input_encoding': None, 'debug_pipeline': None}), 'rtf', DevNull(), {})
+                    with open('index.xhtml', 'rb') as f:
+                        root = safe_xml_fromstring(f.read())
+                for elem in root.iter('{*}*'):
+                    for attr in ('class', 'id'):
+                        elem.attrib.pop(attr, None)
+                elem = root.find('{*}body')
+                assert elem is not None
+                ans = etree.tostring(elem, encoding='unicode')
+                ans = re.sub(r'<br[^>]*/>|</?(body|span)[^>]*>| xmlns(:\w+)?="[^"]*"', '', ans)
+                # the section and paragraph wrappers
+                return re.sub(r'\s*\n\s*', '', ans).removeprefix('<div>').removesuffix('</div>')
+
+            def items(*texts: str) -> str:
+                return ''.join(f'<li><div>{x}</div></li>' for x in texts)
+
+            def para(text: str) -> str:
+                return f'<div><p>{text}</p></div>'
+
+            # nesting and text after a list
+            self.assertEqual(
+                html(li(1, '1.', 'a') + li(2, '-', 'b', 1) + li(2, '-', 'c', 1) + li(1, '2.', 'd') + '\\pard e\\par'),
+                '<ol><li><div>a</div><ul style="list-style-type: &quot;- &quot;">' + items('b', 'c') + '</ul></li>' + items('d') + '</ol>' + para('e'),
+            )
+            # paragraphs and tables inside items
+            table = '\\trowd\\cellx5000\\pard\\intbl c\\cell\\row\n'
+            self.assertEqual(
+                html(li(1, '1.', 'a') + '\\pard\\li720 b\\par' + table + '\\pard\\li720 d\\par' + li(1, '2.', 'e')),
+                f'<ol><li><div>a</div>{para("b")}<table><tr><td>{para("c")}</td></tr></table>{para("d")}</li>{items("e")}</ol>',
+            )
+            # numbering continues after a paragraph that is not part of the list
+            self.assertEqual(
+                html(li(1, '1.', 'a') + '\\pard b\\par' + li(1, '2.', 'c') + li(1, '7.', 'd')),
+                f'<ol>{items("a")}</ol>{para("b")}<ol start="2">{items("c")}<li value="7"><div>d</div></li></ol>',
+            )
+            # reversed lists and lists that start again
+            self.assertEqual(html(li(1, '2.', 'a') + li(5, '1.', 'b')), f'<ol reversed="reversed">{items("a", "b")}</ol>')
+            self.assertEqual(html(li(1, '1.', 'a') + li(5, '1.', 'b')), f'<ol>{items("a")}</ol><ol>{items("b")}</ol>')
+            # number formats
+            self.assertEqual(
+                html(li(3, '(iv)', 'a') + li(4, 'aa)', 'b')),
+                f'<ol style="list-style-type: lower-roman" start="4">{items("a")}</ol><ol style="list-style-type: lower-alpha" start="27">{items("b")}</ol>',
+            )
+            # without the marker text the numbers are counted
+            self.assertEqual(
+                html(li(1, '', 'a') + li(1, '', 'b') + '\\pard c\\par' + li(1, '', 'd')),
+                f'<ol>{items("a", "b")}</ol>{para("c")}<ol start="3">{items("d")}</ol>',
+            )
 
         def body_of(self, body: str) -> _Element:
             # parsed strictly, as a lenient parser hides mis-nested tags
