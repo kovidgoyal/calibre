@@ -460,13 +460,16 @@ class ContainerTests(BaseTest):
         body = (
             't1<p>t2</p>t3<div>t4<blockquote>t5<h2>t6</h2>t7<p>t8<b>t9</b>t10</p>t11</blockquote>t12<p>t13</p>t14</div>t15'
             '<hr/>t16<!-- c -->t17<center><h2>t18</h2>t19</center>t20<p>t21</p>'
+            # Non-breaking spaces are text, not ignorable whitespace
+            '<div><p>t22</p></div>\xa0<p>t23</p>\xa0<p>t24</p>'
         )
         tree = etree.fromstring(f'<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>{body}</body></html>').getroottree()
-        text = re.findall(r't\d+', body)
+        pat = re.compile(r't\d+|\xa0')
+        text = pat.findall(body)
         for elem in tree.getroot()[1].iterdescendants(etree.Element):
             for before in (True, False):
                 trees = do_split(elem, DevNull(), before=before)
-                found = [re.findall(r't\d+', etree.tostring(t, method='text', encoding='unicode')) for t in trees]
+                found = [pat.findall(etree.tostring(t, method='text', encoding='unicode')) for t in trees]
                 self.assertEqual(text, found[0] + found[1], f'Split {"before" if before else "after"} {tree.getpath(elem)} gave: {found}')
 
     def test_split_large_pre(self) -> None:
@@ -481,7 +484,8 @@ class ContainerTests(BaseTest):
         fs.split_to_size(root.getroottree())
         self.assertGreater(len(fs.split_trees), 1)
         pres = [pre.text for t in fs.split_trees for pre in t.getroot().iterdescendants('{*}pre')]
-        self.assertEqual(paras + ['end'], '\n\n'.join(pres + ['end']).split('\n\n'))
+        self.assertEqual(paras, '\n\n'.join(pres).split('\n\n'))
+        self.assertEqual(['end'], [p.text for t in fs.split_trees for p in t.getroot().iterdescendants('{*}p')])
 
     def test_split_on_page_breaks_duplicate_ids(self) -> None:
         "Page breaks on elements with duplicate ids must split as they always did"

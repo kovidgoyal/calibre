@@ -68,6 +68,12 @@ def get_body(root: _Element) -> _Element | None:
     return root.find('h:body', namespaces=XPNSMAP)
 
 
+def has_text(text: str | None) -> bool:
+    # Only XML whitespace is insignificant, str.isspace() would also match
+    # characters such as non-breaking spaces, which must be preserved
+    return bool(text and text.strip(' \t\r\n'))
+
+
 def do_split(split_point: _Element, log: Log, before: bool = True) -> tuple[_ElementTree, _ElementTree]:
     """
     Split tree into a *before* and an *after* tree at ``split_point``.
@@ -111,7 +117,7 @@ def do_split(split_point: _Element, log: Log, before: bool = True) -> tuple[_Ele
     # The text after an ancestor of the split point is also after the split
     # point, so it must only be in Tree 2
     for elem in XPath('ancestor::*[ancestor::h:body]')(split_point):
-        if elem.tail and not elem.tail.isspace():
+        if has_text(elem.tail):
             elem.tail = '\n'
     for elem in tuple(body.iterdescendants()):
         if elem is split_point:
@@ -146,7 +152,7 @@ def do_split(split_point: _Element, log: Log, before: bool = True) -> tuple[_Ele
                 # Keep the split point element's tail, if it contains non-whitespace
                 # text
                 tail = elem.tail
-                if tail and not tail.isspace():
+                if has_text(tail):
                     parent = elem.getparent()
                     idx = parent.index(elem)
                     if idx == 0:
@@ -205,8 +211,7 @@ def split_at_body_children(tree: _ElementTree, split_points: Sequence[tuple[_Ele
         if idx is None:
             return None
         if not before:
-            tail = split_point.tail
-            if tail and not tail.isspace():
+            if has_text(split_point.tail):
                 # do_split() has special handling for this case
                 return None
             idx += 1
