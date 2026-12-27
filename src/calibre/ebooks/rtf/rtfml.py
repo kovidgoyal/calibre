@@ -15,7 +15,7 @@ from lxml import etree
 
 from calibre.ebooks.metadata import authors_to_string
 from calibre.ebooks.metadata.rtf import txt2rtf
-from calibre.ebooks.oeb.base import XHTML_NS, barename, namespace, urlnormalize
+from calibre.ebooks.oeb.base import XHTML, XHTML_NS, barename, namespace, urlnormalize
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.imghdr import identify
 
@@ -229,8 +229,6 @@ class RTFMLizer:
         return href, unquote(frag)
 
     def collect_link_targets(self, items: Iterable[Manifest.Item]) -> None:
-        from calibre.ebooks.oeb.base import XHTML
-
         links: dict[tuple[str, str], None] = {}
         anchors: dict[str, set[str]] = {}
         for item in items:
@@ -321,7 +319,6 @@ class RTFMLizer:
         return self.mlize_spine()
 
     def mlize_spine(self) -> str:
-        from calibre.ebooks.oeb.base import XHTML
         from calibre.ebooks.oeb.stylizer import Stylizer
         from calibre.utils.xml_parse import safe_xml_fromstring
 
