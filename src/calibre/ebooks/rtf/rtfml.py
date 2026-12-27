@@ -535,7 +535,8 @@ class RTFMLizer:
         if is_field:
             # Put the bookmarks before the link and not in it
             self.add_bookmarks(*elem.iterdescendants(etree.Element))
-            text += self.take_bookmarks()
+            bookmarks = self.pending_bookmarks
+            self.pending_bookmarks = []
             self.in_field = True
 
         # Process tags that contain text.
@@ -546,7 +547,11 @@ class RTFMLizer:
         if is_field:
             self.in_field = False
             if content.strip():
-                content = self.link_content(content)
+                self.pending_bookmarks, bookmarks = bookmarks, []
+                content = self.take_bookmarks() + self.link_content(content)
+            # A bookmark with nothing after it would prevent the removal of a
+            # paragraph break at the end of a table cell
+            self.pending_bookmarks += bookmarks
         text += content
 
         for i in range(tag_count):
@@ -858,6 +863,10 @@ def find_tests() -> unittest.TestSuite:
             # and those in parts of tables that are not output to the table
             for anchor in ('<col id="t"/>', '<tr id="t"></tr>', '<tr style="display: none"><td id="t">h</td></tr>'):
                 self.assertRegex(body(f'<p><a href="#t">a</a></p><table>{anchor}<tr><td>B</td></tr></table><p>C</p>'), r'\[0\]B')
+            # an empty link does not add a paragraph to a cell
+            text = body('<table><tr><td><p>a</p><a id="t" href="http://x.com/"><span></span></a></td><td><a href="#t">b</a></td></tr></table>')
+            self.assertIn(r'a\cell', text)
+            self.assertIn(r'\intbl [0]{\field', text)
             # missing anchors
             self.assertRegex(body('<p>a <a href="#missing">b</a></p>'), r'\[0\]a ')
 
