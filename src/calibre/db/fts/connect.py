@@ -184,18 +184,18 @@ class FTS:
         fts_engine_query = unicode_normalize(fts_engine_query)
         fts_table = 'books_fts' + ('_stemmed' if use_stemming else '')
         data: list[str] = []
-        many_snippets = False
+        # Set when calibre_snippets() is used, which returns a JSON array of snippets
+        json_snippets = False
         if return_text:
             text = 'books_text.searchable_text'
             if highlight_start is not None and highlight_end is not None:
                 if snippet_size is not None:
                     snippet_size = max(1, min(snippet_size, 64))
-                    if max_snippets > 1:
-                        # calibre_snippets() from sqlite_extension returns a JSON array of snippets, the first of which is the one snippet() returns
-                        many_snippets = True
-                        text = f'''calibre_snippets("{fts_table}", 0, ?, ?, '…', {snippet_size}, {max_snippets})'''
-                    else:
-                        text = f'''snippet("{fts_table}", 0, ?, ?, '…', {snippet_size})'''
+                    # calibre_snippets() from sqlite_extension is used even for one
+                    # snippet, as SQLite's snippet() takes time quadratic in the
+                    # number of matches
+                    json_snippets = True
+                    text = f'''calibre_snippets("{fts_table}", 0, ?, ?, '…', {snippet_size}, {max(1, max_snippets)})'''
                     data.extend((highlight_start, highlight_end))
                 else:
                     text = f'''highlight("{fts_table}", 0, ?, ?)'''
@@ -225,7 +225,7 @@ class FTS:
         try:
             for record in conn.execute(query, tuple(data)):
                 snippets: list[str] = []
-                if many_snippets:
+                if json_snippets:
                     snippets = json.loads(record[3])
                     result_text = snippets[0] if snippets else ''
                 else:
@@ -236,7 +236,7 @@ class FTS:
                     'format': record[2],
                     'text': result_text,
                 }
-                if many_snippets:
+                if json_snippets and max_snippets > 1:
                     result['snippets'] = snippets
                 if process_each_result is not None:
                     result = process_each_result(result)
