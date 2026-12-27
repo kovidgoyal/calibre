@@ -329,6 +329,7 @@ class LoopTest(BaseTest):
         # process, for instance by the DBus connection of a QApplication created
         # by another test. Closing it breaks that connection and hangs the
         # process at exit, so run the test in a child process.
+        import gc
         import traceback
         import warnings
 
@@ -338,6 +339,10 @@ class LoopTest(BaseTest):
             pid = os.fork()
         if pid == 0:
             os.close(r)
+            # Garbage inherited from the parent may own fd 3. If it were
+            # collected after the socket below reuses that fd, its finalizer
+            # would close the socket, so never collect it.
+            gc.freeze()
             rc = 0
             try:
                 self.run_socket_activation_test()
