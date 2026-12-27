@@ -3,6 +3,7 @@
 
 import builtins
 import hashlib
+import json
 import os
 import sys
 from contextlib import suppress
@@ -18,7 +19,6 @@ from calibre.utils.date import EPOCH, utcnow
 
 from .pool import Pool
 from .schema_upgrade import SchemaUpgrade
-from .snippets import MATCH_END, MATCH_START, snippets_from_highlighted_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator
@@ -184,21 +184,19 @@ class FTS:
         fts_engine_query = unicode_normalize(fts_engine_query)
         fts_table = 'books_fts' + ('_stemmed' if use_stemming else '')
         data: list[str] = []
-        # Set when more than one snippet is requested
-        snippet_args: tuple[str, str, int, int] | None = None
+        many_snippets = False
         if return_text:
             text = 'books_text.searchable_text'
             if highlight_start is not None and highlight_end is not None:
                 if snippet_size is not None:
                     snippet_size = max(1, min(snippet_size, 64))
-                    text = f'''snippet("{fts_table}", 0, ?, ?, '…', {snippet_size})'''
                     if max_snippets > 1:
-                        # The other snippets are cut from the highlighted full text
-                        snippet_args = highlight_start, highlight_end, snippet_size, max_snippets
-                        text += f''', highlight("{fts_table}", 0, ?, ?)'''
-                        data.extend((MATCH_START, MATCH_END, MATCH_START, MATCH_END))
+                        # calibre_snippets() from sqlite_extension returns a JSON array of snippets, the first of which is the one snippet() returns
+                        many_snippets = True
+                        text = f'''calibre_snippets("{fts_table}", 0, ?, ?, '…', {snippet_size}, {max_snippets})'''
                     else:
-                        data.extend((highlight_start, highlight_end))
+                        text = f'''snippet("{fts_table}", 0, ?, ?, '…', {snippet_size})'''
+                    data.extend((highlight_start, highlight_end))
                 else:
                     text = f'''highlight("{fts_table}", 0, ?, ?)'''
                     data.extend((highlight_start, highlight_end))
@@ -226,18 +224,20 @@ class FTS:
             query += f'; DROP TABLE temp.{temp_table_name}'
         try:
             for record in conn.execute(query, tuple(data)):
+                snippets: list[str] = []
+                if many_snippets:
+                    snippets = json.loads(record[3])
+                    result_text = snippets[0] if snippets else ''
+                else:
+                    result_text = record[3] if return_text else ''
                 result: FTSSearchResult = {
                     'id': record[0],
                     'book_id': record[1],
                     'format': record[2],
-                    'text': record[3] if return_text else '',
+                    'text': result_text,
                 }
-                if snippet_args is not None:
-                    start, end, size, limit = snippet_args
-                    result['snippets'] = [
-                        x.replace(MATCH_START, start).replace(MATCH_END, end) for x in snippets_from_highlighted_text(record[4], record[3], size, limit)
-                    ]
-                    result['text'] = result['snippets'][0]
+                if many_snippets:
+                    result['snippets'] = snippets
                 if process_each_result is not None:
                     result = process_each_result(result)
                 ret = yield result

@@ -149,20 +149,20 @@ class FTSTest(BaseTest):
     # }}}
 
     def test_fts_snippets(self) -> None:  # {{{
-        from calibre.db.fts.snippets import MATCH_END, MATCH_START, parse_highlighted_text, snippets_from_highlighted_text
-
-        self.ae(parse_highlighted_text(f'a {MATCH_START}b{MATCH_END} c {MATCH_START}d e{MATCH_END}'), ('a b c d e', [(2, 3), (6, 9)]))
-        self.ae(parse_highlighted_text(f'a {MATCH_START}b c'), (f'a {MATCH_START}b c', []))
+        import json
 
         def s(text: str, query: str, snippet_size: int = 4, max_snippets: int = 3) -> list[str]:
             conn = TestConn()
             conn.insert_text(text)
-            ((best, highlighted),) = conn.execute(
-                f"SELECT snippet(fts_table, 0, ?, ?, '…', {snippet_size}), highlight(fts_table, 0, ?, ?) FROM fts_table WHERE fts_table MATCH ?",
-                (MATCH_START, MATCH_END, MATCH_START, MATCH_END, unicode_normalize(query)),
+            ((ans, best),) = conn.execute(
+                f"SELECT calibre_snippets(fts_table, 0, '>', '<', '…', {snippet_size}, {max_snippets}),"
+                f" snippet(fts_table, 0, '>', '<', '…', {snippet_size}) FROM fts_table WHERE fts_table MATCH ?",
+                (unicode_normalize(query),),
             )
-            ans = snippets_from_highlighted_text(highlighted, best, snippet_size, max_snippets)
-            return [x.replace(MATCH_START, '>').replace(MATCH_END, '<') for x in ans]
+            ans = json.loads(ans)
+            # The first snippet is always the one snippet() returns
+            self.ae(ans[0], best)
+            return ans
 
         filler = ' '.join(f'w{i}' for i in range(20))
         text = f'alpha one two. {filler} beta alpha three four. {filler} alpha five six. {filler} last alpha'
@@ -182,6 +182,8 @@ class FTSTest(BaseTest):
                 '…longer15word longer16word longer17word longer18word longer19word >alpha<',
             ],
         )
+        # Characters that must be escaped in JSON survive
+        self.ae(s('"quoted" \\ back\tslash\nnew alpha', 'alpha', snippet_size=8), ['"quoted" \\ back\tslash\nnew >alpha<'])
         # Snippets are cut at the same word boundaries as the index uses
         self.ae(s('Ünïcode wörds 😀 alpha 你叫什么名字 alpha end', 'alpha', snippet_size=3), ['…😀 >alpha< 你…', '…名字 >alpha< end'])
         # The same passage is not returned twice, only the last match, at the end of the text, gives a different one
