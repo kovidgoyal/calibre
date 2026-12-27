@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPL v3 Copyright: 2020, Kovid Goyal <kovid at kovidgoyal.net>
 
+import re
 from datetime import date
 
 SECURITY_SEVERITIES = ('low', 'medium', 'high', 'critical')
@@ -93,6 +94,9 @@ def parse(raw, parse_dates=True):
             del item['description']
         if 'description' in item:
             item['description'] = item['description'].strip()
+        cves = re.findall(r'CVE-\d{4}-\d{4,}', f'{item["title"]} {item.get("description", "")}')
+        if cves:
+            item['cves'] = list(dict.fromkeys(cves))
         return item
 
     def in_item(linenum, line, stripped_line):
@@ -104,6 +108,7 @@ def parse(raw, parse_dates=True):
             finalize_item(item)
             return start_item(linenum, line, stripped_line)
         if line.startswith('}}}'):
+            finalize_item(item)
             return in_entry(linenum, line, stripped_line)
         if not stripped_line:
             if 'description' not in item:

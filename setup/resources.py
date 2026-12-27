@@ -272,7 +272,7 @@ class Resources(Command):  # {{{
 
         src = self.j(self.SRC, '..', 'Changelog.txt')
         dest = self.j(self.RESOURCES, 'changelog.json')
-        if self.newer(dest, [src]):
+        if self.newer(dest, [src, self.j(self.d(self.SRC), 'setup', 'changelog.py')]):
             self.info('\tCreating changelog.json')
             from setup.changelog import parse
 

@@ -35,6 +35,12 @@ class TestChangelog(unittest.TestCase):
         self.assertEqual(one['title'], 'One (CVE-2026-1111)')
         self.assertEqual((two['security'], two['type'], two['tickets']), ('critical', 'major', [123]))
         self.assertNotIn('security', three)
+        self.assertEqual(one['cves'], ['CVE-2026-1111'])
+        self.assertEqual(two['cves'], ['CVE-2026-22222', 'CVE-2026-1111'])
+        self.assertNotIn('cves', three)
+        # the last item of an entry is finalized like all others
+        last = self.parse('- Five', '', '  Fixes CVE-2026-3333', '')['bug fixes'][0]
+        self.assertEqual((last['description'], last['cves']), ('Fixes CVE-2026-3333', ['CVE-2026-3333']))
 
         release = make_appdata_releases([revision])[0]
         self.assertEqual(release.get('urgency'), 'critical')

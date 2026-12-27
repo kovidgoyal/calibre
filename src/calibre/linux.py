@@ -5,7 +5,6 @@
 
 import errno
 import os
-import re
 import stat
 import sys
 import textwrap
@@ -1441,8 +1440,7 @@ def add_security_metadata(release: _Element, revision: dict[str, Any]) -> None:
     found = [b['security'] for b in bullets if 'security' in b]
     if found:
         release.set('urgency', max(found, key=severities.index))
-    text = ' '.join(f'{b["title"]} {b.get("description", "")}' for b in bullets)
-    cves = dict.fromkeys(re.findall(r'CVE-\d{4}-\d{4,}', text))
+    cves = dict.fromkeys(cve for b in bullets for cve in b.get('cves', ()))
     if cves:
         release.append(E.issues(*(E.issue(cve, type='cve') for cve in cves)))
 
