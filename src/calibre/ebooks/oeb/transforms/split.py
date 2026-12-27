@@ -106,9 +106,10 @@ def repeat_table_header(table: _Element, continuation: _Element) -> None:
     "Copy the column definitions and header of table into continuation, the part of it after a split point"
     header = [
         child
-        for child in table.iterchildren(XHTML('colgroup'), XHTML('col'), XHTML('thead'))
+        for tag in (XHTML('colgroup'), XHTML('col'), XHTML('thead'))
         # Those containing the split point are still present
-        if continuation.find(child.tag) is None
+        if continuation.find(tag) is None
+        for child in table.iterchildren(tag)
     ]
     # A large header would make the parts too large
     if sum(len(tostring(x)) for x in header) > MAX_REPEATED_TABLE_HEADER_SIZE:
@@ -600,9 +601,11 @@ class FlowSplitter:
         then so will splitting before any earlier one, and similarly for after.
         Marking them all avoids trying every one of thousands of them in turn.
         """
-        if split_point.tag not in (XHTML('tr'), XHTML('dt'), XHTML('dd')):
+        tag = split_point.tag
+        assert isinstance(tag, str)  # split points are always elements
+        if tag not in (XHTML('tr'), XHTML('dt'), XHTML('dd')):
             return
-        elems = list(root.iter(split_point.tag))
+        elems = list(root.iter(tag))
         i = elems.index(split_point)
         before, after = sizes
         for elem in (elems[:i] if before < MIN_SPLIT_SIZE else []) + (elems[i + 1 :] if after < MIN_SPLIT_SIZE else []):
