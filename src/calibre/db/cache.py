@@ -277,7 +277,8 @@ class Cache:
 
         self._search_api = Search(self, 'saved_searches', self.field_metadata.get_search_terms())
         self.initialize_dynamic()
-        self.initialize_fts()
+        # The indexing jobs need the fields, so they are started by init()
+        self.initialize_fts(start_pool=False)
 
     @property
     def new_api(self) -> Cache:
@@ -588,18 +589,20 @@ class Cache:
         if self.backend.prefs['update_all_last_mod_dates_on_start']:
             self.update_last_modified(self.all_book_ids())
             self.backend.prefs.set('update_all_last_mod_dates_on_start', False)
+        if self.fts_queue_thread is None and self.is_fts_enabled():
+            self.start_fts_pool()
 
     _init = init
 
     # FTS API {{{
-    def initialize_fts(self) -> FTS | None:
+    def initialize_fts(self, start_pool: bool = True) -> FTS | None:
         self.fts_queue_thread = None
         self.fts_measuring_rate = None
         self.fts_num_done_since_start = 0
         self.fts_job_queue = Queue()
         self.fts_indexing_left = self.fts_indexing_total = 0
         fts = self.backend.initialize_fts(weakref.ref(self))
-        if self.is_fts_enabled():
+        if start_pool and self.is_fts_enabled():
             self.start_fts_pool()
         return fts
 

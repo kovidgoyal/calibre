@@ -151,6 +151,27 @@ class FTSAPITest(BaseTest):
         for w in workers:
             self.assertFalse(w.is_alive())
 
+    def test_fts_indexing_starts_after_init(self) -> None:
+        from calibre.db.backend import DB
+        from calibre.db.cache import Cache
+
+        cache = self.new_library()
+        cache.add_format(1, 'TXT', BytesIO(b'left over text'))
+        cache.enable_fts(start_pool=False)
+        cache.close()
+        # Indexing the books left dirty by the previous session needs the
+        # fields, which are only loaded by init(). Earlier it was started by
+        # the constructor and dropped the first book it tried to index.
+        cache = Cache(DB(self.library_path))
+        self.libraries_to_close.append(cache)
+        self.assertIsNone(cache.fts_queue_thread)
+        cache.init()
+        self.assertIsNotNone(cache.fts_queue_thread)
+        fts = cache.backend.fts
+        assert fts is not None
+        self.wait_for_fts_to_finish(fts)
+        self.ae([(r['book'], r['format'], r['searchable_text']) for r in self.text_records(fts)], [(1, 'TXT', 'left over text')])
+
     def test_fts_search(self) -> None:
         cache = self.new_library()
         fts = cache.enable_fts()
