@@ -602,6 +602,14 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(len(body.xpath('.//*[local-name()="section"]')), 1, before)
                 self.assertEqual(''.join(body.xpath('.//text()[not(ancestor::*[local-name()="footnote"])]')).split(), ['a', 'b'], before)
 
+        def test_footnotes_and_unterminated_tables(self) -> None:
+            # footnotes must not inherit \intbl from the last body paragraph
+            row = '\\trowd\\cellx2000\\pard\\intbl a\\cell\\row'
+            for body in (row + ' {\\footnote n}', '{' + row + ' b}{\\footnote n}', '\\trowd\\cellx2000\\pard\\intbl a{\\footnote n}\\cell\\row'):
+                root = self.body_of(body)
+                self.assertEqual(len(root.xpath('.//*[local-name()="table"]')), 1, body)
+                self.assertEqual(root.xpath('.//*[local-name()="footnote"]//text()'), ['n'], body)
+
         def test_unbalanced_braces(self) -> None:
             from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
 

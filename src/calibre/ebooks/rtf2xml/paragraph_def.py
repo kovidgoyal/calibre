@@ -737,6 +737,10 @@ class ParagraphDef:
             line_to_read = read_obj.readline()
             line = line_to_read
             self.__token_info = line[:16]
+            if self.__token_info == 'mi<mk<footnt-ope':
+                # Footnotes are moved after the body. One must not be made into
+                # a table just because the last paragraph of the body is in one.
+                self.__att_val_dict.pop('in-table', None)
             action = self.__state_dict.get(self.__state)
             if action is None:
                 sys.stderr.write('no no matching state in module sections.py\n')
