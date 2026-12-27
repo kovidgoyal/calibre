@@ -208,6 +208,7 @@ class OpenList:
     def __init__(self, elem: _Element) -> None:
         self.step = 1
         self.number = 1
+        assert isinstance(elem.tag, str)  # only elements are converted
         if barename(elem.tag) == 'ol':
             if elem.get('reversed') is not None:
                 self.step = -1
@@ -905,7 +906,9 @@ def find_tests() -> unittest.TestSuite:
                     if m.group().startswith('\\pard'):
                         fmt = m[1]
                     elif m[3]:
-                        ls, level = map(int, re.search(r'\\ls(\d+)\\ilvl(\d+)', fmt).groups())
+                        in_list = re.search(r'\\ls(\d+)\\ilvl(\d+)', fmt)
+                        assert in_list is not None, fmt
+                        ls, level = map(int, in_list.groups())
                         marker = '*' if lists[ls - 1][0] == '23' else m[3]
                         if marker[:-1].isdigit():
                             self.assertEqual(int(marker[:-1]), numbers[ls - 1])
