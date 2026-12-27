@@ -7,6 +7,7 @@ Transform OEB content into RTF markup
 import os
 import re
 from binascii import hexlify
+from bisect import bisect_left
 from typing import TYPE_CHECKING, NamedTuple
 
 from lxml import etree
@@ -494,7 +495,6 @@ class RTFMLizer:
                 groups[name].append(list(filter(is_visible, child.iterchildren('{*}tr'))))
 
         ans: list[list[TableCell]] = []
-        num_columns = 0
         # Cells cannot span more than one row group
         for section in (*groups['thead'], *groups['tbody'], *groups['tfoot']):
             # The cells from previous rows that extend into the current row
@@ -511,10 +511,18 @@ class RTFMLizer:
                     row = [*row, TableCell(elem, column, colspan, rowspan, 'start' if rowspan > 1 else '')]
                     column += row[-1].colspan
                 row = sorted(row, key=lambda cell: cell.column)
-                num_columns = max([num_columns] + [x.column + x.colspan for x in row])
                 spans = [x._replace(rowspan=x.rowspan - 1, merge='continue') for x in row if x.rowspan > 1]
                 if row:
                     ans.append(row)
+
+        # Columns in which no cell starts are removed, as they are not visible in
+        # browsers, for example when colspan="100" is used to span all columns
+        starts = sorted({cell.column for row in ans for cell in row})
+        for row in ans:
+            for i, cell in enumerate(row):
+                column = bisect_left(starts, cell.column)
+                row[i] = cell._replace(column=column, colspan=bisect_left(starts, cell.column + cell.colspan) - column)
+        num_columns = len(starts)
 
         # Every row must have all columns
         for i, row in enumerate(ans):
@@ -628,5 +636,9 @@ def find_tests() -> unittest.TestSuite:
             self.assertNotIn(r'\clvm', rtf)
             self.assertEqual(rtf.count(r'\cellx9000'), 2)
             self.assertEqual(rtf.count(r'\cellx4500'), 2)
+
+        def test_rtf_table_wide_colspan(self) -> None:
+            rtf = convert('<html><body><table><tr><td colspan="100">t</td></tr><tr><td>a</td><td>b</td></tr></table></body></html>')
+            self.assertEqual(re.findall(r'\\cellx(\d+)', rtf), ['9000', '4500', '9000'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
