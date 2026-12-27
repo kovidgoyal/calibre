@@ -725,6 +725,15 @@ def find_tests() -> unittest.TestSuite:
             uneven = row('\\cellx1000\\cellx2000', 'a', 'b') + row('\\cellx1010\\cellx2000', 'c', 'd')
             self.assertEqual(self.spans(uneven), [[('a', None, None), ('b', None, None)], [('c', None, None), ('d', None, None)]])
 
+        def test_rows_without_cells(self) -> None:
+            empty = '\\trowd\\cellx2000\\row '
+            table = '\\trowd\\cellx2000\\pard\\intbl a\\cell\\row '
+            for body in (empty, '\\row ', '{' + empty + '}', table + '\\pard b\\par ' + empty):
+                root = self.body_of(body + '\\pard c')
+                self.assertIn('c', ''.join(root.itertext()), body)
+                # no rows outside tables
+                self.assertFalse(root.xpath('.//*[local-name()="row"][not(parent::*[local-name()="table"])]'), body)
+
         def test_unbalanced_braces(self) -> None:
             from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
 

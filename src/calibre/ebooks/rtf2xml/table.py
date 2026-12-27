@@ -513,6 +513,9 @@ class Table:
         #     self.__write_obj.write(line)
 
     def __end_row_func(self, line: str) -> None:
+        # A row with no cells that is not in a table has no content
+        if 'in_table' not in self.__state:
+            return
         if len(self.__state) > 1 and self.__state[-1] == 'in_row':
             self.__state.pop()
             if self.__layout:
