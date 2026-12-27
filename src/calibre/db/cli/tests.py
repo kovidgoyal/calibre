@@ -1184,7 +1184,7 @@ class SavedSearchesTest(BaseTest):
         implementation(db, None, 'add', 'foo', tpl)
         self.assertEqual(db.books_in_virtual_library('VL'), {1, 2, 3})
 
-    def run_saved_searches(self, db: Cache, *args: str) -> str:
+    def run_saved_searches(self, db: Cache, *args: str, dbctx: StubDBCtx | None = None) -> str:
         from calibre.db.cli.cmd_saved_searches import implementation, main, option_parser
         from calibre.db.cli.main import get_parser
 
@@ -1194,7 +1194,7 @@ class SavedSearchesTest(BaseTest):
 
         opts, cmd_args = option_parser(get_parser, []).parse_args(list(args))
         with redirect_stdout(StringIO()) as out:
-            main(opts, cmd_args, DBCtx())
+            main(opts, cmd_args, dbctx or DBCtx())
         return out.getvalue()
 
     def test_saved_searches(self) -> None:
@@ -1218,6 +1218,53 @@ class SavedSearchesTest(BaseTest):
             with self.subTest(args=args), self.assertRaisesRegex(SystemExit, msg):
                 self.run_saved_searches(db, *args)
         self.assertIsNone(db.saved_search_lookup('one'))
+
+    def test_saved_searches_rename(self) -> None:
+        from calibre.db.cli.cmd_saved_searches import implementation
+
+        db = self.init_cache()
+        self.addCleanup(db.close)
+
+        def searches() -> dict[str, str]:
+            return dict(db._pref('saved_searches', {}))  # lookup() ignores case
+
+        initial = searches()
+        for name, expr in (('one', 'id:1'), ('One', 'id:2'), ('two', 'id:3')):
+            db.saved_search_add(name, expr)
+        # An exact match wins over names differing only in case
+        self.assertEqual(self.run_saved_searches(db, 'rename', 'One', ' three '), 'One renamed to three\n')
+        self.assertEqual(searches(), initial | {'one': 'id:1', 'three': 'id:2', 'two': 'id:3'})
+        # The stored name is reported when matching case-insensitively
+        self.assertEqual(self.run_saved_searches(db, 'rename', 'THREE', 'Three'), 'three renamed to Three\n')
+        self.assertEqual(self.run_saved_searches(db, 'rename', 'Three', 'Three'), '')
+        # Existing names with quotes can be fixed
+        db.saved_search_add('a"b', 'id:4')
+        self.run_saved_searches(db, 'rename', 'a"b', 'ab')
+        db.saved_search_add('TWO', 'id:5')
+        expected = initial | {'one': 'id:1', 'Three': 'id:2', 'two': 'id:3', 'ab': 'id:4', 'TWO': 'id:5'}
+        for args, msg in (
+            (('one',), 'must specify'),
+            (('one', 'x', 'y'), 'must specify'),
+            (('missing', 'x'), 'No saved search named'),
+            (('Two', 'x'), 'More than one saved search'),
+            (('one', 'THREE'), 'already exists'),
+            (('one', '  '), 'must not be empty'),
+            (('one', 'x"y'), 'cannot contain'),
+        ):
+            with self.subTest(args=args), self.assertRaisesRegex(SystemExit, msg):
+                self.run_saved_searches(db, 'rename', *args)
+        self.assertEqual(searches(), expected)
+        changes = []
+        implementation(db, changes.append, 'rename', 'one', 'four')
+        implementation(db, changes.append, 'rename', 'four', 'four')
+        self.assertEqual([(c.removed, c.added) for c in changes], [({'one'}, {'four'})])
+
+        class OldServerDBCtx(StubDBCtx):
+            def run(self, name: str, *args: object) -> object:
+                return None
+
+        with self.assertRaisesRegex(SystemExit, 'too old'):
+            self.run_saved_searches(db, 'rename', 'two', 'five', dbctx=OldServerDBCtx())
 
 
 class DataFilesTest(BaseTest):
