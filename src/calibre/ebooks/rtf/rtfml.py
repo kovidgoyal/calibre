@@ -92,6 +92,41 @@ def get_span(elem: _Element, attr: str) -> int:
         return 1
 
 
+# The elements that are output as part of a table, by the tag of their parent
+TABLE_CHILDREN = {
+    'table': {'caption', 'colgroup', 'thead', 'tbody', 'tfoot', 'tr'},
+    'thead': {'tr'},
+    'tbody': {'tr'},
+    'tfoot': {'tr'},
+    'tr': {'td', 'th'},
+}
+
+
+def has_content(text: str | None) -> bool:
+    return bool(text and text.strip())
+
+
+def has_content_outside_cells(elem: _Element) -> bool:
+    # Invalid markup, but it occurs in books and its content must not be lost
+    from calibre.ebooks.oeb.base import XHTML_NS, barename, namespace
+
+    if has_content(elem.text):
+        return True
+    allowed = TABLE_CHILDREN[barename(elem.tag)]
+    for child in elem:
+        if has_content(child.tail):
+            return True
+        if isinstance(child.tag, str) and namespace(child.tag) == XHTML_NS:
+            name = barename(child.tag)
+            if name in allowed:
+                if name in TABLE_CHILDREN and has_content_outside_cells(child):
+                    return True
+            # Empty elements, such as anchors, can be ignored
+            elif has_content(''.join(child.itertext())) or next(child.iter('{*}img'), None) is not None:
+                return True
+    return False
+
+
 class TableCell(NamedTuple):
     # None for the empty cells of rows with less cells than other rows
     elem: _Element | None
@@ -386,7 +421,8 @@ class RTFMLizer:
 
     def dump_table(self, table: _Element, stylizer: Stylizer, tag_stack: list[str]) -> str:
         rows, num_columns = self.layout_table(table, stylizer)
-        if not 0 < num_columns <= MAX_TABLE_COLUMNS:
+        # Such tables are output as paragraphs, which keeps all of their content
+        if not 0 < num_columns <= MAX_TABLE_COLUMNS or has_content_outside_cells(table):
             return ''
 
         text = self.end_paragraph_before_table()
@@ -474,9 +510,9 @@ def find_tests() -> unittest.TestSuite:
     from calibre.ebooks.conversion.plumber import Plumber
     from calibre.utils.logging import DevNull
 
-    def convert(html: str) -> str:
+    def convert(html: str, ext: str = 'html') -> str:
         with TemporaryDirectory() as tdir:
-            src, dest = Path(tdir) / 'input.html', Path(tdir) / 'output.rtf'
+            src, dest = Path(tdir) / f'input.{ext}', Path(tdir) / 'output.rtf'
             src.write_text(html, encoding='utf-8')
             Plumber(str(src), str(dest), DevNull()).run()
             return dest.read_text(encoding='ascii')
@@ -536,5 +572,16 @@ def find_tests() -> unittest.TestSuite:
                 rtf = body(f'{before}<table><tr><td>a</td></tr></table>')
                 self.assertRegex(rtf, r'(line \}|\\~|y) ?\\par \\trowd')
                 self.assertIn(r'\intbl a\cell', rtf)
+
+        def test_rtf_table_stray_content(self) -> None:
+            rtf = convert(
+                '<html xmlns="http://www.w3.org/1999/xhtml"><body><table>one<tbody><tr>two<td>three</td>four</tr><div>five</div></tbody></table></body></html>',
+                'xhtml',
+            )
+            self.assertNotIn(r'\trowd', rtf)
+            self.assertEqual(''.join(paragraphs(rtf)), 'onetwothreefourfive')
+            # empty elements do not matter
+            rtf = convert('<html xmlns="http://www.w3.org/1999/xhtml"><body><table><a id="x"/><tr><td>a</td></tr></table></body></html>', 'xhtml')
+            self.assertIn(r'\trowd', rtf)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
