@@ -259,6 +259,8 @@ class RTFMLizer:
         self.marker_pending = False
         # All lists in the document, a list can be used more than once if it has bullets
         self.list_definitions: list[ListDefinition] = []
+        # The number of paragraphs started with paragraph_format()
+        self.paragraph_count = 0
 
     def note_content(self, text: str) -> None:
         if text.strip():
@@ -292,6 +294,7 @@ class RTFMLizer:
 
     def paragraph_format(self, tag_stack: list[str], extra: str = '') -> str:
         # Start a paragraph that is not a list item, unless that is added by extra
+        self.paragraph_count += 1
         ans = '\\pard' + ('\\intbl' if self.in_table_cell else '\\hyphpar')
         if extra or self.open_lists:
             ans += extra or list_indent(len(self.open_lists))
@@ -684,6 +687,7 @@ class RTFMLizer:
             self.in_field = True
 
         # Process tags that contain text.
+        paragraph_count = self.paragraph_count
         content = self.dump_string(elem.text) if elem.text else ''
         for item in elem:
             content += self.dump_text(item, stylizer, tag_stack)
@@ -719,9 +723,11 @@ class RTFMLizer:
             text += self.nested_block_break()
         if is_list:
             self.open_lists.pop()
-        if is_list or (self.open_lists and not self.marker_pending and (self.nested_break_pending or re.search(r'(?<!\\)\\pard', content))):
+        new_paragraph = self.nested_break_pending or self.paragraph_count != paragraph_count
+        if not self.marker_pending and (is_list or (self.open_lists and new_paragraph)):
             # Closing the groups above restored the format of the paragraph before
-            # them, but only the first paragraph of an item has a marker
+            # them, but only the first paragraph of an item has a marker. If nothing
+            # has been output after a marker, its paragraph must not be changed.
             text += self.paragraph_format(tag_stack)
 
         self.link = outer_link
@@ -930,6 +936,8 @@ def find_tests() -> unittest.TestSuite:
                 items('<ol><li><p>a</p><p>b</p></li><li><h3>c</h3>d<ul><li>e</li></ul>f</li><li><b>g<ol><li>h</li></ol></b>i</li></ol>j'),
                 ['01. a', 'b', '02. c', 'd', '1* e', 'f', '03. g', '11. h', 'i', 'j'],
             )
+            # lists with no visible items do not remove the marker of their item
+            self.assertEqual(items('<ol><li><ul></ul>a</li><li><ul><li style="display: none">b</li></ul>c</li></ol>'), ['01. a', '02. c'])
             # empty items
             self.assertEqual(items('<ol><li></li><li><ol><li>a</li></ol></li><li>b</li></ol>'), ['01.', '02.', '11. a', '03. b'])
             # numbering
