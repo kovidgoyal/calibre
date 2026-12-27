@@ -208,7 +208,7 @@ class OpenList:
     def __init__(self, elem: _Element) -> None:
         self.step = 1
         self.number = 1
-        if barename(elem.tag) == 'ol':
+        if elem.tag == XHTML('ol'):
             if elem.get('reversed') is not None:
                 self.step = -1
                 self.number = sum(1 for _ in elem.iterchildren('{*}li'))
@@ -905,7 +905,7 @@ def find_tests() -> unittest.TestSuite:
                     if m.group().startswith('\\pard'):
                         fmt = m[1]
                     elif m[3]:
-                        ls, level = map(int, re.search(r'\\ls(\d+)\\ilvl(\d+)', fmt).groups())
+                        ls, level = map(int, re.findall(r'\\ls(\d+)\\ilvl(\d+)', fmt)[0])
                         marker = '*' if lists[ls - 1][0] == '23' else m[3]
                         if marker[:-1].isdigit():
                             self.assertEqual(int(marker[:-1]), numbers[ls - 1])
