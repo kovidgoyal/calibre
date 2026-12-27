@@ -10,7 +10,7 @@ from book_list.fts import (
 )
 from book_list.globals import get_current_query, get_session_data
 from book_list.library_data import library_data
-from modals import close_all_modals, create_modal_container, show_modal
+from modals import close_all_modals, create_modal_container, is_modal_visible, show_modal
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
 from utils import parse_url_params
@@ -369,5 +369,28 @@ def fts_sort_change_keeps_unsubmitted_input():
         assert_equal(query.value, 'typed')
         assert_equal(restriction.value, 'tags:x')
         assert_false(related.checked)
+
+    with_search_panel(run)
+
+
+@test
+def fts_unusable_saved_sort_falls_back_to_relevance():
+    def run(search, finish, requests, fail):
+        create_modal_container()
+        sd = get_session_data()
+        sd.set_library_option('test', 'fts_sort', '#deleted.asc')
+        update_sort_controls()
+        fail(search('test'), 400)
+        assert_equal(sd.get_library_option('test', 'fts_sort'), 'relevance')
+        assert_equal(component('sort_field').value, 'relevance')
+        params = new window.URL(requests[-1].request_path, window.location.href).searchParams
+        assert_equal(params.get('sort'), 'relevance')
+        assert_false(is_modal_visible())
+        # A failure not caused by the sort is reported and not retried
+        num = requests.length
+        fail(requests[-1], 400)
+        assert_equal(requests.length, num)
+        assert_equal(component('status').textContent, _('Search failed'))
+        close_all_modals()
 
     with_search_panel(run)

@@ -120,6 +120,10 @@ def on_initial_fts_fetched(query, container_id, end_type, xhr, ev):
         if xhr.status is 428:
             clear_to_message(_('Full text searching disabled'))
             return report_fts_not_enabled()
+        if xhr.status is 400 and query.sort is not 'relevance':
+            # The saved sort field cannot be used, for example, because it is
+            # a custom column that has since been deleted
+            return set_sort('relevance', 'desc')
         clear_to_message(_('Search failed'))
         return error_dialog(_('Failed to search'), _('The search failed. Click "Show details" for more information.'), xhr.error_html)
     try:
