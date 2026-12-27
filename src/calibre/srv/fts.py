@@ -5,6 +5,7 @@ import json as stdlib_json
 import re
 from typing import TYPE_CHECKING, TypedDict
 
+from calibre.db.view import sanitize_sort_field_name
 from calibre.ebooks.metadata import authors_to_string
 from calibre.srv.errors import HTTPBadRequest, HTTPPreconditionRequired, HTTPUnprocessableEntity
 from calibre.srv.routes import endpoint, json
@@ -36,6 +37,9 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
     Perform the specified full text query.
 
     Optional: ?query=<search query>&library_id=<default library>&use_stemming=<y or n>&query_id=arbitrary&restriction=arbitrary&vl=<virtual library>
+    &sort=<relevance or a sortable field>&sort_order=<asc or desc>
+
+    Results are sorted by relevance, unless another sort field is specified.
     """
 
     db = get_library_data(ctx, rd, strict_library_id=True)[0]
@@ -52,6 +56,12 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
     qid = rd.query.get('query_id')
     if qid:
         ans['query_id'] = qid
+    sort_field = rd.query.get('sort') or 'relevance'
+    if sort_field != 'relevance':
+        sort_field = sanitize_sort_field_name(db.field_metadata, sort_field)
+        if sort_field not in db.field_metadata.sortable_field_keys():
+            raise HTTPBadRequest(f'{sort_field} is not a valid sort field')
+    sort_ascending = rd.query.get('sort_order', 'desc') == 'asc'
     book_ids = book_ids_from_user_restriction(ctx, rd, db)
     vl = rd.query.get('vl') or ''
     if vl:
@@ -77,7 +87,7 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
     from calibre.db import FTSQueryError
 
     try:
-        ans['results'] = tuple(
+        results = tuple(
             db.fts_search(
                 query,
                 use_stemming=use_stemming,
@@ -88,6 +98,12 @@ def fts_search(ctx: Context, rd: RequestData) -> dict[str, object]:
         )
     except FTSQueryError as e:
         raise HTTPUnprocessableEntity(str(e))
+    if sort_field != 'relevance' and results:
+        sorted_ids = db.multisort([(sort_field, sort_ascending)], ids_to_sort={r['book_id'] for r in results})
+        position = {book_id: i for i, book_id in enumerate(sorted_ids)}
+        # The sort is stable, so the formats of each book stay in order of relevance
+        results = tuple(sorted(results, key=lambda r: position[r['book_id']]))
+    ans['results'] = results
     return ans
 
 

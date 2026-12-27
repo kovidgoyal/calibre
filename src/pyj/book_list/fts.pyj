@@ -8,7 +8,10 @@ from gettext import gettext as _, ngettext
 from ajax import ajax, ajax_send
 from book_list.cover_grid import THUMBNAIL_MAX_HEIGHT, THUMBNAIL_MAX_WIDTH
 from book_list.globals import get_current_query, get_session_data
-from book_list.library_data import current_library_id, download_url, library_name, set_fts_enabled
+from book_list.library_data import (
+    current_library_id, download_url, library_data, library_data_loaded_for_current_library, library_name,
+    on_library_data_loaded, set_fts_enabled
+)
 from book_list.router import home, open_book_url, push_state
 from book_list.top_bar import create_top_bar
 from book_list.ui import panel_is_shown, query_as_href, set_panel_handler
@@ -147,6 +150,77 @@ def execute_search_interactive():
     push_state(q, replace=True)
 
 
+def current_sort():
+    # Returns the sort field and order, the field is relevance when the
+    # results are not sorted on a field
+    val = get_session_data().get_library_option(current_library_id(), 'fts_sort') or 'relevance'
+    field = val.partition('.')[0] or 'relevance'
+    order = val.partition('.')[2]
+    return field, 'asc' if order is 'asc' else 'desc'
+
+
+def set_sort(field, order):
+    val = 'relevance' if field is 'relevance' else field + '.' + order
+    get_session_data().set_library_option(current_library_id(), 'fts_sort', val)
+    update_sort_controls()
+    if get_current_query().fts_query:
+        apply_search_panel_state()
+
+
+def sort_field_changed():
+    field = component('sort_field').value
+    order = current_sort()[1]
+    if field is not current_sort()[0] and field is not 'relevance':
+        order = (get_session_data().get('last_sort_order') or {})[field] or 'asc'
+    set_sort(field, order)
+
+
+def reverse_sort_order():
+    field, order = current_sort()
+    set_sort(field, 'desc' if order is 'asc' else 'asc')
+
+
+def update_sort_controls():
+    select, reverse = component('sort_field'), component('sort_reverse')
+    if not select:
+        return
+    field, order = current_sort()
+    clear(select)
+    select.appendChild(E.option(_('Relevance'), value='relevance'))
+    # The sortable fields are those the book list offers. They are not known
+    # until the library data has loaded, keep showing the saved field until then.
+    fields = library_data.sortable_fields if library_data_loaded_for_current_library() else []
+    found = field is 'relevance'
+    for key, name in fields:
+        select.appendChild(E.option(name, value=key))
+        if key is field:
+            found = True
+    if not found:
+        select.appendChild(E.option(field, value=field))
+    select.value = field
+    clear(reverse)
+    reverse.appendChild(svgicon('sort-amount-asc' if order is 'asc' else 'sort-amount-desc'))
+    label = _('Sorted in ascending order, click to reverse') if order is 'asc' else _('Sorted in descending order, click to reverse')
+    reverse.setAttribute('aria-label', label)
+    reverse.title = label
+    reverse.style.visibility = 'hidden' if field is 'relevance' else 'visible'
+
+
+def build_sort_controls():
+    ans = E.div(
+        style='display: flex; align-items: center; margin-left: auto',
+        E.label(_('Sort by:'), '\xa0', E.select(data_component='sort_field', onchange=sort_field_changed)),
+        E.button(type='button', data_component='sort_reverse', class_='simple-link',
+                 style='margin-left: 0.5em; background: none; border: 0; color: inherit; cursor: pointer', onclick=reverse_sort_order),
+    )
+    if not library_data_loaded_for_current_library():
+        on_library_data_loaded(def (ok):
+            if ok and ans.isConnected:
+                update_sort_controls()
+        )
+    return ans
+
+
 def build_search_page():
     # search input container
     container = component('search')
@@ -175,7 +249,10 @@ def build_search_page():
             ' example, in the English language: {0} matches {1} and {2} as well').format(
             'correction', 'correcting', 'corrected')
     )
-    container.appendChild(E.div(style='padding-top: 1ex;', related_words))
+    container.appendChild(E.div(
+        style='padding-top: 1ex; display: flex; flex-wrap: wrap; align-items: center; column-gap: 1em; row-gap: 1ex',
+        related_words, build_sort_controls()))
+    update_sort_controls()
 
     restrict_bar = create_search_bar(
         execute_search_interactive,
@@ -279,6 +356,7 @@ def apply_search_panel_state():
     ftsq = {
         'query': q.fts_query or '', 'use_stemming': q.fts_use_stemming or 'y',
         'restriction': q.restriction if q.restricted is 'y' else '', 'vl': q.vl or ''}
+    ftsq.sort, ftsq.sort_order = current_sort()
     component('query').querySelector('input').value = ftsq.query
     component('related_words').checked = ftsq.use_stemming is 'y'
     r = component('restrict')
@@ -291,7 +369,8 @@ def apply_search_panel_state():
         return
     if (not current_fts_query.results or (current_fts_query.library_id or '') is not (current_library_id() or '')
             or current_fts_query.query is not ftsq.query or current_fts_query.use_stemming is not ftsq.use_stemming
-            or current_fts_query.restriction is not ftsq.restriction or current_fts_query.vl is not ftsq.vl):
+            or current_fts_query.restriction is not ftsq.restriction or current_fts_query.vl is not ftsq.vl
+            or current_fts_query.sort is not ftsq.sort or current_fts_query.sort_order is not ftsq.sort_order):
         make_new_fts_query(ftsq)
         clear_to_waiting_for_results(_('Searching for {}, please wait…').format(ftsq.query))
         return

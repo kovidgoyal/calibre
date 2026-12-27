@@ -5,8 +5,11 @@ from __python__ import hash_literals
 from elementmaker import E
 from gettext import gettext as _, ngettext
 
-from book_list.fts import apply_search_panel_state, component, init, restore_result_focus, set_search_status, show_index_panel
-from book_list.globals import get_current_query
+from book_list.fts import (
+    apply_search_panel_state, component, init, restore_result_focus, set_search_status, show_index_panel, update_sort_controls
+)
+from book_list.globals import get_current_query, get_session_data
+from book_list.library_data import library_data
 from modals import close_all_modals, create_modal_container, show_modal
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
@@ -297,5 +300,52 @@ def fts_status_set_while_building_panel_is_delayed():
         # announced, so the update is delayed
         assert_equal(component('status').textContent, '')
         assert_true(component('results').textContent.indexOf('pending') > -1)
+
+    with_search_panel(run)
+
+
+@test
+def fts_sort_is_sent_with_the_search_and_remembered_per_library():
+    def run(search, finish, requests):
+        sd = get_session_data()
+        previous = library_data.for_library, library_data.sortable_fields
+        library_data.for_library = 'test'
+        library_data.sortable_fields = [['sort', 'Title'], ['#words', 'Words']]
+
+        def sort_of(xhr):
+            params = new window.URL(xhr.request_path, window.location.href).searchParams
+            return params.get('sort'), params.get('sort_order')
+
+        try:
+            update_sort_controls()
+            select, reverse = component('sort_field'), component('sort_reverse')
+            assert_equal([o.value for o in select.options], ['relevance', 'sort', '#words'])
+            assert_equal(select.value, 'relevance')
+            assert_equal(reverse.style.visibility, 'hidden')
+            xhr = search('test')
+            assert_equal(sort_of(xhr), ['relevance', 'desc'])
+            finish(xhr, [1, 2])
+            num = requests.length
+            # Changing the sort searches again
+            select.value = '#words'
+            select.dispatchEvent(new Event('change'))
+            assert_true(requests.length > num)
+            assert_equal(sort_of(requests[-1]), ['#words', 'asc'])
+            assert_equal(sd.get_library_option('test', 'fts_sort'), '#words.asc')
+            assert_equal(sd.get('fts_sort'), None)
+            assert_equal(reverse.style.visibility, 'visible')
+            assert_true(reverse.getAttribute('aria-label').indexOf(_('ascending')) > -1)
+            finish(requests[-1], [2, 1])
+            reverse.click()
+            assert_equal(sort_of(requests[-1]), ['#words', 'desc'])
+            assert_equal(sd.get_library_option('test', 'fts_sort'), '#words.desc')
+            assert_equal(select.value, '#words')
+            select.value = 'relevance'
+            select.dispatchEvent(new Event('change'))
+            assert_equal(sort_of(requests[-1]), ['relevance', 'desc'])
+            assert_equal(sd.get_library_option('test', 'fts_sort'), 'relevance')
+            assert_equal(reverse.style.visibility, 'hidden')
+        finally:
+            library_data.for_library, library_data.sortable_fields = previous
 
     with_search_panel(run)

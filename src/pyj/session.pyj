@@ -24,6 +24,7 @@ all_settings = {
     # Cover grid tile width as % of viewport axis (portrait: vw, landscape: vh), integer ~8–45.
     'cover_grid_tile_pct': {'default': 17, 'category': 'book_list'},
     'fts_related_words': {'default': True, 'category': 'book_list'},
+    'fts_sort': {'default': 'relevance', 'category': 'book_list'},  # relevance or field.order
     # Tag Browser settings
     'and_search_terms': {'default': False, 'category': 'tag_browser'},  # how to add search terms to the search expression from the Tag Browser
     'collapse_at': {'default': 25, 'category': 'tag_browser'},  # number of items at which sub-groups are created, 0 to disable

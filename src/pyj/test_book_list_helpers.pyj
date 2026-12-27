@@ -23,6 +23,12 @@ class FakeSessionData:
         for key in Object.keys(changes):
             self.set(key, changes[key])
 
+    def get_library_option(self, library_id, key, defval=None):
+        return self.get(key + '-||-' + library_id if library_id else key, defval)
+
+    def set_library_option(self, library_id, key, value):
+        return self.set(key + '-||-' + library_id if library_id else key, value)
+
 
 def with_empty_session(proceed):
     previous = get_session_data()

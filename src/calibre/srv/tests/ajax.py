@@ -6,7 +6,7 @@ import os
 from base64 import standard_b64encode
 from compression import zlib
 from functools import partial
-from http.client import FORBIDDEN, METHOD_NOT_ALLOWED, NOT_FOUND, OK
+from http.client import BAD_REQUEST, FORBIDDEN, METHOD_NOT_ALLOWED, NOT_FOUND, OK
 from io import BytesIO
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode
@@ -223,6 +223,45 @@ class ContentTest(LibraryBaseTest):
             self.ae(request('/fts/disable'), OK)
             self.assertFalse(default_db.is_fts_enabled())
             self.assertFalse(other_db.is_fts_enabled())
+
+    # }}}
+
+    def test_fts_search_sort(self) -> None:  # {{{
+        with self.create_server() as server:
+            ctx = server.handler.router.ctx
+            assert ctx is not None
+            db = ctx.library_broker.get(None)
+            assert db is not None
+            db.set_field('title', {1: 'Beta', 2: 'Gamma', 3: 'Alpha'})
+            # Results in order of relevance, the formats of a book need not be adjacent
+            relevance = ((2, 'FMT1'), (1, 'EPUB'), (3, 'TXT'), (2, 'EPUB'))
+
+            def fake_fts_search(query: str, process_each_result: Callable[[dict[str, object]], object] | None = None, **kwargs: object) -> Iterator[object]:
+                for i, (book_id, fmt) in enumerate(relevance):
+                    result: dict[str, object] = {'id': i, 'book_id': book_id, 'format': fmt}
+                    yield process_each_result(result) if process_each_result else result
+
+            db.is_fts_enabled = lambda: True
+            db.fts_indexing_progress = lambda: (0, 0, None)
+            db.fts_search = fake_fts_search
+            conn = server.connect()
+
+            def search(**query: str) -> list[tuple[int, str]] | int:
+                r, data = make_request(conn, '/fts/search?' + urlencode({'query': 'x', **query}), prefix='')
+                if r.status != OK:
+                    return r.status
+                assert isinstance(data, dict)
+                return [(x['book_id'], x['format']) for x in data['results']]
+
+            self.ae(search(), list(relevance))
+            self.ae(search(sort='relevance', sort_order='asc'), list(relevance))
+            # The formats of each book stay in order of relevance
+            self.ae(search(sort='title', sort_order='asc'), [(3, 'TXT'), (1, 'EPUB'), (2, 'FMT1'), (2, 'EPUB')])
+            self.ae(search(sort='title', sort_order='desc'), [(2, 'FMT1'), (2, 'EPUB'), (1, 'EPUB'), (3, 'TXT')])
+            # The book list sends the hidden sort fields
+            self.ae(search(sort='sort', sort_order='asc'), [(3, 'TXT'), (1, 'EPUB'), (2, 'FMT1'), (2, 'EPUB')])
+            self.ae(search(sort='id'), [(3, 'TXT'), (2, 'FMT1'), (2, 'EPUB'), (1, 'EPUB')])
+            self.ae(search(sort='no-such-field'), BAD_REQUEST)
 
     # }}}
 
@@ -887,7 +926,6 @@ class ContentTest(LibraryBaseTest):
 
     def test_book_storage(self) -> None:  # {{{
         "Test the per book storage endpoints"
-        from http.client import BAD_REQUEST
 
         ae = self.assertEqual
 
