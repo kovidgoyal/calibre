@@ -255,6 +255,10 @@ class ProcessTokens:
             'trleft': ('tb', 'row-pos-le', self.divide_by_20),
             'cellx': ('tb', 'cell-posit', self.divide_by_20),
             'trhdr': ('tb', 'row-header', self.default_func),
+            'clmgf': ('tb', 'cl-h-first', self.default_func),
+            'clmrg': ('tb', 'cl-h-cont_', self.default_func),
+            'clvmgf': ('tb', 'cl-v-first', self.default_func),
+            'clvmrg': ('tb', 'cl-v-cont_', self.default_func),
             # preamble => pr
             # document information => di
             # TODO integrate \userprops

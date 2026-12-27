@@ -46,6 +46,15 @@ States.
 '''
 
 
+# The control words for merged cells: horizontal or vertical, first or continued
+MERGE_FLAGS = {
+    'cw<tb<cl-h-first': 'H',
+    'cw<tb<cl-h-cont_': 'h',
+    'cw<tb<cl-v-first': 'V',
+    'cw<tb<cl-v-cont_': 'v',
+}
+
+
 class Table:
     """
     Make tables.
@@ -113,6 +122,24 @@ class Table:
         self.__row_dict = {}
         self.__cell_list = []
         self.__cell_widths = []
+        # The right edge and merge flags of every cell in the current row
+        # definition
+        self.__layout: list[str] = []
+        self.__merge_flags = ''
+
+    def __read_layout(self, line: str) -> None:
+        """
+        Collect the cell positions of row definitions. This is independent of
+        the state, as a row can be (re)defined after its cells, in which case
+        the last definition is the one that applies.
+        """
+        if self.__token_info == 'cw<tb<row-def___':
+            self.__layout, self.__merge_flags = [], ''
+        elif self.__token_info in MERGE_FLAGS:
+            self.__merge_flags += MERGE_FLAGS[self.__token_info]
+        elif self.__token_info == 'cw<tb<cell-posit':
+            self.__layout.append(f'{line[20:-1]}:{self.__merge_flags}')
+            self.__merge_flags = ''
 
     def __in_table_func(self, line: str) -> None:
         """
@@ -488,6 +515,8 @@ class Table:
     def __end_row_func(self, line: str) -> None:
         if len(self.__state) > 1 and self.__state[-1] == 'in_row':
             self.__state.pop()
+            if self.__layout:
+                self.__write_obj.write(f'mi<tg<empty-att_<row-layout<cells>{";".join(self.__layout)}\n')
             self.__write_obj.write('mi<tg<close_____<row\n')
         else:
             self.__write_obj.write('mi<tg<empty_____<row\n')
@@ -554,6 +583,7 @@ class Table:
             line_to_read = read_obj.readline()
             line = line_to_read
             self.__token_info = line[:16]
+            self.__read_layout(line)
             action = self.__state_dict.get(self.__state[-1])
             # print(self.__state[-1])
             if action is None:

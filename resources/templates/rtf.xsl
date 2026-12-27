@@ -377,6 +377,7 @@
             <xsl:if test="@class">
                 <xsl:attribute name="class"><xsl:value-of select="@class"/></xsl:attribute>
             </xsl:if>
+            <xsl:copy-of select="@colspan|@rowspan"/>
             <xsl:apply-templates/>
         </xsl:element>
     </xsl:template>

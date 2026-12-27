@@ -4,6 +4,7 @@ import glob
 import os
 import re
 import textwrap
+from bisect import bisect_right
 from typing import IO, TYPE_CHECKING
 
 from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation
@@ -223,6 +224,67 @@ class RTFInput(InputFormatPlugin):
         with open('styles.css', 'ab') as f:
             f.write(css.encode('utf-8'))
 
+    def merge_cells(self, doc: _Element) -> None:
+        """
+        Set the colspan and rowspan of table cells from the positions of their
+        right edges and their merge flags, removing the cells merged into others
+        """
+        for table in doc.xpath('//*[local-name()="table"]'):
+            rows: list[list[tuple[float, str, _Element]]] = []
+            for row in table.xpath('./*[local-name()="row"]'):
+                cells = row.xpath('./*[local-name()="cell"]')
+                layout: list[str] = []
+                for x in row.xpath('./*[local-name()="row-layout"]'):
+                    layout = x.get('cells').split(';')
+                    row.remove(x)
+                # Rows whose definition does not match their cells are unchanged
+                if len(layout) != len(cells):
+                    rows.append([])
+                    continue
+                entries: list[tuple[float, str, _Element]] = []
+                for spec, cell in zip(layout, cells):
+                    edge, _, flags = spec.partition(':')
+                    if 'h' in flags and entries and 'H' in entries[-1][1]:
+                        self.move_cell_content(cell, entries[-1][2])
+                        entries[-1] = (float(edge), entries[-1][1], entries[-1][2])
+                    else:
+                        entries.append((float(edge), flags, cell))
+                rows.append(entries)
+
+            # The columns are delimited by the right edges of all cells, edges
+            # that are very close together are the same column
+            columns: list[float] = []
+            for edge in sorted(edge for row in rows for edge, _, _ in row):
+                if not columns or edge - columns[-1] > 1.5:
+                    columns.append(edge)
+
+            # The cells that can be continued by the row below, by their columns
+            above: dict[tuple[int, int], _Element] = {}
+            for row in rows:
+                start, current = 0, {}
+                for edge, flags, cell in row:
+                    end = max(start + 1, bisect_right(columns, edge))
+                    origin = above.get((start, end)) if 'v' in flags else None
+                    if origin is not None:
+                        origin.set('rowspan', str(int(origin.get('rowspan', '1')) + 1))
+                        self.move_cell_content(cell, origin)
+                        current[start, end] = origin
+                    else:
+                        if end - start > 1:
+                            cell.set('colspan', str(end - start))
+                        if 'V' in flags:
+                            current[start, end] = cell
+                    start = end
+                above = current
+
+    def move_cell_content(self, source: _Element, dest: _Element) -> None:
+        # Merged cells are normally empty
+        if ''.join(source.itertext()).strip() or source.xpath('.//*[local-name()="pict" or local-name()="field"]'):
+            dest.extend(list(source))
+        row = source.getparent()
+        assert row is not None  # cells are always in a row
+        row.remove(source)
+
     def convert_borders(self, doc: _Element) -> dict[str, str]:
         border_styles = []
         style_map = {}
@@ -276,6 +338,7 @@ class RTFInput(InputFormatPlugin):
 
         self.log('Parsing XML...')
         doc = safe_xml_fromstring(xml)
+        self.merge_cells(doc)
         border_styles = self.convert_borders(doc)
         for pict in doc.xpath('//rtf:pict[@num]', namespaces={'rtf': 'http://rtf2xml.sourceforge.net/'}):
             num = int(pict.get('num'))
@@ -627,6 +690,40 @@ def find_tests() -> unittest.TestSuite:
             for text in ('a\\par  b', 'a\\par {\\b  }b', 'a\\par  {\\b b}'):
                 body = self.body_of(text)
                 self.assertEqual(''.join(body.xpath('(.//*[local-name()="para"])[2]//text()')), ' b', text)
+
+        def spans(self, rtf_body: str) -> list[list[tuple[str, str | None, str | None]]]:
+            plugin = RTFInput(None)
+            body = self.body_of(rtf_body + '\\pard ')
+            plugin.merge_cells(body)
+            self.assertFalse(body.xpath('.//*[local-name()="row-layout"]'))
+            return [
+                [(''.join(c.itertext()).strip(), c.get('colspan'), c.get('rowspan')) for c in row.xpath('./*[local-name()="cell"]')]
+                for row in body.xpath('.//*[local-name()="row"]')
+            ]
+
+        def test_merged_table_cells(self) -> None:
+            def row(definition: str, *cells: str) -> str:
+                return '\\trowd' + definition + ''.join(f'\\pard\\intbl {x}\\cell ' for x in cells) + '\\row '
+
+            three = '\\cellx1000\\cellx2000\\cellx3000'
+            # horizontally merged cells, as one wide cell or as several cells
+            for first in (row('\\cellx2000\\cellx3000', 'a', 'b'), row('\\clmgf\\cellx1000\\clmrg\\cellx2000\\cellx3000', 'a', '', 'b')):
+                self.assertEqual(self.spans(first + row(three, 'c', 'd', 'e'))[0], [('a', '2', None), ('b', None, None)], first)
+            # vertically merged cells, including a wide one
+            wide = row('\\clvmgf\\cellx2000\\cellx3000', 'a', 'b') + row('\\clvmrg\\cellx2000\\cellx3000', '', 'c')
+            self.assertEqual(
+                self.spans(wide + row(three, 'd', 'e', 'f')),
+                [[('a', '2', '2'), ('b', None, None)], [('c', None, None)], [('d', None, None), ('e', None, None), ('f', None, None)]],
+            )
+            # text in a continued cell is kept
+            merged = row('\\clvmgf\\cellx1000', 'a') + row('\\clvmrg\\cellx1000', 'b')
+            self.assertEqual(self.spans(merged), [[('ab', None, '2')], []])
+            # a row definition after the cells replaces the one before them
+            after = '\\trowd' + three + '\\pard\\intbl a\\cell b\\cell {\\trowd\\cellx2000\\cellx3000\\row}'
+            self.assertEqual(self.spans(after + row(three, 'c', 'd', 'e'))[0], [('a', '2', None), ('b', None, None)])
+            # very small differences in position are not separate columns
+            uneven = row('\\cellx1000\\cellx2000', 'a', 'b') + row('\\cellx1010\\cellx2000', 'c', 'd')
+            self.assertEqual(self.spans(uneven), [[('a', None, None), ('b', None, None)], [('c', None, None), ('d', None, None)]])
 
         def test_unbalanced_braces(self) -> None:
             from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
