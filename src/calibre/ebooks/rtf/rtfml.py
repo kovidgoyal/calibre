@@ -105,6 +105,8 @@ LIST_FORMATS = {
 BULLETS = {'disc': '\u2022', 'circle': '\u25e6', 'square': '\u25aa'}
 BULLET_FORMAT = 23
 MAX_LIST_LEVELS = 9
+# Word displays numbers larger than about 31000 as zero
+MAX_LIST_NUMBER = 30000
 # In twips
 LIST_INDENT = 720
 LIST_MARKER_WIDTH = 360
@@ -318,7 +320,7 @@ class RTFMLizer:
         else:
             number_format, word_name = LIST_FORMATS.get(name, LIST_FORMATS['decimal'])
             # There are no negative numbers in RTF lists
-            number = max(0, number)
+            number = min(max(0, number), MAX_LIST_NUMBER)
             marker = f'{format_note_number(number, word_name)}.'
             if current.definition is None or current.definition.number_format != number_format or current.next_number != number:
                 current.definition = ListDefinition(number_format, number)
@@ -947,6 +949,7 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(
                 items('<ol><li>a</li><li style="display: none">b</li><li style="list-style-type: none">c</li><li>d</li></ol>'), ['01. a', 'c', '03. d']
             )
+            self.assertEqual(items('<ol start="-2"><li>a</li></ol><ol type="a" start="1000000000000"><li>b</li></ol>'), ['00. a', f'0{"v" * 1154}. b'])
             # tables
             self.assertEqual(items('<table><tr><td><ul><li>a</li><li>b</li></ul></td><td>c</td></tr></table><p>d</p>'), ['0* a', '0* b', 'c', 'd'])
             self.assertEqual(items('<ol><li>a<table><tr><td>b</td></tr></table>c</li><li>d</li></ol>'), ['01. a', 'b', 'c', '02. d'])
