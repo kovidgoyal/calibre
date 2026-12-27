@@ -710,6 +710,8 @@ def find_tests() -> unittest.TestSuite:
                 html(li(1, '', 'a') + li(1, '', 'b') + '\\pard c\\par' + li(1, '', 'd')),
                 f'<ol>{items("a", "b")}</ol>{para("c")}<ol start="3">{items("d")}</ol>',
             )
+            # LibreOffice writes the paragraph formatting after the marker text
+            self.assertEqual(html('\\pard\\plain{\\listtext 1.\\tab}\\ilvl0\\ls1\\li720{a}\\par'), f'<ol>{items("a")}</ol>')
 
         def body_of(self, body: str) -> _Element:
             # parsed strictly, as a lenient parser hides mis-nested tags
