@@ -553,8 +553,13 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual([n.get('type') for n in root.xpath('//*[local-name()="footnote"]')], ['endnote'], body)
 
         def test_body_starting_with_nested_groups(self) -> None:
-            for body in ('{\\b {\\line }a} b', '{{\\i }a} b', '{{\\b }\\pard a} b', '{{\\b }\\trowd\\cellx2000\\pard\\intbl a\\cell\\row}\\pard b'):
-                root = safe_xml_fromstring(convert_xml(rtf('1252', body).replace('\\pard ', '', 1)))
+            for body in (
+                '{\\b {\\line }a} b',
+                '{{\\i }a} b',
+                '{{\\b }\\pard a} b',
+                '{{\\b }\\trowd\\cellx2000\\pard\\intbl a\\cell\\row}\\pard b',
+            ):
+                root = safe_xml_fromstring(convert_xml('{\\rtf1\\ansi{\\fonttbl{\\f0\\fnil Font;}}\n' + body + '\\par\n}'))
                 self.assertEqual(' '.join(root.xpath('//*[local-name()="body"]//text()')).split(), ['a', 'b'], body)
             # the formatting of the first paragraph when there are no groups before it
             root = safe_xml_fromstring(convert_xml('{\\rtf1\\ansi\\pard\\qc a\\par}'))
