@@ -261,6 +261,8 @@ class Block:
         self.keep_lines = style['page-break-inside'] == 'avoid'
         self.page_break_after = False
         self.block_lang: str | None = None
+        # The position of the break for the last newline in preformatted text
+        self.final_newline: tuple[TextRun, int] | None = None
 
     def resolve_skipped(self, next_block: Block) -> None:
         if not self.is_empty():
@@ -286,7 +288,7 @@ class Block:
         ts = self.styles_manager.create_text_style(style, is_parent_style=is_parent_style)
         if not preserve_whitespace and self.ends_with_break():
             # Like a browser, dont indent the new line with collapsible whitespace
-            text = text.lstrip(COLLAPSIBLE_WS)
+            text = text.lstrip(' \t' if ws == 'pre-line' else COLLAPSIBLE_WS)
         # Each source anchor has its own link tuple, even when its destination and tooltip match another anchor.
         if self.runs and self.runs[-1].accepts_content and ts == self.runs[-1].style and link is self.runs[-1].link and lang == self.runs[-1].lang:
             run = self.runs[-1]
@@ -296,10 +298,13 @@ class Block:
         if ignore_leading_whitespace and not preserve_whitespace:
             text = text.lstrip(COLLAPSIBLE_WS)
         if preserve_whitespace or ws == 'pre-line':
-            for line in text.splitlines():
-                run.add_text(line, preserve_whitespace, bookmark=bookmark, link=link)
+            for line in text.splitlines(keepends=True):
+                content = line.splitlines()[0]
+                run.add_text(content, preserve_whitespace, bookmark=bookmark, link=link)
                 bookmark = None
-                run.add_break()
+                if content != line:  # the line ends with a newline
+                    run.add_break()
+                    self.final_newline = run, len(run.texts) - 1
             if bookmark is not None:  # there was no text, as for an empty anchor
                 run.add_text('', False, bookmark=bookmark, link=link)
         else:
@@ -313,6 +318,20 @@ class Block:
                 if content != '':  # empty text is used to hold bookmarks
                     return content is None
         return False
+
+    def remove_final_newline(self) -> None:
+        "Like a browser, ignore a newline at the end of a block, in Word it would be an empty line"
+        if self.final_newline is None:
+            return
+        newline_run, pos = self.final_newline
+        for run in reversed(self.runs):
+            if not run.accepts_content:
+                return
+            for i in range(len(run.texts) - 1, -1, -1):
+                if run.texts[i][0] != '':  # empty text is used to hold bookmarks
+                    if run is newline_run and i == pos:
+                        del run.texts[i]
+                    return
 
     def add_break(self, clear: str = 'none', bookmark: str | None = None) -> None:
         if self.runs and self.runs[-1].accepts_content:
@@ -677,6 +696,8 @@ class Convert:
         for blocks in self.note_blocks.values():
             blocks.resolve_language()
             all_blocks.extend(blocks.all_blocks)
+        for block in all_blocks:
+            block.remove_final_newline()
 
         if self.cover_img is not None:
             # cover_img is the Image from read_image() at this point
@@ -855,6 +876,9 @@ class Convert:
                     clear={'both': 'all', 'left': 'left', 'right': 'right'}.get(tag_style['clear'], 'none'),
                     bookmark=bmark,
                 )
+            elif self.blocks.current_block is not None:
+                # The newline before this ignored break is not at the end of the block
+                self.blocks.current_block.final_newline = None
         elif tagname == 'img':
             block = self.create_block_from_parent(html_tag, stylizer)
             self.images_manager.add_image(html_tag, block, stylizer, bookmark=bmark, link=self.current_link)

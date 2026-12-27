@@ -1148,6 +1148,21 @@ class TestConversion(BaseTest):
         self.assertEqual(len(anchors), 2)
         self.assertLessEqual(set(anchors), set(self.xpath('//w:bookmarkStart/@w:name', root)))
 
+    def test_line_breaks_in_preformatted_text(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <p style="white-space: pre">a<b>b</b>c <a id="x"></a>d</p>
+            <p style="white-space: pre">e\n<b>f</b>\n\n<i>g\n</i></p>
+            <p style="white-space: pre">h\n\n</p>
+            <p style="white-space: pre">i\n<br/></p>
+            <p style="white-space: pre-line">j <b>k</b>\n<i>\nl</i>\n</p>
+            </body></html>''')
+        paragraphs = [
+            ''.join(x.text or '' if x.tag == self.namespace.expand('w:t') else '\n' for x in self.xpath('.//w:t|.//w:br', p))
+            for p in self.xpath('//w:body/w:p', root)
+        ]
+        self.assertEqual(paragraphs, ['abc d', 'e\nf\n\ng', 'h\n', 'i\n', 'j k\n\nl'])
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
