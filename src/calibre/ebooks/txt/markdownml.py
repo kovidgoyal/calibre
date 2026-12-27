@@ -131,7 +131,10 @@ class MarkdownMLizer(OEB2HTML):
         txt = re.sub(r'<(?=[a-zA-Z/!?])', '&lt;', txt)
         return txt
 
-    def escape_line_start(self, txt: str) -> str:
+    def escape_line_start(self, txt: str, follows_line: bool) -> str:
+        # Text that would turn the previous line into a heading
+        if follows_line and re.match(r'=+\s*$', txt):
+            return '&#61;' + txt[1:]
         # Text that looks like a list item, a quote or a horizontal rule
         return re.sub(r'^(\d+(?=\.(?:\s|$))|(?=>|-(?:\s|[-\s]*$)))', r'\1\\', txt)
 
@@ -180,6 +183,25 @@ class MarkdownMLizer(OEB2HTML):
         text.append('\n'.join(lines))
         if trailing:
             text.append('\n' * (trailing if trailing > 2 else 1))
+
+    def indent_list_item(self, text: list[str], start: int, marker: str) -> None:
+        output = ''.join(text[start:])
+        content = output.lstrip('\n')
+        leading = output[: len(output) - len(content)]
+        # An empty line at the start of a quote would end the list item text
+        content = content.removeprefix('>\n')
+        # python-markdown does not recognize code, or a quote of more than one
+        # line, on the same line as the marker. So start such items with an
+        # empty comment.
+        if content.startswith('    ') or (content.startswith('>') and '\n' in content.rstrip('\n')):
+            content = '<!-- -->\n\n' + content
+        text[start:] = [leading + content]
+        # Code is indented relative to the column at which the text of the item
+        # starts. Make that column 4, which is where the tab indenting the
+        # following lines ends.
+        if re.search(r'(?m)^ {4}', content):
+            marker = marker.ljust(4)
+        self.indent_block(text, start, marker, '\t' + ' ' * max(0, len(marker) - 4))
 
     def convert_text(self, txt: str) -> str:
         if self.in_pre:
@@ -238,8 +260,8 @@ class MarkdownMLizer(OEB2HTML):
             if leading := txt[: len(txt) - len(content)]:
                 text.append(leading)
             self.start_text(text)
-            if not self.in_inline and self.trailing_newlines(text):
-                content = self.escape_line_start(content)
+            if not self.in_inline and (newlines := self.trailing_newlines(text)):
+                content = self.escape_line_start(content, newlines == 1)
             self.sync_emphasis(text)
             text.append(content)
         else:
@@ -536,7 +558,7 @@ class MarkdownMLizer(OEB2HTML):
                 li['num'] += 1
                 marker = str(li['num']) + '. '
             block_start = len(text)
-            tags.append(marker)
+            tags.append('li')
             self.remove_space_after_newline = True
 
         is_heading = tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and not self.in_inline
@@ -585,15 +607,10 @@ class MarkdownMLizer(OEB2HTML):
                     self.list.pop()
                 self.emit_break(text, '\n')
                 self.after_block = True
-            elif t == '+ ' or t.endswith('. '):
+            elif t == 'li':
                 # Keep all the contents of the item inside it
                 self.close_emphasis(text)
-                rest = '\t' + ' ' * (len(t) - 4)
-                if re.search(r'(?m)(?<=\n) {4}', ''.join(text[block_start:]).lstrip('\n')):
-                    # Align the text with the tab, so that code in it is not
-                    # indented further
-                    t = t.ljust(4)
-                self.indent_block(text, block_start, t, rest)
+                self.indent_list_item(text, block_start, marker)
                 if '\n\n' in text[-1] and self.trailing_newlines(text) < 1:
                     text.append('\n')
             elif t == '**':

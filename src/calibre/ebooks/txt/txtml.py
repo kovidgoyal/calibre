@@ -519,6 +519,16 @@ def find_tests() -> unittest.TestSuite:
                 text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
                 self.assertIn('a\n\n\n\n', text)
 
+        def test_markdown_list_item_start(self) -> None:
+            def md(html: str) -> str:
+                recs = (('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3), ('keep_image_references', True, 3))
+                return re.sub(r'\n{3,}', '\n\n', convert(f'<html><body>{html}</body></html>', *recs)).rstrip()
+
+            self.assertEqual(md('<ul><li><pre>a\n  b</pre></li></ul>'), '+   <!-- -->\n\n\t    a\n\t      b')
+            self.assertEqual(md('<ul><li><blockquote><p>a</p></blockquote></li></ul>'), '+ > a')
+            self.assertEqual(md('<ul><li><blockquote><p>a</p><p>b</p></blockquote></li></ul>'), '+ <!-- -->\n\n\t> a\n\t>\n\t> b')
+            self.assertEqual(md('<p>a<br/>===</p>'), 'a  \n&#61;==')
+
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3))
