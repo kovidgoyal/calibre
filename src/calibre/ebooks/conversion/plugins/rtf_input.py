@@ -596,6 +596,12 @@ def find_tests() -> unittest.TestSuite:
             ):
                 self.assertTrue(self.body_of(before + ' b').xpath(xpath), before)
 
+        def test_section_before_the_body(self) -> None:
+            for before in ('{{\\b }\\sectd a}', '{\\b }\\sect\\tab a', '{\\b }\\sect{\\footnote n}a', '\\sectd a'):
+                body = self.body_of(before + ' b')
+                self.assertEqual(len(body.xpath('.//*[local-name()="section"]')), 1, before)
+                self.assertEqual(''.join(body.xpath('.//text()[not(ancestor::*[local-name()="footnote"])]')).split(), ['a', 'b'], before)
+
         def test_unbalanced_braces(self) -> None:
             from calibre.ebooks.rtf2xml.ParseRtf import InvalidRtfException
 

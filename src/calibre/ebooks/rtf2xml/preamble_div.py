@@ -94,7 +94,7 @@ class PreambleDiv:
             'mi<mk<footnt-ind': self.__footnote_func,
             'cw<tb<row-def___': self.__row_def_func,
             'cw<sc<section___': self.__new_section_func,
-            'cw<sc<sect-defin': self.__new_section_func,
+            'cw<sc<sect-defin': self.__section_def_func,
             'cw<it<font-table': self.__found_font_table_func,
             'cw<it<colr-table': self.__found_color_table_func,
             'cw<ss<style-shet': self.__found_style_sheet_func,
@@ -447,17 +447,15 @@ mi<tg<close_____<style-table
         self.__start_body_at_top_level(line)
 
     def __new_section_func(self, line: str) -> None:
-        """
-        This is new. The start of a section marks the end of the preamble
-        """
-        if self.__cb_count == '0002':
-            self.__state = 'body'
-            self.__write_preamble()
-        else:
-            sys.stderr.write('module is preamble_div\n')
-            sys.stderr.write('method is __new_section_func\n')
-            sys.stderr.write('bracket count should be 2?\n')
-        self.__write_obj.write(line)
+        # There is nothing for a section break to end. It is replaced, as the
+        # first section only starts at a paragraph definition or at text.
+        if self.__is_top_level():
+            self.__start_body('cw<pf<par-def___<nu<true\n')
+
+    def __section_def_func(self, line: str) -> None:
+        # unlike paragraph and row definitions, not kept when in a group
+        if self.__is_top_level():
+            self.__start_body(line)
 
     def __start_body_at_top_level(self, line: str) -> None:
         """
