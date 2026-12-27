@@ -1143,6 +1143,24 @@ class TestConversion(BaseTest):
         # The merged cell starts in the same column in every row
         self.assertEqual(len(self.xpath('//w:tbl/w:tr[2]/w:tc[2]/w:tcPr/w:hMerge[@w:val="restart"]', root)), 1)
 
+    def test_borders_of_vertically_merged_cells(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <table style="border: 1px solid black">
+            <tr><td rowspan="3">a</td><td>b</td><td rowspan="3" colspan="2">c</td></tr>
+            <tr><td>d</td></tr>
+            <tr><td>e</td></tr>
+            </table></body></html>''')
+
+        def borders(row: int, column: int) -> set[str]:
+            tc = self.xpath(f'//w:tbl/w:tr[{row}]/w:tc[{column}]', root)[0]
+            return {etree.QName(x).localname for x in self.xpath('./w:tcPr/w:tcBorders/*', tc)}
+
+        # The first part has the borders of the whole cell, the others the edges they touch
+        self.assertEqual([borders(row, 1) for row in (1, 2, 3)], [{'left', 'top', 'bottom'}, {'left'}, {'left', 'bottom'}])
+        self.assertEqual([borders(row, 3) for row in (1, 2, 3)], [{'right', 'top', 'bottom'}, {'right'}, {'right', 'bottom'}])
+        self.assertEqual([borders(row, 4) for row in (2, 3)], [{'right'}, {'right', 'bottom'}])
+
     def test_row_span_over_empty_row(self) -> None:
         root = self.convert('''
             <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><table>

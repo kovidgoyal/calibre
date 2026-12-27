@@ -38,6 +38,9 @@ class SpannedCell:
         self.spanning_cell = spanning_cell
         self.horizontal = horizontal
         self.row_span = self.col_span = 1
+        # Only set for the parts of a cell that are merged with the one above
+        self.row: Row | None = None
+        self.offset = 0  # the column within the merged cell
 
     def resolve_borders(self) -> None:
         pass
@@ -48,10 +51,30 @@ class SpannedCell:
         makeelement(tcPr, 'w:{}Merge'.format('h' if self.horizontal else 'v'), w_val='continue')
         if self.col_span > 1:  # a row covered by a cell that spans both rows and columns
             makeelement(tcPr, 'w:hMerge', w_val='restart')
+        cell = self.spanning_cell
+        if self.row is not None and isinstance(cell, Cell):
+            # Word draws the borders of every part of a vertically merged cell separately
+            edges = []
+            if self.offset == 0:  # this stands for the whole width of the cell in this row
+                edges += ['left', 'right']
+            elif self.offset == cell.col_span - 1:
+                edges.append('right')
+            if self.row is cell.bottom_row:
+                edges.append('bottom')
+            serialize_cell_borders(tcPr, {edge: cell.borders[edge] for edge in edges}, makeelement)
         makeelement(tc, 'w:p')
 
     def applicable_borders(self, edge: str) -> set[Border]:
         return self.spanning_cell.applicable_borders(edge)
+
+
+def serialize_cell_borders(tcPr: _Element, borders: dict[str, Border | None], makeelement: Callable[..., _Element]) -> None:
+    b = makeelement(tcPr, 'w:tcBorders', append=False)
+    for edge, border in borders.items():
+        if border is not None and border.width > 0 and border.style != 'none':
+            makeelement(b, 'w:' + edge, w_val=border.style, w_sz=str(border.width), w_color=border.color)
+    if len(b) > 0:
+        tcPr.append(b)
 
 
 def read_css_block_borders(self: Cell | Row | Table, css: Style | None) -> None:
@@ -102,6 +125,7 @@ class Cell:
 
     def __init__(self, row: Row, html_tag: _Element, tag_style: Style | None = None) -> None:
         self.row = row
+        self.bottom_row = row  # the last row covered by this cell
         self.table = self.row.table
         self.html_tag = html_tag
         try:
@@ -140,12 +164,7 @@ class Cell:
         if bc:
             makeelement(tcPr, 'w:shd', w_val='clear', w_color='auto', w_fill=bc)
 
-        b = makeelement(tcPr, 'w:tcBorders', append=False)
-        for edge, border in self.borders.items():
-            if border is not None and border.width > 0 and border.style != 'none':
-                makeelement(b, 'w:' + edge, w_val=border.style, w_sz=str(border.width), w_color=border.color)
-        if len(b) > 0:
-            tcPr.append(b)
+        serialize_cell_borders(tcPr, self.borders, makeelement)
 
         m = makeelement(tcPr, 'w:tcMar', append=False)
         for edge in border_edges:
@@ -178,9 +197,10 @@ class Cell:
         elif edge == 'top':
             items = ({self.table} if self.table.first_row is self.row else set()) | {self, self.row}
         elif edge == 'right':
-            items = {self.table, self, self.row} if self.row.last_cell is self else {self}
+            last = self.row.last_cell
+            items = {self.table, self, self.row} if getattr(last, 'spanning_cell', last) is self else {self}
         elif edge == 'bottom':
-            items = ({self.table} if self.table.last_row is self.row else set()) | {self, self.row}
+            items = ({self.table} if self.table.last_row is self.bottom_row else set()) | {self, self.bottom_row}
         return {getattr(x, 'border_' + edge) for x in items}
 
     def resolve_border(self, edge: str) -> Border | None:
@@ -224,7 +244,7 @@ class Cell:
             if ridx > 0 and idx < len(self.table.rows[ridx - 1].cells):
                 ans = self.table.rows[ridx - 1].cells[idx]
         elif edge == 'bottom':
-            ridx = self.table.rows.index(self.row)
+            ridx = self.table.rows.index(self.bottom_row)
             if ridx + 1 < len(self.table.rows) and idx < len(self.table.rows[ridx + 1].cells):
                 ans = self.table.rows[ridx + 1].cells[idx]
         return getattr(ans, 'spanning_cell', ans)
@@ -349,6 +369,8 @@ class Table:
                 if col in covered:
                     cell, offset, rows_left = covered[col]
                     sc = SpannedCell(cell, horizontal=offset > 0)
+                    sc.row, sc.offset = row, offset
+                    cell.bottom_row = row
                     if offset == 0:
                         sc.col_span = cell.col_span
                     grid.append(sc)
