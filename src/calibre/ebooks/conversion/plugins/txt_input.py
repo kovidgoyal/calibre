@@ -67,6 +67,27 @@ def big5_extensions_error_handler(exc: UnicodeError) -> tuple[str, int]:
     return '\ufffd', exc.end
 
 
+def detect_txt_encoding(raw: bytes) -> str:
+    from calibre.ebooks.chardet import detect
+
+    enc = detect(raw[:4096])['encoding']
+    if enc and enc.lower().replace('_', '-').strip() in (
+        'gb2312',
+        'chinese',
+        'csiso58gb231280',
+        'euc-cn',
+        'euccn',
+        'eucgb2312-cn',
+        'gb2312-1980',
+        'gb2312-80',
+        'iso-ir-58',
+    ):
+        # Microsoft Word exports to HTML with encoding incorrectly set to
+        # gb2312 instead of gbk. gbk is a superset of gb2312, anyway.
+        enc = 'gbk'
+    return enc
+
+
 def decode_txt(raw: bytes, encoding: str, autodetected: bool = False) -> str:
     # Remove BOM from start of txt as its presence can confuse markdown
     import codecs
@@ -217,7 +238,6 @@ class TXTInput(InputFormatPlugin):
         return html
 
     def convert(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> OEBBook:
-        from calibre.ebooks.chardet import detect
         from calibre.ebooks.conversion.preprocess import Dehyphenator, DocAnalysis
         from calibre.ebooks.txt.processor import (
             block_to_single_line,
@@ -295,24 +315,8 @@ class TXTInput(InputFormatPlugin):
             ienc = options.input_encoding
             log.debug(f'Using user specified input encoding of {ienc}')
         else:
-            det_encoding = detect(txt[:4096])
-            det_encoding, confidence = det_encoding['encoding'], det_encoding['confidence']
-            if det_encoding and det_encoding.lower().replace('_', '-').strip() in (
-                'gb2312',
-                'chinese',
-                'csiso58gb231280',
-                'euc-cn',
-                'euccn',
-                'eucgb2312-cn',
-                'gb2312-1980',
-                'gb2312-80',
-                'iso-ir-58',
-            ):
-                # Microsoft Word exports to HTML with encoding incorrectly set to
-                # gb2312 instead of gbk. gbk is a superset of gb2312, anyway.
-                det_encoding = 'gbk'
-            ienc = det_encoding
-            log.debug(f'Detected input encoding as {ienc} with a confidence of {confidence * 100}%')
+            ienc = detect_txt_encoding(txt)
+            log.debug(f'Detected input encoding as {ienc}')
         if not ienc or ienc == 'ascii':
             ienc = 'utf-8'
             log.debug(f'No input encoding specified and could not auto detect using {ienc}')

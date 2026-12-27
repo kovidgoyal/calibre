@@ -34,6 +34,11 @@ class PageCountTest(BaseTest):
 
         test_line_counting(self)
 
+    def test_txt_page_count(self) -> None:
+        from calibre.library.page_count import test_txt_page_count
+
+        test_txt_page_count(self)
+
 
 def test_page_count_in_db(self: BaseTest) -> None:
     from calibre.db.constants import Pages
