@@ -787,7 +787,7 @@ class Convert:
         if anchor:
             bmark = self.bookmark_for_anchor(anchor, html_tag)
         if tagname == 'br':
-            if html_tag.tail or html_tag is not tuple(cast('_Element', html_tag.getparent()).iterchildren('*'))[-1]:
+            if not self.is_trailing_break(html_tag, stylizer):
                 block = self.create_block_from_parent(html_tag, stylizer)
                 block.add_break(
                     clear={'both': 'all', 'left': 'left', 'right': 'right'}.get(tag_style['clear'], 'none'),
@@ -809,6 +809,30 @@ class Convert:
         elif bmark:
             block = self.create_block_from_parent(html_tag, stylizer)
             block.add_text('', tag_style, is_parent_style=False, bookmark=bmark, link=self.current_link, lang=self.current_lang)
+
+    def is_trailing_break(self, br: _Element, stylizer: Sz) -> bool:
+        """
+        Whether br is at the end of its line, where it has no effect in HTML
+        but would add an empty line in Word
+        """
+        if br.tail or next(br.itersiblings('*'), None) is not None:
+            return False
+        elem = br.getparent()
+        while elem is not None and stylizer.style(elem)['display'] == 'inline':
+            if elem.tail and elem.tail.strip(COLLAPSIBLE_WS):
+                return False
+            for sibling in elem.itersiblings():
+                if isinstance(sibling.tag, str) and not (style := stylizer.style(sibling)).is_hidden:
+                    if barename(sibling.tag) in ('br', 'img'):
+                        return False
+                    if style['display'] not in ('inline', 'inline-block'):
+                        return True
+                    if ''.join(sibling.itertext()).strip(COLLAPSIBLE_WS) or next(sibling.iterdescendants('{*}img', '{*}br'), None) is not None:
+                        return False
+                if sibling.tail and sibling.tail.strip(COLLAPSIBLE_WS):
+                    return False
+            elem = elem.getparent()
+        return True
 
     def bookmark_for_anchor(self, anchor: str, html_tag: _Element) -> str:
         return self.links_manager.bookmark_for_anchor(anchor, self.current_item, html_tag)
