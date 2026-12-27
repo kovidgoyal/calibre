@@ -7,7 +7,7 @@ Transform OEB content into RTF markup
 import os
 import re
 from binascii import hexlify
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from lxml import etree
 
@@ -66,13 +66,50 @@ BLOCK_TAGS = [
     'li',
 ]
 
+# These are only seen for tables that are not output as RTF tables
+TABLE_BLOCK_TAGS = [
+    'caption',
+    'tr',
+]
+
 BLOCK_STYLES = ['block']
+
+# In twips
+TABLE_WIDTH = 9000
+# The maximum supported by Word
+MAX_TABLE_COLUMNS = 63
 
 '''
 TODO:
-    * Tables
     * Fonts
 '''
+
+
+def get_span(elem: _Element, attr: str) -> int:
+    try:
+        return max(0, int(elem.get(attr) or 1))
+    except ValueError:
+        return 1
+
+
+class TableCell(NamedTuple):
+    # None for the empty cells of rows with less cells than other rows
+    elem: _Element | None
+    column: int
+    colspan: int
+    rowspan: int = 1
+    # Whether this is the first (start) or another (continue) row of a cell that
+    # spans several rows
+    merge: str = ''
+
+    def definition(self, stylizer: Stylizer) -> str:
+        ans = {'start': '\\clvmgf', 'continue': '\\clvmrg'}.get(self.merge, '')
+        if self.elem is not None:
+            style = stylizer.style(self.elem)
+            for side in ('top', 'left', 'bottom', 'right'):
+                if style[f'border-{side}-style'] not in {'none', 'hidden'}:
+                    ans += f'\\clbrdr{side[0]}\\brdrs\\brdrw10'
+        return ans
 
 
 class RTFMLizer:
@@ -83,6 +120,7 @@ class RTFMLizer:
         # True if the current paragraph was ended by a break for a nested block
         # element, with no content written since
         self.nested_break_pending = False
+        self.in_table_cell = False
 
     def note_content(self, text: str) -> None:
         if text.strip():
@@ -245,9 +283,18 @@ class RTFMLizer:
         tag = barename(elem.tag)
         tag_count = 0
 
+        # Tables cannot be nested in RTF without Word specific extensions, so
+        # the rows of a nested table become paragraphs
+        if tag == 'table' and not self.in_table_cell:
+            table = self.dump_table(elem, stylizer, tag_stack)
+            if table:
+                return table + self.dump_tail(elem, tag_stack)
+        if tag in {'td', 'th'} and self.para_has_content:
+            text += '\\tab '
+
         # Are we in a paragraph block?
         is_nested_block = False
-        if tag in BLOCK_TAGS or style['display'] in BLOCK_STYLES:
+        if tag in BLOCK_TAGS or tag in TABLE_BLOCK_TAGS or style['display'] in BLOCK_STYLES:
             if 'block' in tag_stack:
                 is_nested_block = True
                 text += self.nested_block_break()
@@ -275,7 +322,7 @@ class RTFMLizer:
             text += single_tag
 
         rtf_tag = TAGS.get(tag)
-        if rtf_tag and rtf_tag not in tag_stack:
+        if rtf_tag and rtf_tag not in tag_stack and not (self.in_table_cell and rtf_tag == '\t'):
             tag_count += 1
             text += f'{{{rtf_tag}\n'
             tag_stack.append(rtf_tag)
@@ -299,7 +346,10 @@ class RTFMLizer:
         for i in range(tag_count):
             end_tag = tag_stack.pop()
             if end_tag != 'block':
-                if tag in BLOCK_TAGS:
+                if self.in_table_cell:
+                    # The last paragraph of a cell is ended by the cell itself
+                    text += (self.nested_block_break() if tag in BLOCK_TAGS else '') + '}'
+                elif tag in BLOCK_TAGS:
                     # Avoid an empty paragraph if the paragraph was already
                     # ended by a nested block element
                     text += r'\pard\plain\hyphpar}' if self.nested_break_pending else r'\par\pard\plain\hyphpar}'
@@ -310,14 +360,98 @@ class RTFMLizer:
         if is_nested_block:
             text += self.nested_block_break()
 
-        if hasattr(elem, 'tail') and elem.tail:
-            if 'block' in tag_stack:
-                text += f'{txt2rtf(elem.tail)}'
-                self.note_content(elem.tail)
-            else:
-                text += rf'{{\par\pard\hyphpar {txt2rtf(elem.tail)}}}'
+        return text + self.dump_tail(elem, tag_stack)
 
+    def dump_tail(self, elem: _Element, tag_stack: list[str]) -> str:
+        if not elem.tail:
+            return ''
+        if 'block' in tag_stack:
+            self.note_content(elem.tail)
+            return txt2rtf(elem.tail)
+        return rf'{{\par\pard\hyphpar {txt2rtf(elem.tail)}}}'
+
+    def dump_table(self, table: _Element, stylizer: Stylizer, tag_stack: list[str]) -> str:
+        rows, num_columns = self.layout_table(table, stylizer)
+        if not 0 < num_columns <= MAX_TABLE_COLUMNS:
+            return ''
+
+        text = self.nested_block_break()
+        for caption in table.iterchildren('{*}caption'):
+            text += self.dump_text(caption, stylizer, tag_stack) + self.nested_block_break()
+        for row in rows:
+            text += '\n\\trowd\\trgaph108'
+            for cell in row:
+                text += cell.definition(stylizer) + f'\\cellx{round(TABLE_WIDTH * (cell.column + cell.colspan) / num_columns)}'
+            text += '\n'
+            for cell in row:
+                text += '\\pard\\intbl ' + self.dump_table_cell(cell, stylizer) + '\n'
+            text += '\\row\n'
+        # Text after the table continues with the alignment of its block
+        text += '\\pard\\hyphpar' + ''.join(x for x in tag_stack if x in {'\\qc', '\\ql', '\\qr'}) + ' '
+        self.para_has_content = False
+        self.nested_break_pending = True
         return text
+
+    def dump_table_cell(self, cell: TableCell, stylizer: Stylizer) -> str:
+        if cell.elem is None or cell.merge == 'continue':
+            return '\\cell '
+        self.para_has_content = self.nested_break_pending = False
+        self.in_table_cell = True
+        text = self.dump_text(cell.elem, stylizer, ['block'])
+        self.in_table_cell = False
+        # The cell must end inside the groups of its last paragraph, as the
+        # formatting of that paragraph is lost when they are closed
+        if self.nested_break_pending:
+            before, _, after = text.rpartition('\\par ')
+            return f'{before}\\cell {after}'
+        return re.sub(r'(?:(?<!\\)\}|\s)*$', lambda m: '\\cell ' + m.group(), text, count=1)
+
+    def layout_table(self, table: _Element, stylizer: Stylizer) -> tuple[list[list[TableCell]], int]:
+        def is_visible(elem: _Element) -> bool:
+            return stylizer.style(elem)['display'] != 'none'
+
+        sections: dict[str, list[_Element]] = {'thead': [], 'tbody': [], 'tfoot': []}
+        for child in filter(is_visible, table.iterchildren('{*}thead', '{*}tbody', '{*}tfoot', '{*}tr')):
+            assert isinstance(child.tag, str)  # comments are not matched by the names above
+            name = child.tag.rpartition('}')[2]
+            if name == 'tr':
+                sections['tbody'].append(child)
+            else:
+                sections[name].extend(filter(is_visible, child.iterchildren('{*}tr')))
+
+        ans: list[list[TableCell]] = []
+        num_columns = 0
+        for section in sections.values():
+            # The cells from previous rows that extend into the current row
+            spans: list[TableCell] = []
+            for i, tr in enumerate(section):
+                row = spans
+                column = 0
+                for elem in filter(is_visible, tr.iterchildren('{*}td', '{*}th')):
+                    while covering := next((x for x in spans if x.column <= column < x.column + x.colspan), None):
+                        column = covering.column + covering.colspan
+                    colspan = min([max(1, get_span(elem, 'colspan'))] + [x.column - column for x in spans if x.column > column])
+                    rows_left = len(section) - i
+                    rowspan = min(get_span(elem, 'rowspan') or rows_left, rows_left)
+                    row = [*row, TableCell(elem, column, colspan, rowspan, 'start' if rowspan > 1 else '')]
+                    column += row[-1].colspan
+                row = sorted(row, key=lambda cell: cell.column)
+                num_columns = max([num_columns] + [x.column + x.colspan for x in row])
+                spans = [x._replace(rowspan=x.rowspan - 1, merge='continue') for x in row if x.rowspan > 1]
+                if row:
+                    ans.append(row)
+
+        # Every row must have all columns
+        for i, row in enumerate(ans):
+            column, filled = 0, []
+            for cell in [*row, TableCell(None, num_columns, 0)]:
+                if cell.column > column:
+                    filled.append(TableCell(None, column, cell.column - column))
+                if cell.colspan:
+                    filled.append(cell)
+                column = cell.column + cell.colspan
+            ans[i] = filled
+        return ans, num_columns
 
 
 def find_tests() -> unittest.TestSuite:
@@ -347,5 +481,31 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(paragraphs(rtf), ['foo', 'bar', 'baz', 'a', 'b'])
             # no empty paragraphs
             self.assertIsNone(re.search(r'\\par(?![a-z])\s*\\par(?![a-z])', rtf))
+
+        def test_rtf_tables(self) -> None:
+            def rows(table: str, before: str = '', after: str = '') -> list[tuple[list[int], list[str]]]:
+                rtf = convert(f'<html><body>{before}<table>{table}</table>{after}</body></html>')
+                self.assertEqual(rtf.count('{') - rtf.count(r'\{'), rtf.count('}') - rtf.count(r'\}'))
+                ans = []
+                for row in re.findall(r'\\trowd(.+?)\\row', rtf, flags=re.DOTALL):
+                    definition, _, text = row.partition('\n')
+                    text = re.sub(r'\\par ', '|', text)
+                    text = re.sub(r'\\(?!cell |tab |clvm)[a-z]+-?\d* ?|(?<!\\)[{}]|\n', '', text).replace(r'\tab ', '>')
+                    ans.append(([int(x) * 6 // 9000 for x in re.findall(r'\\cellx(\d+)', definition)], [x.strip() for x in text.split('\\cell ')[:-1]]))
+                return ans
+
+            self.assertEqual(rows('<tr><th>a</th><td>b</td></tr><tr><td>c</td><td>d</td></tr>'), [([3, 6], ['a', 'b']), ([3, 6], ['c', 'd'])])
+            # paragraphs, line breaks and empty cells
+            self.assertEqual(rows('<tr><td><p>a</p><p><b>b</b></p></td><td></td><td>c<div>d</div>e</td></tr>'), [([2, 4, 6], ['a|b', '', 'c|d|e'])])
+            # sections, spans and missing cells
+            self.assertEqual(
+                rows('<tfoot><tr><td>f</td></tr></tfoot><tbody><tr><td rowspan="2">a</td><td colspan="2">b</td></tr><tr><td>c</td><td>d</td></tr></tbody>'),
+                [([2, 6], ['a', 'b']), ([2, 4, 6], ['', 'c', 'd']), ([2, 6], ['f', ''])],
+            )
+            # nested tables
+            self.assertEqual(rows('<tr><td>a<table><tr><td>b</td><td>c</td></tr><tr><td>d</td></tr></table></td></tr>'), [([6], ['a|b>c|d'])])
+            # the text around a table
+            rtf = convert('<html><body><div>one<table><caption>cap</caption><tr><td>a</td></tr></table>two</div><p>three</p></body></html>')
+            self.assertEqual(paragraphs(re.sub(r'\\(cell|row|trowd)(?![a-z])', r'\\par', rtf)), ['one', 'cap', 'a', 'two', 'three'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFOutputTest)
