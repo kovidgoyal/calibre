@@ -346,6 +346,8 @@ class Table:
             for idx, cell in enumerate(row.cells):
                 if cell.row_span > 1:
                     for nrow in self.rows[r + 1 : r + cell.row_span]:
+                        if idx and not nrow.cells:
+                            continue  # there is nothing to put before the merged cell in an empty row
                         sc = SpannedCell(cell, horizontal=False)
                         try:
                             tcell = nrow.cells[idx]

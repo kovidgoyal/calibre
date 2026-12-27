@@ -1128,6 +1128,15 @@ class TestConversion(BaseTest):
             </table></body></html>''')
         self.assertEqual(self.merged_rows(root), [['a', 'b'], ['^', 'c'], ['d', 'e']])
 
+    def test_row_span_over_empty_row(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><table>
+            <tr><td>a</td><td rowspan="3">b</td></tr>
+            <tr></tr>
+            <tr><td>c</td></tr>
+            </table></body></html>''')
+        self.assertEqual(self.merged_rows(root), [['a', 'b'], ['c', '^']])
+
     def test_empty_anchor_in_preformatted_text(self) -> None:
         root = self.convert('''
             <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
