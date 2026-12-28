@@ -233,6 +233,117 @@ class FontsTest(unittest.TestCase):
             '.c_odt0 {\n  margin: 0;\n}\n.a p, .b {\n  color: red;\n}\n.c_odt1 {\n  x: y;\n}\n.P1 {\n  color: blue;\n}',
         )
 
+    def test_odt_text_before_drawing(self) -> None:
+        from odf.draw import Frame, Image, TextBox
+        from odf.odf2xhtml import ODF2XHTML
+        from odf.opendocument import OpenDocumentText
+        from odf.svg import Title
+        from odf.text import P
+
+        def convert(anchor_type: str) -> str:
+            para = P(text='a')
+            text_box = TextBox()
+            text_box.addElement(P(text='x'))
+            for content, text_after in ((text_box, 'b'), (Image(href='i.png'), 'c')):
+                frame = Frame(anchortype=anchor_type)
+                frame.addElement(content)
+                frame.addElement(Title(text='title'))
+                para.addElement(frame)
+                para.addText(text_after)
+            doc = OpenDocumentText()
+            doc.text.addElement(para)
+            html = ODF2XHTML(generate_css=False).odf2xhtml(doc).replace('\n', '')
+            return html[html.index('<body>') + len('<body>') : html.index('</body>')]
+
+        box, image = '<div><div><p>x</p></div></div>', '<div><img alt="title" src="i.png"/></div>'
+        # Images are always placed before the text that has not been written yet
+        self.assertEqual(convert('as-char'), f'<p>a{box}{image}bc</p>')
+        # The text around floating drawings is not split
+        for anchor_type in ('char', 'paragraph', 'page'):
+            self.assertEqual(convert(anchor_type), f'<p>{box}{image}abc</p>')
+
+    def test_odt_bookmark_named_like_heading(self) -> None:
+        from odf.draw import Frame, Image, TextBox
+        from odf.odf2xhtml import ODF2XHTML
+        from odf.opendocument import OpenDocumentText
+        from odf.svg import Title
+        from odf.text import A, Bookmark, H, P
+
+        text_box = TextBox()
+        text_box.addElement(P(text='x'))
+        for content in (text_box, Image(href='i.png')):
+            link, heading, target = P(), H(outlinelevel=1, text='Index'), P()
+            link.addElement(A(href='#Index', text='y'))
+            frame = Frame(anchortype='char')
+            frame.addElement(content)
+            frame.addElement(Title(text='title'))
+            heading.addElement(frame)
+            target.addElement(Bookmark(name='Index'))
+            doc = OpenDocumentText()
+            for elem in (link, heading, target):
+                doc.text.addElement(elem)
+            html = ODF2XHTML(generate_css=False).odf2xhtml(doc)
+            self.assertIn('<a href="#anchor1">y</a>', html)
+            self.assertIn('Index<a id="anchor2"></a><a id="anchor3"></a></h1>', html)
+            self.assertIn('<span id="anchor1"></span>', html)
+
+    def test_odt_decorative_image(self) -> None:
+        from odf.draw import Frame, Image
+        from odf.namespaces import DRAWNS, LOEXTNS
+        from odf.odf2xhtml import ODF2XHTML
+        from odf.opendocument import OpenDocumentText
+        from odf.style import GraphicProperties, Style
+        from odf.svg import Title
+        from odf.text import P
+
+        for namespace in (DRAWNS, LOEXTNS):  # as written by Word and LibreOffice
+            for decorative, alt in (('true', ''), ('false', 'title')):
+                style = Style(name='fr.1', family='graphic')
+                style.addElement(GraphicProperties(qattributes={(namespace, 'decorative'): decorative}))
+                frame = Frame(stylename=style)
+                frame.addElement(Image(href='i.png'))
+                frame.addElement(Title(text='title'))
+                para = P()
+                para.addElement(frame)
+                doc = OpenDocumentText()
+                doc.automaticstyles.addElement(style)
+                doc.text.addElement(para)
+                self.assertIn(f'<img alt="{alt}" src="i.png"/>', ODF2XHTML(generate_css=False).odf2xhtml(doc))
+
+    def test_odt_deleted_text(self) -> None:
+        from odf.dc import Creator
+        from odf.draw import Frame, Image, TextBox
+        from odf.odf2xhtml import ODF2XHTML
+        from odf.opendocument import OpenDocumentText
+        from odf.svg import Title
+        from odf.text import A, ChangedRegion, Deletion, H, P, TrackedChanges
+
+        text_box = TextBox()
+        text_box.addElement(P(text='deleted'))
+        elem = H(outlinelevel=1, text='deleted')
+        for content in (Image(href='i.png'), text_box):
+            frame = Frame(anchortype='as-char')
+            frame.addElement(content)
+            frame.addElement(Title(text='deleted'))
+            elem.addElement(frame)
+        deletion = Deletion()
+        misplaced = Creator()  # in a damaged document
+        misplaced.addElement(P(text='deleted'), check_grammar=False)
+        deletion.addElement(misplaced, check_grammar=False)
+        for parent in (deletion, ChangedRegion(id='c1'), TrackedChanges()):
+            parent.addElement(elem)
+            elem = parent
+        link = P()
+        link.addElement(A(href='#2.kept|outline', text='y'))  # made before the deletion
+        doc = OpenDocumentText()
+        for child in (elem, link, H(outlinelevel=1, text='kept')):
+            doc.text.addElement(child)
+        html = ODF2XHTML(generate_css=False).odf2xhtml(doc)
+        self.assertNotIn('deleted', html)
+        self.assertIn('<p></p>', html)  # not an empty line
+        href = html.partition('">y</a>')[0].rpartition('<a href="#')[-1]
+        self.assertIn(f'kept<a id="{href}"></a>', html)
+
 
 class HelpersTest(unittest.TestCase):
     def test_html_attribute_color(self) -> None:

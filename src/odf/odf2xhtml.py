@@ -34,6 +34,7 @@ from .namespaces import (  # ruff: ignore[unused-import]
     DRAWNS,
     FONS,
     FORMNS,
+    LOEXTNS,
     MATHNS,
     METANS,
     NUMBERNS,
@@ -48,6 +49,7 @@ from .namespaces import (  # ruff: ignore[unused-import]
     XLINKNS,
 )
 from .opendocument import load
+from .text import H, P
 
 # Handling of styles
 #
@@ -421,6 +423,7 @@ class ODF2XHTML(handler.ContentHandler):
             (NUMBERNS, 'text-style'): (self.s_ignorexml, None),
             (OFFICENS, 'annotation'): (self.s_ignorexml, None),
             (OFFICENS, 'automatic-styles'): (self.s_office_automatic_styles, None),
+            (OFFICENS, 'binary-data'): (self.s_ignorecont, None),
             (OFFICENS, 'document'): (self.s_office_document_content, self.e_office_document_content),
             (OFFICENS, 'document-content'): (self.s_office_document_content, self.e_office_document_content),
             (OFFICENS, 'forms'): (self.s_ignorexml, None),
@@ -456,6 +459,7 @@ class ODF2XHTML(handler.ContentHandler):
             (STYLENS, 'table-properties'): (self.s_style_handle_properties, None),
             (STYLENS, 'text-properties'): (self.s_style_handle_properties, None),
             (SVGNS, 'desc'): (self.s_ignorexml, None),
+            (SVGNS, 'title'): (self.s_ignorecont, None),
             (TABLENS, 'covered-table-cell'): (self.s_ignorexml, None),
             (TABLENS, 'table-cell'): (self.s_table_table_cell, self.e_table_table_cell),
             (TABLENS, 'table-column'): (self.s_table_table_column, None),
@@ -471,6 +475,7 @@ class ODF2XHTML(handler.ContentHandler):
             (TEXTNS, 'bookmark-ref'): (self.s_text_bookmark_ref, self.e_text_a),
             (TEXTNS, 'reference-ref'): (self.s_text_bookmark_ref, self.e_text_a),  # Added by Kovid
             (TEXTNS, 'bookmark-ref-start'): (self.s_text_bookmark_ref, None),
+            (TEXTNS, 'deletion'): (self.s_ignorecont, None),  # its headings still count for the numbers in links
             (TEXTNS, 'h'): (self.s_text_h, self.e_text_h),
             (TEXTNS, 'illustration-index-source'): (self.s_text_x_source, self.e_text_x_source),
             (TEXTNS, 'line-break'): (self.s_text_line_break, None),
@@ -488,7 +493,7 @@ class ODF2XHTML(handler.ContentHandler):
             (TEXTNS, 'list-style'): (None, None),
             (TEXTNS, 'note'): (self.s_text_note, None),
             (TEXTNS, 'note-body'): (self.s_text_note_body, self.e_text_note_body),
-            (TEXTNS, 'note-citation'): (None, self.e_text_note_citation),
+            (TEXTNS, 'note-citation'): (self.s_ignorecont, self.e_text_note_citation),
             (TEXTNS, 'notes-configuration'): (self.s_ignorexml, None),
             (TEXTNS, 'object-index-source'): (self.s_text_x_source, self.e_text_x_source),
             (TEXTNS, 'p'): (self.s_text_p, self.e_text_p),
@@ -539,6 +544,8 @@ class ODF2XHTML(handler.ContentHandler):
         self.language = ''
         self.creator = ''
         self.data = []
+        self.image_title = ''
+        self.anchor_data = []  # for the anchors of headings, see e_text_h()
         self.tagstack = TagStack()
         self.htmlstack = []
         self.pstack = []
@@ -604,8 +611,10 @@ class ODF2XHTML(handler.ContentHandler):
     # Interface to parser
     # --------------------------------------------------
     def characters(self, content):
-        if self.processelem and self.processcont:
-            self.data.append(content)
+        if self.processelem:
+            self.anchor_data.append(content)
+            if self.processcont:
+                self.data.append(content)
 
     def startElementNS(self, name, qname, attrs):
         self.pstack.append((self.processelem, self.processcont))
@@ -651,8 +660,8 @@ class ODF2XHTML(handler.ContentHandler):
         self.processcont = False
 
     def s_processcont(self, tag, attrs):
-        """Start processing the text nodes"""
-        self.processcont = True
+        """Start processing the text nodes, except for deleted text"""
+        self.processcont = not self.tagstack.count_tags((TEXTNS, 'deletion'))
 
     def classname(self, attrs):
         """Generate a class name from a style name"""
@@ -669,6 +678,7 @@ class ODF2XHTML(handler.ContentHandler):
 
     def purgedata(self):
         self.data = []
+        self.anchor_data = []
 
     # -----------------------------------------------------------------------------
     #
@@ -679,24 +689,24 @@ class ODF2XHTML(handler.ContentHandler):
         """Get the title from the meta data and create a HTML <title>"""
         self.title = ''.join(self.data)
         # self.metatags.append('<title>{}</title>\n'.format(escape(self.title)))
-        self.data = []
+        self.purgedata()
 
     def e_dc_metatag(self, tag, attrs):
         """Any other meta data is added as a <meta> element"""
         self.metatags.append('<meta name="{}" content={}/>\n'.format(tag[1], quoteattr(''.join(self.data))))
-        self.data = []
+        self.purgedata()
 
     def e_dc_contentlanguage(self, tag, attrs):
         """Set the content language. Identifies the targeted audience"""
         self.language = ''.join(self.data)
         self.metatags.append(f'<meta http-equiv="content-language" content="{escape(self.language)}"/>\n')
-        self.data = []
+        self.purgedata()
 
     def e_dc_creator(self, tag, attrs):
         """Set the content creator. Identifies the targeted audience"""
         self.creator = ''.join(self.data)
         self.metatags.append(f'<meta http-equiv="creator" content="{escape(self.creator)}"/>\n')
-        self.data = []
+        self.purgedata()
 
     def s_custom_shape(self, tag, attrs):
         """A <draw:custom-shape> is made into a <div> in HTML which is then styled"""
@@ -790,7 +800,9 @@ class ODF2XHTML(handler.ContentHandler):
         anchor_type = parent.get((TEXTNS, 'anchor-type'))
         imghref = attrs[(XLINKNS, 'href')]
         imghref = self.rewritelink(imghref)
-        htmlattrs = {'alt': '', 'src': imghref}
+        style = self.styledict.get('.G-' + parent.get((DRAWNS, 'style-name'), '').replace('.', '_'), {})
+        is_decorative = 'true' in (style.get((DRAWNS, 'decorative')), style.get((LOEXTNS, 'decorative')))
+        htmlattrs = {'alt': '' if is_decorative else self.image_title, 'src': imghref}
         if self.generate_css:
             if anchor_type != 'char':
                 htmlattrs['style'] = 'display: block;'
@@ -1312,7 +1324,9 @@ dl.notes dd:last-of-type { page-break-after: avoid }
         if self.title == '':
             self.title = heading
         # Changed by Kovid
-        tail = ''.join(self.data)
+        # The anchors do not have the text before drawings that contain paragraphs. With the full
+        # text, links to a bookmark that has the same name could go to the heading
+        tail = ''.join(self.anchor_data)
         anchor = self.get_anchor(f'{outline}.{tail}')
         anchor2 = self.get_anchor(tail)  # Added by kovid to fix #7506
         self.opentag('a', {'id': anchor})
@@ -1529,7 +1543,7 @@ dl.notes dd:last-of-type { page-break-after: avoid }
             if specialtag is None:
                 specialtag = 'p'
         self.writedata()
-        if not self.data:  # Added by Kovid
+        if not self.data and self.processcont:  # Added by Kovid
             # Give substance to empty paragraphs, as rendered by OOo
             self.writeout('&#160;')
         self.closetag(specialtag)
@@ -1548,7 +1562,7 @@ dl.notes dd:last-of-type { page-break-after: avoid }
         except Exception:
             c = 0
         if c > 0:
-            self.data.append('\u00a0' * c)
+            self.characters('\u00a0' * c)
 
     def s_text_span(self, tag, attrs):
         """The <text:span> element matches the <span> element in HTML. It is
@@ -1624,10 +1638,26 @@ dl.notes dd:last-of-type { page-break-after: avoid }
 
     def _walknode(self, node):
         if node.nodeType == Node.ELEMENT_NODE:
+            text_before = []
+            is_drawing = node.qname[0] == DRAWNS and node.qname[1] != 'a'  # draw:a is a link around a drawing
+            if is_drawing and self.data and self.processelem and (node.getElementsByType(P) or node.getElementsByType(H)):
+                # The paragraphs in the drawing discard all text collected before them
+                if node.attributes.get((TEXTNS, 'anchor-type')) == 'as-char':
+                    self.writedata()
+                else:
+                    # The drawing floats, so do not split the text around it
+                    text_before = self.data
+                self.data = []
+            if node.qname == (DRAWNS, 'image'):
+                titles = (x for x in node.parentNode.childNodes if getattr(x, 'qname', None) == (SVGNS, 'title'))
+                self.image_title = ''.join(str(x).strip() for x in titles) if self.processcont else ''
             self.startElementNS(node.qname, node.tagName, node.attributes)
             for c in node.childNodes:
                 self._walknode(c)
             self.endElementNS(node.qname, node.tagName)
+            if text_before:
+                text_before += self.data
+                self.data = text_before
         if node.nodeType in (Node.TEXT_NODE, Node.CDATA_SECTION_NODE):
             self.characters(str(node))
 
