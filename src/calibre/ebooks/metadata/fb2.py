@@ -235,14 +235,12 @@ def _parse_author(elm_author: _Element, ctx: Context) -> str:
 
 
 def _parse_book_title(root: _Element, ctx: Context) -> str:
-    # <title-info> has a priority.   (actually <title-info>  is mandatory)
-    # other are backup solution (sequence is important. Other than in fb2-doc)
-    xp_ti = '//fb:title-info/fb:book-title/text()'
-    xp_pi = '//fb:publish-info/fb:book-title/text()'
-    xp_si = '//fb:src-title-info/fb:book-title/text()'
-    book_title = ctx.XPath(f'normalize-space({xp_ti}|{xp_pi}|{xp_si})')(root)
-
-    return book_title
+    # Read the whole element. A comment can split the title into several text nodes.
+    for path in ('title-info/fb:book-title', 'src-title-info/fb:book-title', 'publish-info/fb:book-title', 'publish-info/fb:book-name'):
+        title = ctx.XPath(f'normalize-space(//fb:{path}[normalize-space()])')(root)
+        if title:
+            return str(title)
+    return ''
 
 
 def _parse_cover(root: _Element, mi: Metadata, ctx: Context) -> None:
@@ -601,6 +599,19 @@ def find_tests() -> unittest.TestSuite:
             self.assertIsNone(o.publisher)
             self.assertIsNone(o.comments)
             self.assertEqual((o.title, o.authors), ('T', ['A B']))
+
+        def test_fb2_complete_title(self) -> None:
+            def title(value: bytes, source: bytes = b'', publication: bytes = b'') -> str:
+                data = raw.replace(b'<book-title>T', b'<book-title>' + value)
+                data = data.replace(b'<publish-info>', source + b'<publish-info>' + publication)
+                return get_metadata(BytesIO(data)).title
+
+            alternate = b'<src-title-info><book-title>Original</book-title></src-title-info>'
+            edition = b'<book-name>Print edition</book-name>'
+            self.assertEqual(title(b'First<!-- note -->  &amp; second', alternate, edition), 'First & second')
+            self.assertEqual(title(b'   ', alternate, edition), 'Original')
+            self.assertEqual(title(b'', publication=edition), 'Print edition')
+            self.assertEqual(title(b'', publication=b'<book-title>Legacy</book-title>'), 'Legacy')
 
         def test_fb2_author_fallback(self) -> None:
             book_author = b'<author><first-name>A</first-name><last-name>B</last-name></author>'
