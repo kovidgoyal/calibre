@@ -60,7 +60,7 @@ def getimagesize(url: str) -> str | None:
 
 
 class Textile:
-    hlgn = r'(?:\<(?!>)|(?<!<)\>|\<\>|\=|[()]+(?! ))'
+    hlgn = r'(?:\<(?!>|(?:code|notextile)>)|(?<!<)\>|\<\>|\=|[()]+(?! ))'
     vlgn = r'[\-^~]'
     clas = r'(?:\([^)]+\))'
     lnge = r'(?:\[[^\]]+\])'
@@ -748,7 +748,8 @@ class Textile:
         return url
 
     def shelve(self, text: str) -> str:
-        id = str(uuid.uuid4()) + 'c'
+        # No hyphens, as they would stop -deleted text- containing the id from matching
+        id = uuid.uuid4().hex + 'c'
         self.shelf[id] = text
         return id
 

@@ -634,6 +634,14 @@ def find_tests() -> unittest.TestSuite:
             for expected in ('&lt;a> 1 < 2', '@<b>@ @ ==c *&lt;d>== @ &lt;/e>', 'pre. <f>', '"&lt;h>(<g>)":http://x.com'):
                 self.assertIn(expected, text)
 
+        def test_textile_tags_after_markup(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            # The < of the tag is not an alignment marker
+            self.assertIn('<strong><code>x</code></strong>', Textile().textile('[*<code>x</code>*]'))
+            # Protected content does not stop the deleted text from being recognized
+            self.assertIn('<del><code>x</code></del>', Textile().textile('a [-<code><notextile>x</notextile></code>-]'))
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))
