@@ -224,6 +224,37 @@ class TestOPF3(unittest.TestCase):
 
     # }}}
 
+    def test_title_and_author_text_nodes(self) -> None:
+        root = self.get_opf(
+            '<dc:title>Other title</dc:title>'
+            '<dc:title id="t" xml:lang="en"><!-- start -->North<!-- middle --> &amp; <?edit note?>South</dc:title>'
+            '<meta refines="#t" property="title-type">ma<!-- type -->in</meta>'
+            '<meta refines="#t" property="file-as">North<!-- note --> and South</meta>'
+            '<dc:title id="s">Part <?edit note?>One</dc:title>'
+            '<meta refines="#s" property="title-type">subtitle</meta>'
+            '<dc:creator id="a">Alex<!-- note --> Example</dc:creator>'
+            '<meta refines="#a" property="role" scheme="marc:relators">a<!-- role -->ut</meta>'
+            '<meta refines="#a" property="file-as">Example, <!-- name -->Alex</meta>'
+            '<dc:creator>Uncredited</dc:creator>'
+        )
+        prefixes, refines = read_prefixes(root), read_refines(root)
+        self.ae(read_title(root, prefixes, refines), 'North & South: Part One')
+        self.ae(read_title_sort(root, prefixes, refines), 'North and South')
+        self.ae(read_authors(root, prefixes, refines), [Author('Alex Example', 'Example, Alex')])
+        set_title(root, prefixes, refines, 'Replacement')
+        self.ae(read_title(root, prefixes, read_refines(root)), 'Replacement')
+        titles = XPath('./opf:metadata/dc:title')(root)
+        self.ae([''.join(t.itertext()) for t in titles], ['Other title', 'Replacement'])
+        self.ae(titles[1].get('id'), 't')
+        self.ae(titles[1].get('{http://www.w3.org/XML/1998/namespace}lang'), 'en')
+        self.ae(len(titles[1].xpath('comment()')), 2)
+        self.ae(len(titles[1].xpath('processing-instruction()')), 1)
+
+        # Some books include inline markup even though the field is plain text.
+        root = self.get_opf('<dc:title>Old <span>value</span> here</dc:title>')
+        set_title(root, read_prefixes(root), read_refines(root), 'New')
+        self.ae(read_title(root, read_prefixes(root), read_refines(root)), 'New')
+
     def test_languages(self) -> None:  # {{{
         def rl(root: _Element) -> list[str]:
             return read_languages(root, read_prefixes(root), read_refines(root))

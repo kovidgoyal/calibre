@@ -84,13 +84,18 @@ def remove_element(e: _Element, refines: Refines) -> None:
     e.getparent().remove(e)  # ty: ignore[missing-union-attribute] callers only pass elements that are in the OPF tree
 
 
+def metadata_text(elem: _Element) -> str:
+    # XML comments and processing instructions can split a value across text nodes.
+    return (''.join(elem.itertext()) if len(elem) else elem.text or '').strip()
+
+
 def properties_for_id(item_id: str | None, refines: Refines) -> dict[str, str]:
     ans: dict[str, str] = {}
     if item_id:
         for elem in refines[item_id]:
             key = elem.get('property')
             if key:
-                val = (elem.text or '').strip()
+                val = metadata_text(elem)
                 if val:
                     ans[key] = val
     return ans
@@ -102,7 +107,7 @@ def properties_for_id_with_scheme(item_id: str | None, prefixes: Prefixes, refin
         for elem in refines[item_id]:
             key = elem.get('property')
             if key:
-                val = (elem.text or '').strip()
+                val = metadata_text(elem)
                 if val:
                     scheme = elem.get('scheme') or None
                     scheme_ns = None
@@ -389,7 +394,7 @@ def find_main_title(root: _Element, refines: Refines, remove_blanks: bool = Fals
     fallback: _Element | None = None
     fallback_rank = 0
     for title in XPath('./opf:metadata/dc:title')(root):
-        if not title.text or not title.text.strip():
+        if not metadata_text(title):
             if remove_blanks:
                 remove_element(title, refines)
             continue
@@ -404,11 +409,7 @@ def find_main_title(root: _Element, refines: Refines, remove_blanks: bool = Fals
 def find_subtitles(root: _Element, refines: Refines, main_title: _Element | None) -> list[_Element]:
     # The main title is never a subtitle, even when it is the fallback for a
     # book whose titles are all marked as subtitles
-    return [
-        title
-        for title in XPath('./opf:metadata/dc:title')(root)
-        if title is not main_title and title.text and title.text.strip() and is_subtitle(title, refines)
-    ]
+    return [title for title in XPath('./opf:metadata/dc:title')(root) if title is not main_title and metadata_text(title) and is_subtitle(title, refines)]
 
 
 @simple_text
@@ -416,12 +417,10 @@ def read_title(root: _Element, prefixes: Prefixes, refines: Refines) -> str | No
     main_title = find_main_title(root, refines)
     if main_title is None:
         return None
-    assert main_title.text is not None  # find_main_title() only returns titles with non-blank text
-    ans = main_title.text.strip()
+    ans = metadata_text(main_title)
     subtitles = find_subtitles(root, refines, main_title)
     if subtitles:
-        assert subtitles[0].text is not None  # find_subtitles() only returns titles with non-blank text
-        ans += ': ' + subtitles[0].text.strip()
+        ans += ': ' + metadata_text(subtitles[0])
     return ans
 
 
@@ -449,6 +448,12 @@ def set_title(root: _Element, prefixes: Prefixes, refines: Refines, title: str |
         m = XPath('./opf:metadata')(root)[0]
         main_title = m.makeelement(DC('title'))
         m.insert(0, main_title)
+    # Replace the entire old value, keeping the title's attributes, comments and processing instructions.
+    for child in main_title:
+        if isinstance(child.tag, str):
+            main_title.remove(child)
+        else:
+            child.tail = None
     main_title.text = title or None
     ts = [refdef('file-as', title_sort)] if title_sort else ()
     set_refines(main_title, refines, refdef('title-type', 'main'), *ts)
@@ -529,7 +534,7 @@ def read_authors(root: _Element, prefixes: Prefixes, refines: Refines) -> list[A
         return Author(normalize_whitespace(val), normalize_whitespace(aus), seq)
 
     for item in XPath('./opf:metadata/dc:creator')(root):
-        val = (item.text or '').strip()
+        val = metadata_text(item)
         if val:
             props = properties_for_id_with_scheme(item.get('id'), prefixes, refines)
             role = props.get('role')
