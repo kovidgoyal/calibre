@@ -19,7 +19,7 @@ from calibre.ebooks.docx.container import DOCX, fromstring
 from calibre.ebooks.docx.fields import Fields
 from calibre.ebooks.docx.fonts import Fonts, is_symbol_font, map_symbol_text
 from calibre.ebooks.docx.footnotes import Footnotes
-from calibre.ebooks.docx.images import Images
+from calibre.ebooks.docx.images import Images, move_floats_to_paragraph_start
 from calibre.ebooks.docx.names import XML, generate_anchor
 from calibre.ebooks.docx.numbering import Numbering
 from calibre.ebooks.docx.settings import Settings
@@ -131,6 +131,7 @@ class Convert:
         doc = self.docx.document
         relationships_by_id, relationships_by_type = self.docx.document_relationships
         self.resolve_alternate_content(doc)
+        move_floats_to_paragraph_start(doc, self.namespace)
         self.fields(doc, self.log)
         self.read_styles(relationships_by_type)
         self.images(relationships_by_id)

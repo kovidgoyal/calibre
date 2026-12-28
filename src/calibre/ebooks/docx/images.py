@@ -3,6 +3,8 @@
 
 import os
 import re
+from collections import defaultdict
+from copy import deepcopy
 from typing import TYPE_CHECKING, cast
 
 from lxml.html.builder import HR, IMG
@@ -141,6 +143,60 @@ def get_hpos(anchor: _Element, page_width: float, XPath: XPathFunc, get: AttrGet
         return x / page_width + width_frac
 
     return 0
+
+
+def is_positioned_at_paragraph_start(anchor: _Element, namespace: DOCXNamespace) -> bool:
+    XPath = namespace.XPath
+    if anchor.get('simplePos') in {'1', 'true'} or not XPath('./wp:wrapSquare|./wp:wrapTight|./wp:wrapThrough|./wp:wrapTopAndBottom')(anchor):
+        return False
+    for offset in XPath('./wp:positionV[@relativeFrom="paragraph"]/wp:posOffset')(anchor):
+        try:
+            # Word wraps the first line of the paragraph around the image only
+            # if the top of the image is less than about a line below it
+            return emu_to_pt(int(offset.text)) <= 12
+        except TypeError, ValueError:
+            pass
+    return False
+
+
+def move_floats_to_paragraph_start(doc: _Element, namespace: DOCXNamespace) -> None:
+    """
+    Word positions floating images independently of the location of their
+    anchor in the text. HTML cannot do that, so move the images that Word
+    places at the top of their paragraph to the start of the paragraph.
+    """
+    XPath = namespace.XPath
+    moves: defaultdict[_Element, list[tuple[_Element, _Element]]] = defaultdict(list)
+    # Only runs that are children of the paragraph, so that images inside
+    # hyperlinks stay linked
+    for drawing in XPath('//w:p/w:r/w:drawing')(doc):
+        if not any(is_positioned_at_paragraph_start(anchor, namespace) for anchor in XPath('./wp:anchor')(drawing)):
+            continue
+        run = drawing.getparent()
+        assert run is not None  # guaranteed by the XPath
+        # Do not move images to before a page break or out of a field
+        page_break = 'w:br[@w:type="page" or @w:type="column"]'
+        if XPath(f'preceding-sibling::{page_break}')(drawing) or XPath(f'preceding-sibling::w:r/{page_break}|preceding-sibling::w:hyperlink/w:r/{page_break}')(
+            run
+        ):
+            continue
+        field_chars = [namespace.get(x, 'w:fldCharType') for x in XPath('preceding-sibling::w:r/w:fldChar')(run)]
+        if field_chars.count('begin') > field_chars.count('end'):
+            continue
+        p = run.getparent()
+        assert p is not None  # guaranteed by the XPath
+        moves[p].append((run, drawing))
+
+    for p, drawings in moves.items():
+        first = XPath('./w:r|./w:hyperlink')(p)[0]
+        idx = p.index(first)
+        for run, drawing in drawings:
+            new_run = p.makeelement(namespace.expand('w:r'))
+            for rpr in XPath('./w:rPr')(run):
+                new_run.append(deepcopy(rpr))
+            new_run.append(drawing)
+            p.insert(idx, new_run)
+            idx += 1
 
 
 class Images:

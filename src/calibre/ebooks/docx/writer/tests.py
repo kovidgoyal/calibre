@@ -61,6 +61,71 @@ class BaseTest(unittest.TestCase):
     def xpath(self, expression: str, root: etree._Element | None = None) -> list:  # XPath results can be elements or strings
         return self.namespace.XPath(expression)(self.body if root is None else root)
 
+    def docx_to_html(self, body: str, relationships: str, media: dict[str, bytes] | None = None) -> etree._Element:
+        "Convert a DOCX file with the specified document body to HTML, returning the root element"
+        from calibre.ebooks.docx.to_html import Convert
+
+        rel, pkg = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'http://schemas.openxmlformats.org/package/2006'
+        namespaces = ' '.join(f'xmlns:{prefix}="{self.namespace.namespaces[prefix]}"' for prefix in ('w', 'r', 'wp', 'a', 'pic'))
+        files: dict[str, str | bytes] = {
+            '[Content_Types].xml': (
+                f'<Types xmlns="{pkg}/content-types"><Default Extension="xml" ContentType="application/xml"/>'
+                '<Default Extension="png" ContentType="image/png"/></Types>'
+            ),
+            '_rels/.rels': (
+                f'<Relationships xmlns="{pkg}/relationships"><Relationship Id="rId1" Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>'
+            ),
+            'word/_rels/document.xml.rels': f'<Relationships xmlns="{pkg}/relationships">{relationships}</Relationships>',
+            'word/document.xml': f'<w:document {namespaces}><w:body>{body}</w:body></w:document>',
+        }
+        files.update(media or {})
+        with TemporaryDirectory() as tdir:
+            path, dest = Path(tdir) / 'input.docx', Path(tdir) / 'output'
+            with ZipFile(path, 'w') as zf:
+                for name, data in files.items():
+                    zf.writestr(name, data)
+            dest.mkdir()
+            Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            return parse((dest / 'index.html').read_bytes(), return_root=True)
+
+
+class TestFloatingImages(BaseTest):
+    def test_position_of_floating_images(self) -> None:
+        def run(text: str) -> str:
+            return f'<w:r><w:t>{text}</w:t></w:r>'
+
+        def image(offset: int, wrap: str = 'wrapSquare', relative_to: str = 'paragraph') -> str:
+            return (
+                f'<w:r><w:drawing><wp:anchor><wp:positionV relativeFrom="{relative_to}"><wp:posOffset>{offset}</wp:posOffset></wp:positionV>'
+                f'<wp:{wrap}/><a:graphic><a:graphicData><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="x.png"/></pic:nvPicPr>'
+                '<pic:blipFill><a:blip r:embed="rId2"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>'
+            )
+
+        page_break = '<w:r><w:br w:type="page"/></w:r>'
+        begin, end = (f'<w:r><w:fldChar w:fldCharType="{x}"/></w:r>' for x in ('begin', 'end'))
+        # (paragraph contents, expected order of text and images)
+        tests = (
+            (run('a') + image(0), 'Xa'),
+            (run('b') + image(-254000), 'Xb'),
+            (run('c') + image(152400, 'wrapTopAndBottom'), 'Xc'),
+            (run('d') + image(254000), 'dX'),
+            (run('e') + image(0, 'wrapNone'), 'eX'),
+            (run('f') + image(0, relative_to='line'), 'fX'),
+            (page_break + run('g') + image(0), 'gX'),
+            (begin + run('h') + image(0) + end, 'hX'),
+            (f'<w:hyperlink w:anchor="none">{run("i")}{image(0)}</w:hyperlink>', 'iX'),
+            (run('j') + image(0) + run('k') + image(0), 'XXjk'),
+        )
+        rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+        root = self.docx_to_html(
+            ''.join(f'<w:p>{xml}</w:p>' for xml, _ in tests),
+            f'<Relationship Id="rId2" Type="{rel}/image" Target="media/x.png"/>',
+            {'word/media/x.png': I('blank.png', data=True, allow_user_override=False)},
+        )
+        xpath = etree.XPath('descendant::text()|descendant::*[local-name()="img"]')
+        order = [''.join(x.strip() if isinstance(x, str) else 'X' for x in xpath(p)) for p in root.iter('{*}p')]
+        self.assertEqual(order, [expected for _, expected in tests])
+
 
 class TestHyperlinks(BaseTest):
     def test_styled_hyperlink(self) -> None:
@@ -216,9 +281,7 @@ class TestHyperlinks(BaseTest):
         self.assertEqual([r.lang for r in block.runs], [None, None, None])
 
     def test_fragments_of_external_links(self) -> None:
-        from calibre.ebooks.docx.to_html import Convert
-
-        rel, pkg = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'http://schemas.openxmlformats.org/package/2006'
+        rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
         def field(instr: str, text: str) -> str:
             return (
@@ -238,31 +301,12 @@ class TestHyperlinks(BaseTest):
             (field(r'HYPERLINK "" \l "mark"', 'eight'), 'eight', '#id_mark'),
             ('<w:p><w:hyperlink r:id="rId3" w:anchor="part"><w:r><w:t>nine</w:t></w:r></w:hyperlink></w:p>', 'nine', 'https://example.com/#part'),
         )
-        files = {
-            '[Content_Types].xml': f'<Types xmlns="{pkg}/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
-            '_rels/.rels': (
-                f'<Relationships xmlns="{pkg}/relationships"><Relationship Id="rId1" Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>'
-            ),
-            'word/_rels/document.xml.rels': (
-                f'<Relationships xmlns="{pkg}/relationships">'
-                f'<Relationship Id="rId1" Type="{rel}/hyperlink" Target="https://example.com/page?a=b" TargetMode="External"/>'
-                f'<Relationship Id="rId2" Type="{rel}/hyperlink" Target="https://example.com/#has" TargetMode="External"/>'
-                f'<Relationship Id="rId3" Type="{rel}/hyperlink" Target="https://example.com/#" TargetMode="External"/></Relationships>'
-            ),
-            'word/document.xml': (
-                f'<w:document xmlns:w="{self.namespace.namespaces["w"]}" xmlns:r="{rel}"><w:body>'
-                '<w:p><w:bookmarkStart w:id="0" w:name="mark"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p>'
-                f'{"".join(xml for xml, _, _ in tests)}</w:body></w:document>'
-            ),
-        }
-        with TemporaryDirectory() as tdir:
-            path, dest = Path(tdir) / 'input.docx', Path(tdir) / 'output'
-            with ZipFile(path, 'w') as zf:
-                for name, data in files.items():
-                    zf.writestr(name, data)
-            dest.mkdir()
-            Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
-            root = parse((dest / 'index.html').read_bytes(), return_root=True)
+        root = self.docx_to_html(
+            f'<w:p><w:bookmarkStart w:id="0" w:name="mark"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p>{"".join(xml for xml, _, _ in tests)}',
+            f'<Relationship Id="rId1" Type="{rel}/hyperlink" Target="https://example.com/page?a=b" TargetMode="External"/>'
+            f'<Relationship Id="rId2" Type="{rel}/hyperlink" Target="https://example.com/#has" TargetMode="External"/>'
+            f'<Relationship Id="rId3" Type="{rel}/hyperlink" Target="https://example.com/#" TargetMode="External"/>',
+        )
         hrefs = {''.join(a.itertext()): a.get('href') for a in root.iter('{*}a')}
         self.assertEqual(hrefs, {text: href for _, text, href in tests})
 
@@ -1268,5 +1312,6 @@ class TestConversion(BaseTest):
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
     return unittest.TestSuite(
-        loader.loadTestsFromTestCase(cls) for cls in (TestHyperlinks, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestConversion)
+        loader.loadTestsFromTestCase(cls)
+        for cls in (TestHyperlinks, TestFloatingImages, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestConversion)
     )
