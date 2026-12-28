@@ -267,8 +267,8 @@ class CompletionPopup:
 
     def remove_option(self, option):
         text = option.firstChild.textContent
-        rendered = Array.from(option.parentNode.children)
-        pos = rendered.indexOf(option)
+        rendered = option.parentNode.children
+        pos = Array.prototype.indexOf.call(rendered, option)
         if self.is_upwards:
             pos = rendered.length - 1 - pos
         self.items = [x for x in self.items if x is not text]
