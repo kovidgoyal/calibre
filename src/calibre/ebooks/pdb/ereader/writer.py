@@ -327,6 +327,10 @@ def find_tests() -> unittest.TestSuite:
             mi = get_metadata(write_ereader('t', authors, ''), extract_cover=False)
             self.assertEqual(mi.authors, authors)
 
+            # Spaces that are part of the text are preserved
+            mi = get_metadata(write_ereader('a  b 三: c', ['劉'], ''), extract_cover=False)
+            self.assertEqual((mi.title, mi.authors), ('a  b San: c', ['Liu']))
+
             # Control characters are removed
             mi = get_metadata(write_ereader('Caf\x7fé', ['Zo\të'], 'Ærø'), extract_cover=False)
             self.assertEqual((mi.title, mi.authors), ('Café', ['Zoë']))

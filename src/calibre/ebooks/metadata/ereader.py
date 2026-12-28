@@ -27,10 +27,16 @@ def encode_metadata(text: str) -> bytes:
     except UnicodeEncodeError:
         pass
     # Not representable in cp1252, so use an ASCII approximation
-    text = ''.join(c if c.encode('cp1252', 'ignore') else ascii_text(c) for c in text)
-    # ascii_text() adds a space after each CJK character, drop the ones left
-    # at the end of a field or next to another space
-    return re.sub(r' +(?= |\x00|$)', '', text).encode('cp1252', 'replace')
+    parts = []
+    for i, c in enumerate(text):
+        if not c.encode('cp1252', 'ignore'):
+            c = ascii_text(c)
+            # ascii_text() adds a space after each CJK character, which is only
+            # needed if a word follows
+            if not text[i + 1 : i + 2].isalnum():
+                c = c.removesuffix(' ')
+        parts.append(c)
+    return ''.join(parts).encode('cp1252', 'replace')
 
 
 def split_authors(raw: str) -> list[str]:
