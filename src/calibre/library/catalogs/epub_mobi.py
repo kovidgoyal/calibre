@@ -281,7 +281,7 @@ class EPUB_MOBI(CatalogPlugin):
             opts.exclusion_rules = tuple(ers)
 
         opts.log = log
-        opts.fmt = self.fmt = path_to_output.rpartition('.')[2]
+        opts.fmt = self.fmt = path_to_output.rpartition('.')[2].lower()
 
         # Add local options
         opts.creator_sort_as = '{} {}'.format('calibre', strftime('%Y-%m-%d'))
