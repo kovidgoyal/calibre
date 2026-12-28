@@ -18,6 +18,11 @@ if TYPE_CHECKING:
     from calibre.db.legacy import LibraryDatabase
 
 
+def rating_as_stars(val: float) -> str:
+    "Ratings are stored on a scale of 0 to 10, convert to a number of stars"
+    return f'{val / 2:.2g}'
+
+
 def custom_column_as_string(val: object, metadata: Mapping[str, object]) -> str | None:
     "Convert the value of a custom column to a string, returning None if the column is empty"
     from calibre.utils.date import is_date_undefined, isoformat
@@ -32,7 +37,7 @@ def custom_column_as_string(val: object, metadata: Mapping[str, object]) -> str 
         date = cast('datetime', val)
         return None if is_date_undefined(date) else isoformat(date, as_utc=False)
     if metadata.get('datatype') == 'rating':
-        return f"{cast('float', val) / 2:.2g}"
+        return rating_as_stars(cast('float', val))
     return str(val)
 
 
@@ -182,7 +187,7 @@ class CSV_XML(CatalogPlugin):
                         elif fm.get(field, {}).get('datatype') == 'datetime':
                             item = isoformat(cast('datetime', item), as_utc=False)
                         elif fm.get(field, {}).get('datatype', None) == 'rating' and item:
-                            item = f"{cast('float', item) / 2:.2g}"
+                            item = rating_as_stars(cast('float', item))
 
                         # Convert HTML to markdown text
                         if isinstance(item, str):
@@ -225,7 +230,7 @@ class CSV_XML(CatalogPlugin):
                                 continue
                             if not isinstance(val, (bytes, str)):
                                 if fm.get(field, {}).get('datatype', None) == 'rating' and val:
-                                    val = f"{cast('float', val) / 2:.2g}"
+                                    val = rating_as_stars(cast('float', val))
                                 val = str(val)
                             item = getattr(E, field)(val)
                             record.append(item)

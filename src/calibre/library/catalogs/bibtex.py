@@ -11,7 +11,7 @@ from calibre.customize import CatalogPlugin
 from calibre.customize.conversion import DummyReporter
 from calibre.ebooks.metadata import fmt_sidx, format_isbn
 from calibre.library.catalogs import FIELDS, TEMPLATE_ALLOWED_FIELDS, Option
-from calibre.library.catalogs.csv_xml import custom_column_as_string
+from calibre.library.catalogs.csv_xml import custom_column_as_string, rating_as_stars
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
@@ -198,7 +198,7 @@ class BIBTEX(CatalogPlugin):
                     bibtex_entry.append(f'calibreid = "{int(item)}"')
 
                 elif field == 'rating':
-                    bibtex_entry.append(f'rating = "{float(item) / 2:.2g}"')
+                    bibtex_entry.append(f'rating = "{rating_as_stars(float(item))}"')
 
                 elif field == 'size':
                     bibtex_entry.append(f'{field} = "{int(item)} octets"')
