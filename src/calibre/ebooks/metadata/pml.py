@@ -15,6 +15,8 @@ from calibre.utils.localization import _
 from calibre.utils.zipfile import ZipFile
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -81,3 +83,23 @@ def get_cover(name: str, tdir: str, top_level: bool = False) -> tuple[str, bytes
             cover_data = cstream.read()
 
     return ('png', cover_data)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class Test(unittest.TestCase):
+        def test_pml_metadata_special_characters(self) -> None:
+            raw = b'\\v TITLE="Tom & Jerry <1>" AUTHOR="Smith & Wesson" PUBLISHER="A & B" COPYRIGHT="\xa9 X & Y" \\v\nText'
+            with TemporaryDirectory('_pml_test') as tdir:
+                path = os.path.join(tdir, 'book.pml')
+                with open(path, 'wb') as f:
+                    f.write(raw)
+                with open(path, 'rb') as f:
+                    mi = get_metadata(f, extract_cover=False)
+            self.assertEqual(mi.title, 'Tom & Jerry <1>')
+            self.assertEqual(mi.authors, ['Smith & Wesson'])
+            self.assertEqual(mi.publisher, 'A & B')
+            self.assertEqual(mi.rights, '\xa9 X & Y')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
