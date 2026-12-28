@@ -257,11 +257,13 @@ class FB2MLizer:
         text = re.sub(rf'((?:(?:{opening_tag})\s*)+)({MARKER_START}[^{MARKER_END}]*{MARKER_END})', r'\2\1', text)
         text = re.sub(rf'{MARKER_START}([^{MARKER_END}]*){MARKER_END}\s*', r'\1 ', text)
 
-        # Remove pointless tags, but keep their contents. Removing a tag can
-        # leave the tag around it empty.
+        # Remove pointless tags, but keep any whitespace and link targets in
+        # them. Removing a tag can leave the tag around it empty. Links around
+        # blocks are closed and reopened, which leaves them empty.
+        empty_tag = r'<(strong|emphasis|strikethrough|sub|sup|a)(?: [^>]*)?>((?:\s|<\?fb2-anchor [^>]*>)*)</\1>'
         count = 1
         while count:
-            text, count = re.subn(r'(?mu)<(strong|emphasis|strikethrough|sub|sup)>(\s*)</\1>', r'\2', text)
+            text, count = re.subn(empty_tag, r'\2', text)
 
         # Clean up paragraphs endings.
         text = re.sub(r'(?ma)\s+</p>', '</p>', text)
@@ -1155,7 +1157,12 @@ def find_tests() -> unittest.TestSuite:
             check('<ol><li><table><tr><td>c</td></tr></table></li></ol><p>d</p>', '1.', 'd')
             # empty paragraphs around blocks in formatted text and links
             check('<ol><li style="font-weight: bold; font-style: italic"><p>a</p></li></ol>', '1. a')
-            check('<ol><li><a href="http://x.org/"><div>a</div></a></li></ol>', '', '1. a')
+            check('<ol><li><a href="http://x.org/"><div>a</div></a></li></ol>', '1. a')
+            check('<a href="http://x.org/"><div>a</div></a><p>b</p>', 'a', 'b')
+            # a link target in such a link is kept
+            root = convert({'a.html': '<body><p><a href="#n">s</a></p><a id="n" href="http://x.org/"><div>a</div></a></body>'}, {})
+            self.assertEqual([''.join(p.itertext()) for p in root.xpath('//*[local-name()="p"]')], ['s', 'a'])
+            self.assertEqual(root.xpath('string(//*[@id="link0"])'), 'a')
             # the marker is not part of the formatting or link of the content
             for body in ('<b>a</b>', '<i><b>a</b></i>', '<a href="http://x.org/">a</a>', '<p><sup>a</sup></p>', '<img src="i.png"/>'):
                 root = convert({'a.html': f'<body><ol><li>{body}</li></ol></body>'}, {})
