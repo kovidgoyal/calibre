@@ -258,6 +258,14 @@ class FontsTest(unittest.TestCase):
         box, image = '<div><div><p>x</p></div></div>', '<div><img alt="title" src="i.png"/></div>'
         # Images are always placed before the text that has not been written yet
         self.assertEqual(convert('as-char'), f'<p>a{box}{image}bc</p>')
+        # No space is added after a text box at the end of a paragraph, as it would be an empty line
+        para, frame, text_box = P(text='a'), Frame(anchortype='as-char'), TextBox()
+        text_box.addElement(P(text='x'))
+        frame.addElement(text_box)
+        para.addElement(frame)
+        doc = OpenDocumentText()
+        doc.text.addElement(para)
+        self.assertIn(f'<p>a{box}</p>', ODF2XHTML(generate_css=False).odf2xhtml(doc).replace('\n', ''))
         # The text around floating drawings is not split
         for anchor_type in ('char', 'paragraph', 'page'):
             self.assertEqual(convert(anchor_type), f'<p>{box}{image}abc</p>')

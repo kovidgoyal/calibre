@@ -546,6 +546,7 @@ class ODF2XHTML(handler.ContentHandler):
         self.creator = ''
         self.data = []
         self.image_title = ''
+        self.after_text_box = False  # see e_text_p()
         self.anchor_data = []  # for the anchors of headings, see e_text_h()
         self.deletion_stack = []
         self.deleted_bookmarks = {}  # changed region id -> anchor ids of the bookmarks deleted in it
@@ -1563,6 +1564,7 @@ dl.notes dd:last-of-type { page-break-after: avoid }
                     htmlattrs['class'] = f'P-{c}'
         self.opentag(specialtag, htmlattrs)
         self.purgedata()
+        self.after_text_box = False
 
     def e_text_p(self, tag, attrs):
         """End Paragraph"""
@@ -1574,7 +1576,8 @@ dl.notes dd:last-of-type { page-break-after: avoid }
             if specialtag is None:
                 specialtag = 'p'
         self.writedata()
-        if not self.data:  # Added by Kovid
+        # A paragraph that has a box in its text is not empty, and a space after the box would be an empty line
+        if not self.data and not self.after_text_box:  # Added by Kovid
             # Give substance to empty paragraphs, as rendered by OOo
             self.writeout('&#160;')
         self.closetag(specialtag)
@@ -1670,10 +1673,12 @@ dl.notes dd:last-of-type { page-break-after: avoid }
     def _walknode(self, node):
         if node.nodeType == Node.ELEMENT_NODE:
             text_before = []
+            is_text_box = False  # a drawing with paragraphs that is part of the text
             is_drawing = node.qname[0] == DRAWNS and node.qname[1] != 'a'  # draw:a is a link around a drawing
-            if is_drawing and self.data and self.processelem and (node.getElementsByType(P) or node.getElementsByType(H)):
+            if is_drawing and self.processelem and (node.getElementsByType(P) or node.getElementsByType(H)):
                 # The paragraphs in the drawing discard all text collected before them
                 if node.attributes.get((TEXTNS, 'anchor-type')) == 'as-char':
+                    is_text_box = True
                     self.writedata()
                 else:
                     # The drawing floats, so do not split the text around it
@@ -1686,6 +1691,8 @@ dl.notes dd:last-of-type { page-break-after: avoid }
             for c in node.childNodes:
                 self._walknode(c)
             self.endElementNS(node.qname, node.tagName)
+            if is_text_box:
+                self.after_text_box = True
             if text_before:
                 text_before += self.data
                 self.data = text_before
