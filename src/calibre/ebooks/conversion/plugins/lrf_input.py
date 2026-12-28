@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2009, Kovid Goyal <kovid@kovidgoyal.net>
 
+import io
 import os
 import sys
 from typing import IO, TYPE_CHECKING
@@ -32,7 +33,10 @@ class LRFInput(InputFormatPlugin):
         from calibre.ebooks.lrf.lrfparser import LRFDocument
         from calibre.utils.xml_parse import safe_xml_fromstring
 
-        d = LRFDocument(stream)
+        # The parsed document is part of reference cycles, so giving it the file
+        # itself would keep the file open until garbage collection, which on
+        # Windows prevents it from being deleted
+        d = LRFDocument(io.BytesIO(stream.read()))
         d.parse()
         xml = d.to_xml(write_files=True)
         if options.verbose > 2:
