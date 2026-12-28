@@ -49,12 +49,14 @@ def find_tests() -> unittest.TestSuite:
                 with self.subTest(page=page):
                     self.assertTrue(is_comic([page]))
                     self.assertTrue(is_comic([page, 'chapter/ComicInfo.xml', 'Thumbs.db', '__MACOSX/._1.jpg', '.DS_Store']))
+                    self.assertTrue(is_comic([page, 'MetronInfo.xml', 'chapter/Desktop.ini', 'book.acbf', 'checksums.SFV']))
             self.assertTrue(is_comic(['1.webp', '__MACOSX 2/._ComicInfo.xml']))
             for files in (
                 [],
                 ['README'],
                 ['ComicInfo.xml'],
                 ['Thumbs.db'],
+                ['MetronInfo.xml', 'desktop.ini', 'book.acbf', 'checksums.sfv'],
                 ['__MACOSX/._1.jpg'],
                 ['__MACOSX 2/._1.webp'],
                 ['1.png', 'chapter.txt'],

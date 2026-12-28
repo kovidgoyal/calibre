@@ -51,9 +51,12 @@ def is_comic(list_of_names: Iterable[str]) -> bool:
         if not fname_ok(path):
             continue
         name = basename(path.replace('\\', '/')).lower()
-        if name in {'comicinfo.xml', '.ds_store'} or ('__MACOSX' in path and name.startswith('._')):
+        if name in {'comicinfo.xml', 'metroninfo.xml', '.ds_store', 'desktop.ini'} or ('__MACOSX' in path and name.startswith('._')):
             continue
-        if name.rpartition('.')[2] not in comic_exts:
+        ext = name.rpartition('.')[2]
+        if ext in {'acbf', 'sfv'}:  # comic metadata and checksums
+            continue
+        if ext not in comic_exts:
             return False
         # Match find_pages(), which also skips renamed __MACOSX folders.
         if '__MACOSX' not in path:
