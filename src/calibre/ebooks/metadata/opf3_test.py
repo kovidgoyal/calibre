@@ -46,6 +46,7 @@ from calibre.ebooks.metadata.opf3 import (  # ruff: ignore[unused-import]
     set_comments,
     set_identifiers,
     set_languages,
+    set_last_modified,
     set_link_maps,
     set_pubdate,
     set_publisher,
@@ -64,7 +65,7 @@ from calibre.ebooks.oeb.polish.pretty import pretty_opf, pretty_xml_tree  # ruff
 from calibre.utils.xml_parse import safe_xml_fromstring
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from datetime import datetime
 
     from lxml.etree import _Element
@@ -254,6 +255,41 @@ class TestOPF3(unittest.TestCase):
         root = self.get_opf('<dc:title>Old <span>value</span> here</dc:title>')
         set_title(root, read_prefixes(root), read_refines(root), 'New')
         self.ae(read_title(root, read_prefixes(root), read_refines(root)), 'New')
+
+    def test_other_text_nodes(self) -> None:
+        def split(val: str) -> str:
+            return val[:2] + '<!-- c -->' + val[2:]
+
+        root = self.get_opf(
+            f'<dc:identifier>{split("isbn:9781250248626")}</dc:identifier>'
+            f'<dc:language>{split("fra")}</dc:language>'
+            f'<dc:publisher>{split("Publisher")}</dc:publisher>'
+            f'<dc:subject>{split("One, Two")}</dc:subject>'
+            f'<dc:description>{split("Comments")}</dc:description>'
+            f'<dc:date>{split("2001-02-03")}</dc:date>'
+            f'<dc:contributor opf:role="bkp">{split("Producer")}</dc:contributor>'
+            f'<meta property="calibre:rating">{split("3.5")}</meta>'
+            f'<meta id="c" property="belongs-to-collection">{split("Series")}</meta>'
+            '<meta refines="#c" property="collection-type">series</meta>'
+            '<meta property="dcterms:modified">Old<span>value</span> here</meta>'
+        )
+
+        def read[T](reader: Callable[..., T]) -> T:
+            return reader(root, read_prefixes(root), read_refines(root))
+
+        self.ae(dict(read(read_identifiers)), {'isbn': ['9781250248626']})
+        self.ae(read(read_languages), ['fra'])
+        self.ae(read(read_publisher), 'Publisher')
+        self.ae(read(read_tags), ['One', 'Two'])
+        self.ae(read(read_comments), 'Comments')
+        self.ae(read(read_pubdate).year, 2001)
+        self.ae(read(read_book_producers), ['Producer'])
+        self.ae(read(read_rating), 3.5)
+        self.ae(read(read_series), ('Series', 1.0))
+        set_last_modified(root, read_prefixes(root), read_refines(root))
+        meta = XPath('./opf:metadata/opf:meta[@property="dcterms:modified"]')(root)[0]
+        self.ae(len(meta), 0)
+        self.assertIsNotNone(read(read_last_modified))
 
     def test_languages(self) -> None:  # {{{
         def rl(root: _Element) -> list[str]:
