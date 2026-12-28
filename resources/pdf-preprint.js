@@ -23,6 +23,14 @@
         root.style.writingMode = body_wm;
     }
 
+    // Page breaks are ignored inside an inline-block or inline-table. The
+    // anchors from add_anchors_markup() then end up on a page with content,
+    // which is lost when that page is deleted.
+    var body_display = window.getComputedStyle(document.body).display;
+    if (body_display === 'inline-block' || body_display === 'inline-table') {
+        document.body.style.setProperty('display', 'block', 'important');
+    }
+
     var break_avoid_block_styles = {
         "run-in":1, "block":1, "table-row-group":1, "table-column":1, "table-column-group":1,
         "table-header-group":1, "table-footer-group":1, "table-row":1, "table-cell":1,

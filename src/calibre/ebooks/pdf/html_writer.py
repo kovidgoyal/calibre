@@ -644,10 +644,12 @@ def add_anchors_markup(root: _Element, uuid: str, anchors: Iterable[str]) -> Non
     # of Chromium report the location of the spanner and its descendants as
     # being on the first page, causing the anchors page to not be deleted.
     # See https://bugs.launchpad.net/calibre/+bug/2170285
+    # It must clear floats, as otherwise the part of a float that continues past
+    # the last page ends up on the anchors page and is lost with it.
     breaker = body.makeelement(
         XHTML('div'),
         style='display:block !important; page-break-before: always !important; break-before: always !important; column-span: all !important;'
-        ' height: 0 !important; margin: 0 !important; padding: 0 !important; border-width: 0 !important',
+        ' clear: both !important; height: 0 !important; margin: 0 !important; padding: 0 !important; border-width: 0 !important',
     )
     body.append(breaker)
     div = body.makeelement(
