@@ -1096,6 +1096,27 @@ def find_tests() -> unittest.TestSuite:
         ]
 
     class FB2OutputTest(unittest.TestCase):
+        def test_literal_entity_text_in_metadata(self) -> None:
+            text = '&amp; <x>'
+            pml = f'\\vTITLE="{text}"\\v\n\\vAUTHOR="A <x>"\\v\nbody\n'
+            recommendations = [(name, text, 3) for name in ('tags', 'series', 'publisher')]
+            for name, content, recs, expected in (
+                ('a.pml', pml, [], {'book-title': text, 'last-name': '<x>'}),
+                ('a.html', '<p>a</p>', recommendations, {'keywords': text, 'publisher': text}),
+            ):
+                with self.subTest(name=name), TemporaryDirectory() as tdir:
+                    src, dest = Path(tdir) / name, Path(tdir) / 'output.fb2'
+                    src.write_text(content, encoding='utf-8')
+                    plumber = Plumber(str(src), str(dest), DevNull())
+                    plumber.merge_ui_recommendations(recs)
+                    plumber.run()
+                    root = safe_xml_fromstring(dest.read_bytes())
+                    description = root.xpath('//*[local-name()="title-info" or local-name()="publish-info"]')
+                    actual = {tag: ''.join(t for d in description for t in d.xpath(f'.//*[local-name()="{tag}"]/text()')) for tag in expected}
+                    self.assertEqual(actual, expected)
+                    if recs:
+                        self.assertEqual(root.xpath('//*[local-name()="sequence"]/@name'), [text])
+
         def test_literal_entity_text(self) -> None:
             root = convert({'a.html': '<body><p>&amp;lt;b&amp;gt; &amp;#60; &amp;copy; &lt;</p></body>'}, {})
             self.assertEqual([p.text for p in root.xpath('//*[local-name()="body"]//*[local-name()="p"]')], ['&lt;b&gt; &#60; &copy; <'])
