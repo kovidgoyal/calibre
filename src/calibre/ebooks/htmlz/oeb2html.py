@@ -9,11 +9,11 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 from urllib.parse import urldefrag
+from xml.sax.saxutils import escape
 
 from kgcss import Stylesheet, parse_style, replace_urls
 from lxml import etree, html
 
-from calibre import prepare_string_for_xml
 from calibre.ebooks.oeb.base import OEB_IMAGES, SVG_NS, XHTML, XHTML_NS, XLINK, barename, namespace, rewrite_idrefs, rewrite_links, urlnormalize
 from calibre.ebooks.oeb.stylizer import Stylizer
 from calibre.utils.localization import _
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from calibre.ebooks.oeb.base import Manifest, OEBBook
     from calibre.utils.logging import Log
 
+ATTRIBUTE_ENTITIES = {'"': '&quot;', "'": '&apos;'}
 SELF_CLOSING_TAGS = {'area', 'base', 'basefont', 'br', 'hr', 'input', 'img', 'link', 'meta'}
 
 
@@ -64,12 +65,7 @@ class OEB2HTML:
         return self.mlize_spine(oeb_book)
 
     def mlize_spine(self, oeb_book: OEBBook) -> str:
-        output = [
-            (
-                '<html><head><meta http-equiv="Content-Type" content="text/html;charset=utf-8" /><title>'
-                f'{prepare_string_for_xml(self.book_title)}</title></head><body>'
-            )
-        ]
+        output = [(f'<html><head><meta http-equiv="Content-Type" content="text/html;charset=utf-8" /><title>{escape(self.book_title)}</title></head><body>')]
         for item in oeb_book.spine:
             self.log.debug(f'Converting {item.href} to HTML...')
             root = item.data
@@ -181,7 +177,7 @@ class OEB2HTML:
         return '; '.join(prop.css_text.rstrip(';') for prop in decl)
 
     def prepare_string_for_html(self, raw: str) -> str:
-        raw = prepare_string_for_xml(raw)
+        raw = escape(raw)
         raw = raw.replace('\u00ad', '&shy;')
         raw = raw.replace('\u2014', '&mdash;')
         raw = raw.replace('\u2013', '&ndash;')
@@ -232,7 +228,7 @@ class OEB2HTMLNoCSSizer(OEB2HTML):
         at = ''
         for k, v in attribs.items():
             k = k.split('}')[-1]
-            at += f' {k}="{prepare_string_for_xml(v, attribute=True)}"'
+            at += f' {k}="{escape(v, ATTRIBUTE_ENTITIES)}"'
 
         # Write the tag.
         text.append(f'<{tag}{at}')
@@ -322,7 +318,7 @@ class OEB2HTMLInlineCSSizer(OEB2HTML):
         at = ''
         for k, v in attribs.items():
             k = k.split('}')[-1]
-            at += f' {k}="{prepare_string_for_xml(v, attribute=True)}"'
+            at += f' {k}="{escape(v, ATTRIBUTE_ENTITIES)}"'
 
         # Turn style into strings for putting in the tag.
         style_t = ''
@@ -381,7 +377,7 @@ class OEB2HTMLClassCSSizer(OEB2HTML):
             css = '<link href="style.css" rel="stylesheet" type="text/css" />'
         else:
             css = '<style type="text/css">' + self.get_css(oeb_book) + '</style>'
-        title = f'<title>{prepare_string_for_xml(self.book_title)}</title>'
+        title = f'<title>{escape(self.book_title)}</title>'
         output = (
             ['<html><head><meta http-equiv="Content-Type" content="text/html;charset=utf-8" />']
             + [css]
@@ -422,7 +418,7 @@ class OEB2HTMLClassCSSizer(OEB2HTML):
         at = ''
         for k, v in attribs.items():
             k = k.split('}')[-1]
-            at += f' {k}="{prepare_string_for_xml(v, attribute=True)}"'
+            at += f' {k}="{escape(v, ATTRIBUTE_ENTITIES)}"'
 
         # Write the tag.
         text.append(f'<{tag}{at}')
@@ -499,5 +495,30 @@ def find_tests() -> unittest.TestSuite:
                 with self.subTest(cls=cls.__name__):
                     text = cls().dump_text(root[0], cast('Stylizer', None), cast('Manifest.Item', None))
                     self.assertEqual(''.join(text), ' 1 &lt; 2 &amp; b')
+
+        def test_literal_entity_text(self) -> None:
+            from pathlib import Path
+            from tempfile import TemporaryDirectory
+
+            from calibre.ebooks.conversion.plumber import Plumber
+            from calibre.utils.logging import DevNull
+            from calibre.utils.zipfile import ZipFile
+
+            with TemporaryDirectory() as tdir:
+                src, dest = Path(tdir) / 'input.html', Path(tdir) / 'output.htmlz'
+                src.write_text(
+                    '<html><head><title>&amp;copy;</title></head><body><p title="&amp;amp;">&amp;lt;b&amp;gt; &amp;#60; &lt; "</p></body></html>',
+                    encoding='utf-8',
+                )
+                for css_type in ('class', 'tag', 'inline'):
+                    with self.subTest(css_type=css_type):
+                        plumber = Plumber(str(src), str(dest), DevNull())
+                        plumber.merge_ui_recommendations([('htmlz_css_type', css_type, 3)])
+                        plumber.run()
+                        with ZipFile(str(dest)) as zf:
+                            html = zf.read('index.html').decode('utf-8')
+                        self.assertIn('<title>&amp;copy;</title>', html)
+                        self.assertIn('title="&amp;amp;"', html)
+                        self.assertIn('&amp;lt;b&amp;gt; &amp;#60; &lt; "', html)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(OEB2HTMLTest)

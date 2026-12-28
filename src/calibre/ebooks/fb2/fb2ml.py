@@ -10,10 +10,10 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 from urllib.parse import unquote, urldefrag, urlparse
+from xml.sax.saxutils import escape
 
 from lxml import etree
 
-from calibre import prepare_string_for_xml
 from calibre.constants import __appname__, __version__
 from calibre.ebooks.oeb.base import urlnormalize
 from calibre.ebooks.oeb.lists import LIST_TAGS, OpenList, bullet_marker, number_marker
@@ -337,10 +337,10 @@ class FB2MLizer:
                 author_middle = ' '.join(author_parts[1:-1])
                 author_last = author_parts[-1]
             metadata['author'] += '<author>'
-            metadata['author'] += f'<first-name>{prepare_string_for_xml(author_first)}</first-name>'
+            metadata['author'] += f'<first-name>{escape(author_first)}</first-name>'
             if author_middle:
-                metadata['author'] += f'<middle-name>{prepare_string_for_xml(author_middle)}</middle-name>'
-            metadata['author'] += f'<last-name>{prepare_string_for_xml(author_last)}</last-name>'
+                metadata['author'] += f'<middle-name>{escape(author_middle)}</middle-name>'
+            metadata['author'] += f'<last-name>{escape(author_last)}</last-name>'
             metadata['author'] += '</author>'
         if not metadata['author']:
             metadata['author'] = '<author><first-name></first-name><last-name></last-name></author>'
@@ -348,7 +348,7 @@ class FB2MLizer:
         metadata['keywords'] = ''
         tags = list(map(str, self.oeb_book.metadata.subject))
         if tags:
-            tags = ', '.join(prepare_string_for_xml(x) for x in tags)
+            tags = ', '.join(escape(x) for x in tags)
             metadata['keywords'] = f'<keywords>{tags}</keywords>'
 
         metadata['sequence'] = ''
@@ -356,7 +356,7 @@ class FB2MLizer:
             index = '1'
             if self.oeb_book.metadata.series_index:
                 index = self.oeb_book.metadata.series_index[0]
-            metadata['sequence'] = '<sequence name="{}" number="{}"/>'.format(prepare_string_for_xml(f'{self.oeb_book.metadata.series[0]}', True), index)
+            metadata['sequence'] = '<sequence name="{}" number="{}"/>'.format(escape(f'{self.oeb_book.metadata.series[0]}', {'"': '&quot;'}), index)
 
         year = publisher = isbn = ''
         identifiers = self.oeb_book.metadata['identifier']
@@ -373,23 +373,23 @@ class FB2MLizer:
         except IndexError:
             pass
         else:
-            year = '<year>{}</year>'.format(prepare_string_for_xml(date.value.partition('-')[0]))
+            year = '<year>{}</year>'.format(escape(date.value.partition('-')[0]))
 
         try:
             publisher = self.oeb_book.metadata['publisher'][0]
         except IndexError:
             pass
         else:
-            publisher = f'<publisher>{prepare_string_for_xml(publisher.value)}</publisher>'
+            publisher = f'<publisher>{escape(publisher.value)}</publisher>'
 
         for x in identifiers:
             if (x.get(OPF('scheme')) or '').lower() == 'isbn':
-                isbn = f'<isbn>{prepare_string_for_xml(x.value)}</isbn>'
+                isbn = f'<isbn>{escape(x.value)}</isbn>'
 
         metadata['year'], metadata['isbn'], metadata['publisher'] = year, isbn, publisher
         for key, value in metadata.items():
             if key not in ('author', 'cover', 'sequence', 'keywords', 'year', 'publisher', 'isbn'):
-                metadata[key] = prepare_string_for_xml(cast('str', value))
+                metadata[key] = escape(cast('str', value))
 
         try:
             comments = self.oeb_book.metadata['description'][0]
@@ -398,7 +398,7 @@ class FB2MLizer:
         else:
             from calibre.utils.html2text import html2text
 
-            metadata['comments'] = f'<annotation><p>{prepare_string_for_xml(html2text(comments.value).strip())}</p></annotation>'
+            metadata['comments'] = f'<annotation><p>{escape(html2text(comments.value).strip())}</p></annotation>'
 
         # Keep the indentation level of the description the same as the body.
         header = (
@@ -575,7 +575,7 @@ class FB2MLizer:
         Escape text, putting it in a paragraph of its own if no paragraph is
         open. Table cells cannot have paragraphs.
         """
-        escaped = prepare_string_for_xml(text)
+        escaped = escape(text)
         if self.in_p or self.in_table_cell:
             return [escaped]
         return ['<p>', escaped, '</p>']
@@ -945,7 +945,7 @@ class FB2MLizer:
         if tag in LIST_TAGS:
             self.open_lists.append(OpenList(elem_tree, stylizer))
         if marker:
-            self.pending_marker = f'{MARKER_START}{prepare_string_for_xml(marker)}{MARKER_END}'
+            self.pending_marker = f'{MARKER_START}{escape(marker)}{MARKER_END}'
         if tag == 'a' and (href := elem_tree.attrib.get('href', None)) and 'a' not in tag_stack + tags:
             if urlparse(href).netloc:
                 fb2_href = urlnormalize(href)
@@ -957,7 +957,7 @@ class FB2MLizer:
                 p_txt, p_tag = self.ensure_p()
                 fb2_out += p_txt
                 tags += p_tag
-                self.link_start_tag = f'<a l:href="{prepare_string_for_xml(fb2_href, True)}">'
+                self.link_start_tag = f'<a l:href="{escape(fb2_href, {'"': '&quot;'})}">'
                 fb2_out.append(self.link_start_tag)
                 tags.append('a')
         if tag == 'b' or style['font-weight'] in ('bold', 'bolder'):
@@ -1017,7 +1017,7 @@ class FB2MLizer:
                     p_tags += new_p_tags
                     fb2_out += self.take_marker()
                 if skipped and not item.tail.strip():
-                    fb2_out.append(prepare_string_for_xml(item.tail))
+                    fb2_out.append(escape(item.tail))
                 else:
                     fb2_out += self.text_in_p(item.tail)
 
@@ -1096,6 +1096,10 @@ def find_tests() -> unittest.TestSuite:
         ]
 
     class FB2OutputTest(unittest.TestCase):
+        def test_literal_entity_text(self) -> None:
+            root = convert({'a.html': '<body><p>&amp;lt;b&amp;gt; &amp;#60; &amp;copy; &lt;</p></body>'}, {})
+            self.assertEqual([p.text for p in root.xpath('//*[local-name()="body"]//*[local-name()="p"]')], ['&lt;b&gt; &#60; &copy; <'])
+
         def test_sectionize_toc_body_id(self) -> None:
             files = {
                 'a.html': '<body id="ch1"><h1>One</h1><p>a</p><p>b</p></body>',
