@@ -618,7 +618,8 @@ def find_tests() -> unittest.TestSuite:
             html = '<html><body><p>À la carte, 5¢</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('unsmarten_punctuation', True, 3))
             self.assertIn('{A`} la carte, 5{c|}', text)
-            for char in 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïðñòóôõöøùúûüýÿ¢£¤¥©®€™':
+            chars = '¢£¥©®¼½¾×ßÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïðñòóôõöøùúûüýÿČčĎďĚěĹĺĽľŇňŒœŔŕŘřŜŝŠšŤťŮůŽž•₣₤₨€™♠♣♥♦'
+            for char in chars:
                 self.assertEqual(unescape(Textile().macros_only(unsmarten(char))), char)
 
         def test_textile_image_alt(self) -> None:
