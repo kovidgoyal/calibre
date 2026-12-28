@@ -26,6 +26,11 @@ if TYPE_CHECKING:
 BLOCK_TAGS = frozenset(('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'blockquote', 'pre', 'hr', 'ul', 'ol', 'li', 'table'))
 
 
+def escape_entities(txt: str) -> str:
+    # Text in a link target or title that looks like an entity
+    return re.sub(r'&(?=#?\w+;)', '&amp;', txt)
+
+
 class MarkdownMLizer(OEB2HTML):
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to Markdown formatted TXT...')
@@ -149,7 +154,8 @@ class MarkdownMLizer(OEB2HTML):
     def prepare_string_for_markdown(self, txt: str) -> str:
         txt = re.sub(r'([\\`*_{}\[\]()#+!])', r'\\\1', txt)
         # Text that looks like an entity or a tag
-        txt = re.sub(r'&(?=\w+;)', '&amp;', txt)
+        # The # of a numeric entity has been escaped above
+        txt = re.sub(r'&(?=(?:\\#)?\w+;)', '&amp;', txt)
         txt = re.sub(r'<(?=[a-zA-Z/!?])', '&lt;', txt)
         return txt
 
@@ -530,9 +536,8 @@ class MarkdownMLizer(OEB2HTML):
             if self.opts.keep_links and ('://' in href or href.lower().startswith('mailto:')):
                 title = ''
                 if 'title' in attribs:
-                    title = ' "' + attribs['title'] + '"'
                     remove_space = self.remove_space_after_newline
-                    title = self.remove_newlines(title)
+                    title = ' "' + self.remove_newlines(attribs['title']) + '"'
                     self.remove_space_after_newline = remove_space
                 if not self.in_inline and not self.in_pre and not self.in_heading and self.has_blocks(elem):
                     # The link as a whole is a block
@@ -543,7 +548,7 @@ class MarkdownMLizer(OEB2HTML):
                 # Emphasis opened inside the link text must be closed inside it
                 saved_emphasis_floor, self.emphasis_floor = self.emphasis_floor, len(self.open_emphasis)
                 text.append('[')
-                tags.append('](' + attribs['href'] + title + ')')
+                tags.append('](' + escape_entities(attribs['href'] + title) + ')')
         elif tag == 'img':
             if self.opts.keep_image_references:
                 remove_space = self.remove_space_after_newline

@@ -350,6 +350,24 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'textile', 3))
             self.assertIn('Ask NASA or EX(Example) today.', text)
 
+        def test_markdown_literal_entity_text(self) -> None:
+            html = (
+                '<html><body><p>&amp;#60; <code>&amp;copy;</code></p><ul><li><pre>&amp;#169;</pre></li></ul>'
+                '<p><a href="http://a.com" title="&amp;copy;">l</a></p></body></html>'
+            )
+            md = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3))
+            self.assertIn('[l](http://a.com "&amp;copy;")', md)
+            # Read the Markdown back
+            with TemporaryDirectory() as tdir:
+                src, dest = Path(tdir) / 'input.md', Path(tdir) / 'output.txt'
+                src.write_text(f'title: T &copy;\n\n{md}', encoding='utf-8')
+                plumber = Plumber(str(src), str(dest), DevNull())
+                plumber.run()
+                text = dest.read_text(encoding='utf-8')
+            for expected in ('&#60; &copy;', '&#169;'):
+                self.assertIn(expected, text)
+            self.assertEqual(plumber.oeb.metadata.title[0].value, 'T ©')
+
         def test_markdown_image_alt(self) -> None:
             html = '<html><body><p>A <img src="x.png"> B <img src="x.png" alt="R ]"></p></body></html>'
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_image_references', True, 3))
