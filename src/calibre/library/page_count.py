@@ -200,8 +200,17 @@ def count_pages_oeb(pathtoebook: str, tdir: str, executor: Executor | None = Non
 
 
 def count_pages_txt(pathtoebook: str) -> int:
+    from calibre.ebooks.conversion.plugins.txt_input import decode_txt, detect_txt_encoding
+
     with open(pathtoebook, 'rb') as f:
-        text = f.read().decode('utf-8', 'replace')
+        raw = f.read()
+    enc = detect_txt_encoding(raw)
+    if not enc or enc == 'ascii':
+        enc = 'utf-8'
+    try:
+        text = decode_txt(raw, enc, autodetected=True)
+    except LookupError:
+        text = decode_txt(raw, 'utf-8')
     e = etree.Element('r')
     e.tail = clean_xml_chars(text)
     return ceil(get_num_of_significant_chars(e) / CHARS_PER_PAGE)
@@ -394,6 +403,25 @@ def test_line_counting(self: TestCase) -> None:
     self.assertEqual(count_char(r[1][0]), 3)
     r = parse('<p><img>')
     self.assertEqual(count_char(r[1][0]), 1000)
+
+
+def test_txt_page_count(self: TestCase) -> None:
+    with TemporaryDirectory() as tdir:
+        path = os.path.join(tdir, 'test.txt')
+
+        def t(text: str, *encodings: str) -> None:
+            with open(path, 'wb') as f:
+                f.write(text.encode('utf-8'))
+            expected = count_pages_txt(path)
+            self.assertEqual(expected, ceil(len(text) / CHARS_PER_PAGE))
+            for enc in encodings:
+                with open(path, 'wb') as f:
+                    f.write(text.encode(enc))
+                self.assertEqual(expected, count_pages_txt(path), enc)
+
+        t('話說天下大勢，分久必合，合久必分。' * 400, 'big5', 'utf-16')
+        t('话说天下大势，分久必合，合久必分。' * 400, 'gbk')
+        t('吾輩は猫である。名前はまだ無い。' * 400, 'shift_jis', 'euc_jp')
 
 
 def test_page_count(self: TestCase) -> None:
