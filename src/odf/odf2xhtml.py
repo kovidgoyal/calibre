@@ -475,7 +475,8 @@ class ODF2XHTML(handler.ContentHandler):
             (TEXTNS, 'bookmark-ref'): (self.s_text_bookmark_ref, self.e_text_a),
             (TEXTNS, 'reference-ref'): (self.s_text_bookmark_ref, self.e_text_a),  # Added by Kovid
             (TEXTNS, 'bookmark-ref-start'): (self.s_text_bookmark_ref, None),
-            (TEXTNS, 'deletion'): (self.s_ignorecont, None),  # its headings still count for the numbers in links
+            (TEXTNS, 'change'): (self.s_text_change, None),
+            (TEXTNS, 'deletion'): (self.s_text_deletion, self.e_text_deletion),
             (TEXTNS, 'h'): (self.s_text_h, self.e_text_h),
             (TEXTNS, 'illustration-index-source'): (self.s_text_x_source, self.e_text_x_source),
             (TEXTNS, 'line-break'): (self.s_text_line_break, None),
@@ -546,6 +547,8 @@ class ODF2XHTML(handler.ContentHandler):
         self.data = []
         self.image_title = ''
         self.anchor_data = []  # for the anchors of headings, see e_text_h()
+        self.deletion_stack = []
+        self.deleted_bookmarks = {}  # changed region id -> anchor ids of the bookmarks deleted in it
         self.tagstack = TagStack()
         self.htmlstack = []
         self.pstack = []
@@ -660,8 +663,8 @@ class ODF2XHTML(handler.ContentHandler):
         self.processcont = False
 
     def s_processcont(self, tag, attrs):
-        """Start processing the text nodes, except for deleted text"""
-        self.processcont = not self.tagstack.count_tags((TEXTNS, 'deletion'))
+        """Start processing the text nodes"""
+        self.processcont = True
 
     def classname(self, attrs):
         """Generate a class name from a style name"""
@@ -1281,6 +1284,8 @@ dl.notes dd:last-of-type { page-break-after: avoid }
         """Bookmark definition"""
         name = attrs[(TEXTNS, 'name')]
         html_id = self.get_anchor(name)
+        if self.deletion_stack:
+            self.deletion_stack[-1][2].append(html_id)
         self.writedata()
         self.opentag('span', {'id': html_id})
         self.closetag('span', False)
@@ -1293,6 +1298,32 @@ dl.notes dd:last-of-type { page-break-after: avoid }
         self.writedata()
         self.opentag('a', {'href': html_id})
         self.purgedata()
+
+    def s_text_deletion(self, tag, attrs):
+        """Text deleted with tracked changes. It is converted like other content, so
+        that headings and lists are numbered as before, but nothing is written
+        """
+        self.deletion_stack.append((self._wfunc, self.currentnote, []))
+        self._wfunc = self._writenothing
+
+    def e_text_deletion(self, tag, attrs):
+        self._wfunc, num_of_notes, bookmarks = self.deletion_stack.pop()
+        for key in range(num_of_notes + 1, self.currentnote + 1):
+            del self.notedict[key]
+        self.currentnote = num_of_notes
+        region_id = self.tagstack.stackparent().get((TEXTNS, 'id'))
+        self.deleted_bookmarks[region_id] = bookmarks
+        self.purgedata()
+
+    def s_text_change(self, tag, attrs):
+        """The position of deleted text. Links to bookmarks in that text go here"""
+        bookmarks = self.deleted_bookmarks.pop(attrs.get((TEXTNS, 'change-id')), None)
+        if bookmarks:
+            self.writedata()
+            for html_id in bookmarks:
+                self.opentag('span', {'id': html_id})
+                self.closetag('span', False)
+            self.data = []  # self.anchor_data is still needed for headings
 
     def s_text_h(self, tag, attrs):
         """Headings start"""
@@ -1543,7 +1574,7 @@ dl.notes dd:last-of-type { page-break-after: avoid }
             if specialtag is None:
                 specialtag = 'p'
         self.writedata()
-        if not self.data and self.processcont:  # Added by Kovid
+        if not self.data:  # Added by Kovid
             # Give substance to empty paragraphs, as rendered by OOo
             self.writeout('&#160;')
         self.closetag(specialtag)
@@ -1650,7 +1681,7 @@ dl.notes dd:last-of-type { page-break-after: avoid }
                 self.data = []
             if node.qname == (DRAWNS, 'image'):
                 titles = (x for x in node.parentNode.childNodes if getattr(x, 'qname', None) == (SVGNS, 'title'))
-                self.image_title = ''.join(str(x).strip() for x in titles) if self.processcont else ''
+                self.image_title = ''.join(str(x).strip() for x in titles)
             self.startElementNS(node.qname, node.tagName, node.attributes)
             for c in node.childNodes:
                 self._walknode(c)

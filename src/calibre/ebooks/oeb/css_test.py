@@ -315,34 +315,57 @@ class FontsTest(unittest.TestCase):
         from odf.draw import Frame, Image, TextBox
         from odf.odf2xhtml import ODF2XHTML
         from odf.opendocument import OpenDocumentText
-        from odf.svg import Title
-        from odf.text import A, ChangedRegion, Deletion, H, P, TrackedChanges
+        from odf.table import Table, TableCell, TableRow
+        from odf.text import A, Bookmark, Change, ChangedRegion, Deletion, H, List, ListItem, Note, NoteBody, NoteCitation, P, TrackedChanges
 
-        text_box = TextBox()
+        def note(text: str) -> Note:
+            ans, body = Note(noteclass='footnote'), NoteBody()
+            body.addElement(P(text=text))
+            ans.addElement(NoteCitation(text='*'))
+            ans.addElement(body)
+            return ans
+
+        deleted_list, item, table, row, cell = List(), ListItem(), Table(), TableRow(), TableCell()
+        item.addElement(P(text='deleted'))
+        deleted_list.addElement(item)
+        cell.addElement(P(text='deleted'))
+        row.addElement(cell)
+        table.addElement(row)
+        para, frame, text_box = P(text='deleted'), Frame(anchortype='as-char'), TextBox()
         text_box.addElement(P(text='deleted'))
-        elem = H(outlinelevel=1, text='deleted')
-        for content in (Image(href='i.png'), text_box):
-            frame = Frame(anchortype='as-char')
-            frame.addElement(content)
-            frame.addElement(Title(text='deleted'))
-            elem.addElement(frame)
+        frame.addElement(text_box)
+        para.addElement(frame)
+        frame = Frame(anchortype='as-char')
+        frame.addElement(Image(href='i.png'))
+        para.addElement(frame)
+        para.addElement(Bookmark(name='mark'))
+        para.addElement(note('deleted'))
         deletion = Deletion()
         misplaced = Creator()  # in a damaged document
         misplaced.addElement(P(text='deleted'), check_grammar=False)
-        deletion.addElement(misplaced, check_grammar=False)
-        for parent in (deletion, ChangedRegion(id='c1'), TrackedChanges()):
-            parent.addElement(elem)
-            elem = parent
-        link = P()
-        link.addElement(A(href='#2.kept|outline', text='y'))  # made before the deletion
+        for elem in (misplaced, H(outlinelevel=1, text='deleted'), deleted_list, table, para):
+            deletion.addElement(elem, check_grammar=False)
+        region, changes = ChangedRegion(id='c1'), TrackedChanges()
+        region.addElement(deletion)
+        changes.addElement(region)
+
+        body = P(text='a')
+        body.addElement(Change(changeid='c1'))
+        body.addText('b')
+        body.addElement(note('kept'))
+        for href in ('#mark', '#2.kept|outline'):  # the number counts the deleted heading
+            body.addElement(A(href=href, text='y'))
         doc = OpenDocumentText()
-        for child in (elem, link, H(outlinelevel=1, text='kept')):
+        for child in (changes, body, H(outlinelevel=1, text='kept')):
             doc.text.addElement(child)
-        html = ODF2XHTML(generate_css=False).odf2xhtml(doc)
+        html = ODF2XHTML(generate_css=False).odf2xhtml(doc).replace('\n', '')
         self.assertNotIn('deleted', html)
-        self.assertIn('<p></p>', html)  # not an empty line
-        href = html.partition('">y</a>')[0].rpartition('<a href="#')[-1]
-        self.assertIn(f'kept<a id="{href}"></a>', html)
+        self.assertIn(
+            '<body><p>a<span id="anchor3"></span>b<sup><a href="#footnote-1" class="citation" id="citation-1">1</a></sup>'
+            '<a href="#anchor3">y</a><a href="#anchor4">y</a>&#160;</p><h1>kept<a id="anchor4"></a><a id="anchor5"></a></h1>',
+            html,
+        )
+        self.assertEqual(html.count('<dd>'), 1)
 
 
 class HelpersTest(unittest.TestCase):
