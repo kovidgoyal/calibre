@@ -545,6 +545,17 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3))
             self.assertIn('Before\n\n``[x`y](https://example.org/)``', text)
 
+        def test_markdown_code_line_breaks(self) -> None:
+            def md(html: str) -> str:
+                return convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
+
+            self.assertIn('`a  \nb`', md('<p><code>a<br/>b</code></p>'))
+            for second_line in ('# b', '&gt; b', '---', '<br/>b'):
+                self.assertNotIn('\n', md(f'<p><code>a<br/>{second_line}</code></p>').strip())
+            # Code containing blocks cannot be a code span
+            self.assertIn('    one\n    two', md('<p>x</p><code><pre>one\ntwo</pre></code>'))
+            self.assertNotIn('`', md('<code><div>one</div><div>two</div></code>'))
+
         def test_markdown_pre_blocks(self) -> None:
             def md(html: str) -> str:
                 recs = (('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3), ('keep_image_references', True, 3))

@@ -132,9 +132,13 @@ class MarkdownMLizer(OEB2HTML):
             return
         # Open emphasis outside the code, but only if it has visible content.
         self.sync_emphasis(text)
-        # A line break after three opening backticks can start a fenced block.
-        code = re.sub(r'[ \n\r\x85\u2028\u2029]+', ' ', code)
+        code = re.sub(r'\r\n|[\r\x85\u2028\u2029]', '\n', code)
         delimiter = '`' * (1 + max(map(len, re.findall(r'`+', code)), default=0))
+        # Keep line breaks, unless a new line would end the span by being blank
+        # or looking like the start of a block, or the delimiter would be read as
+        # the start of a fenced block.
+        if '\n' in code and (len(delimiter) > 2 or re.search(r'\n[ \t]*(?:$|[-+*_=#>~<\n]|\d+[.)])', code)):
+            code = re.sub(r'[ \n]+', ' ', code)
         if code.startswith('`') or code.endswith('`') or (code.startswith(' ') and code.endswith(' ') and code.strip(' ')):
             code = f' {code} '
         # Adjacent delimiters would be read as a single run.
@@ -504,7 +508,7 @@ class MarkdownMLizer(OEB2HTML):
             block_start = len(text)
             tags.append('>')
         elif tag == 'code':
-            if not self.in_pre and not self.in_code and str(elem.xpath('string()')):
+            if not self.in_pre and not self.in_code and str(elem.xpath('string()')) and not self.has_blocks(elem):
                 self.start_text(text)
                 block_start = len(text)
                 tags.append('code')
