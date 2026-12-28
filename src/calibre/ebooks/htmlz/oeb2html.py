@@ -31,6 +31,12 @@ if TYPE_CHECKING:
 SELF_CLOSING_TAGS = {'area', 'base', 'basefont', 'br', 'hr', 'input', 'img', 'link', 'meta'}
 
 
+def srcset_candidate_size(descriptors: str) -> float:
+    # The width or pixel density of a candidate, which is 1x when unspecified
+    m = re.match(r'(\d*\.?\d+)[wx](?:\s|$)', descriptors)
+    return 1.0 if m is None else float(m.group(1))
+
+
 class OEB2HTML:
     """
     Base class. All subclasses should implement dump_text to actually transform
@@ -140,16 +146,17 @@ class OEB2HTML:
         return self.map_absolute_link(page.abshref(urlnormalize(url))) or url
 
     def set_missing_image_sources(self, root: _Element, page: Manifest.Item) -> None:
-        # Text output can use one image per tag. Pick a packaged candidate before
+        # Text output can use one image per tag. Pick the largest packaged candidate before
         # rewriting links, when a missing URL cannot be mistaken for a generated name.
         for img in root.iter(XHTML('img')):
             if img.get('src', '').strip():
                 continue
             img.attrib.pop('src', None)  # An empty src would become a link to the page.
-            for url, _offset, _descriptors in iter_srcset(img.get('srcset', '')):
-                if page.abshref(urlnormalize(url)) in self.images:
-                    img.set('src', url)
-                    break
+            candidates = [
+                (url, descriptors) for url, _offset, descriptors in iter_srcset(img.get('srcset', '')) if page.abshref(urlnormalize(url)) in self.images
+            ]
+            if candidates:
+                img.set('src', max(candidates, key=lambda c: srcset_candidate_size(c[1]))[0])
 
     def map_absolute_link(self, abs_url: str) -> str:
         """Map a URL relative to the root of the book to its location in the output, returning an empty string if it is not a known resource"""
@@ -483,6 +490,13 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(img.get('src'), 'map.png')
             self.assertEqual(other.get('src'), 'cover.png')
             self.assertIsNone(empty.get('src'))
+
+            c.images = {'small.png': '000000.png', 'big.png': '000001.png'}
+            for srcset in ('small.png 100w, big.png 800w', 'big.png 2x, small.png', 'small.png .5x, big.png'):
+                root = etree.Element(XHTML('body'))
+                img = etree.SubElement(root, XHTML('img'), srcset=srcset)
+                c.set_missing_image_sources(root, page)
+                self.assertEqual(img.get('src'), 'big.png', srcset)
 
         def test_inline_style_urls(self) -> None:
             c = OEB2HTMLInlineCSSizer()
