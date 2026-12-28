@@ -101,7 +101,7 @@ class CSV_XML(CatalogPlugin):
         from calibre.utils.html2text import html2text
         from calibre.utils.logging import default_log as log
 
-        self.fmt = path_to_output.rpartition('.')[2]
+        self.fmt = path_to_output.rpartition('.')[2].lower()
         self.notification = notification
         current_library = current_library_name()
         if getattr(opts, 'library_path', None):
