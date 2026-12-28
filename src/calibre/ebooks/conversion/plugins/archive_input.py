@@ -39,6 +39,29 @@ def find_tests() -> unittest.TestSuite:
     import unittest
 
     class ArchiveInputTest(unittest.TestCase):
+        def test_comic_archive_detection(self) -> None:
+            from calibre.ebooks.metadata.archive import is_comic
+
+            for page in ('1.JPG', 'chapter/2.WebP', '3.png', '4.avif', '5.gif', '6.jxl', '7.jpeg'):
+                with self.subTest(page=page):
+                    self.assertTrue(is_comic([page]))
+                    self.assertTrue(is_comic([page, 'chapter/ComicInfo.xml', 'Thumbs.db', '__MACOSX/._1.jpg', '.DS_Store']))
+            self.assertTrue(is_comic(['1.webp', '__MACOSX 2/._ComicInfo.xml']))
+            for files in (
+                [],
+                ['README'],
+                ['ComicInfo.xml'],
+                ['Thumbs.db'],
+                ['__MACOSX/._1.jpg'],
+                ['__MACOSX 2/._1.webp'],
+                ['1.png', 'chapter.txt'],
+                ['1.jpg', 'book.epub'],
+                ['1.webp', '__MACOSX 2/book.pdf'],
+                ['1.jpg', 'other.xml'],
+            ):
+                with self.subTest(files=files):
+                    self.assertFalse(is_comic(files))
+
         def test_archive_file_data(self) -> None:
             with tempfile.TemporaryDirectory() as tdir:
                 root = os.path.abspath(tdir)
