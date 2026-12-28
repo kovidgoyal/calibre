@@ -1672,32 +1672,39 @@ dl.notes dd:last-of-type { page-break-after: avoid }
 
     def _walknode(self, node):
         if node.nodeType == Node.ELEMENT_NODE:
-            text_before = []
-            is_text_box = False  # a drawing with paragraphs that is part of the text
-            is_drawing = node.qname[0] == DRAWNS and node.qname[1] != 'a'  # draw:a is a link around a drawing
-            if is_drawing and self.processelem and (node.getElementsByType(P) or node.getElementsByType(H)):
-                # The paragraphs in the drawing discard all text collected before them
-                if node.attributes.get((TEXTNS, 'anchor-type')) == 'as-char':
-                    is_text_box = True
-                    self.writedata()
-                else:
-                    # The drawing floats, so do not split the text around it
-                    text_before = self.data
-                self.data = []
             if node.qname == (DRAWNS, 'image'):
-                titles = (x for x in node.parentNode.childNodes if getattr(x, 'qname', None) == (SVGNS, 'title'))
-                self.image_title = ''.join(str(x).strip() for x in titles)
-            self.startElementNS(node.qname, node.tagName, node.attributes)
-            for c in node.childNodes:
-                self._walknode(c)
-            self.endElementNS(node.qname, node.tagName)
-            if is_text_box:
-                self.after_text_box = True
-            if text_before:
-                text_before += self.data
-                self.data = text_before
+                self.image_title = self._picture_title(node.parentNode)
+            # draw:a is a link around a drawing
+            is_drawing = node.qname[0] == DRAWNS and node.qname[1] != 'a'
+            if is_drawing and self.processelem and (node.getElementsByType(P) or node.getElementsByType(H)):
+                self._walk_drawing_with_paragraphs(node)
+            else:
+                self._walk_element(node)
         if node.nodeType in (Node.TEXT_NODE, Node.CDATA_SECTION_NODE):
             self.characters(str(node))
+
+    def _walk_element(self, node):
+        self.startElementNS(node.qname, node.tagName, node.attributes)
+        for c in node.childNodes:
+            self._walknode(c)
+        self.endElementNS(node.qname, node.tagName)
+
+    def _walk_drawing_with_paragraphs(self, node):
+        """The paragraphs in a drawing discard all text collected before them, so keep that text"""
+        if node.attributes.get((TEXTNS, 'anchor-type')) == 'as-char':
+            self.writedata()
+            self.data = []
+            self._walk_element(node)
+            self.after_text_box = True
+        else:
+            # The drawing floats, so do not split the text around it
+            text_before, self.data = self.data, []
+            self._walk_element(node)
+            self.data = text_before + self.data
+
+    def _picture_title(self, frame):
+        titles = (x for x in frame.childNodes if getattr(x, 'qname', None) == (SVGNS, 'title'))
+        return ''.join(str(x).strip() for x in titles)
 
     def odf2xhtml(self, odffile):
         """Load a file and return the XHTML"""
