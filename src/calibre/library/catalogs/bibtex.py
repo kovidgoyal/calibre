@@ -266,6 +266,9 @@ class BIBTEX(CatalogPlugin):
 
         def make_bibtex_citation(entry: dict[str | int, Any], template_citation: str, bibtexclass: BibTeX) -> str:
 
+            # The values of the fields used in the template
+            values: list[str] = []
+
             # define a function to replace the template entry by its value
             def tpl_replace(objtplname: re.Match[str]) -> str:
 
@@ -283,14 +286,16 @@ class BIBTEX(CatalogPlugin):
                         tpl_field = str(entry[tpl_field])
                     else:
                         tpl_field = entry[tpl_field] or ''
-                    return ascii_text(tpl_field)
+                    values.append(ascii_text(tpl_field))
+                    return values[-1]
                 else:
                     return ''
 
             if len(template_citation) > 0:
                 tpl_citation = bibtexclass.utf8ToBibtex(bibtexclass.ValidateCitationKey(re.sub(r'\{[^{}]*\}', tpl_replace, template_citation)))
 
-                if len(tpl_citation) > 0:
+                # Literal text alone would give the same key to every book with empty fields
+                if tpl_citation and (not values or any(values)):
                     return tpl_citation
 
             if len(entry['isbn']) > 0:
