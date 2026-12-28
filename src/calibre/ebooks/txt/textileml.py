@@ -42,6 +42,7 @@ class TextileMLizer(OEB2HTML):
         self.log.info('Converting XHTML to Textile formatted TXT...')
         self.opts = opts
         self.in_pre = False
+        self.in_code = False
         self.in_table = False
         self.links = {}
         self.list = []
@@ -252,7 +253,11 @@ class TextileMLizer(OEB2HTML):
         return txt
 
     def prepare_string_for_textile(self, txt: str) -> str:
-        if re.search(r'(\s([*&_+\-~@%|]|\?{2})\S)|(\S([*&_+\-~@%|]|\?{2})\s)', txt):
+        wrap = re.search(r'(\s([*&_+\-~@%|]|\?{2})\S)|(\S([*&_+\-~@%|]|\?{2})\s)', txt) is not None
+        # Text that looks like a tag. Textile itself escapes code spans, unless they are wrapped in ==
+        if wrap or not self.in_code:
+            txt = re.sub(r'<(?=[a-zA-Z/!?])', '&lt;', txt)
+        if wrap:
             txt = f' =={txt}== '
         return protect(txt)
 
@@ -361,6 +366,7 @@ class TextileMLizer(OEB2HTML):
             else:
                 text.append('@')
                 tags.append('@')
+                self.in_code = True
         elif tag == 'cite':
             text.append('??')
             tags.append('??')
@@ -538,6 +544,8 @@ class TextileMLizer(OEB2HTML):
                     self.style_strike = False
                 elif t == '&':
                     self.style_smallcap = False
+                elif t == '@':
+                    self.in_code = False
                 if t in ('*]', '_]', '+]', '-]', '*', '_'):
                     txt = self.style_embed.pop()
                 text.append(f'{t}')

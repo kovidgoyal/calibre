@@ -625,6 +625,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('<td> x < &#162; > y </td>', Textile().textile('| x < {c|} > y |'))
             self.assertIn('<td> x < &#162; > y </td>', Textile().textile('| x < {|c} > y |'))
 
+        def test_textile_angle_brackets(self) -> None:
+            html = (
+                '<html><body><p>&lt;a&gt; 1 &lt; 2</p><p><code>&lt;b&gt;</code> <code>c *&lt;d&gt;</code> &lt;/e&gt;</p>'
+                '<pre>&lt;f&gt;</pre><p><a href="http://x.com" title="&lt;g&gt;">&lt;h&gt;</a></p></body></html>'
+            )
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+            for expected in ('&lt;a> 1 < 2', '@<b>@ @ ==c *&lt;d>== @ &lt;/e>', 'pre. <f>', '"&lt;h>(<g>)":http://x.com'):
+                self.assertIn(expected, text)
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))
