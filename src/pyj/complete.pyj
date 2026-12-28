@@ -12,7 +12,7 @@ from utils import uniq
 
 
 class EditWithComplete:
-    def __init__(self, name, placeholder=None, tooltip=None, parent=None, input_type='text', onenterkey=None):
+    def __init__(self, name, placeholder=None, tooltip=None, parent=None, input_type='text', onenterkey=None, onremove=None):
         inpt = E.input(
             type=input_type, name=name, title=tooltip or '', placeholder=placeholder or '', autocomplete='off',
             role='combobox', aria_autocomplete='list', aria_expanded='false',
@@ -20,7 +20,7 @@ class EditWithComplete:
         )
         self.input_id = ensure_id(inpt)
         self.onenterkey = onenterkey
-        self.completion_popup = CompletionPopup(parent=parent, onselect=self.apply_completion, input_id=self.input_id)
+        self.completion_popup = CompletionPopup(parent=parent, onselect=self.apply_completion, input_id=self.input_id, onremove=onremove)
         inpt.setAttribute('aria-controls', self.completion_popup.listbox_id)
         inpt.addEventListener('keydown', self.onkeydown)
         inpt.addEventListener('input', self.oninput)
@@ -86,14 +86,22 @@ class EditWithComplete:
         self.completion_popup.set_all_items(items)
 
 
+def remove_from_history(history_name, text):
+    items = local_storage().get(history_name) or []
+    remaining = [x for x in items if x is not text]
+    if remaining.length is not items.length:
+        local_storage().set(history_name, remaining)
+
+
 def create_search_bar(action, name, tooltip=None, placeholder=None, button=None, history_size=100, associated_widgets=None):
     parent = E.div(
         style='display:flex; gap: 0.65rem; align-items: center; justify-content: space-between',
         data_component='search_box')
-    ewc = EditWithComplete(
-        name, parent=parent, tooltip=tooltip or placeholder, placeholder=placeholder, input_type='search')
-    parent.lastChild.style.width = '100%'
     history_name = 'search-bar-history-' + name
+    ewc = EditWithComplete(
+        name, parent=parent, tooltip=tooltip or placeholder, placeholder=placeholder, input_type='search',
+        onremove=remove_from_history.bind(None, history_name))
+    parent.lastChild.style.width = '100%'
 
     def update_completion_items():
         items = local_storage().get(history_name)
@@ -178,8 +186,10 @@ def create_simple_input_with_history(name, tooltip=None, placeholder=None, histo
     # save a new completion item, use dispatchEvent to send a 'save_history'
     # event to it.
     parent = E.span(data_calibre_history_input='1')
-    ewc = EditWithComplete(name, parent=parent, tooltip=tooltip, placeholder=placeholder, input_type=input_type)
     history_name = f'simple_input_history_{name}'
+    ewc = EditWithComplete(
+        name, parent=parent, tooltip=tooltip, placeholder=placeholder, input_type=input_type,
+        onremove=remove_from_history.bind(None, history_name))
 
     def update_completion_items():
         items = local_storage().get(history_name)
