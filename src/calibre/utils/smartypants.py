@@ -371,6 +371,8 @@ if TYPE_CHECKING:
 # style added by Kovid
 tags_to_skip_regex = re.compile(r'<(/)?(style|pre|code|kbd|script|math)[^>]*>', re.IGNORECASE)
 self_closing_regex = re.compile(r'/\s*>$')
+# Tags that start a new line of text. Table cells are left out as a lone quote in them is usually a ditto mark
+new_line_regex = re.compile(r'<(?:address|article|aside|blockquote|body|br|(?:fig)?caption|d[dt]|div|footer|h[1-6r]|header|li|p|section)\b', re.IGNORECASE)
 # The content of these elements is not markup, so < in it does not start a tag
 raw_text_tag_regex = re.compile(r'<(script|style)(?=[\s/>])', re.IGNORECASE)
 
@@ -463,6 +465,8 @@ def smartyPants(text: str, attr: str = '1') -> str:
         if cur_token[0] == 'tag':
             # Don't mess with quotes inside some tags.  This does not handle self <closing/> tags!
             result.append(cur_token[1])
+            if new_line_regex.match(cur_token[1]) is not None:
+                prev_token_last_char = ''
             skip_match = tags_to_skip_regex.match(cur_token[1])
             if skip_match is not None:
                 is_self_closing = self_closing_regex.search(cur_token[1]) is not None
@@ -507,7 +511,7 @@ def smartyPants(text: str, attr: str = '1') -> str:
 
                     else:
                         # Normal case:
-                        t = educateQuotes(t)
+                        t = educateQuotes(t, prev_token_last_char)
 
                 t = stupefy_func(t)
 
@@ -517,9 +521,9 @@ def smartyPants(text: str, attr: str = '1') -> str:
     return ''.join(result)
 
 
-def educateQuotes(text: str) -> str:
+def educateQuotes(text: str, prev_char: str = '') -> str:
     '''
-    Parameter:  String.
+    Parameter:  String and the character before it, if any.
 
     Returns:    The string, with "educated" curly quote HTML entities.
 
@@ -527,12 +531,13 @@ def educateQuotes(text: str) -> str:
     Example output: &#8220;Isn&#8217;t this fun?&#8221;
     '''
 
-    punct_class = r'''[!"#\$\%'()*+,-.\/:;<=>?\@\[\\\]\^_`{|}~]'''
-
-    # Special case if the very first character is a quote
-    # followed by punctuation at a non-word-break. Close the quotes by brute force:
-    text = re.sub(rf'''^'(?={punct_class}\\B)''', r'''&#8217;''', text)
-    text = re.sub(rf'''^"(?={punct_class}\\B)''', r'''&#8221;''', text)
+    # Special case if the very first character is a quote that directly follows
+    # the text before a tag, for example: "<i>Emma</i>", or <i>Emma</i>'s. It is
+    # left alone if a word follows it, even after an ellipsis: <b>Emma:</b>"...no"
+    if re.match(r'''[^\s"'(\[{]''', prev_char) is not None:
+        closes = r'[\s–—-]|&(?:nbsp|[mn]dash);|(?!&#8230;\w)\W\B'
+        text = re.sub(rf"^'(?={closes}|(?i:[dmst]|ll|re|ve)\b)", '&#8217;', text)
+        text = re.sub(rf'^"(?={closes})', '&#8221;', text)
 
     # Special case for double sets of quotes, e.g.:
     #   <p>He said, "'Quoted' words in a larger quote."</p>
@@ -872,6 +877,7 @@ def _tokenize(html: str) -> list[list[str]]:
 
 
 def run_tests(return_tests: bool = False) -> unittest.TestSuite | None:
+    import html
     import unittest
 
     sp = smartyPants
@@ -935,6 +941,20 @@ def run_tests(return_tests: bool = False) -> unittest.TestSuite | None:
         def test_educated_quotes(self) -> None:
             self.assertEqual(sp('''"Isn't this fun?"'''), '''&#8220;Isn&#8217;t this fun?&#8221;''')
             self.assertEqual(sp("'abc'"), '&#8216;abc&#8217;')
+
+        def test_quotes_next_to_tags(self) -> None:
+            def ae(src: str, expected: str) -> None:
+                self.assertEqual(html.unescape(sp(src)), expected)
+
+            for after, expected in {'.': '.', ', b': ', b', '?': '?', ')': ')', ' b': ' b', '-b': '-b', '--b': '—b', '... b': '… b'}.items():
+                ae(f'"<i>a</i>"{after}', f'“<i>a</i>”{expected}')
+                ae(f"'<i>a</i>'{after}", f'‘<i>a</i>’{expected}')
+            ae("<i>a</i>'s, <i>I</i>'ve, <i>I</i>'M", '<i>a</i>’s, <i>I</i>’ve, <i>I</i>’M')
+            ae('<b>a:</b>"b", <b>a:</b>"...b", (<i>"?"</i>)', '<b>a:</b>“b”, <b>a:</b>“…b”, (<i>“?”</i>)')
+            for tag in ('<p>', '<p class="a">', '<br/>', '<H1>'):
+                ae(f'a{tag}"<i>b</i> c"', f'a{tag}“<i>b</i> c”')
+                ae(f'a{tag}"?" b', f'a{tag}“?” b')
+            ae('<td>a</td><td>"</td>', '<td>a</td><td>”</td>')
 
     tests = unittest.defaultTestLoader.loadTestsFromTestCase(TestSmartypantsAllAttributes)
     if return_tests:
