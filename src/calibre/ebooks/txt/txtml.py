@@ -748,6 +748,21 @@ def find_tests() -> unittest.TestSuite:
                     self.assertEqual(re.findall(r'href="([^"]+)"', html), re.findall(r'href="([^"]+)"', body))
                     self.assertEqual(''.join(unescape(re.sub(r'<[^>]+>', '', html)).split()), ''.join(re.sub(r'<[^>]+>', '', body).split()))
 
+        def test_textile_links_and_quoted_text(self) -> None:
+            def textile(body: str) -> str:
+                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+
+            a, b = '<a href="http://x.com/a">a</a>', '<a href="http://x.com/b">b</a>'
+            self.assertIn('p. "a":http://x.com/a "c": d "b":http://x.com/b', textile(f'<p>{a} "c": d {b}</p>'))
+            text = textile(f'<p>{a}</p><p>"c": d</p><p>{b}</p>')
+            self.assertIn('p. "a":http://x.com/a\n', text)
+            self.assertIn('p. "b":http://x.com/b', text)
+            # Nested links, possible in XHTML, keep the quotes of both
+            self.assertIn('"c "a":http://x.com/a d":http://x.com/o', textile(f'<div><a href="http://x.com/o">c {a} d</a></div>'))
+            # Link syntax is literal in code, so no brackets are added
+            self.assertIn('@"a":http://x.com/a@', textile(f'<p><code>{a}</code></p>'))
+            self.assertIn('"a":http://x.com/as', textile(f'<pre>{a}s</pre>'))
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))
