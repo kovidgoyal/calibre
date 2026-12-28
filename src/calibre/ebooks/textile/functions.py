@@ -711,12 +711,17 @@ class Textile:
         """
         what is this for?
         """
-        pattern = re.compile(r'(?:(?<=^)|(?<=\s))\[(.+)\]((?:http(?:s?)://|/)\S+)(?=\s|$)', re.UNICODE)
+        # ignore links and markup in brackets, such as [*bold*]/text, but not
+        # aliases that merely start with a markup character, such as [_x]
+        pattern = re.compile(
+            r'(?:(?<=^)|(?<=\s))\[(?!"|(?P<mark>[*_+\-@%^~?])[^\[\]]*(?P=mark)\])(?P<flag>[^\[\]]+)\](?P<url>(?:http(?:s?)://|/)\S+)(?=\s|$)',
+            re.UNICODE,
+        )
         text = pattern.sub(self.refs, text)
         return text
 
     def refs(self, match: re.Match[str]) -> str:
-        flag, url = match.groups()
+        flag, url = match.group('flag', 'url')
         self.urlrefs[flag] = url
         return ''
 
@@ -803,6 +808,9 @@ class Textile:
         >>> t = Textile()
         >>> t.links('fooobar "Google":http://google.com/foobar/ and hello world "flickr":http://flickr.com/photos/jsamsa/ ') # doctest: +ELLIPSIS
         'fooobar ... and hello world ...'
+
+        >>> Textile().textile('["link":http://google.com]s')
+        '\\t<p><a href="http://google.com">link</a>s</p>'
         '''
 
         text = self.macros_only(text)
@@ -821,6 +829,19 @@ class Textile:
             (?=<|\s|$)
         '''
 
+        # links in brackets can be directly followed by other text
+        bracketed_pattern = rf'''
+            \["
+            (?P<atts>   {self.c}   )
+            (?P<text>   [^"]+?   )
+            \s?
+            (?:   \(([^)]+?)\)(?=")   )?     # $title
+            ":
+            (?P<url>    [^\s\[\]]+   )
+            \]
+        '''
+
+        text = re.compile(bracketed_pattern, re.VERBOSE).sub(self.fBracketedLink, text)
         text = re.compile(pattern, re.VERBOSE).sub(self.fLink, text)
 
         return text
@@ -837,6 +858,12 @@ class Textile:
             post = url[-1] + post
             url = url[:-1]
 
+        return pre + self.format_link(atts, text, title, url) + post
+
+    def fBracketedLink(self, match: re.Match[str]) -> str:
+        return self.format_link(*match.groups())
+
+    def format_link(self, atts: str, text: str, title: str | None, url: str) -> str:
         url = self.checkRefs(url)
 
         atts = self.pba(atts)
@@ -851,8 +878,7 @@ class Textile:
 
         url = self.relURL(url)
         out = f'<a href="{self.encode_html(url)}"{atts}{self.rel}>{text}</a>'
-        out = self.shelve(out)
-        return ''.join([pre, out, post])  # ruff: ignore[unnecessary-str-join]
+        return self.shelve(out)
 
     def span(self, text: str) -> str:
         '''

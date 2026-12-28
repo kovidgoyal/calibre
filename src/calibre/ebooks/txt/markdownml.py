@@ -31,6 +31,26 @@ def escape_entities(txt: str) -> str:
     return re.sub(r'&(?=#?\w+;)', '&amp;', txt)
 
 
+def has_balanced_parentheses(text: str) -> bool:
+    depth = 0
+    for char in text:
+        depth += {'(': 1, ')': -1}.get(char, 0)
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def link_destination(url: str) -> str:
+    # A backslash that is not followed by a letter or digit would act as an escape
+    url = re.sub(r'\\(?![A-Za-z0-9])', r'\\\\', escape_entities(url))
+    # A space or quote can start the title and an unmatched parenthesis can break
+    # the destination
+    quoted = '"' in url or ("'" in url and '(' in url)
+    if ' ' in url or quoted or not has_balanced_parentheses(url):
+        return '<' + url.replace('<', '%3C').replace('>', '%3E') + '>'
+    return url
+
+
 class MarkdownMLizer(OEB2HTML):
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to Markdown formatted TXT...')
@@ -539,7 +559,8 @@ class MarkdownMLizer(OEB2HTML):
                 title = ''
                 if 'title' in attribs:
                     remove_space = self.remove_space_after_newline
-                    title = ' "' + self.remove_newlines(attribs['title']) + '"'
+                    # Quotes would end the title early in some Markdown parsers
+                    title = ' "' + escape_entities(self.remove_newlines(attribs['title'])).replace('"', '&quot;') + '"'
                     self.remove_space_after_newline = remove_space
                 if not self.in_inline and not self.in_pre and not self.in_heading and self.has_blocks(elem):
                     # The link as a whole is a block
@@ -550,11 +571,11 @@ class MarkdownMLizer(OEB2HTML):
                 # Emphasis opened inside the link text must be closed inside it
                 saved_emphasis_floor, self.emphasis_floor = self.emphasis_floor, len(self.open_emphasis)
                 text.append('[')
-                tags.append('](' + escape_entities(attribs['href'] + title) + ')')
+                tags.append('](' + link_destination(href) + title + ')')
         elif tag == 'img':
             if self.opts.keep_image_references and (src := attribs.get('src')):
                 alt = self.prepare_string_for_markdown(self.remove_newlines(attribs.get('alt', '')))
-                self.emit(text, f'![{alt}]({src})')
+                self.emit(text, f'![{alt}]({link_destination(src)})')
             elif self.opts.keep_image_references or self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
                     self.emit(text, self.prepare_string_for_markdown(self.remove_newlines(alt)))
