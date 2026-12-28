@@ -38,6 +38,8 @@ def find_tests() -> unittest.TestSuite:
     import tempfile
     import unittest
 
+    from calibre.utils.zipfile import ZipFile
+
     class ArchiveInputTest(unittest.TestCase):
         def test_comic_archive_detection(self) -> None:
             from calibre.ebooks.metadata.archive import is_comic
@@ -61,6 +63,19 @@ def find_tests() -> unittest.TestSuite:
             ):
                 with self.subTest(files=files):
                     self.assertFalse(is_comic(files))
+
+        def test_macos_junk_is_not_a_page(self) -> None:
+            from calibre.library.page_count import count_pages_cbz
+            from calibre.libunzip import extract_cover_image
+
+            for junk in ('__MACOSX/._1.jpg', '__MACOSX 2/._1.jpg', 'c/__MACOSX/._1.webp'):
+                with self.subTest(junk=junk), tempfile.TemporaryDirectory() as tdir:
+                    path = os.path.join(tdir, 'comic.cbz')
+                    with ZipFile(path, 'w') as zf:
+                        zf.writestr(junk, b'junk')
+                        zf.writestr('c/1.webp', b'page')
+                    self.assertEqual(extract_cover_image(path), ('c/1.webp', b'page'))
+                    self.assertEqual(count_pages_cbz(path), 1)
 
         def test_archive_file_data(self) -> None:
             with tempfile.TemporaryDirectory() as tdir:

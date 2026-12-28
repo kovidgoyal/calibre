@@ -82,7 +82,8 @@ comic_exts = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'jxl'}
 
 
 def name_ok(name: str) -> bool:
-    return bool(name and not name.startswith('__MACOSX/') and name.rpartition('.')[-1].lower() in comic_exts)
+    # Like find_pages(), also skip renamed and nested __MACOSX folders
+    return bool(name and '__MACOSX' not in name and name.rpartition('.')[-1].lower() in comic_exts)
 
 
 def extract_cover_image(filename: str | ZipStream) -> tuple[str, bytes] | None:

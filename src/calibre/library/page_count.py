@@ -66,9 +66,9 @@ def count_pages_pdf(pathtoebook: str) -> int:
 
 def fname_ok_cb(fname: str) -> bool:
     from calibre.ebooks.metadata.archive import fname_ok
-    from calibre.libunzip import comic_exts
+    from calibre.libunzip import name_ok
 
-    return fname_ok(fname) and fname.rpartition('.')[-1].lower() in comic_exts
+    return fname_ok(fname) and name_ok(fname)
 
 
 def count_pages_cbz(pathtoebook: str) -> int:
