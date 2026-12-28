@@ -233,6 +233,9 @@ class BIBTEX(CatalogPlugin):
                         bibtex_entry.append('file = "{}"'.format(', '.join(files)))
 
                 elif field == 'series_index':
+                    # Every book has a series index, even those not in a series
+                    if not entry['series']:
+                        continue
                     bibtex_entry.append(f'volume = "{fmt_sidx(item)}"')
 
                 elif field == 'timestamp':

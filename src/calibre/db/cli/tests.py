@@ -666,7 +666,6 @@ class CatalogTest(BaseTest):
         for field in ('tags', 'series', 'rating', '#authors', '#rating', '#yesno', '#date'):
             cache.set_field(field, {2: None})
         cache.set_field('pubdate', {2: UNDEFINED_DATE})
-        cache.set_field('series_index', {2: 3})
 
         class DBCtx(StubDBCtx):
             @property
@@ -698,8 +697,10 @@ class CatalogTest(BaseTest):
         ):
             self.assertIn(line, first)
         # Empty fields are left out of both the citation and the entry
-        self.assertEqual(second, ['2', 'volume = "3"'])
-        self.assertEqual(len(catalog('--fields', 'all')), 2)
+        self.assertEqual(second, ['2'])
+        first, second = catalog('--fields', 'all')
+        self.assertIn('volume = "2.5"', first)
+        self.assertFalse([x for x in second if x.startswith(('volume', 'year', 'month', 'series', 'rating', 'tags'))])
         first, second = catalog('--fields', 'title', '--citation-template', '{pubdate}')
         self.assertEqual((first[0], second[0]), ('2011-09-15', '2'))
         first, second = catalog('--fields', 'title', '--citation-template', '{series}-{tags}')
