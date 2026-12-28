@@ -15,9 +15,8 @@ from lxml import etree
 
 from calibre import prepare_string_for_xml
 from calibre.constants import __appname__, __version__
-from calibre.ebooks.docx.footnotes import format_note_number
 from calibre.ebooks.oeb.base import urlnormalize
-from calibre.ebooks.rtf.rtfml import BULLETS, LIST_FORMATS, LIST_TAGS, MAX_BULLET_LENGTH, MAX_LIST_NUMBER, OpenList, css_string
+from calibre.ebooks.oeb.lists import LIST_TAGS, OpenList, bullet_marker, number_marker
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.localization import lang_as_iso639_1
 from calibre.utils.xml_parse import prepare_for_parsing, safe_xml_fromstring
@@ -56,18 +55,8 @@ MARKER_START, MARKER_END = '\x01', '\x02'
 
 def list_marker(style: Style, number: int) -> str:
     name = str(style['list-style-type'])
-    if name.startswith(('"', "'")):
-        return css_string(name).strip()[:MAX_BULLET_LENGTH]
-    name = name.lower()
-    if name == 'none':
-        return ''
-    if bullet := BULLETS.get(name):
-        return bullet
-    word_name = LIST_FORMATS.get(name, LIST_FORMATS['decimal'])[1]
-    if not 0 < number <= MAX_LIST_NUMBER:
-        # Only decimal numbers have no limits
-        return f'{number}.'
-    return f'{format_note_number(number, word_name)}.'
+    bullet = bullet_marker(name)
+    return number_marker(name, number) if bullet is None else bullet
 
 
 class FB2MLizer:

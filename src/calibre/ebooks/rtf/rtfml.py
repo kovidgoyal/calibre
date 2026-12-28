@@ -14,10 +14,10 @@ from urllib.parse import quote, unquote, urldefrag, urlparse
 
 from lxml import etree
 
-from calibre.ebooks.docx.footnotes import format_note_number
 from calibre.ebooks.metadata import authors_to_string
 from calibre.ebooks.metadata.rtf import txt2rtf
 from calibre.ebooks.oeb.base import XHTML, XHTML_NS, barename, namespace, urlnormalize
+from calibre.ebooks.oeb.lists import LIST_FORMATS, LIST_TAGS, MAX_LIST_NUMBER, OpenList, bullet_marker, number_marker
 from calibre.utils.img import save_cover_data_to
 from calibre.utils.imghdr import identify
 
@@ -80,8 +80,6 @@ TABLE_BLOCK_TAGS = [
 
 BLOCK_STYLES = ['block']
 
-LIST_TAGS = {'ol', 'ul', 'menu', 'dir'}
-
 # In twips
 TABLE_WIDTH = 9000
 # The maximum supported by Word
@@ -92,24 +90,8 @@ TODO:
     * Fonts
 '''
 
-# The number formats for list markers, as (levelnfc in RTF, name used by Word)
-LIST_FORMATS = {
-    'decimal': (0, 'decimal'),
-    'upper-roman': (1, 'upperRoman'),
-    'lower-roman': (2, 'lowerRoman'),
-    'upper-alpha': (3, 'upperLetter'),
-    'upper-latin': (3, 'upperLetter'),
-    'lower-alpha': (4, 'lowerLetter'),
-    'lower-latin': (4, 'lowerLetter'),
-    'decimal-leading-zero': (22, 'decimalZero'),
-}
-BULLETS = {'disc': '\u2022', 'circle': '\u25e6', 'square': '\u25aa', 'disclosure-open': '\u25be', 'disclosure-closed': '\u25b8'}
-# Longer custom markers are truncated
-MAX_BULLET_LENGTH = 16
 BULLET_FORMAT = 23
 MAX_LIST_LEVELS = 9
-# Word displays numbers larger than about 31000 as zero
-MAX_LIST_NUMBER = 30000
 # The largest number of \ls values Word supports, it cannot open files that have more
 MAX_LISTS = 1999
 # In twips
@@ -207,29 +189,6 @@ class ListDefinition(NamedTuple):
         return f'{{\\list\\listtemplateid{num}\\listhybrid\n{levels}{{\\listname ;}}\\listid{num}}}\n'
 
 
-def css_string(value: str) -> str:
-    # The text of a quoted CSS string
-    def unescape(m: re.Match) -> str:
-        if not m[1]:
-            return m[2]
-        code = int(m[1], 16)
-        return chr(code) if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF else '\ufffd'
-
-    return re.sub(r'\\(?:([0-9a-fA-F]{1,6})\s?|(.))', unescape, value[1:-1])
-
-
-def as_int(val: str | None, default: int) -> int:
-    try:
-        return int(val or '')
-    except ValueError:
-        return default
-
-
-def is_numbered(style: Style) -> bool:
-    # Only list items that are output are counted
-    return style['display'] == 'list-item' and style['visibility'] != 'hidden'
-
-
 class ListOverride(NamedTuple):
     # What paragraphs refer to with \ls
     list_id: int
@@ -246,29 +205,15 @@ class ListOverride(NamedTuple):
         return f'{{\\listoverride\\listid{self.list_id}\\listoverridecount{count}{levels}\\ls{num}}}\n'
 
 
-class OpenList:
-    # A <ol> or <ul> element that is being converted
-
+class RTFList(OpenList):
     def __init__(self, elem: _Element, stylizer: Stylizer) -> None:
-        self.step = 1
-        self.number = 1
-        assert isinstance(elem.tag, str)  # only elements are converted
-        if barename(elem.tag) == 'ol':
-            if elem.get('reversed') is not None:
-                self.step = -1
-                self.number = sum(1 for li in elem.iterchildren('{*}li') if is_numbered(stylizer.style(li)))
-            self.number = as_int(elem.get('start'), self.number)
+        super().__init__(elem, stylizer)
         # The RTF list used for the previous item, its \ls value and the number
         # that the next item in it will have
         self.definition: ListDefinition | None = None
         self.list_id = 0
         self.ls = 0
         self.next_number = 0
-
-    def number_item(self, item: _Element) -> int:
-        ans = as_int(item.get('value'), self.number)
-        self.number = ans + self.step
-        return ans
 
 
 def list_indent(level: int, has_marker: bool = False) -> str:
@@ -299,7 +244,7 @@ class RTFMLizer:
         self.pending_bookmarks: list[str] = []
         self.used_bookmarks: set[str] = set()
         # The lists that contain the current element, innermost last
-        self.open_lists: list[OpenList] = []
+        self.open_lists: list[RTFList] = []
         # True if nothing has been output after the marker of a list item
         self.marker_pending = False
         # All lists in the document, a list can be used more than once if it has
@@ -364,7 +309,7 @@ class RTFMLizer:
         self.list_definitions.append(definition)
         return list_id, ls
 
-    def bullet_list(self, current: OpenList, definition: ListDefinition) -> int:
+    def bullet_list(self, current: RTFList, definition: ListDefinition) -> int:
         if definition != current.definition:
             current.definition = definition
             if definition in self.list_definitions:
@@ -374,7 +319,7 @@ class RTFMLizer:
                 current.list_id, current.ls = self.add_list(definition)
         return current.ls
 
-    def numbered_list(self, current: OpenList, number_format: int, number: int) -> int:
+    def numbered_list(self, current: RTFList, number_format: int, number: int) -> int:
         level = min(len(self.open_lists), MAX_LIST_LEVELS) - 1
         if current.definition is None or current.definition.number_format != number_format:
             current.definition = ListDefinition(number_format, number)
@@ -395,22 +340,17 @@ class RTFMLizer:
         current = self.open_lists[-1]
         number = current.number_item(item)
         name = str(style['list-style-type'])
-        bullet = BULLETS.get(name.lower(), '')
-        if name.startswith(('"', "'")):
-            # A custom marker, the trailing space is replaced by the tab
-            bullet = css_string(name).strip()[:MAX_BULLET_LENGTH]
-            name = 'none'
-        name = name.lower()
-        if not bullet and name == 'none':
+        bullet = bullet_marker(name)
+        if bullet == '':
             return ans + self.paragraph_format(tag_stack)
         if bullet:
             marker = bullet
             ls = self.bullet_list(current, ListDefinition(BULLET_FORMAT, bullet=marker))
         else:
-            number_format, word_name = LIST_FORMATS.get(name, LIST_FORMATS['decimal'])
+            number_format = LIST_FORMATS.get(name.lower(), LIST_FORMATS['decimal'])[0]
             # There are no negative numbers in RTF lists
             number = min(max(0, number), MAX_LIST_NUMBER)
-            marker = f'{format_note_number(number, word_name)}.'
+            marker = number_marker(name, number)
             ls = self.numbered_list(current, number_format, number)
         self.marker_pending = True
         level = len(self.open_lists)
@@ -721,7 +661,7 @@ class RTFMLizer:
                 self.para_has_content = self.nested_break_pending = self.para_has_spacing = False
         is_list = tag in LIST_TAGS
         if is_list:
-            self.open_lists.append(OpenList(elem, stylizer))
+            self.open_lists.append(RTFList(elem, stylizer))
         is_list_item = tag == 'li' and bool(self.open_lists)
         if is_list_item:
             text += self.start_list_item(elem, style, tag_stack)
