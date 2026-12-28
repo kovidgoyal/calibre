@@ -12,6 +12,7 @@ from calibre.devices.errors import DeviceError
 from calibre.ebooks.chardet import xml_to_unicode
 from calibre.ebooks.metadata import authors_to_sort_string, authors_to_string, title_sort
 from calibre.prints import debug_print
+from calibre.utils.cleantext import clean_xml_chars
 from calibre.utils.localization import _
 from polyglot.binary import from_base64_bytes
 
@@ -83,6 +84,28 @@ def strftime(epoch: float | time.struct_time, zone: Callable[..., time.struct_ti
     src[0] = INVERSE_DAY_MAP[int(src[0][:-1])] + ','
     src[2] = INVERSE_MONTH_MAP[int(src[2])]
     return ' '.join(src)
+
+
+def clean(x: str | bytes) -> str:
+    """Remove characters that are not allowed in XML, as lxml refuses to store them"""
+    if isinstance(x, bytes):
+        x = x.decode(preferred_encoding, 'replace')
+    return clean_xml_chars(x)
+
+
+def clean_collection_names(collections: dict[str, list[Metadata]]) -> dict[str, list[Metadata]]:
+    """
+    Make collection names usable as playlist titles. Collections whose names
+    become identical are merged and collections left with no name are dropped.
+    """
+    ans: dict[str, list[Metadata]] = {}
+    for name, books in collections.items():
+        cname = clean(name)
+        if cname:
+            merged = ans.setdefault(cname, [])
+            seen = {b.lpath for b in merged}
+            merged.extend(b for b in books if b.lpath not in seen)
+    return ans
 
 
 def uuid() -> str:
@@ -473,7 +496,7 @@ class XMLCache:
         if not name:
             name = book.title
 
-        record.set('periodicalName', name)
+        record.set('periodicalName', clean(name))
 
         try:
             assert book.pubdate is not None  # checked in is_sony_periodical()
@@ -492,7 +515,7 @@ class XMLCache:
     def update_playlists(self, bl_index: int, root: _Element, booklist: BookList, collections_attributes: Sequence[str]) -> None:
         debug_print('Starting update_playlists', collections_attributes, bl_index)
         self.reset_existing_playlists_map()
-        collections = booklist.get_collections(collections_attributes)
+        collections = clean_collection_names(booklist.get_collections(collections_attributes))
         lpath_map = self.build_lpath_map(root)
         debug_print('update_playlists: finished building maps')
         for category, books in collections.items():
@@ -621,19 +644,6 @@ class XMLCache:
             timestamp = time.time()
         rec_date = record.get('date', None)
 
-        def clean(x: str | bytes) -> str:
-            if isinstance(x, bytes):
-                x = x.decode(preferred_encoding, 'replace')
-            x.replace('\0', '')
-            return x
-
-        def record_set(k: str, v: str | bytes) -> None:
-            try:
-                record.set(k, clean(v))
-            except Exception:
-                # v is not suitable for XML, ignore
-                pass
-
         if not getattr(book, '_new_book', False):  # book is not new
             if record.get('tz', None) is not None:
                 use_tz_var = True
@@ -659,20 +669,20 @@ class XMLCache:
         except Exception:
             record.set('size', '0')
         title = book.title or _('Unknown')
-        record_set('title', title)
+        record.set('title', clean(title))
         ts = book.title_sort
         if not ts:
             ts = title_sort(title)
-        record_set('titleSorter', ts)
+        record.set('titleSorter', clean(ts))
         if self.use_author_sort:
             if book.author_sort:
                 aus = book.author_sort
             else:
                 debug_print('Author_sort is None for book', book.lpath)
                 aus = authors_to_sort_string(book.authors)
-            record_set('author', aus)
+            record.set('author', clean(aus))
         else:
-            record_set('author', authors_to_string(book.authors))
+            record.set('author', clean(authors_to_string(book.authors)))
         ext = os.path.splitext(path)[1]
         if ext:
             ext = ext[1:].lower()
