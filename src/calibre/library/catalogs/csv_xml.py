@@ -11,11 +11,29 @@ from calibre.library.catalogs import FIELDS, Option
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
+    from collections.abc import Callable, Collection, Mapping
     from datetime import datetime
     from optparse import Values
 
     from calibre.db.legacy import LibraryDatabase
+
+
+def custom_column_as_string(val: object, metadata: Mapping[str, object]) -> str | None:
+    "Convert the value of a custom column to a string, returning None if the column is empty"
+    from calibre.utils.date import is_date_undefined, isoformat
+
+    if isinstance(val, (list, tuple)):
+        sep = ' & ' if cast('Mapping[str, object]', metadata.get('display', {})).get('is_names', False) else ', '
+        val = sep.join(cast('list[str]', val))
+    # False and 0 are actual values
+    if val is None or val == '':
+        return None
+    if metadata.get('datatype') == 'datetime':
+        date = cast('datetime', val)
+        return None if is_date_undefined(date) else isoformat(date, as_utc=False)
+    if metadata.get('datatype') == 'rating':
+        return f"{cast('float', val) / 2:.2g}"
+    return str(val)
 
 
 class CSV_XML(CatalogPlugin):
@@ -135,13 +153,8 @@ class CSV_XML(CatalogPlugin):
                 for entry in data:
                     outstr = []
                     for field in fields:
-                        m = fm.get(field, {})
-                        disp = m.get('display', {})
                         if field.startswith('#'):
-                            item = db.get_field(cast('int', entry['id']), field, index_is_id=True)
-                            if isinstance(item, (list, tuple)):
-                                sep = ' & ' if disp.get('is_names', False) else ', '
-                                item = sep.join(item)
+                            item = custom_column_as_string(db.get_field(cast('int', entry['id']), field, index_is_id=True), fm.get(field, {}))
                         elif field == 'library_name':
                             item = current_library
                         elif field == 'title_sort':
@@ -152,6 +165,8 @@ class CSV_XML(CatalogPlugin):
                         if item is None:
                             outstr.append('""')
                             continue
+                        if field.startswith('#'):
+                            pass  # already converted above
                         elif field == 'formats':
                             fmt_list = []
                             for format in cast('list[str]', item):
@@ -197,9 +212,9 @@ class CSV_XML(CatalogPlugin):
 
                     for field in fields:
                         if field.startswith('#'):
-                            val = db.get_field(cast('int', r['id']), field, index_is_id=True)
-                            if not isinstance(val, str):
-                                val = str(val)
+                            val = custom_column_as_string(db.get_field(cast('int', r['id']), field, index_is_id=True), fm.get(field, {}))
+                            if val is None:
+                                continue
                             item = getattr(E, field.replace('#', '_'))(val)
                             record.append(item)
 
