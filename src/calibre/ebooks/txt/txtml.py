@@ -601,7 +601,7 @@ def find_tests() -> unittest.TestSuite:
         def test_textile_links_without_target(self) -> None:
             html = '<html><body><p><a href="http://x.com">a</a> b <a href="#none">c</a> d <a href="#none">e</a>.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
-            self.assertIn('"a":http://x.com b ', text)
+            self.assertIn('"a":http://x.com b c d e.', text)
 
         def test_textile_text_after_pre(self) -> None:
             html = '<html><body><pre>def __init__(self):\n    return 2 ** 3</pre><p>a\nb</p></body></html>'
