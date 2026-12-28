@@ -214,7 +214,8 @@ def _parse_authors(root: _Element, ctx: Context) -> list[str]:
 def _parse_author(elm_author: _Element, ctx: Context) -> str:
     """Returns a list of display author and sortable author"""
 
-    xp_templ = 'normalize-space(fb:%s/text())'
+    # Read the whole element. A comment can split a name into several text nodes.
+    xp_templ = 'normalize-space(fb:%s)'
 
     author = ctx.XPath(xp_templ % 'first-name')(elm_author)
     lname = ctx.XPath(xp_templ % 'last-name')(elm_author)
@@ -612,6 +613,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(title(b'   ', alternate, edition), 'Original')
             self.assertEqual(title(b'', publication=edition), 'Print edition')
             self.assertEqual(title(b'', publication=b'<book-title>Legacy</book-title>'), 'Legacy')
+
+        def test_fb2_complete_author(self) -> None:
+            def authors(author: bytes) -> list[str]:
+                data = raw.replace(b'<first-name>A</first-name><last-name>B</last-name>', author)
+                return get_metadata(BytesIO(data)).authors
+
+            names = b'<first-name>Ab<!--c-->cd</first-name><middle-name>E<!--c-->f</middle-name><last-name>G<!--c-->h</last-name>'
+            self.assertEqual(authors(names), ['Abcd Ef Gh'])
+            self.assertEqual(authors(b'<nickname>Ni<!--c-->ck</nickname>'), ['Nick'])
 
         def test_fb2_author_fallback(self) -> None:
             book_author = b'<author><first-name>A</first-name><last-name>B</last-name></author>'
