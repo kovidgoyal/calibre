@@ -9,7 +9,7 @@ import struct
 import unicodedata
 from typing import IO, TYPE_CHECKING
 
-from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
+from calibre.ebooks.metadata import MetaInformation, authors_to_string
 from calibre.ebooks.pdb.ereader.reader132 import HeaderRecord
 from calibre.ebooks.pdb.header import PdbHeaderBuilder, PdbHeaderReader
 from calibre.utils.filenames import ascii_text
@@ -31,6 +31,13 @@ def encode_metadata(text: str) -> bytes:
     # ascii_text() adds a space after each CJK character, drop the ones left
     # at the end of a field or next to another space
     return re.sub(r' +(?= |\x00|$)', '', text).encode('cp1252', 'replace')
+
+
+def split_authors(raw: str) -> list[str]:
+    # The inverse of authors_to_string(). Unlike string_to_authors() this does
+    # not split single names that contain words such as "and" or "with"
+    authors = (x.strip().replace('\uffff', '&') for x in raw.replace('&&', '\uffff').split('&'))
+    return [x for x in authors if x]
 
 
 def get_cover(pheader: PdbHeaderReader, eheader: HeaderRecord) -> tuple[str, bytes | None]:
@@ -69,7 +76,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
                     text = raw.decode('cp1252', 'replace')
                 mdata = [re.sub(r'[\x00-\x1f\x7f]', '', x) for x in text.split('\x00')]
                 mi.title = mdata[0]
-                mi.authors = string_to_authors(mdata[1]) or [_('Unknown')]
+                mi.authors = split_authors(mdata[1]) or [_('Unknown')]
                 mi.publisher = mdata[3]
                 mi.isbn = mdata[4]
             except Exception:

@@ -322,6 +322,11 @@ def find_tests() -> unittest.TestSuite:
             mi = get_metadata(write_ereader('Cafe\u0301', ['Zoe\u0308'], ''), extract_cover=False)
             self.assertEqual((mi.title, mi.authors), ('Café', ['Zoë']))
 
+            # Only & separates authors
+            authors = ['Dungeons and Dragons', 'Simon & Schuster']
+            mi = get_metadata(write_ereader('t', authors, ''), extract_cover=False)
+            self.assertEqual(mi.authors, authors)
+
             # Control characters are removed
             mi = get_metadata(write_ereader('Caf\x7fé', ['Zo\të'], 'Ærø'), extract_cover=False)
             self.assertEqual((mi.title, mi.authors), ('Café', ['Zoë']))
