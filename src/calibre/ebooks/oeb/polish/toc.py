@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     type NavEntryIn = Mapping[str, str | None]
 
 ns = etree.FunctionNamespace('calibre_xpath_extensions')
-ns.prefix = 'calibre'
+ns.prefix = 'calibre_xpath'
 ns['lower-case'] = lambda c, x: x.lower() if hasattr(x, 'lower') else x
 
 
@@ -154,7 +154,7 @@ class TOC:
 
 
 def child_xpath(tag: _Element, name: str) -> list[_Element]:
-    return tag.xpath(f'./*[calibre:lower-case(local-name()) = "{name}"]')
+    return tag.xpath(f'./*[calibre_xpath:lower-case(local-name()) = "{name}"]')
 
 
 def add_from_navpoint(container: Container, navpoint: _Element, parent: TOC, ncx_name: str) -> TOC:
@@ -176,7 +176,7 @@ def add_from_navpoint(container: Container, navpoint: _Element, parent: TOC, ncx
 
 
 def process_ncx_node(container: Container, node: _Element, toc_parent: TOC, ncx_name: str) -> None:
-    for navpoint in node.xpath('./*[calibre:lower-case(local-name()) = "navpoint"]'):
+    for navpoint in node.xpath('./*[calibre_xpath:lower-case(local-name()) = "navpoint"]'):
         child = add_from_navpoint(container, navpoint, toc_parent, ncx_name)
         if child is not None:
             process_ncx_node(container, navpoint, child, ncx_name)
@@ -186,7 +186,7 @@ def parse_ncx(container: Container, ncx_name: str) -> TOC:
     root = container.parsed(ncx_name)
     assert isinstance(root, etree._Element)
     toc_root = TOC()
-    navmaps = root.xpath('//*[calibre:lower-case(local-name()) = "navmap"]')
+    navmaps = root.xpath('//*[calibre_xpath:lower-case(local-name()) = "navmap"]')
     if navmaps:
         process_ncx_node(container, navmaps[0], toc_root, ncx_name)
     toc_root.lang = toc_root.uid = None
@@ -194,19 +194,19 @@ def parse_ncx(container: Container, ncx_name: str) -> TOC:
         if attr.endswith('lang'):
             toc_root.lang = str(val)
             break
-    for uid in root.xpath('//*[calibre:lower-case(local-name()) = "meta" and @name="dtb:uid"]/@content'):
+    for uid in root.xpath('//*[calibre_xpath:lower-case(local-name()) = "meta" and @name="dtb:uid"]/@content'):
         if uid:
             toc_root.uid = str(uid)
             break
-    for pl in root.xpath('//*[calibre:lower-case(local-name()) = "pagelist"]'):
-        for pt in pl.xpath('descendant::*[calibre:lower-case(local-name()) = "pagetarget"]'):
+    for pl in root.xpath('//*[calibre_xpath:lower-case(local-name()) = "pagelist"]'):
+        for pt in pl.xpath('descendant::*[calibre_xpath:lower-case(local-name()) = "pagetarget"]'):
             # The label is the page name, such as xii, while value is only a number, which calibre itself writes as a counter
             nl = child_xpath(pt, 'navlabel')
             texts = child_xpath(nl[0], 'text') if nl else []
             label = etree.tostring(texts[0], method='text', encoding='unicode', with_tail=False) if texts else ''
             pagenum = ' '.join(label.split()) or pt.get('value')
             if pagenum:
-                href = pt.xpath('descendant::*[calibre:lower-case(local-name()) = "content"]/@src')
+                href = pt.xpath('descendant::*[calibre_xpath:lower-case(local-name()) = "content"]/@src')
                 if href:
                     dest = container.href_to_name(href[0], base=ncx_name)
                     frag = urlparse(href[0]).fragment or None
@@ -239,10 +239,10 @@ def parse_ncx_nav_lists(container: Container, ncx_name: str) -> list[NavList]:
     root = container.parsed(ncx_name)
     assert isinstance(root, etree._Element)
     ans = []
-    for nl in root.xpath('//*[calibre:lower-case(local-name()) = "navlist"]'):
+    for nl in root.xpath('//*[calibre_xpath:lower-case(local-name()) = "navlist"]'):
         entries: list[NavEntry] = []
         for nt in child_xpath(nl, 'navtarget'):
-            href = nt.xpath('descendant::*[calibre:lower-case(local-name()) = "content"]/@src')
+            href = nt.xpath('descendant::*[calibre_xpath:lower-case(local-name()) = "content"]/@src')
             if href:
                 entries.append({
                     'dest': container.href_to_name(href[0], base=ncx_name),

@@ -748,6 +748,17 @@ def find_tests() -> unittest.TestSuite:
             pubdate = metadata_from_xmp_packet(metadata_to_xmp_packet(mi)).pubdate
             self.assertEqual(pubdate.year if pubdate else None, 2001)
 
+        def test_read_after_toc_import(self) -> None:
+            # toc.py registers XPath extension functions globally, its prefix
+            # must not hide the calibre namespace used here
+            from calibre.ebooks.oeb.polish.toc import TOC
+
+            TOC()  # ensure the lazy import actually happens
+            mi = Metadata('T', ['A'])
+            mi.series, mi.series_index = 'S', 7
+            ans = metadata_from_xmp_packet(metadata_to_xmp_packet(mi))
+            self.assertEqual((ans.series, ans.series_index), ('S', 7))
+
         def test_doi(self) -> None:
             prism_ns = NS_MAP['prism']
             # Registrant codes can have more than four digits and subdivisions
