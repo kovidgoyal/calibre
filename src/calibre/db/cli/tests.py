@@ -11,6 +11,7 @@ import os
 import shutil
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from functools import partial
 from io import StringIO
 from typing import TYPE_CHECKING
@@ -590,6 +591,40 @@ class RestoreDatabaseTest(BaseTest):
         # The original database must be left untouched
         self.assertFalse(os.path.exists(os.path.join(self.library_path, 'metadata_pre_restore.db')))
         self.assertEqual(self.restored_titles(), self.all_titles)
+
+
+class CatalogTest(BaseTest):
+    def test_catalog_xml_custom_columns(self) -> None:
+        from calibre.db.cli.cmd_catalog import main, option_parser
+        from calibre.db.cli.main import get_parser
+        from calibre.utils.date import isoformat, utc_tz
+        from calibre.utils.xml_parse import safe_xml_fromstring
+
+        db = self.init_legacy()
+        cache = db.new_api
+        date = datetime(2011, 9, 1, 6, tzinfo=utc_tz)
+        for field, val in {'#authors': ('A One', 'B Two'), '#tags': ('x', 'y'), '#rating': 4, '#yesno': False, '#date': date}.items():
+            cache.set_field(field, {1: val, 2: None})
+
+        class DBCtx(StubDBCtx):
+            @property
+            def db(self) -> LibraryDatabase:
+                return db
+
+        dest = os.path.join(self.mkdtemp(), 'catalog.xml')
+        opts, args = option_parser(get_parser, [dest]).parse_args([dest, '--ids', '1,2', '--fields', 'id,#authors,#tags,#rating,#yesno,#date'])
+        self.assertEqual(main(opts, args, DBCtx()), 0)
+        with open(dest, 'rb') as f:
+            root = safe_xml_fromstring(f.read())
+        books = {rec.findtext('id'): {x.tag: x.text for x in rec if x.tag != 'id'} for rec in root}
+        self.assertEqual(
+            books,
+            {
+                '1': {'_authors': 'A One & B Two', '_tags': 'x, y', '_rating': '2', '_yesno': 'False', '_date': isoformat(date, as_utc=False)},
+                # Empty columns are left out
+                '2': {},
+            },
+        )
 
 
 class BackupMetadataTest(BaseTest):
@@ -1893,6 +1928,7 @@ def find_tests() -> unittest.TestSuite:
         loader.loadTestsFromTestCase(FTSSearchTest),
         loader.loadTestsFromTestCase(NotesTest),
         loader.loadTestsFromTestCase(RestoreDatabaseTest),
+        loader.loadTestsFromTestCase(CatalogTest),
         loader.loadTestsFromTestCase(BackupMetadataTest),
         loader.loadTestsFromTestCase(ItemsTest),
         loader.loadTestsFromTestCase(AnnotationsTest),

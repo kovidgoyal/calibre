@@ -198,7 +198,18 @@ class CSV_XML(CatalogPlugin):
                     for field in fields:
                         if field.startswith('#'):
                             val = db.get_field(cast('int', r['id']), field, index_is_id=True)
-                            if not isinstance(val, str):
+                            m = fm.get(field, {})
+                            if isinstance(val, (list, tuple)):
+                                sep = ' & ' if m.get('display', {}).get('is_names', False) else ', '
+                                val = sep.join(val)
+                            # False and 0 are actual values, unlike in the standard fields below
+                            if val is None or val == '':
+                                continue
+                            if m.get('datatype') == 'datetime':
+                                val = isoformat(cast('datetime', val), as_utc=False)
+                            elif m.get('datatype') == 'rating':
+                                val = f"{cast('float', val) / 2:.2g}"
+                            elif not isinstance(val, str):
                                 val = str(val)
                             item = getattr(E, field.replace('#', '_'))(val)
                             record.append(item)
