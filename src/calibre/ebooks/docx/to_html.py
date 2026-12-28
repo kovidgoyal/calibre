@@ -11,7 +11,7 @@ from collections import OrderedDict, defaultdict
 from typing import IO, TYPE_CHECKING, cast
 
 from lxml import html
-from lxml.html.builder import BODY, BR, DD, DIV, DL, DT, H1, HEAD, HTML, LINK, META, SPAN, TITLE, A, P
+from lxml.html.builder import BODY, BR, DD, DIV, DL, DT, H1, HEAD, HTML, LINK, META, RT, RUBY, SPAN, TITLE, A, P
 
 from calibre import guess_type
 from calibre.ebooks.docx.cleanup import cleanup_markup
@@ -143,6 +143,7 @@ class Convert:
         self.link_map: defaultdict[_Element, list[HtmlElement]] = defaultdict(list)
         self.link_source_map: dict[_Element, dict[str, str]] = {}
         self.toc_anchor: str | None = None
+        self.rubies: list[_Element] = []
         self.block_runs: list[tuple[ParagraphStyle, list[_Element]]] = []
         paras: list[_Element] = []
 
@@ -229,6 +230,7 @@ class Convert:
         self.images.rid_map = orig_rid_map
 
         self.resolve_links()
+        self.convert_rubies()
 
         self.styles.cascade(self.layers)
 
@@ -509,7 +511,7 @@ class Convert:
                 if x_tag.endswith('}p'):
                     return x
 
-        for x in self.namespace.descendants(p, 'w:r', 'w:bookmarkStart', 'w:hyperlink', 'w:instrText'):
+        for x in self.namespace.descendants(p, 'w:r', 'w:bookmarkStart', 'w:hyperlink', 'w:instrText', 'w:ruby'):
             if p_parent(x) is not p:
                 continue
             tag = x.tag
@@ -543,6 +545,8 @@ class Convert:
                                 self.anchor_map[a] = current_anchor
             elif tag.endswith('}hyperlink'):
                 current_hyperlink = x
+            elif tag.endswith('}ruby'):
+                self.rubies.append(x)
             elif tag.endswith('}instrText') and x.text and x.text.strip().startswith('TOC '):
                 old_anchor = current_anchor
                 anchor = str(uuid.uuid4())
@@ -715,6 +719,24 @@ class Convert:
                         a.set('href', '#' + self.anchor_map[dest[1:]])
                 else:
                     a.set('href', dest)
+
+    def convert_rubies(self) -> None:
+        # Phonetic guides (furigana) have the ruby text before the base text,
+        # convert them to <ruby>base text<rt>ruby text</rt></ruby>
+        if not self.rubies:
+            return
+        rmap = {v: k for k, v in self.object_map.items()}
+        for ruby in self.rubies:
+            base = [rmap[r] for r in self.namespace.XPath('./w:rubyBase//w:r')(ruby) if r in rmap]
+            text = [rmap[r] for r in self.namespace.XPath('./w:rt//w:r')(ruby) if r in rmap]
+            if not base or not any(span.text or len(span) for span in text):
+                continue
+            wrapper = self.wrap_elems(base, RUBY())
+            rt = RT()
+            for span in text:
+                cast('HtmlElement', span.getparent()).remove(span)  # spans are always inside the body
+                rt.append(span)
+            wrapper.append(rt)
 
     def read_custom_note_mark(self, ref: _Element) -> str | None:
         # The custom mark for a note reference is the text that follows the

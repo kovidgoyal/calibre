@@ -1309,9 +1309,59 @@ class TestConversion(BaseTest):
         self.assertEqual(paragraphs, ['abc d', 'e\nf\n\ng', 'h\n', 'i\n', 'j k\n\nl'])
 
 
+class TestInput(BaseTest):
+    def convert(self, body: str) -> etree._Element:
+        from calibre.ebooks.docx.to_html import Convert
+
+        w, r = self.namespace.namespaces['w'], self.namespace.namespaces['r']
+        files = {
+            '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+            '_rels/.rels': (
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                f'<Relationship Id="rId1" Type="{r}/officeDocument" Target="word/document.xml"/></Relationships>'
+            ),
+            'word/document.xml': f'<w:document xmlns:w="{w}" xmlns:r="{r}"><w:body>{body}</w:body></w:document>',
+        }
+        with TemporaryDirectory() as tdir:
+            path = Path(tdir) / 'input.docx'
+            with ZipFile(path, 'w') as zf:
+                for name, data in files.items():
+                    zf.writestr(name, data)
+            dest = Path(tdir) / 'output'
+            dest.mkdir()
+            Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            return parse((dest / 'index.html').read_bytes(), return_root=True)
+
+    def test_ruby(self) -> None:
+        def ruby(base: str, text: str | None) -> str:
+            base = ''.join(f'<w:r><w:t>{x}</w:t></w:r>' for x in base.split())
+            text = '' if text is None else f'<w:r><w:t>{text}</w:t></w:r>'
+            return f'<w:r><w:ruby><w:rubyPr><w:hps w:val="10"/></w:rubyPr><w:rt>{text}</w:rt><w:rubyBase>{base}</w:rubyBase></w:ruby></w:r>'
+
+        root = self.convert(
+            f'<w:p><w:r><w:t>a</w:t></w:r>{ruby("漢 字", "かんじ")}{ruby("b", "c")}<w:r><w:t>d</w:t></w:r></w:p>'
+            f'<w:p><w:hyperlink w:anchor="x"><w:r><w:t>e</w:t></w:r>{ruby("f", "g")}</w:hyperlink>'
+            f'<w:bookmarkStart w:id="0" w:name="x"/><w:r><w:t>h</w:t></w:r></w:p>'
+            f'<w:p>{ruby("i", None)}{ruby("j", "")}</w:p>'
+        )
+
+        def text(e: etree._Element) -> str:
+            # Show the markup of the ruby elements and only the text of everything else
+            ans = f'<{e.tag}>' if e.tag in ('ruby', 'rt') else ''
+            ans += (e.text or '') + ''.join(text(c) for c in e)
+            ans += f'</{e.tag}>' if e.tag in ('ruby', 'rt') else ''
+            return ans + (e.tail or '')
+
+        self.assertEqual(
+            [text(p).strip() for p in root.xpath('//*[local-name()="p"]')],
+            ['a<ruby>漢字<rt>かんじ</rt></ruby><ruby>b<rt>c</rt></ruby>d', 'e<ruby>f<rt>g</rt></ruby>h', 'ij'],
+        )
+        self.assertEqual(len(root.xpath('//*[local-name()="a" and @href]//*[local-name()="ruby"]')), 1)
+
+
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
     return unittest.TestSuite(
         loader.loadTestsFromTestCase(cls)
-        for cls in (TestHyperlinks, TestFloatingImages, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestConversion)
+        for cls in (TestHyperlinks, TestFloatingImages, TestWhitespace, TestStyles, TestNotes, TestNoteNumbering, TestDocProps, TestConversion, TestInput)
     )
