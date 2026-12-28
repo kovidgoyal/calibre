@@ -124,6 +124,24 @@ class MarkdownMLizer(OEB2HTML):
             self.remove_space_after_newline = False
         return text
 
+    def finish_code_span(self, text: list[str], start: int) -> None:
+        # Count backticks in the rendered span, as a run can cross inline elements.
+        code = ''.join(text[start:])
+        del text[start:]
+        if not code:
+            return
+        # Open emphasis outside the code, but only if it has visible content.
+        self.sync_emphasis(text)
+        # A line break after three opening backticks can start a fenced block.
+        code = re.sub(r'[ \n\r\x85\u2028\u2029]+', ' ', code)
+        delimiter = '`' * (1 + max(map(len, re.findall(r'`+', code)), default=0))
+        if code.startswith('`') or code.endswith('`') or (code.startswith(' ') and code.endswith(' ') and code.strip(' ')):
+            code = f' {code} '
+        # Adjacent delimiters would be read as a single run.
+        if text and text[-1] and not text[-1].strip('`'):
+            text.append('<!-- -->')
+        text.extend((delimiter, code, delimiter))
+
     def prepare_string_for_markdown(self, txt: str) -> str:
         txt = re.sub(r'([\\`*_{}\[\]()#+!])', r'\\\1', txt)
         # Text that looks like an entity or a tag
@@ -487,11 +505,9 @@ class MarkdownMLizer(OEB2HTML):
             tags.append('>')
         elif tag == 'code':
             if not self.in_pre and not self.in_code and str(elem.xpath('string()')):
-                # Emphasis markers inside code are literal, so open them outside
                 self.start_text(text)
-                self.sync_emphasis(text)
-                text.append('`')
-                tags.append('`')
+                block_start = len(text)
+                tags.append('code')
                 self.in_code = True
         elif tag == 'pre':
             if not self.in_pre:
@@ -621,10 +637,11 @@ class MarkdownMLizer(OEB2HTML):
             elif t == '\n':
                 self.emit_break(text, t)
                 self.after_block = True
+            elif t == 'code':
+                self.in_code = False
+                self.finish_code_span(text, block_start)
             else:
-                if t == '`':
-                    self.in_code = False
-                elif saved_emphasis_floor is not None and t.startswith(']('):
+                if saved_emphasis_floor is not None and t.startswith(']('):
                     self.close_emphasis(text)
                     self.emphasis_floor = saved_emphasis_floor
                 text.append(t)
