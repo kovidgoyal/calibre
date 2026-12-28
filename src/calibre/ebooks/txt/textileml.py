@@ -32,6 +32,8 @@ STAR, UNDERSCORE, PERCENT, LINK_START = '\x01\x02\x03\x04'
 PROTECTED_CHARS = str.maketrans({'*': STAR, '_': UNDERSCORE, '%': PERCENT})
 # Stand-ins for the ends of a code span, whose markup depends on the finished text
 CODE_START, CODE_END = '\x05\x06'
+# Stand-in for the end of a link, which may need brackets around it
+LINK_END = '\x07'
 
 
 def protect(text: str) -> str:
@@ -56,6 +58,17 @@ def format_code_span(match: re.Match[str]) -> str:
         # In a table, macros are expanded before an @ that follows | is seen
         return f' @{code}@' if before == '|' else f'@{code}@'
     return f'<code><notextile>{escape_html(code)}</notextile></code>'
+
+
+def format_link(match: re.Match[str]) -> str:
+    text, url = match.groups()
+    link = f'"{text}":{url}'
+    # Without brackets, Textile only ends the URL at white space, ignoring some
+    # punctuation before it
+    after = r'[.,:!?]*(?:\s|$)' if '(' in url else r'\)?[.,:!?]*(?:\s|$)'
+    if re.fullmatch(r'[-A-Za-z0-9+&@#/?=~_(|!:,.;]*[-A-Za-z0-9+&@#/=~_|]', url) and re.match(after, match.string[match.end() :]):
+        return link
+    return f'[{link}]'
 
 
 class TextileMLizer(OEB2HTML):
@@ -134,18 +147,16 @@ class TextileMLizer(OEB2HTML):
             for i in self.our_links:
                 if i[0] == '#':
                     if i not in self.our_ids:
-                        text = re.sub(LINK_START + '([^' + LINK_START + ']*)":' + i + r'(?!\w)', r'\1', text)
+                        text = re.sub(f'{LINK_START}([^{LINK_START}]*)":{i}{LINK_END}', r'\1', text)
             for i in self.our_ids:
                 if i not in self.our_links:
                     text = re.sub(r'%?\(' + i + '\\)\xa0?%?', '', text)
-
-        text = text.replace(LINK_START, '"')
 
         # Remove obvious non-needed escaping, add sub/sup-script ones
         text = check_escaping(text, [r'\*', '_', r'\*'])
         text = text.replace(STAR, '*').replace(UNDERSCORE, '_')
         # escape the super/sub-scripts if needed
-        text = re.sub(r'(\w)([~^]\w+[~^])', r'\1[\2]', text)
+        text = re.sub(rf'([\w{LINK_END}])([~^]\w+[~^])', r'\1[\2]', text)
         # escape the super/sub-scripts if needed
         text = re.sub(r'([~^]\w+[~^])(\w)', r'[\1]\2', text)
 
@@ -186,6 +197,7 @@ class TextileMLizer(OEB2HTML):
         # reduce blank lines
         text = re.sub(r' \n\n\n', r' \n\n', text)
 
+        text = re.sub(f'{LINK_START}([^{LINK_START}]*)":([^{LINK_END}]*){LINK_END}', format_link, text)
         text = re.sub(f'{CODE_START}([^{CODE_END}]*){CODE_END}', format_code_span, text)
 
         return text.replace(PERCENT, '%')
@@ -442,7 +454,7 @@ class TextileMLizer(OEB2HTML):
                     href = attribs['href']
                     text.append(LINK_START)
                     tags.append('a')
-                    tags.append('":' + (href if href.startswith('#') else protect(href)))
+                    tags.append('":' + (href if href.startswith('#') else protect(href)) + LINK_END)
                     self.our_links.append(href)
                     if 'title' in attribs:
                         tags.append('(' + protect(attribs['title']) + ')')

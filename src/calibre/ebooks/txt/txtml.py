@@ -699,6 +699,37 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('<code>a@b</code>', html('<p><code>a@b</code></p>'))
             self.assertIn('@¢@ {c|}', textile('<p><code>¢</code> ¢</p>', ('unsmarten_punctuation', True, 3)))
 
+        def test_textile_links_next_to_text(self) -> None:
+            from html import unescape
+
+            from calibre.ebooks.textile import Textile
+
+            def textile(body: str) -> str:
+                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+
+            link = '<a href="http://x.com/y">a</a>'
+            # Brackets are only used when needed
+            self.assertIn('p. "a":http://x.com/y, b ("a":http://x.com/y).', textile(f'<p>{link}, b ({link}).</p>'))
+            self.assertIn('p. ["a":http://x.com/y]s b', textile(f'<p>{link}s b</p>'))
+            self.assertRegex(textile('<p><a href="#c">1</a><i id="c">b</i></p>'), r'\["1":#[^\]]+\]\[_')
+            for body in (
+                f'{link}s',
+                f'{link}; b',
+                f'{link}\u2014b',
+                f'{link}/b c',
+                f'{link}{link}',
+                f'{link}<b>b</b>',
+                f'{link}<sup>1</sup>',
+                f'<i>{link}</i> b',
+                f'<b>b</b>/c {link}',
+                '<a href="http://x.com/y(z)">a</a>) b',
+                '<a href="http://x.com/y." title="t">a</a> b',
+            ):
+                html = Textile().textile(textile(f'<p>{body}</p>'))
+                with self.subTest(body=body, html=html):
+                    self.assertEqual(re.findall(r'href="([^"]+)"', html), re.findall(r'href="([^"]+)"', body))
+                    self.assertEqual(''.join(unescape(re.sub(r'<[^>]+>', '', html)).split()), ''.join(re.sub(r'<[^>]+>', '', body).split()))
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))
