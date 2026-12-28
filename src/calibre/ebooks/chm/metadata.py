@@ -13,6 +13,8 @@ from calibre.utils.localization import _
 from calibre.utils.logging import default_log
 
 if TYPE_CHECKING:
+    import unittest
+
     from bs4 import BeautifulSoup as Soup
     from bs4 import Tag
 
@@ -58,7 +60,7 @@ def _metadata_from_span(soup: Soup, searchfor: str) -> str | None:
     if span is None:
         return None
     # this metadata might need some cleaning up still :/
-    return _detag(span.decode_contents().strip())
+    return _detag(span).strip()
 
 
 def _get_authors(soup: Soup) -> list[str]:
@@ -178,3 +180,14 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
         stream = io.BytesIO(stream.read())
     with CHMReader(stream, default_log) as rdr:
         return get_metadata_from_reader(rdr)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class CHMMetadataTest(unittest.TestCase):
+        def test_metadata_from_span(self) -> None:
+            soup = BeautifulSoup('<span class="imprint"> Smith &amp; <b>Sons</b> &amp;lt; </span>')
+            self.assertEqual(_get_publisher(soup), 'Smith & Sons &lt;')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(CHMMetadataTest)

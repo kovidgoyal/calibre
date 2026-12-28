@@ -323,7 +323,7 @@ class OEB2HTMLInlineCSSizer(OEB2HTML):
         # Turn style into strings for putting in the tag.
         style_t = ''
         if style_a:
-            style_t = ' style="{}"'.format(style_a.replace('"', "'"))
+            style_t = ' style="{}"'.format(escape(style_a.replace('"', "'")))
 
         # Write the tag.
         text.append(f'<{tag}{at}{style_t}')
@@ -507,7 +507,8 @@ def find_tests() -> unittest.TestSuite:
             with TemporaryDirectory() as tdir:
                 src, dest = Path(tdir) / 'input.html', Path(tdir) / 'output.htmlz'
                 src.write_text(
-                    '<html><head><title>&amp;copy;</title></head><body><p title="&amp;amp;">&amp;lt;b&amp;gt; &amp;#60; &lt; "</p></body></html>',
+                    '<html><head><title>&amp;copy;</title></head><body><p title="&amp;amp;" style="font-family: \'a&amp;amp;&lt;b\'">'
+                    '&amp;lt;b&amp;gt; &amp;#60; &lt; "</p></body></html>',
                     encoding='utf-8',
                 )
                 for css_type in ('class', 'tag', 'inline'):
@@ -520,5 +521,7 @@ def find_tests() -> unittest.TestSuite:
                         self.assertIn('<title>&amp;copy;</title>', html)
                         self.assertIn('title="&amp;amp;"', html)
                         self.assertIn('&amp;lt;b&amp;gt; &amp;#60; &lt; "', html)
+                        if css_type == 'inline':
+                            self.assertIn('a&amp;amp;&lt;b', html)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(OEB2HTMLTest)

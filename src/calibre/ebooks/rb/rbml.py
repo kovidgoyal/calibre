@@ -117,7 +117,7 @@ class RBMLizer:
             toc.append('<H1>{}</H1><UL>\n'.format(_('Table of Contents:')))
             for item in self.oeb_book.toc:
                 if item.href in self.link_hrefs.keys():
-                    toc.append(f'<LI><A HREF="#{self.link_hrefs[item.href]}">{item.title}</A></LI>\n')
+                    toc.append(f'<LI><A HREF="#{self.link_hrefs[item.href]}">{escape(item.title or '')}</A></LI>\n')
                 else:
                     self.log.warn(f'Ignoring toc item: {item} not found in document.')
             toc.append('</UL>')
@@ -263,5 +263,16 @@ def find_tests() -> unittest.TestSuite:
             root = etree.fromstring(f'<p xmlns="{XHTML_NS}"><!-- c -->&amp;lt;b&amp;gt; &lt;</p>')
             text = RBMLizer(DevNull()).dump_text(root[0], cast('Stylizer', None), cast('Manifest.Item', None))
             self.assertEqual(''.join(text), '&amp;lt;b&amp;gt; &lt;')
+
+        def test_toc_literal_entity_text(self) -> None:
+            from types import SimpleNamespace
+
+            from calibre.utils.logging import DevNull
+
+            mlizer = RBMLizer(DevNull())
+            mlizer.opts = cast('Values', SimpleNamespace(inline_toc=True))
+            mlizer.oeb_book = cast('OEBBook', SimpleNamespace(toc=[SimpleNamespace(href='a', title='&lt;b> <')]))
+            mlizer.link_hrefs = {'a': '1'}
+            self.assertIn('<A HREF="#1">&amp;lt;b&gt; &lt;</A>', mlizer.get_toc())
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RBMLTest)
