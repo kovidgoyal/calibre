@@ -402,6 +402,29 @@ def find_tests() -> unittest.TestSuite:
                 ],
             )
 
+        def test_markdown_link_quoted_titles(self) -> None:
+            from html import escape
+
+            from html5_parser import parse
+
+            from calibre.ebooks.txt.processor import convert_markdown
+
+            urls = (
+                'http://x.com/a_(b)',
+                'http://x.com/a(b',
+                'http://x.com/a b',
+                'http://x.com/a)(b',
+                'http://x.com/a"b',
+                "http://x.com/a'(b)",
+                r'http://x.com/a\(b',
+                'http://x.com/a\\',
+            )
+            body = ''.join(f'<p><a href="{escape(url)}" title="say &quot;hi&quot; &amp;amp;">t</a></p>' for url in urls)
+            text = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3))
+            self.assertIn('[t](http://x.com/a_(b) "say &quot;hi&quot; &amp;amp;")', text)
+            links = [(a.get('href'), a.get('title')) for a in parse(convert_markdown(text)).iter('a')]
+            self.assertEqual(links, [(url, 'say "hi" &amp;') for url in urls])
+
         def test_markdown_image_alt(self) -> None:
             html = '<html><body><p>A <img src="x.png"> B <img src="x.png" alt="R ]"></p></body></html>'
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_image_references', True, 3))
