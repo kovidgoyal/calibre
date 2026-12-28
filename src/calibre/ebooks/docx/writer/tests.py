@@ -215,6 +215,54 @@ class TestHyperlinks(BaseTest):
         self.assertEqual(block.block_lang, 'fr')
         self.assertEqual([r.lang for r in block.runs], [None, None, None])
 
+    def test_fragments_of_external_links(self) -> None:
+        from calibre.ebooks.docx.to_html import Convert
+
+        rel, pkg = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'http://schemas.openxmlformats.org/package/2006'
+
+        def field(instr: str, text: str) -> str:
+            return (
+                f'<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>{instr}</w:instrText></w:r>'
+                f'<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>{text}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+            )
+
+        # (XML, link text, expected href)
+        tests = (
+            ('<w:p><w:hyperlink r:id="rId1" w:anchor="part"><w:r><w:t>one</w:t></w:r></w:hyperlink></w:p>', 'one', 'https://example.com/page?a=b#part'),
+            ('<w:p><w:hyperlink r:id="rId1"><w:r><w:t>two</w:t></w:r></w:hyperlink></w:p>', 'two', 'https://example.com/page?a=b'),
+            ('<w:p><w:hyperlink r:id="rId2" w:anchor="part"><w:r><w:t>three</w:t></w:r></w:hyperlink></w:p>', 'three', 'https://example.com/#has'),
+            ('<w:p><w:hyperlink w:anchor="mark"><w:r><w:t>four</w:t></w:r></w:hyperlink></w:p>', 'four', '#id_mark'),
+            (field(r'HYPERLINK "https://example.com/page" \l "part"', 'five'), 'five', 'https://example.com/page#part'),
+            (field(r'HYPERLINK "https://example.com/page"', 'six'), 'six', 'https://example.com/page'),
+            (field(r'HYPERLINK \l "mark"', 'seven'), 'seven', '#id_mark'),
+        )
+        files = {
+            '[Content_Types].xml': f'<Types xmlns="{pkg}/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+            '_rels/.rels': (
+                f'<Relationships xmlns="{pkg}/relationships"><Relationship Id="rId1" Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>'
+            ),
+            'word/_rels/document.xml.rels': (
+                f'<Relationships xmlns="{pkg}/relationships">'
+                f'<Relationship Id="rId1" Type="{rel}/hyperlink" Target="https://example.com/page?a=b" TargetMode="External"/>'
+                f'<Relationship Id="rId2" Type="{rel}/hyperlink" Target="https://example.com/#has" TargetMode="External"/></Relationships>'
+            ),
+            'word/document.xml': (
+                f'<w:document xmlns:w="{self.namespace.namespaces["w"]}" xmlns:r="{rel}"><w:body>'
+                '<w:p><w:bookmarkStart w:id="0" w:name="mark"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p>'
+                f'{"".join(xml for xml, _, _ in tests)}</w:body></w:document>'
+            ),
+        }
+        with TemporaryDirectory() as tdir:
+            path, dest = Path(tdir) / 'input.docx', Path(tdir) / 'output'
+            with ZipFile(path, 'w') as zf:
+                for name, data in files.items():
+                    zf.writestr(name, data)
+            dest.mkdir()
+            Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            root = parse((dest / 'index.html').read_bytes(), return_root=True)
+        hrefs = {''.join(a.itertext()): a.get('href') for a in root.iter('{*}a')}
+        self.assertEqual(hrefs, {text: href for _, text, href in tests})
+
     def test_html_docx_html_roundtrip(self) -> None:
         from calibre.ebooks.conversion.plumber import Plumber
 

@@ -59,6 +59,11 @@ class Text:
         return iter(self.elems)
 
 
+def url_with_fragment(url: str, fragment: str | None) -> str:
+    # Word stores the fragment of the URL of an external link separately
+    return f'{url}#{fragment}' if fragment and '#' not in url else url
+
+
 def html_lang(docx_lang: str | None) -> str | None:
     lang = canonicalize_lang(docx_lang)
     if lang and lang != 'und':
@@ -648,10 +653,10 @@ class Convert:
             if tt:
                 span.set('title', tt)
             rid = self.namespace.get(hyperlink, 'r:id')
-            if rid and rid in relationships_by_id:
-                span.set('href', relationships_by_id[rid])
-                continue
             anchor = self.namespace.get(hyperlink, 'w:anchor')
+            if rid and rid in relationships_by_id:
+                span.set('href', url_with_fragment(relationships_by_id[rid], anchor))
+                continue
             if anchor and anchor in self.anchor_map:
                 span.set('href', '#' + self.anchor_map[anchor])
                 continue
@@ -675,8 +680,8 @@ class Convert:
             if tt:
                 span.set('title', tt)
             url = hyperlink.get('url', None)
+            anchor = hyperlink.get('anchor', None)
             if url is None:
-                anchor = hyperlink.get('anchor', None)
                 if anchor in self.anchor_map:
                     span.set('href', '#' + self.anchor_map[anchor])
                     continue
@@ -685,7 +690,7 @@ class Convert:
                 if url in self.anchor_map:
                     span.set('href', '#' + self.anchor_map[url])
                     continue
-                span.set('href', url)
+                span.set('href', url_with_fragment(url, anchor))
 
         for img, link, relationships_by_id in self.images.links:
             parent = img.getparent()
