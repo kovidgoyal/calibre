@@ -763,6 +763,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('@"a":http://x.com/a@', textile(f'<p><code>{a}</code></p>'))
             self.assertIn('"a":http://x.com/as', textile(f'<pre>{a}s</pre>'))
 
+        def test_textile_link_aliases(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            for alias in ('x', '_x', '-x', 'x_'):
+                html = Textile().textile(f'[{alias}]http://x.com/\n\n"a":{alias}')
+                self.assertEqual(re.findall(r'href="([^"]+)"', html), ['http://x.com/'], alias)
+            for markup in ('*b*', '_b_', '**b**'):
+                self.assertIn('/c', Textile().textile(f'[{markup}]/c'), markup)
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))

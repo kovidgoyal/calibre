@@ -711,13 +711,17 @@ class Textile:
         """
         what is this for?
         """
-        # ignore links and other markup in brackets, such as [*bold*]/text
-        pattern = re.compile(r'(?:(?<=^)|(?<=\s))\[(?!["*_+\-@%^~?])([^\[\]]+)\]((?:http(?:s?)://|/)\S+)(?=\s|$)', re.UNICODE)
+        # ignore links and markup in brackets, such as [*bold*]/text, but not
+        # aliases that merely start with a markup character, such as [_x]
+        pattern = re.compile(
+            r'(?:(?<=^)|(?<=\s))\[(?!"|(?P<mark>[*_+\-@%^~?])[^\[\]]*(?P=mark)\])(?P<flag>[^\[\]]+)\](?P<url>(?:http(?:s?)://|/)\S+)(?=\s|$)',
+            re.UNICODE,
+        )
         text = pattern.sub(self.refs, text)
         return text
 
     def refs(self, match: re.Match[str]) -> str:
-        flag, url = match.groups()
+        flag, url = match.group('flag', 'url')
         self.urlrefs[flag] = url
         return ''
 
