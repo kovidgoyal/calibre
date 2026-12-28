@@ -371,6 +371,8 @@ if TYPE_CHECKING:
 # style added by Kovid
 tags_to_skip_regex = re.compile(r'<(/)?(style|pre|code|kbd|script|math)[^>]*>', re.IGNORECASE)
 self_closing_regex = re.compile(r'/\s*>$')
+# The content of these elements is not markup, so < in it does not start a tag
+raw_text_tag_regex = re.compile(r'<(script|style)(?=[\s/>])', re.IGNORECASE)
 
 # internal functions below here
 
@@ -463,7 +465,7 @@ def smartyPants(text: str, attr: str = '1') -> str:
             result.append(cur_token[1])
             skip_match = tags_to_skip_regex.match(cur_token[1])
             if skip_match is not None:
-                is_self_closing = self_closing_regex.search(skip_match.group()) is not None
+                is_self_closing = self_closing_regex.search(cur_token[1]) is not None
                 if not is_self_closing:
                     if not skip_match.group(1):
                         skipped_tag_stack.append(skip_match.group(2).lower())
@@ -823,7 +825,22 @@ def _tokenize(html: str) -> list[list[str]]:
     # match = r'''(?: <! ( -- .*? -- \s* )+ > ) |  # comments
     # (?: <\? .*? \?> ) |  # directives
     # %s  # nested tags       ''' % (nested_tags,)
-    tag_soup = re.compile(r'''([^<]*)(<[^>]*>)''')
+    # The first alternative matches only well formed start tags, as their quoted
+    # attribute values can contain >. Everything else ends at the first >, so
+    # that a stray < or quote cannot swallow the markup that follows it.
+    tag_soup = re.compile(
+        r'''
+        ([^<]*)
+        (
+            <[a-zA-Z][^\s/<>"'=]*+
+            (?: \s++ [^\s/<>"'=]++ (?: \s*+ = \s*+ (?: "[^"]*+" | '[^']*+' | [^\s"'<>`]++ ) )?+ )*+
+            \s*+ /?+ >
+        |
+            <[^>]*>
+        )
+        ''',
+        re.VERBOSE,
+    )
 
     token_match = tag_soup.search(html)
 
@@ -832,10 +849,21 @@ def _tokenize(html: str) -> list[list[str]]:
         if token_match.group(1):
             tokens.append(['text', token_match.group(1)])
 
-        tokens.append(['tag', token_match.group(2)])
+        tag = token_match.group(2)
+        tokens.append(['tag', tag])
 
         previous_end = token_match.end()
-        token_match = tag_soup.search(html, token_match.end())
+        raw_match = raw_text_tag_regex.match(tag)
+        if raw_match is not None and self_closing_regex.search(tag) is None:
+            end_tag = re.compile(rf'</{raw_match.group(1)}(?=[\s/>])', re.IGNORECASE).search(html, previous_end)
+            if end_tag is not None:
+                content = html[previous_end : end_tag.start()]
+                # A nested tag of the same name, as used with document.write(), must
+                # be tokenized so that it is paired with its own end tag
+                if content and re.search(rf'<{raw_match.group(1)}(?=[\s/>])', content, re.IGNORECASE) is None:
+                    tokens.append(['text', content])
+                    previous_end = end_tag.start()
+        token_match = tag_soup.search(html, previous_end)
 
     if previous_end < len(html):
         tokens.append(['text', html[previous_end:]])
@@ -879,6 +907,26 @@ def run_tests(return_tests: bool = False) -> unittest.TestSuite | None:
             )
 
             self.assertEqual(sp('''<script/><p>It's ok</p>'''), '''<script/><p>It&#8217;s ok</p>''')
+
+        def test_attributes_containing_gt(self) -> None:
+            for tag in ('<img alt="A -> B"/>', "<img alt='A -> B'/>", '<img alt = "it\'s > B" src="b.png">', '<a href=x?y=z title="a>b">'):
+                self.assertEqual(sp(f'<p>{tag}"abc"</p>'), f'<p>{tag}&#8220;abc&#8221;</p>')
+            self.assertEqual(sp('<code title="a/>b">"q"</code>'), '<code title="a/>b">"q"</code>')
+
+        def test_malformed_markup_is_contained(self) -> None:
+            for prefix in (
+                '<p title="unclosed>',
+                '<script>if(i<n){s="x>y"}</script>',
+                '<script>if(i<n){}</script>',
+                '<SCRIPT>s="<code>"</SCRIPT >',
+                '<style>a::after{content:"<pre>"}</style>',
+            ):
+                self.assertEqual(sp(f'{prefix}<p>"abc"</p>'), f'{prefix}<p>&#8220;abc&#8221;</p>')
+
+        def test_nested_raw_text_tags(self) -> None:
+            for name in ('script', 'style'):
+                element = f'<{name}>w("<{name}></{name}>"); x = "y"</{name}>'
+                self.assertEqual(sp(element), element)
 
         def test_ordinal_numbers(self) -> None:
             self.assertEqual(sp('21st century'), '21st century')  # no effect.
