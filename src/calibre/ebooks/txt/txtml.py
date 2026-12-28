@@ -384,6 +384,24 @@ def find_tests() -> unittest.TestSuite:
                 self.assertIn(expected, text)
             self.assertEqual(plumber.oeb.metadata.title[0].value, 'T ©')
 
+        def test_markdown_link_destinations(self) -> None:
+            html = (
+                '<html><body>'
+                '<p>See <a href="https://example.org/a)b#part" title="Source">one</a> and <a href="https://example.org/c(d">two</a>.</p>'
+                '<p>See <img src="cover).png" alt="Cover"> or <img src="my file.png" alt="Photo"></p>'
+                '<p><a href="https://example.org/one%29two">encoded</a> <img src="cover.png" alt=""></p>'
+                '</body></html>'
+            )
+            text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3), ('keep_image_references', True, 3))
+            self.assertEqual(
+                [line for line in text.splitlines() if line],
+                [
+                    'See [one](<https://example.org/a)b#part> "Source") and [two](<https://example.org/c(d>).',
+                    'See ![Cover](<cover).png>) or ![Photo](<my file.png>)',
+                    '[encoded](https://example.org/one%29two) ![](cover.png)',
+                ],
+            )
+
         def test_markdown_image_alt(self) -> None:
             html = '<html><body><p>A <img src="x.png"> B <img src="x.png" alt="R ]"></p></body></html>'
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_image_references', True, 3))

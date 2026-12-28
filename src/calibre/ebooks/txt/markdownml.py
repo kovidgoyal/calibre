@@ -31,6 +31,14 @@ def escape_entities(txt: str) -> str:
     return re.sub(r'&(?=#?\w+;)', '&amp;', txt)
 
 
+def link_destination(url: str) -> str:
+    # A space can start the title and a parenthesis can close the destination.
+    url = escape_entities(url)
+    if ' ' in url or '(' in url or ')' in url:
+        return '<' + url.replace('<', '%3C').replace('>', '%3E') + '>'
+    return url
+
+
 class MarkdownMLizer(OEB2HTML):
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to Markdown formatted TXT...')
@@ -550,11 +558,11 @@ class MarkdownMLizer(OEB2HTML):
                 # Emphasis opened inside the link text must be closed inside it
                 saved_emphasis_floor, self.emphasis_floor = self.emphasis_floor, len(self.open_emphasis)
                 text.append('[')
-                tags.append('](' + escape_entities(attribs['href'] + title) + ')')
+                tags.append('](' + link_destination(href) + escape_entities(title) + ')')
         elif tag == 'img':
             if self.opts.keep_image_references and (src := attribs.get('src')):
                 alt = self.prepare_string_for_markdown(self.remove_newlines(attribs.get('alt', '')))
-                self.emit(text, f'![{alt}]({src})')
+                self.emit(text, f'![{alt}]({link_destination(src)})')
             elif self.opts.keep_image_references or self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
                     self.emit(text, self.prepare_string_for_markdown(self.remove_newlines(alt)))
