@@ -181,7 +181,9 @@ def txt2rtf(text: str) -> str:
 def encode(unistr: str | bytes) -> str:
     if not isinstance(unistr, str):
         unistr = force_unicode(unistr)
-    ans = txt2rtf(unistr)
+    # Raw line endings are ignored by RTF readers. Escape the text first,
+    # so a literal backslash followed by "line" stays literal.
+    ans = txt2rtf(unistr).replace('\r\n', '\n').replace('\r', '\n').replace('\n', r'\line ')
     # txt2rtf() writes one fallback character after each \u, the file being
     # edited may set \uc to a different number
     return r'\uc1 ' + ans if any(ord(c) > 127 and c != '\xa0' for c in unistr) else ans
@@ -532,6 +534,16 @@ def find_tests() -> unittest.TestSuite:
             o = get_metadata(stream)
             for attr in 'title authors publisher comments tags'.split():
                 self.assertEqual(getattr(m, attr), getattr(o, attr))
+
+        def test_rtf_metadata_line_breaks(self) -> None:
+            m = Metadata('Title', ['Writer'])
+            m.comments = 'One\r\nTwo\n\nThree\r4. Café {text}\\line'
+            for src in (rb'{\rtf1\ansi\pard Body}', rb'{\rtf1\ansi{\info{\subject Old}}\pard Body}'):
+                with self.subTest(src=src):
+                    stream = BytesIO(src)
+                    set_metadata(stream, m)
+                    self.assertEqual(get_metadata(stream).comments, 'One\nTwo\n\nThree\n4. Café {text}\\line')
+                    self.assertTrue(stream.getvalue().endswith(rb'\pard Body}'))
 
         def test_rtf_metadata_truncated(self) -> None:
             # A file that ends inside the info block
