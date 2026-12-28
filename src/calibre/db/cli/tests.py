@@ -614,16 +614,17 @@ class CatalogTest(BaseTest):
             def db(self) -> LibraryDatabase:
                 return db
 
-        tdir = self.mkdtemp()
-
         def catalog(fmt: str) -> bytes:
-            dest = os.path.join(tdir, 'catalog.' + fmt)
+            # Use a fresh directory for each export, even on case-insensitive filesystems.
+            dest = os.path.join(self.mkdtemp(), 'catalog.' + fmt)
             opts, args = option_parser(get_parser, [dest]).parse_args([dest, '--ids', '1,2', '--fields', 'id,#authors,#tags,#rating,#yesno,#date'])
             self.assertEqual(main(opts, args, DBCtx()), 0)
             with open(dest, 'rb') as f:
                 return f.read()
 
-        root = safe_xml_fromstring(catalog('xml'))
+        xml = catalog('xml')
+        self.assertEqual(catalog('XmL'), xml)
+        root = safe_xml_fromstring(xml)
         books = {rec.findtext('id'): {x.tag: x.text for x in rec if x.tag != 'id'} for rec in root}
         self.assertEqual(
             books,
@@ -633,7 +634,9 @@ class CatalogTest(BaseTest):
                 '2': {},
             },
         )
-        rows = list(csv.DictReader(StringIO(catalog('csv').decode('utf-8-sig'))))
+        data = catalog('csv')
+        self.assertEqual(catalog('CSV'), data)
+        rows = list(csv.DictReader(StringIO(data.decode('utf-8-sig'))))
         self.assertEqual(
             rows,
             [
