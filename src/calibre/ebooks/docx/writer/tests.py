@@ -1377,6 +1377,7 @@ class TestInput(BaseTest):
         from calibre.ebooks.docx.toc import from_headings
 
         body = document_fromstring('<body><h1 data-heading-level="1"><ruby>漢字<rt>かんじ</rt></ruby>x</h1><h1 data-heading-level="1">y</h1></body>').body
+        assert body is not None
         toc = from_headings(body, DevNull(), self.namespace)
         assert toc is not None
         self.assertEqual([x.text for x in toc], ['漢字x', 'y'])
