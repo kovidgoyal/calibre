@@ -331,6 +331,11 @@ def find_tests() -> unittest.TestSuite:
             mi = get_metadata(write_ereader('a  b 三: c', ['劉'], ''), extract_cover=False)
             self.assertEqual((mi.title, mi.authors), ('a  b San: c', ['Liu']))
 
+            # cp1252 text that happens to also be valid UTF-8
+            for title in ('LIBERTÉ\xa0: 1', 'NESTLÉ®'):
+                mi = get_metadata(write_ereader(title, ['a'], ''), extract_cover=False)
+                self.assertEqual(mi.title, title)
+
             # Control characters are removed
             mi = get_metadata(write_ereader('Caf\x7fé', ['Zo\të'], 'Ærø'), extract_cover=False)
             self.assertEqual((mi.title, mi.authors), ('Café', ['Zoë']))

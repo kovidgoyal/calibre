@@ -19,6 +19,21 @@ if TYPE_CHECKING:
     from calibre.ebooks.metadata.book.base import Metadata
 
 
+def decode_metadata(raw: bytes) -> str:
+    # Older versions of calibre wrote the metadata as UTF-8
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        pass
+    else:
+        # Some cp1252 text is also valid UTF-8, for example an É followed by a
+        # non-breaking space or ® decodes to a lowercase IPA letter. A word in
+        # capitals ending in such a letter means the text is really cp1252.
+        if not re.search(r'[A-Z][\u0240-\u02af](?![^\W\d_])', text):
+            return text
+    return raw.decode('cp1252', 'replace')
+
+
 def encode_metadata(text: str) -> bytes:
     # cp1252 has no combining characters, so compose them with their base letters
     text = unicodedata.normalize('NFC', text)
@@ -75,12 +90,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
         if hr.compression in (2, 10) and hr.has_metadata == 1:
             try:
                 raw = pheader.section_data(hr.metadata_offset)
-                try:
-                    # Older versions of calibre wrote the metadata as UTF-8
-                    text = raw.decode('utf-8')
-                except UnicodeDecodeError:
-                    text = raw.decode('cp1252', 'replace')
-                mdata = [re.sub(r'[\x00-\x1f\x7f]', '', x) for x in text.split('\x00')]
+                mdata = [re.sub(r'[\x00-\x1f\x7f]', '', x) for x in decode_metadata(raw).split('\x00')]
                 mi.title = mdata[0]
                 mi.authors = split_authors(mdata[1]) or [_('Unknown')]
                 mi.publisher = mdata[3]
