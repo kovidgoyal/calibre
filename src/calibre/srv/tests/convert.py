@@ -10,8 +10,20 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 from urllib.parse import urlencode
 
+from calibre.customize.conversion import OptionRecommendation
+from calibre.ebooks.conversion.config import GuiRecommendations, load_specifics, save_specifics
+from calibre.ebooks.metadata.book.base import Metadata
+from calibre.ebooks.metadata.opf2 import metadata_to_opf
 from calibre.srv.changes import FormatsAdded
-from calibre.srv.convert import FORBIDDEN_CLIENT_OPTIONS, JobStatus, conversion_jobs, get_conversion_options, sanitize_conversion_options
+from calibre.srv.convert import (
+    FORBIDDEN_CLIENT_OPTIONS,
+    JobStatus,
+    conversion_jobs,
+    convert_book,
+    get_conversion_options,
+    sanitize_conversion_options,
+    save_client_conversion_options,
+)
 from calibre.srv.tests.ajax import make_request
 from calibre.srv.tests.base import LibraryBaseTest
 
@@ -254,3 +266,54 @@ class ConvertTest(LibraryBaseTest):
             for name in FORBIDDEN_CLIENT_OPTIONS:
                 self.assertNotIn(name, sanitized, f'forbidden option {name!r} was not dropped')
             self.assertNotIn('this_option_does_not_exist', sanitized)
+
+    def test_extra_css_cannot_read_files(self) -> None:
+        "The extra_css option from a client must never cause a file on the server to be read"
+        marker = 'secret-marker-text'
+        with TemporaryDirectory() as tdir:
+            secret = os.path.join(tdir, 'secret.txt')
+            with open(secret, 'w') as f:
+                f.write(marker)
+            # The book needs a Table of Contents, as AZW3 output inserts extra_css
+            # verbatim into the inline ToC
+            src = os.path.join(tdir, 'input.html')
+            with open(src, 'w') as f:
+                f.write('<html><body><h1>One</h1><p>Some text</p><h1>Two</h1><p>More text</p></body></html>')
+            opf = os.path.join(tdir, 'metadata.opf')
+            with open(opf, 'wb') as f:
+                f.write(metadata_to_opf(Metadata('Title', ['Author'])))
+            cwd = os.getcwd()
+            try:
+                recs = [('extra_css', secret, OptionRecommendation.HIGH), ('dont_compress', True, OptionRecommendation.HIGH)]
+                recs.append(('level1_toc', '//h:h1', OptionRecommendation.HIGH))
+                convert_book(src, opf, None, 'azw3', recs)
+                with open('output.azw3', 'rb') as f:
+                    output = f.read()
+            finally:
+                os.chdir(cwd)
+        self.assertIn(b'Some text', output)
+        self.assertNotIn(marker.encode(), output)
+
+    def test_extra_css_saved_for_book(self) -> None:
+        "A client cannot store a file path in the conversion settings of a book, as the GUI would read it"
+        with self.create_server() as server:
+            ctx = server.handler.router.ctx
+            db = ctx.library_broker.get(None)
+            book_id = 1
+            self.assertNotIn('extra_css', sanitize_conversion_options(ctx, db, 'epub', 'epub', book_id, {'extra_css': 0}))
+
+            def save(css: str) -> str | None:
+                recs = GuiRecommendations()
+                recs['extra_css'] = css
+                save_client_conversion_options(db, book_id, recs)
+                self.ae(recs['extra_css'], css, 'the options used for the conversion must not be changed')
+                return load_specifics(db, book_id).get('extra_css')
+
+            self.ae(save('p { color: red }'), 'p { color: red }')
+            for path in ('/etc/passwd', '../secret', 'C:\\secret'):
+                self.assertIsNone(save(path), path)
+            # A value set by a trusted user is preserved when the client sends it back unchanged
+            trusted = GuiRecommendations()
+            trusted['extra_css'] = '/home/user/style.css'
+            save_specifics(db, book_id, trusted)
+            self.ae(save(trusted['extra_css']), trusted['extra_css'])

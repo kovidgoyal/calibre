@@ -140,6 +140,7 @@ class Plumber:
         view_kepub: bool = False,
         allow_local_jacket_images: bool = True,
         allow_recipes: bool = True,
+        allow_extra_css_path: bool = True,
     ) -> None:
         """
         :param input: Path to input file.
@@ -150,6 +151,9 @@ class Plumber:
         :param allow_recipes: If False, a ValueError is raised if the input
             file is a recipe, as recipes are python code. Used when the input
             file is not trusted.
+        :param allow_extra_css_path: If False, the extra_css option is always
+            treated as CSS, never as the path to a file containing CSS. Used
+            when the options are not trusted.
         """
         if isinstance(input, bytes):
             input = input.decode(filesystem_encoding)
@@ -164,6 +168,7 @@ class Plumber:
         self.abort_after_input_dump = abort_after_input_dump
         self.override_input_metadata = override_input_metadata
         self.allow_local_jacket_images = allow_local_jacket_images
+        self.allow_extra_css_path = allow_extra_css_path
 
         # Pipeline options {{{
         # Initialize the conversion options that are independent of input and
@@ -1458,7 +1463,7 @@ class Plumber:
             self.dump_oeb(self.oeb, out_dir)
             self.log('Structured HTML written to:', out_dir)
 
-        if self.opts.extra_css and os.path.exists(self.opts.extra_css):
+        if self.allow_extra_css_path and self.opts.extra_css and os.path.exists(self.opts.extra_css):
             with open(self.opts.extra_css, 'rb') as f:
                 self.opts.extra_css = f.read().decode('utf-8')
 

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
     from calibre.customize.profiles import InputProfile, OutputProfile
     from calibre.db.cache import Cache
+    from calibre.ebooks.conversion.config import GuiRecommendations
     from calibre.srv.handler import Context
     from calibre.srv.http_response import RequestData
     from calibre.srv.jobs import Job
@@ -151,6 +152,8 @@ def convert_book(path_to_ebook: str, opf_path: str, cover_path: str | None, outp
     # The metadata can be edited by remote users, so do not allow it to embed
     # arbitrary local images readable by the server into the jacket. Similarly, the
     # book files can be uploaded by remote users, so do not allow running recipes.
+    # The conversion options come from remote users, so do not allow extra_css to
+    # be used to read files on the server.
     plumber = Plumber(
         path_to_ebook,
         output_path,
@@ -159,6 +162,7 @@ def convert_book(path_to_ebook: str, opf_path: str, cover_path: str | None, outp
         override_input_metadata=True,
         allow_local_jacket_images=False,
         allow_recipes=False,
+        allow_extra_css_path=False,
     )
     plumber.merge_ui_recommendations(server_recs)
     plumber.merge_ui_recommendations(recs)
@@ -183,13 +187,32 @@ def sanitize_conversion_options(ctx: Context, db: Cache, input_fmt: str, output_
             if ctx.log is not None:
                 ctx.log.warn(f'Ignoring conversion option {name!r} from client: not exposed by the conversion API')
             continue
+        if name == 'extra_css' and not (val is None or isinstance(val, str)):
+            # An integer would be treated as a file descriptor
+            if ctx.log is not None:
+                ctx.log.warn(f'Ignoring conversion option {name!r} from client: must be a string')
+            continue
         ans[name] = val
     return ans
 
 
+def save_client_conversion_options(db: Cache, book_id: int, recs: GuiRecommendations) -> None:
+    """Store the options of a conversion requested by a (remote) client as the
+    conversion settings of the book. These settings are later used by trusted
+    code, such as the GUI, which reads extra_css from a file if it is a path. So
+    do not store a new value of extra_css that could be a path to a file."""
+    from calibre.ebooks.conversion.config import GuiRecommendations, load_specifics, save_specifics
+
+    css = recs.get('extra_css')
+    if css and ('/' in css or '\\' in css) and css != load_specifics(db, book_id).get('extra_css'):
+        recs = GuiRecommendations(recs)
+        del recs['extra_css']
+    save_specifics(db, book_id, recs)
+
+
 def queue_job(ctx: Context, rd: RequestData, library_id: str, db: Cache, fmt: str, book_id: int, conversion_data: dict) -> int | None:
     from calibre.customize.conversion import OptionRecommendation
-    from calibre.ebooks.conversion.config import GuiRecommendations, save_specifics
+    from calibre.ebooks.conversion.config import GuiRecommendations
     from calibre.ebooks.metadata.opf2 import metadata_to_opf
 
     tdir = tempfile.mkdtemp(dir=rd.tdir)
@@ -206,7 +229,7 @@ def queue_job(ctx: Context, rd: RequestData, library_id: str, db: Cache, fmt: st
     recs = GuiRecommendations()
     recs.update(sanitize_conversion_options(ctx, db, fmt, conversion_data['output_fmt'], book_id, conversion_data['options']))
     recs['gui_preferred_input_format'] = conversion_data['input_fmt'].lower()
-    save_specifics(db, book_id, recs)
+    save_client_conversion_options(db, book_id, recs)
     recs = [(k, v, OptionRecommendation.HIGH) for k, v in recs.items()]
 
     job_id = ctx.start_job(
