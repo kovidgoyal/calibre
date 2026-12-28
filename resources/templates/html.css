@@ -299,6 +299,12 @@ sup {
   line-height: normal;
 }
 
+/* The ruby text size used by browsers. Needed so that font sizes are
+ * calculated correctly for ruby text and its children during conversion. */
+rt {
+  font-size: 50%;
+}
+
 nobr {
   white-space: nowrap;
 }
