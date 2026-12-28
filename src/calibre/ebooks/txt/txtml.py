@@ -350,6 +350,22 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'textile', 3))
             self.assertIn('Ask NASA or EX(Example) today.', text)
 
+        def test_missing_image_source(self) -> None:
+            html = (
+                '<html><body><p>See <img alt="Figure 1" srcset="graph.png 1x"> below.</p>'
+                '<p><img>After.</p><p><img src="x.png" alt="Map"> legend.</p>'
+                '<p>A<br><img alt="Figure"> below.<br><img src="x.png" alt="Map"> key.</p></body></html>'
+            )
+            for fmt in ('markdown', 'textile'):
+                with self.subTest(fmt=fmt):
+                    text = convert(html, ('txt_output_formatting', fmt, 3), ('keep_image_references', True, 3))
+                    self.assertIn('See Figure 1 below.', text)
+                    self.assertIn('After.', text)
+                    self.assertIn('Figure below.', text)
+                    image = '![Map](x.png)' if fmt == 'markdown' else '!x.png(Map)!'
+                    self.assertIn(image + ' legend.', text)
+                    self.assertIn(image + ' key.', text)
+
         def test_markdown_image_alt(self) -> None:
             html = '<html><body><p>A <img src="x.png"> B <img src="x.png" alt="R ]"></p></body></html>'
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_image_references', True, 3))

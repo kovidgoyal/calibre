@@ -14,7 +14,7 @@ from kgcss import Stylesheet, parse_style, replace_urls
 from lxml import etree, html
 
 from calibre import prepare_string_for_xml
-from calibre.ebooks.oeb.base import OEB_IMAGES, SVG_NS, XHTML, XHTML_NS, XLINK, barename, namespace, rewrite_idrefs, rewrite_links, urlnormalize
+from calibre.ebooks.oeb.base import OEB_IMAGES, SVG_NS, XHTML, XHTML_NS, XLINK, barename, iter_srcset, namespace, rewrite_idrefs, rewrite_links, urlnormalize
 from calibre.ebooks.oeb.stylizer import Stylizer
 from calibre.utils.localization import _
 from calibre.utils.logging import default_log
@@ -138,6 +138,18 @@ class OEB2HTML:
         if not page:
             return url
         return self.map_absolute_link(page.abshref(urlnormalize(url))) or url
+
+    def set_missing_image_sources(self, root: _Element, page: Manifest.Item) -> None:
+        # Text output can use one image per tag. Pick a packaged candidate before
+        # rewriting links, when a missing URL cannot be mistaken for a generated name.
+        for img in root.iter(XHTML('img')):
+            if img.get('src', '').strip():
+                continue
+            img.attrib.pop('src', None)  # An empty src would become a link to the page.
+            for url, _offset, _descriptors in iter_srcset(img.get('srcset', '')):
+                if page.abshref(urlnormalize(url)) in self.images:
+                    img.set('src', url)
+                    break
 
     def map_absolute_link(self, abs_url: str) -> str:
         """Map a URL relative to the root of the book to its location in the output, returning an empty string if it is not a known resource"""
@@ -456,6 +468,22 @@ def find_tests() -> unittest.TestSuite:
     import unittest
 
     class OEB2HTMLTest(unittest.TestCase):
+        def test_txt_image_reference(self) -> None:
+            from unittest.mock import Mock
+
+            c = OEB2HTML()
+            c.images = {'cover.png': '000000.png', 'map.png': '000001.png'}
+            page = Mock()
+            page.abshref.side_effect = lambda href: href
+            root = etree.Element(XHTML('body'))
+            img = etree.SubElement(root, XHTML('img'), srcset='images/000000.png 1x, map.png 2x')
+            other = etree.SubElement(root, XHTML('img'), src='cover.png', srcset='map.png 2x')
+            empty = etree.SubElement(root, XHTML('img'), src='')
+            c.set_missing_image_sources(root, page)
+            self.assertEqual(img.get('src'), 'map.png')
+            self.assertEqual(other.get('src'), 'cover.png')
+            self.assertIsNone(empty.get('src'))
+
         def test_inline_style_urls(self) -> None:
             c = OEB2HTMLInlineCSSizer()
             c.images = {'OEBPS/img/art.png': '000000.png'}

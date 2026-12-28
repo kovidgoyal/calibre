@@ -73,6 +73,8 @@ class MarkdownMLizer(OEB2HTML):
             root = item.data
             assert isinstance(root, etree._Element)  # spine items are parsed (X)HTML documents
             self.rewrite_ids(root, item)
+            if self.opts.keep_image_references:
+                self.set_missing_image_sources(root, item)
             rewrite_links(root, partial(self.rewrite_link, page=item))
             stylizer = Stylizer(root, item.href, oeb_book, self.opts, self.opts.output_profile)
             body = root.find(XHTML('body'))
@@ -545,12 +547,10 @@ class MarkdownMLizer(OEB2HTML):
                 text.append('[')
                 tags.append('](' + attribs['href'] + title + ')')
         elif tag == 'img':
-            if self.opts.keep_image_references:
-                remove_space = self.remove_space_after_newline
+            if self.opts.keep_image_references and (src := attribs.get('src')):
                 alt = self.prepare_string_for_markdown(self.remove_newlines(attribs.get('alt', '')))
-                self.remove_space_after_newline = remove_space
-                self.emit(text, f'![{alt}]({attribs["src"]})')
-            elif self.opts.use_alt_text_for_images:
+                self.emit(text, f'![{alt}]({src})')
+            elif self.opts.keep_image_references or self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
                     self.emit(text, self.prepare_string_for_markdown(self.remove_newlines(alt)))
         elif tag in ('ol', 'ul'):

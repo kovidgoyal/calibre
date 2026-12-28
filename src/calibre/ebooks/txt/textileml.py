@@ -77,6 +77,8 @@ class TextileMLizer(OEB2HTML):
             root = item.data
             assert isinstance(root, etree._Element)  # spine items are parsed (X)HTML documents
             self.rewrite_ids(root, item)
+            if self.opts.keep_image_references:
+                self.set_missing_image_sources(root, item)
             rewrite_links(root, partial(self.rewrite_link, page=item))
             stylizer = Stylizer(root, item.href, oeb_book, self.opts, self.opts.output_profile)
             body = root.find(XHTML('body'))
@@ -386,21 +388,20 @@ class TextileMLizer(OEB2HTML):
                     text.append('%')
                     tags.append('%')
         elif tag == 'img':
-            if self.opts.keep_image_references:
+            if self.opts.keep_image_references and (src := attribs.get('src')):
                 txt = '!' + self.check_halign(style)
                 txt += self.check_valign(style)
-                txt += protect(attribs['src'])
+                self.remove_space_after_newline = False
+                txt += protect(src)
                 text.append(txt)
                 if 'alt' in attribs:
                     txt = attribs['alt']
                     if txt != '':
                         text.append('(' + protect(txt) + ')')
                 tags.append('!')
-            elif self.opts.use_alt_text_for_images:
+            elif self.opts.keep_image_references or self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
-                    remove_space = self.remove_space_after_newline
                     text.append(self.prepare_string_for_textile(self.remove_newlines(alt)))
-                    self.remove_space_after_newline = remove_space
         elif tag in ('ol', 'ul'):
             self.list.append({'name': tag, 'num': 0})
             text.append('')
