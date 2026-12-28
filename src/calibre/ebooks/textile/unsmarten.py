@@ -4,7 +4,7 @@ import re
 
 
 def unsmarten(txt: str) -> str:
-    txt = re.sub(r'&#162;|&cent;|¢', r'{c\}', txt)  # cent
+    txt = re.sub(r'&#162;|&cent;|¢', r'{c|}', txt)  # cent
     txt = re.sub(r'&#163;|&pound;|£', r'{L-}', txt)  # pound
     txt = re.sub(r'&#165;|&yen;|¥', r'{Y=}', txt)  # yen
     txt = re.sub(r'&#169;|&copy;|©', r'{(c)}', txt)  # copyright
@@ -12,7 +12,7 @@ def unsmarten(txt: str) -> str:
     txt = re.sub(r'&#188;|&frac14;|¼', r'{1/4}', txt)  # quarter
     txt = re.sub(r'&#189;|&frac12;|½', r'{1/2}', txt)  # half
     txt = re.sub(r'&#190;|&frac34;|¾', r'{3/4}', txt)  # three-quarter
-    txt = re.sub(r'&#192;|&Agrave;|À', r'{A`)}', txt)  # A-grave
+    txt = re.sub(r'&#192;|&Agrave;|À', r'{A`}', txt)  # A-grave
     txt = re.sub(r'&#193;|&Aacute;|Á', r"{A'}", txt)  # A-acute
     txt = re.sub(r'&#194;|&Acirc;|Â', r'{A^}', txt)  # A-circumflex
     txt = re.sub(r'&#195;|&Atilde;|Ã', r'{A~}', txt)  # A-tilde
