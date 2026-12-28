@@ -597,7 +597,7 @@ class CatalogTest(BaseTest):
     def test_catalog_custom_columns(self) -> None:
         from calibre.db.cli.cmd_catalog import main, option_parser
         from calibre.db.cli.main import get_parser
-        from calibre.utils.date import isoformat, utc_tz
+        from calibre.utils.date import UNDEFINED_DATE, isoformat, utc_tz
         from calibre.utils.xml_parse import safe_xml_fromstring
 
         db = self.init_legacy()
@@ -605,6 +605,8 @@ class CatalogTest(BaseTest):
         date = datetime(2011, 9, 1, 6, tzinfo=utc_tz)
         for field, val in {'#authors': ('A One', 'B Two'), '#tags': ('x', 'y'), '#rating': 7, '#yesno': False, '#date': date}.items():
             cache.set_field(field, {1: val, 2: None})
+        # An undefined date is the same as no date
+        cache.set_field('#date', {2: UNDEFINED_DATE})
 
         class DBCtx(StubDBCtx):
             @property

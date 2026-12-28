@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 def custom_column_as_string(val: object, metadata: Mapping[str, object]) -> str | None:
     "Convert the value of a custom column to a string, returning None if the column is empty"
-    from calibre.utils.date import isoformat
+    from calibre.utils.date import is_date_undefined, isoformat
 
     if isinstance(val, (list, tuple)):
         sep = ' & ' if cast('Mapping[str, object]', metadata.get('display', {})).get('is_names', False) else ', '
@@ -29,7 +29,8 @@ def custom_column_as_string(val: object, metadata: Mapping[str, object]) -> str 
     if val is None or val == '':
         return None
     if metadata.get('datatype') == 'datetime':
-        return isoformat(cast('datetime', val), as_utc=False)
+        date = cast('datetime', val)
+        return None if is_date_undefined(date) else isoformat(date, as_utc=False)
     if metadata.get('datatype') == 'rating':
         return f"{cast('float', val) / 2:.2g}"
     return str(val)
