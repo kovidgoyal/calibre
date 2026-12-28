@@ -12,7 +12,7 @@ from math import ceil, floor
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
-from calibre import __appname__, entity_regex, entity_to_unicode, fit_image, force_unicode, preferred_encoding
+from calibre import __appname__, entity_regex, fit_image, force_unicode, preferred_encoding, xml_entity_to_unicode
 from calibre.constants import filesystem_encoding
 from calibre.devices.interface import DevicePlugin as Device
 from calibre.ebooks import ConversionError
@@ -147,8 +147,8 @@ class HTMLConverter:
         (re.compile(r'<p>(&nbsp;|\s)*</p>', re.IGNORECASE), lambda m: '<br />'),
         # Replace empty headers with line breaks
         (re.compile(r'<h[0-5]?>(&nbsp;|\s)*</h[0-5]?>', re.IGNORECASE), lambda m: '<br />'),
-        # Replace entities
-        (entity_regex(), entity_to_unicode),
+        # Replace entities, except for the ones the HTML parser must see as such
+        (entity_regex(), xml_entity_to_unicode),
         # Remove comments from within style tags as they can mess up BeatifulSoup
         (re.compile(r'(<style.*?</style>)', re.IGNORECASE | re.DOTALL), strip_style_comments),
         # Remove self closing script tags as they also mess up BeautifulSoup

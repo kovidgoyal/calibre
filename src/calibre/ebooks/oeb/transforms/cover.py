@@ -3,8 +3,9 @@
 
 import textwrap
 from typing import TYPE_CHECKING, cast
+from xml.sax.saxutils import escape as xml_escape
 
-from calibre import guess_type, prepare_string_for_xml
+from calibre import guess_type
 from calibre.utils.imghdr import identify
 from calibre.utils.localization import lang_as_bcp47
 from calibre.utils.xml_parse import safe_xml_fromstring
@@ -70,7 +71,7 @@ class CoverManager:
         # screen readers, and the language of the book is the language of the
         # page. The template is later used with %, so escape that too.
         def escape(x: str) -> str:
-            return prepare_string_for_xml(x, True).replace('%', '%%')
+            return xml_escape(x, {'"': '&quot;', "'": '&apos;'}).replace('%', '%%')
 
         template = template.replace('__title__', escape(title.strip() or 'Cover'))
         return template.replace('__lang__', f' xml:lang="{escape(lang)}"' if lang else '')

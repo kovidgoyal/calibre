@@ -43,7 +43,6 @@ import re
 from datetime import date
 from typing import TYPE_CHECKING, Protocol, Self, cast
 from xml.etree.ElementTree import Element, ElementTree, SubElement
-from xml.sax.saxutils import escape
 
 from calibre.utils.date import isoformat
 
@@ -65,7 +64,7 @@ from .pylrf import (
 DEFAULT_SOURCE_ENCODING = 'cp1252'  # default is us-windows character set
 DEFAULT_GENREADING = 'fs'  # default is yes to both lrf and lrs
 
-from calibre import __appname__, __version__, replace_entities
+from calibre import __appname__, __version__
 from calibre.utils import StreamOrPath
 
 if TYPE_CHECKING:
@@ -796,7 +795,7 @@ class TableOfContents:
 
 class TocLabel:
     def __init__(self, label: str, textBlock: TocTarget) -> None:
-        self.label = escape(replace_entities(label))
+        self.label = label
         self.textBlock = textBlock
 
     def toElement(self, se: str) -> Element:

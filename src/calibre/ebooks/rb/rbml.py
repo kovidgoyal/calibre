@@ -5,15 +5,16 @@ Transform OEB content into RB compatible markup.
 """
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+from xml.sax.saxutils import escape
 
 from lxml import etree
 
-from calibre import prepare_string_for_xml
 from calibre.ebooks.rb import unique_name
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from lxml.etree import _Element
@@ -116,7 +117,7 @@ class RBMLizer:
             toc.append('<H1>{}</H1><UL>\n'.format(_('Table of Contents:')))
             for item in self.oeb_book.toc:
                 if item.href in self.link_hrefs.keys():
-                    toc.append(f'<LI><A HREF="#{self.link_hrefs[item.href]}">{item.title}</A></LI>\n')
+                    toc.append(f'<LI><A HREF="#{self.link_hrefs[item.href]}">{escape(item.title or '')}</A></LI>\n')
                 else:
                     self.log.warn(f'Ignoring toc item: {item} not found in document.')
             toc.append('</UL>')
@@ -165,7 +166,7 @@ class RBMLizer:
         if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
             p = elem.getparent()
             if p is not None and isinstance(p.tag, str) and namespace(p.tag) == XHTML_NS and elem.tail:
-                return [prepare_string_for_xml(elem.tail)]
+                return [escape(elem.tail)]
             return ['']
 
         text = ['']
@@ -173,7 +174,7 @@ class RBMLizer:
 
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
             if hasattr(elem, 'tail') and elem.tail:
-                return [prepare_string_for_xml(elem.tail)]
+                return [escape(elem.tail)]
             return ['']
 
         tag = barename(elem.tag)
@@ -224,7 +225,7 @@ class RBMLizer:
 
         # Process tags that contain text.
         if hasattr(elem, 'text') and elem.text:
-            text.append(prepare_string_for_xml(elem.text))
+            text.append(escape(elem.text))
 
         for item in elem:
             text += self.dump_text(item, stylizer, page, tag_stack)
@@ -236,7 +237,7 @@ class RBMLizer:
         text += self.close_tags(close_tag_list)
 
         if hasattr(elem, 'tail') and elem.tail:
-            text.append(prepare_string_for_xml(elem.tail))
+            text.append(escape(elem.tail))
 
         return text
 
@@ -247,3 +248,31 @@ class RBMLizer:
             text.append(f'</{tag}>')
 
         return text
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class RBMLTest(unittest.TestCase):
+        def test_literal_entity_text(self) -> None:
+            from lxml import etree
+
+            from calibre.ebooks.oeb.base import XHTML_NS
+            from calibre.utils.logging import DevNull
+
+            root = etree.fromstring(f'<p xmlns="{XHTML_NS}"><!-- c -->&amp;lt;b&amp;gt; &lt;</p>')
+            text = RBMLizer(DevNull()).dump_text(root[0], cast('Stylizer', None), cast('Manifest.Item', None))
+            self.assertEqual(''.join(text), '&amp;lt;b&amp;gt; &lt;')
+
+        def test_toc_literal_entity_text(self) -> None:
+            from types import SimpleNamespace
+
+            from calibre.utils.logging import DevNull
+
+            mlizer = RBMLizer(DevNull())
+            mlizer.opts = cast('Values', SimpleNamespace(inline_toc=True))
+            mlizer.oeb_book = cast('OEBBook', SimpleNamespace(toc=[SimpleNamespace(href='a', title='&lt;b> <')]))
+            mlizer.link_hrefs = {'a': '1'}
+            self.assertIn('<A HREF="#1">&amp;lt;b&gt; &lt;</A>', mlizer.get_toc())
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(RBMLTest)

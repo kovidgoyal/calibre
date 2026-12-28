@@ -3,13 +3,12 @@
 import array
 import collections
 import io
-import re
 import struct
 from compression import zlib
 from typing import IO, TYPE_CHECKING, ClassVar, cast
+from xml.sax.saxutils import escape
 
 from calibre import prepare_string_for_xml
-from calibre.ebooks.html_entities import entity_to_unicode_in_python
 from calibre.ebooks.lrf import PRS500_PROFILE, LRFParseError
 from calibre.ebooks.lrf.tags import Tag
 
@@ -670,7 +669,6 @@ class Text(LRFStream):
     style = property(fget=lambda self: self._document.objects[self.style_id])
 
     text_map = {0x22: '"', 0x26: '&amp;', 0x27: "'", 0x3C: '&lt;', 0x3E: '&gt;'}
-    entity_pattern = re.compile(r'&amp;(\S+?);')
 
     text_tags = {
         0xF581: ['simple_container', 'Italic'],
@@ -744,7 +742,7 @@ class Text(LRFStream):
         s = str(text, 'utf-16-le')
         if s:
             s = s.translate(self.text_map)
-            self.content.append(self.entity_pattern.sub(entity_to_unicode_in_python, s))
+            self.content.append(s)
 
     def end_container(self, tag: Tag, stream: IO[bytes]) -> None:
         self.content.append(None)
@@ -1234,7 +1232,7 @@ class TocLabel:
         self.refpage, self.refobject, self.label = refpage, refobject, label
 
     def __str__(self) -> str:
-        return f'<TocLabel refpage="{self.refpage}" refobj="{self.refobject}">{self.label}</TocLabel>\n'
+        return f'<TocLabel refpage="{self.refpage}" refobj="{self.refobject}">{escape(self.label)}</TocLabel>\n'
 
 
 class TOCObject(LRFStream):

@@ -778,6 +778,7 @@ class Structure(BaseTest):
             '<html xml:lang="de-AT"><img alt="Tom &amp; Jerry &quot;&lt;100%&gt;&quot;" src="x"/></html>',
         )
         self.assertEqual(fill('<html__lang__><title>__title__</title></html>', ' ', None), '<html><title>Cover</title></html>')
+        self.assertEqual(fill('<title>__title__</title>', '&amp; &copy;', None), '<title>&amp;amp; &amp;copy;</title>')
 
         def cover_page(ver: int, no_svg: bool, lang: str | None) -> tuple[_Element, set[type[BaseError]]]:
             c = self.create_epub([cmi('a.html', '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>a</p></body></html>')], ver=ver)

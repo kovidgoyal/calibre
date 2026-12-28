@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import regex
 
-from calibre import prepare_string_for_xml
+from calibre import prepare_string_for_xml, xml_replace_entities
 from calibre.ebooks.conversion.preprocess import DocAnalysis
 from calibre.ebooks.metadata.opf2 import OPFCreator
 from calibre.utils.cleantext import clean_ascii_chars
@@ -194,6 +194,8 @@ def convert_markdown_with_metadata(txt: str, title: str = '', extensions: Iterab
     html = md.convert(txt)
     mi = Metadata(title or _('Unknown'))
     m = md.Meta  # ty: ignore[missing-attribute]  # set by the meta extension
+    for values in m.values():
+        values[:] = map(xml_replace_entities, values)
     for k, v in {'date': 'pubdate', 'summary': 'comments'}.items():
         if v not in m and k in m:
             m[v] = m.pop(k)

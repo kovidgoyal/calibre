@@ -254,11 +254,9 @@ class TXTInput(InputFormatPlugin):
             log.debug(f'No input encoding specified and could not auto detect using {ienc}')
         txt = decode_txt(txt, ienc, autodetected=not options.input_encoding)
 
-        # Replace entities
-        txt = xml_replace_entities(txt)
-
-        # Normalize line endings
-        txt = normalize_line_endings(txt)
+        # Normalize line endings and replace entities
+        original_txt = normalize_line_endings(txt)
+        txt = normalize_line_endings(xml_replace_entities(txt))
 
         # Determine the paragraph type of the document.
         if options.paragraph_type == 'auto':
@@ -273,6 +271,10 @@ class TXTInput(InputFormatPlugin):
         if options.formatting_type == 'auto':
             options.formatting_type = detect_formatting_type(txt)
             log.debug(f'Auto detected formatting as {options.formatting_type}')
+
+        if options.formatting_type == 'markdown':
+            # Markdown handles entities itself, and they are literal text in code
+            txt = original_txt
 
         if options.formatting_type == 'heuristic':
             options.enable_heuristics = True

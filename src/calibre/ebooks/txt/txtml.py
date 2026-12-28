@@ -366,6 +366,24 @@ def find_tests() -> unittest.TestSuite:
                     self.assertIn(image + ' legend.', text)
                     self.assertIn(image + ' key.', text)
 
+        def test_markdown_literal_entity_text(self) -> None:
+            html = (
+                '<html><body><p>&amp;#60; <code>&amp;copy;</code></p><ul><li><pre>&amp;#169;</pre></li></ul>'
+                '<p><a href="http://a.com" title="&amp;copy;">l</a></p></body></html>'
+            )
+            md = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3))
+            self.assertIn('[l](http://a.com "&amp;copy;")', md)
+            # Read the Markdown back
+            with TemporaryDirectory() as tdir:
+                src, dest = Path(tdir) / 'input.md', Path(tdir) / 'output.txt'
+                src.write_text(f'title: T &copy;\n\n{md}', encoding='utf-8')
+                plumber = Plumber(str(src), str(dest), DevNull())
+                plumber.run()
+                text = dest.read_text(encoding='utf-8')
+            for expected in ('&#60; &copy;', '&#169;'):
+                self.assertIn(expected, text)
+            self.assertEqual(plumber.oeb.metadata.title[0].value, 'T ©')
+
         def test_markdown_image_alt(self) -> None:
             html = '<html><body><p>A <img src="x.png"> B <img src="x.png" alt="R ]"></p></body></html>'
             text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_image_references', True, 3))
@@ -624,6 +642,62 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'textile', 3))
             self.assertIn('def __init__(self):\n    return 2 ** 3\n', text)
             self.assertIn('a b', text)
+
+        def test_textile_unsmarten(self) -> None:
+            from html import unescape
+
+            from calibre.ebooks.textile import Textile
+            from calibre.ebooks.textile.unsmarten import unsmarten
+
+            html = '<html><body><p>À la carte, 5¢</p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('unsmarten_punctuation', True, 3))
+            self.assertIn('{A`} la carte, 5{c|}', text)
+            chars = '¢£¥©®¼½¾×ßÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïðñòóôõöøùúûüýÿČčĎďĚěĹĺĽľŇňŒœŔŕŘřŜŝŠšŤťŮůŽž•₣₤₨€™♠♣♥♦'
+            for char in chars:
+                self.assertEqual(unescape(Textile().macros_only(unsmarten(char))), char)
+            # Macros are not expanded between < and >, their | must not split a table cell even there
+            self.assertIn('<td> x < &#162; > y </td>', Textile().textile('| x < {c|} > y |'))
+            self.assertIn('<td> x < &#162; > y </td>', Textile().textile('| x < {|c} > y |'))
+
+        def test_textile_angle_brackets(self) -> None:
+            html = (
+                '<html><body><p>&lt;a&gt; 1 &lt; 2</p><p><code>&lt;b&gt;</code> <code>c *&lt;d&gt;</code> &lt;/e&gt;</p>'
+                '<pre>&lt;f&gt;</pre><p><a href="http://x.com" title="&lt;g&gt;">&lt;h&gt;</a></p></body></html>'
+            )
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+            for expected in ('&lt;a> 1 < 2', '@<b>@ @c *<d>@ &lt;/e>', 'pre. <f>', '"&lt;h>(<g>)":http://x.com'):
+                self.assertIn(expected, text)
+
+        def test_textile_tags_after_markup(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            # The < of the tag is not an alignment marker
+            self.assertIn('<strong><code>x</code></strong>', Textile().textile('[*<code>x</code>*]'))
+            # Protected content does not stop the deleted text from being recognized
+            self.assertIn('<del><code>x</code></del>', Textile().textile('a [-<code><notextile>x</notextile></code>-]'))
+
+        def test_textile_code_and_entities(self) -> None:
+            from calibre import xml_replace_entities
+            from calibre.ebooks.textile import Textile
+
+            def textile(body: str, *recs: tuple[str, object, int]) -> str:
+                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), *recs)
+
+            def html(body: str, *recs: tuple[str, object, int]) -> str:
+                return Textile().textile(xml_replace_entities(textile(body, *recs)))
+
+            # Literal entity text
+            self.assertIn('a &amp;lt; &amp;copy; &amp;#60; b', html('<p>a &amp;lt; &amp;copy; &amp;#60; b</p>'))
+            self.assertIn('<code><notextile>&amp;copy;</notextile></code>', textile('<p><code>&amp;copy;</code></p>'))
+            self.assertIn('<pre>a &amp;copy;\n  \n  &lt;b></pre>', html('<pre>a &amp;copy;<br/><br/>  &lt;b&gt;</pre>'))
+
+            # Code that Textile would not recognize between @ characters
+            self.assertIn('word<code>&lt;y></code>s', html('<p>word<code>&lt;y&gt;</code>s</p>'))
+            self.assertIn('<strong><code>x</code></strong>', html('<p>a <b><code>x</code></b></p>'))
+            self.assertIn('<del><code>x</code></del>', html('<p>a <s><code>x</code></s></p>'))
+            self.assertIn('<td> <code>a|b</code></td>', html('<table><tr><td><code>a|b</code></td></tr></table>'))
+            self.assertIn('<code>a@b</code>', html('<p><code>a@b</code></p>'))
+            self.assertIn('@¢@ {c|}', textile('<p><code>¢</code> ¢</p>', ('unsmarten_punctuation', True, 3)))
 
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
