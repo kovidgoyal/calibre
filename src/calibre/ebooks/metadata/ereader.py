@@ -8,13 +8,26 @@ import re
 import struct
 from typing import IO, TYPE_CHECKING
 
-from calibre.ebooks.metadata import MetaInformation, authors_to_string
+from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
 from calibre.ebooks.pdb.ereader.reader132 import HeaderRecord
 from calibre.ebooks.pdb.header import PdbHeaderBuilder, PdbHeaderReader
+from calibre.utils.filenames import ascii_text
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
     from calibre.ebooks.metadata.book.base import Metadata
+
+
+def encode_metadata(text: str) -> bytes:
+    try:
+        return text.encode('cp1252')
+    except UnicodeEncodeError:
+        pass
+    # Not representable in cp1252, so use an ASCII approximation
+    text = ''.join(c if c.encode('cp1252', 'ignore') else ascii_text(c) for c in text)
+    # ascii_text() adds a space after each CJK character, drop the ones left
+    # at the end of a field or next to another space
+    return re.sub(r' +(?= |\x00|$)', '', text).encode('cp1252', 'replace')
 
 
 def get_cover(pheader: PdbHeaderReader, eheader: HeaderRecord) -> tuple[str, bytes | None]:
@@ -45,13 +58,17 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
 
         if hr.compression in (2, 10) and hr.has_metadata == 1:
             try:
-                mdata = pheader.section_data(hr.metadata_offset)
-
-                mdata = mdata.decode('cp1252', 'replace').split('\x00')
-                mi.title = re.sub(r'[^a-zA-Z0-9 \._=\+\-!\?,\'\"]', '', mdata[0])
-                mi.authors = [re.sub(r'[^a-zA-Z0-9 \._=\+\-!\?,\'\"]', '', mdata[1])]
-                mi.publisher = re.sub(r'[^a-zA-Z0-9 \._=\+\-!\?,\'\"]', '', mdata[3])
-                mi.isbn = re.sub(r'[^a-zA-Z0-9 \._=\+\-!\?,\'\"]', '', mdata[4])
+                raw = pheader.section_data(hr.metadata_offset)
+                try:
+                    # Older versions of calibre wrote the metadata as UTF-8
+                    text = raw.decode('utf-8')
+                except UnicodeDecodeError:
+                    text = raw.decode('cp1252', 'replace')
+                mdata = [re.sub(r'[\x00-\x1f\x7f]', '', x) for x in text.split('\x00')]
+                mi.title = mdata[0]
+                mi.authors = string_to_authors(mdata[1]) or [_('Unknown')]
+                mi.publisher = mdata[3]
+                mi.isbn = mdata[4]
             except Exception:
                 pass
 
@@ -97,9 +114,9 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
     # Merge the metadata into the file
     file_mi = get_metadata(stream, False)
     file_mi.smart_update(mi)
-    sections[hr.metadata_offset] = (
+    sections[hr.metadata_offset] = encode_metadata(
         '{}\x00{}\x00{}\x00{}\x00{}\x00'.format(file_mi.title, authors_to_string(file_mi.authors), '', file_mi.publisher or '', file_mi.isbn or '')
-    ).encode('cp1252', 'replace')
+    )
 
     # Rebuild the PDB wrapper because the offsets have changed due to the
     # new metadata.
