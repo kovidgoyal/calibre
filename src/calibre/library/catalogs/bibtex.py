@@ -262,7 +262,7 @@ class BIBTEX(CatalogPlugin):
             for field in ['title', 'authors', 'publisher']:
                 if entry[field] is None or len(entry[field]) == 0:
                     return False
-            return entry['pubdate'] is not None
+            return not is_date_undefined(entry['pubdate'])
 
         def make_bibtex_citation(entry: dict[str | int, Any], template_citation: str, bibtexclass: BibTeX) -> str:
 
@@ -273,7 +273,8 @@ class BIBTEX(CatalogPlugin):
 
                 if tpl_field in TEMPLATE_ALLOWED_FIELDS:
                     if tpl_field in ['pubdate', 'timestamp']:
-                        tpl_field = isoformat(entry[tpl_field]).partition('T')[0]
+                        date = entry[tpl_field]
+                        tpl_field = '' if is_date_undefined(date) else isoformat(date).partition('T')[0]
                     elif tpl_field in ['tags', 'authors']:
                         tpl_field = entry[tpl_field][0] if entry[tpl_field] else ''
                     elif tpl_field in ['id', 'series_index']:

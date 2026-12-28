@@ -8,6 +8,7 @@ Test the CLI of the calibre database management tool
 import csv
 import json
 import os
+import re
 import shutil
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -674,11 +675,14 @@ class CatalogTest(BaseTest):
 
         dest = os.path.join(self.mkdtemp(), 'catalog.bib')
 
-        def catalog(*extra: str) -> list[list[str]]:
+        def bibtex(*extra: str) -> str:
             opts, args = option_parser(get_parser, [dest]).parse_args([dest, '--ids', '1,2', '--entry-type', 'misc', *extra])
             self.assertEqual(main(opts, args, DBCtx()), 0)
             with open(dest, encoding='utf-8') as f:
-                entries = f.read().split('@misc{')[1:]
+                return f.read()
+
+        def catalog(*extra: str) -> list[list[str]]:
+            entries = bibtex(*extra).split('@misc{')[1:]
             return [[line.strip(' ,}') for line in entry.strip().splitlines()] for entry in entries]
 
         first, second = catalog('--fields', 'series_index,rating,pubdate,#authors,#rating,#yesno,#date', '--citation-template', '{tags}{series}{id}')
@@ -696,6 +700,13 @@ class CatalogTest(BaseTest):
         # Empty fields are left out of both the citation and the entry
         self.assertEqual(second, ['2', 'volume = "3"'])
         self.assertEqual(len(catalog('--fields', 'all')), 2)
+        first, second = catalog('--fields', 'title', '--citation-template', '{pubdate}')
+        self.assertEqual((first[0], second[0]), ('2011-09-15', '2'))
+        # A book without a published date is not a valid @book entry
+        cache.set_field('publisher', {1: 'P', 2: 'P'})
+        for entry_type, expected in (('mixed', ['book', 'misc']), ('book', ['book'])):
+            text = bibtex('--fields', 'title', '--entry-type', entry_type)
+            self.assertEqual(re.findall(r'^@(book|misc)\{', text, re.MULTILINE), expected)
         for sidx, expected in ((2.001, '2'), (2.999, '3'), (2.5, '2.5')):
             self.assertEqual(fmt_sidx(sidx), expected)
 
