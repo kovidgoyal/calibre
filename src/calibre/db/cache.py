@@ -45,7 +45,7 @@ from calibre.db.notes.connect import copy_marked_up_text
 from calibre.db.page_count import MaintainPageCounts
 from calibre.db.search import Search
 from calibre.db.tables import VirtualTable, is_safe_file_name
-from calibre.db.utils import type_safe_sort_key_function
+from calibre.db.utils import current_day, type_safe_sort_key_function
 from calibre.db.write import get_series_values, sqlite_datetime, uniq
 from calibre.ebooks import check_ebook_format
 from calibre.ebooks.metadata import author_to_author_sort, string_to_authors, title_sort
@@ -256,6 +256,7 @@ class Cache:
         self.link_maps_cache = {}
         self.extra_files_cache = {}
         self.vls_for_books_cache = None
+        self.vls_for_books_day = None
         self.vls_for_books_lib_in_process = None
         self.vls_cache_lock = Lock()
         self.dirtied_sequence = 0
@@ -1655,9 +1656,9 @@ class Cache:
         # be done outside of the closure of _get_metadata().
         composite_cache_needs_to_be_cleared = False
         with self.safe_read_lock:
-            vl_cache_was_none = self.vls_for_books_cache is None
+            old_vl_cache = self.vls_for_books_cache
             mi = self._get_metadata(book_id, get_user_categories=get_user_categories)
-            if vl_cache_was_none and self.vls_for_books_cache is not None:
+            if self.vls_for_books_cache is not None and self.vls_for_books_cache is not old_vl_cache:
                 composite_cache_needs_to_be_cleared = True
         if composite_cache_needs_to_be_cleared:
             try:
@@ -4232,7 +4233,8 @@ class Cache:
                 # eventual answer will be correct because get_metadata() will
                 # clear the caches.
                 raise ValueError(_('Recursion detected while processing Virtual library "%s"') % self.vls_for_books_lib_in_process)
-            if self.vls_for_books_cache is None:
+            today = current_day()
+            if self.vls_for_books_cache is None or self.vls_for_books_day != today:
                 libraries = self._pref('virtual_libraries', {})
                 for lib, expr in libraries.items():
                     book = None
@@ -4244,6 +4246,7 @@ class Cache:
                         if book:
                             c[book].append(_('[Error in Virtual library {0}: {1}]').format(lib, str(e)))
                 self.vls_for_books_cache = {b: tuple(sorted(libs, key=sort_key)) for b, libs in c.items()}
+                self.vls_for_books_day = today
         if not book_ids:
             book_ids = self._all_book_ids()
         # book_ids is usually 1 long. The loop will be faster than a comprehension

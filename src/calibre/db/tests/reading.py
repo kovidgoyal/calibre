@@ -10,7 +10,7 @@ from time import time
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from calibre.db.tests.base import BaseTest
+from calibre.db.tests.base import BaseTest, days_later
 from calibre.utils.date import local_tz, utc_tz
 from calibre.utils.localization import calibre_langcode_to_name
 from calibre.utils.search_query_parser import ParseException
@@ -1267,6 +1267,106 @@ class ReadingTest(BaseTest):
         cache.search('', 'title:=xxx').add(1)
         test(True, {3}, 'title:=xxx')
         test(True, {3}, '', 'title:=xxx', num=1)
+
+    # }}}
+
+    def test_caches_expire_when_day_changes(self) -> None:  # {{{
+        "Test that nothing computed from the current date is used on a later day"
+        cache = self.init_cache()
+        cache.create_custom_column('cvl', 'CVL', 'composite', False, display={'composite_template': '{virtual_libraries}'})
+        cache.close()
+        cache = self.init_cache()
+        now = datetime.datetime.now(local_tz)
+        old = now - datetime.timedelta(days=30)
+        cache.set_field('timestamp', {1: now, 2: old, 3: old})
+        cache.set_field('pubdate', {1: now, 2: old, 3: old})
+        cache.set_pref('grouped_search_make_user_categories', ['added'])
+        cache.set_pref('grouped_search_terms', {'added': ['title', 'date'], 'tmpl': ['title', 'template']})
+        cache.set_pref('virtual_libraries', {'New': 'date:today'})
+        cache.saved_search_add('new', 'date:today')
+        queries = 'date:today', 'date:>7daysago', 'pubdate:today', 'added:today', '@added:today', 'search:"=new"', 'vl:New', '#cvl:=New'
+
+        def check(books: set[int], vls: tuple[str, ...]) -> None:
+            # Twice, so that the second time the cached values are used
+            for _ in range(2):
+                for query in queries:
+                    with self.subTest(query=query, books=books):
+                        self.assertEqual(books, cache.search(query))
+                        self.assertEqual(books, cache.search('', query))
+                self.assertEqual(books, cache.books_in_virtual_library('New'))
+                self.assertEqual(vls, cache.virtual_libraries_for_books((1,))[1])
+                self.assertEqual(', '.join(vls), cache.field_for('#cvl', 1))
+
+        check({1}, ('New',))
+        self.assertTrue(set(queries).issubset(cache._search_api.current_cache().item_map))
+        with days_later(10):
+            check(set(), ())
+        # The clock going backwards is also a change of day
+        check({1}, ('New',))
+
+        # Each cache notices the change of day even when it is the first one used
+        for days, func, expected in (
+            (20, lambda: cache.virtual_libraries_for_books((1,))[1], ()),
+            (30, lambda: cache.field_for('#cvl', 1), ''),
+            (40, lambda: cache.get_proxy_metadata(1).get('#cvl'), ''),
+            (50, lambda: list(cache.multisort([('#cvl', True), ('id', True)])), [1, 2, 3]),
+        ):
+            check({1}, ('New',))
+            with days_later(days), self.subTest(days=days):
+                self.assertEqual(expected, func())
+
+        # Updating cached searches after a change to books discards results from previous days
+        check({1}, ('New',))
+        with days_later(10):
+            cache.set_field('title', {2: 'changed'})
+            self.assertEqual(set(), cache.search('date:today'))
+
+        # A search that finishes after midnight is not cached for the new day
+        search_api = cache._search_api
+        search_api.clear_caches()
+        date_search = search_api.date_search
+
+        def search_across_midnight(*args: object) -> object:
+            with days_later(1):
+                search_api.current_cache()
+            return date_search(*args)
+
+        with patch.object(search_api, 'date_search', search_across_midnight):
+            cache.search('date:today')
+        self.assertNotIn('date:today', search_api.cache.item_map)
+
+        # Fetching metadata the next day does not repeatedly discard the composite caches
+        cache.virtual_libraries_for_books((1,))
+        with days_later(1), patch.object(cache, 'clear_composite_caches') as clear:
+            for _ in range(3):
+                cache.get_metadata(1)
+            self.assertLessEqual(clear.call_count, 1)
+
+        # Cached vl: searches are not updated using other not yet updated searches
+        cache.set_field('timestamp', {1: old})
+        search_api.clear_caches()
+        with patch.object(search_api.cache, 'limit', 3):
+            # Evict date:today and search it again so that it is newer than vl:New
+            for query in ('date:today', 'vl:New', 'title:a', 'title:b', 'vl:New', 'date:today'):
+                cache.search(query)
+        self.assertEqual({'vl:New', 'date:today'} - set(search_api.cache.item_map), set())
+        cache.set_field('timestamp', {1: now})
+        self.assertEqual({1}, cache.search('vl:New'))
+
+        # Template searches can depend on the time of day, so are not cached
+        template = 'template:"{title}#@#:t:Title One"'
+        cache.saved_search_add('tmpl', template)
+        for query in (template, 'search:"=tmpl"'):
+            cache.search(query)
+            self.assertNotIn(query, cache._search_api.current_cache().item_map)
+
+        # Searches that use templates indirectly are cached until the day changes
+        cache.set_pref('virtual_libraries', {'T': template})
+        for query in ('vl:T', 'tmpl:"{title}#@#:t:Title One"'):
+            cache.search(query)
+            self.assertIn(query, cache._search_api.current_cache().item_map)
+            with days_later(1):
+                self.assertNotIn(query, cache._search_api.current_cache().item_map)
 
     # }}}
 

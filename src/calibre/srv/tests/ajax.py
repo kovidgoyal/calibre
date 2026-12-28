@@ -6,16 +6,18 @@ import os
 from base64 import standard_b64encode
 from compression import zlib
 from functools import partial
-from http.client import BAD_REQUEST, FORBIDDEN, METHOD_NOT_ALLOWED, NOT_FOUND, OK
+from http.client import BAD_REQUEST, FORBIDDEN, METHOD_NOT_ALLOWED, NOT_FOUND, NOT_MODIFIED, OK
 from io import BytesIO
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode
 
 from calibre.constants import config_dir
 from calibre.db.notes.connect import hash_data
+from calibre.db.tests.base import days_later
 from calibre.ebooks.metadata.meta import get_metadata
 from calibre.srv.tests.base import LibraryBaseTest
 from calibre.srv.utils import encode_name
+from calibre.utils.date import now
 from calibre.utils.localization import _
 from calibre.utils.resources import get_image_path as I
 from calibre.utils.themed_icons import remove_themed_icon_files, theme_variant_names
@@ -353,6 +355,45 @@ class ContentTest(LibraryBaseTest):
             # setting is changed for an already built tree
             res = fork_job('calibre.srv.tests.ajax', 'gui_tag_browser_tags', args=(self.library_path, (False, True, False)), no_output=True)['result']
             self.ae(res, [normal, folders_first, normal])
+
+    # }}}
+
+    def test_caches_expire_when_day_changes(self) -> None:  # {{{
+        "Test that the server does not use searches or categories computed on a previous day"
+        with self.create_server() as server:
+            db = server.handler.router.ctx.library_broker.get(None)
+            # A category whose items change with the date while the set of books it is computed for does not
+            db.create_custom_column('cvl', 'CVL', 'composite', False, display={'composite_template': '{virtual_libraries}', 'make_category': True})
+        with self.create_server() as server:
+            db = server.handler.router.ctx.library_broker.get(None)
+            db.set_field('timestamp', {book_id: now() for book_id in db.all_book_ids()})
+            db.set_pref('virtual_libraries', {'New': 'date:today'})
+            conn = server.connect()
+
+            def get(url: str, **query: str) -> dict:
+                r, data = make_request(conn, f'{url}?' + urlencode({'library_id': db.server_library_id} | query), prefix='')
+                self.ae(r.status, OK)
+                return data
+
+            def check(num: int) -> None:
+                self.ae(get('/ajax/search', query='date:today')['total_num'], num)
+                self.ae(get('/ajax/search', vl='New')['total_num'], num)
+                items = get('/interface-data/tag-browser')['item_map']
+                self.ae('New' in {x['name'] for x in items.values()}, bool(num))
+                names = {x['name'] for x in get('/ajax/category/' + encode_name('#cvl'))['items']}
+                self.ae('New' in names, bool(num))
+
+            def tag_browser_status(etag: str = '') -> tuple[int, str]:
+                url = '/interface-data/tag-browser?' + urlencode({'library_id': db.server_library_id, 'vl': 'New'})
+                r = make_request(conn, url, headers={'If-None-Match': etag} if etag else {}, prefix='')[0]
+                return r.status, r.getheader('ETag')
+
+            check(len(db.all_book_ids()))
+            etag = tag_browser_status()[1]
+            self.ae(tag_browser_status(etag)[0], NOT_MODIFIED)
+            with days_later(1):
+                check(0)
+                self.ae(tag_browser_status(etag)[0], OK)
 
     # }}}
 

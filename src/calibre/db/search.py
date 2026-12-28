@@ -13,7 +13,7 @@ import regex
 
 from calibre.constants import DEBUG, preferred_encoding
 from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR
-from calibre.db.utils import force_to_bool
+from calibre.db.utils import current_day, force_to_bool
 from calibre.utils.config_base import prefs
 from calibre.utils.date import UNDEFINED_DATE, dt_as_local, local_tz, now, parse_date
 from calibre.utils.icu import ascii_primary_no_punc_matcher, primary_contains, primary_no_punc_contains, sort_key
@@ -1121,6 +1121,7 @@ class Search:
         self.keypair_search = KeyPairSearch()
         self.saved_searches = SavedSearchQueries(db, opt_name)
         self.cache: LRUCache[str, set[int]] = LRUCache()
+        self.cache_day = current_day()
         self.parse_cache: LRUCache[str, ParseTree] = LRUCache(limit=100)
 
     def change_locations(self, newlocs: Collection[str]) -> None:
@@ -1138,6 +1139,15 @@ class Search:
     def clear_caches(self) -> None:
         self.cache.clear()
 
+    def current_cache(self) -> LRUCache[str, set[int]]:
+        "The cache of search results for today, results from previous days are discarded"
+        today = current_day()
+        if today != self.cache_day:
+            # Replaced rather than cleared as other threads can be using the old cache
+            self.cache = type(self.cache)(self.cache.limit)
+            self.cache_day = today
+        return self.cache
+
     def update_caches(self, dbcache: Cache, book_ids: Iterable[int]) -> None:
         sqp = self.create_parser(dbcache)
         try:
@@ -1152,19 +1162,22 @@ class Search:
 
     def _update_caches(self, sqp: Parser, book_ids: Iterable[int]) -> None:
         book_ids = sqp.all_book_ids = set(book_ids)
-        remove = set()
-        for query, result in tuple(self.cache):
+        cache = self.current_cache()
+        # In least recently used order, so that re-adding preserves it
+        entries = tuple((query, cache.item_map[query]) for query in cache.age_map)
+        # Searches can use other searches, for example with vl:, which must not
+        # see results that have not yet been updated
+        cache.clear()
+        for query, result in entries:
             try:
                 matches = sqp.parse(query)
             except ParseException:
-                remove.add(query)
-            else:
-                # remove books that no longer match
-                result.difference_update(book_ids - matches)
-                # add books that now match but did not before
-                result.update(matches)
-        for query in remove:
-            self.cache.pop(query)
+                continue
+            # remove books that no longer match
+            result.difference_update(book_ids - matches)
+            # add books that now match but did not before
+            result.update(matches)
+            cache.add(query, result)
 
     def create_parser(self, dbcache: Cache, virtual_fields: dict[str, VirtualField] | None = None, allow_templates: bool = True) -> Parser:
         return Parser(
@@ -1227,18 +1240,9 @@ class Search:
             sqp.dbcache = sqp.lookup_saved_search = None  # ty: ignore[invalid-assignment]
 
     def query_is_cacheable(self, sqp: Parser, dbcache: Cache, query: str) -> bool:
-        if query:
-            for name, value in sqp.get_queried_fields(query):
-                if name == 'template':
-                    return False
-                elif name in dbcache.field_metadata.all_field_keys():
-                    fm = dbcache.field_metadata[name]
-                    if fm['datatype'] == 'datetime':
-                        return False
-                    if fm['datatype'] == 'composite':
-                        if fm.get('display', {}).get('composite_sort', '') == 'date':
-                            return False
-        return True
+        # Template searches can depend on anything, such as the time of day.
+        # Date searches change only with the date, which current_cache() handles.
+        return not query or all(location != 'template' for location, _query in sqp.get_queried_fields(query))
 
     def _do_search(self, sqp: Parser, query: str | bytes, search_restriction: str | bytes | None, dbcache: Cache, book_ids: set[int] | None = None) -> set[int]:
         """Do the search, caching the results. Results are cached only if the
@@ -1249,10 +1253,12 @@ class Search:
             query = query.decode('utf-8')
 
         query = query.strip()
+        # Get the cache before searching, see current_day()
+        cache = self.current_cache()
         use_cache = self.query_is_cacheable(sqp, dbcache, query)
 
         if use_cache and book_ids is None and query and not search_restriction:
-            cached = self.cache.get(query)
+            cached = cache.get(query)
             if cached is not None:
                 return cached
 
@@ -1261,11 +1267,11 @@ class Search:
             sr = search_restriction.strip()
             sqp.all_book_ids = all_book_ids if book_ids is None else book_ids
             if self.query_is_cacheable(sqp, dbcache, sr):
-                cached = self.cache.get(sr)
+                cached = cache.get(sr)
                 if cached is None:
                     restricted_ids = sqp.parse(sr)
                     if not sqp.virtual_field_used and sqp.all_book_ids is all_book_ids:
-                        self.cache.add(sr, restricted_ids)
+                        cache.add(sr, restricted_ids)
                 else:
                     restricted_ids = cached
                     if book_ids is not None:
@@ -1279,14 +1285,14 @@ class Search:
             return restricted_ids
 
         if use_cache and restricted_ids is all_book_ids:
-            cached = self.cache.get(query)
+            cached = cache.get(query)
             if cached is not None:
                 return cached
 
         sqp.all_book_ids = restricted_ids
         result = sqp.parse(query)
 
-        if not sqp.virtual_field_used and sqp.all_book_ids is all_book_ids:
-            self.cache.add(query, result)
+        if use_cache and not sqp.virtual_field_used and sqp.all_book_ids is all_book_ids:
+            cache.add(query, result)
 
         return result

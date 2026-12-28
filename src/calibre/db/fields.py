@@ -8,7 +8,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, cast
 
 from calibre.db.tables import MANY_MANY, MANY_ONE, ONE_ONE, null
-from calibre.db.utils import atof, force_to_bool
+from calibre.db.utils import atof, current_day, force_to_bool
 from calibre.db.write import Writer
 from calibre.ebooks.metadata import author_to_author_sort, rating_to_stars, title_sort
 from calibre.utils.config_base import tweaks
@@ -278,6 +278,7 @@ class CompositeField(OneToOneField):
         super().__init__(name, table, bools_are_tristate, get_template_functions, db_weakref)
 
         self._render_cache = {}
+        self._render_cache_day = current_day()
         self._lock = Lock()
         m = self.metadata
         self._composite_name = '#' + m['label']
@@ -332,7 +333,17 @@ class CompositeField(OneToOneField):
     def bool_sort_key(self, val: str) -> int:
         return self._bool_sort_key(force_to_bool(val))
 
-    def __render_composite(self, book_id: int, mi: Metadata, formatter: TemplateFormatter, template_cache: TemplateCache | None) -> str:
+    def _current_render_cache(self) -> dict[int, str]:
+        "The cache of rendered values for today, as templates can use the current date"
+        today = current_day()
+        with self._lock:
+            if today != self._render_cache_day:
+                # Replaced rather than cleared so that renders that started
+                # before midnight do not store their results in the new cache
+                self._render_cache, self._render_cache_day = {}, today
+            return self._render_cache
+
+    def __render_composite(self, cache: dict[int, str], book_id: int, mi: Metadata, formatter: TemplateFormatter, template_cache: TemplateCache | None) -> str:
         "INTERNAL USE ONLY. DO NOT USE THIS OUTSIDE THIS CLASS!"
         db = self.db_weakref()
         ans = formatter.safe_format(
@@ -347,7 +358,7 @@ class CompositeField(OneToOneField):
             database=db,
         ).strip()
         with self._lock:
-            self._render_cache[book_id] = ans
+            cache[book_id] = ans
         return ans
 
     def _render_composite_with_cache(self, book_id: int, mi: Metadata, formatter: TemplateFormatter, template_cache: TemplateCache | None) -> str:
@@ -355,10 +366,11 @@ class CompositeField(OneToOneField):
         db.composite_for() OR mi.get(). Those methods make sure there is no
         risk of infinite recursion when evaluating templates that refer to
         themselves."""
+        cache = self._current_render_cache()
         with self._lock:
-            ans = self._render_cache.get(book_id, None)
+            ans = cache.get(book_id, None)
         if ans is None:
-            return self.__render_composite(book_id, mi, formatter, template_cache)
+            return self.__render_composite(cache, book_id, mi, formatter, template_cache)
         return ans
 
     def clear_caches(self, book_ids: Iterable[int] | None = None) -> None:
@@ -370,15 +382,18 @@ class CompositeField(OneToOneField):
                     self._render_cache.pop(book_id, None)
 
     def get_value_with_cache(self, book_id: int, get_metadata: Callable[[int], Metadata]) -> str:
+        return self._value_from_cache(self._current_render_cache(), book_id, get_metadata)
+
+    def _value_from_cache(self, cache: dict[int, str], book_id: int, get_metadata: Callable[[int], Metadata]) -> str:
         with self._lock:
-            ans = self._render_cache.get(book_id, None)
+            ans = cache.get(book_id)
         if ans is None:
             mi = get_metadata(book_id)
-            return self.__render_composite(book_id, mi, mi.formatter, mi.template_cache)
+            return self.__render_composite(cache, book_id, mi, mi.formatter, mi.template_cache)
         return ans
 
     def sort_keys_for_books(self, get_metadata: Callable[[int], Metadata], lang_map: Mapping[int, Sequence[str]]) -> Callable[[int], object]:
-        gv = self.get_value_with_cache
+        gv = partial(self._value_from_cache, self._current_render_cache())
         sk = self._sort_key
         if sk is IDENTITY:
             return lambda book_id: gv(book_id, get_metadata)
@@ -389,8 +404,9 @@ class CompositeField(OneToOneField):
     ) -> Iterator[tuple[object, set[int]]]:
         val_map = defaultdict(set)
         splitter = self.splitter
+        cache = self._current_render_cache()
         for book_id in candidates:
-            vals = self.get_value_with_cache(book_id, get_metadata)
+            vals = self._value_from_cache(cache, book_id, get_metadata)
             vals = (vv.strip() for vv in vals.split(splitter)) if splitter else (vals,)
             found = False
             for v in vals:

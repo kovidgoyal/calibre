@@ -9,6 +9,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Literal, Protocol, overload
 
 from calibre.constants import cache_dir
+from calibre.db.utils import current_day
 from calibre.srv.auth import AuthController
 from calibre.srv.errors import HTTPForbidden
 from calibre.srv.library_broker import LibraryBroker, path_for_db
@@ -252,7 +253,7 @@ class Context:
     ) -> OrderedDict[str, list[Tag]]:
         restrict_to_ids = self.get_effective_book_ids(db, request_data, vl, report_parse_errors=report_parse_errors)
         # The sort order of hierarchical categories depends on their separators
-        key = restrict_to_ids, sort, first_letter_sort, tuple(sorted(db.hierarchy_separators().items()))
+        key = restrict_to_ids, sort, first_letter_sort, tuple(sorted(db.hierarchy_separators().items())), current_day()
         with self.lock:
             cache = self.library_broker.category_caches[db.server_library_id]
             old = cache.pop(key, None)
@@ -274,7 +275,7 @@ class Context:
         vl: str | None = '',
     ) -> bytes:
         restrict_to_ids = self.get_effective_book_ids(db, request_data, vl)
-        key = restrict_to_ids, opts
+        key = restrict_to_ids, opts, current_day()
         with self.lock:
             cache = self.library_broker.category_caches[db.server_library_id]
             old = cache.pop(key, None)
@@ -314,7 +315,7 @@ class Context:
                 return frozenset(), e
             return frozenset(), None
         query = query or ''
-        key = query, restrict_to_ids
+        key = query, restrict_to_ids, current_day()
         with self.lock:
             cache = self.library_broker.search_caches[db.server_library_id]
             old = cache.pop(key, None)

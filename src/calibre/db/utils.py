@@ -15,12 +15,14 @@ from typing import TYPE_CHECKING, NamedTuple, Unpack, overload
 
 from calibre import as_unicode, prints
 from calibre.constants import cache_dir, get_windows_number_formats, iswindows, preferred_encoding
+from calibre.utils.date import now
 from calibre.utils.filenames import make_long_path_useable
 from calibre.utils.icu import lower as icu_lower
 from calibre.utils.localization import _, canonicalize_lang, ngettext
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence
+    from datetime import date
 
     from _typeshed import SupportsAllComparisons
 
@@ -31,6 +33,15 @@ if TYPE_CHECKING:
 #: author ids, map of author id to book ids, map of book id to title, map of
 #: book id to languages)
 type IdenticalBooksData = tuple[dict[str, set[int]], dict[int, set[int]], dict[int, str], dict[int, tuple[str, ...]]]
+
+
+def current_day() -> date:
+    """
+    The current local date. Relative date searches, such as date:today, and templates can give different results on different
+    days, so anything that caches their results must discard it when this changes. Read it before computing a result, so that
+    a result computed across midnight is discarded.
+    """
+    return now().date()
 
 
 def atomic_write(path: str, data: str | bytes) -> None:
