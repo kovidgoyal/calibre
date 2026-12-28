@@ -702,6 +702,9 @@ class CatalogTest(BaseTest):
         self.assertEqual(len(catalog('--fields', 'all')), 2)
         first, second = catalog('--fields', 'title', '--citation-template', '{pubdate}')
         self.assertEqual((first[0], second[0]), ('2011-09-15', '2'))
+        cache.set_field('sort', {1: 'Zed'})
+        first = catalog('--fields', 'title', '--citation-template', '{title_sort}')[0]
+        self.assertEqual(first[0], 'Zed')
         # A book without a published date is not a valid @book entry
         cache.set_field('publisher', {1: 'P', 2: 'P'})
         for entry_type, expected in (('mixed', ['book', 'misc']), ('book', ['book'])):

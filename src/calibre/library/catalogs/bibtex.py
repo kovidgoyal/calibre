@@ -277,6 +277,8 @@ class BIBTEX(CatalogPlugin):
                         tpl_field = '' if is_date_undefined(date) else isoformat(date).partition('T')[0]
                     elif tpl_field in ['tags', 'authors']:
                         tpl_field = entry[tpl_field][0] if entry[tpl_field] else ''
+                    elif tpl_field == 'title_sort':
+                        tpl_field = entry['sort']
                     elif tpl_field in ['id', 'series_index']:
                         tpl_field = str(entry[tpl_field])
                     else:
