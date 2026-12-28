@@ -1358,6 +1358,17 @@ class TestInput(BaseTest):
         )
         self.assertEqual(len(root.xpath('//*[local-name()="a" and @href]//*[local-name()="ruby"]')), 1)
 
+    def test_ruby_in_toc(self) -> None:
+        from lxml.html import document_fromstring
+
+        from calibre.ebooks.docx.toc import from_headings
+
+        body = document_fromstring('<body><h1 data-heading-level="1"><ruby>漢字<rt>かんじ</rt></ruby>x</h1><h1 data-heading-level="1">y</h1></body>').body
+        toc = from_headings(body, DevNull(), self.namespace)
+        assert toc is not None
+        self.assertEqual([x.text for x in toc], ['漢字x', 'y'])
+        self.assertEqual(len(body.xpath('//rt')), 1)
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
