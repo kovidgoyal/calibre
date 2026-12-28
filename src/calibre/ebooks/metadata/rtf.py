@@ -181,7 +181,9 @@ def txt2rtf(text: str) -> str:
 def encode(unistr: str | bytes) -> str:
     if not isinstance(unistr, str):
         unistr = force_unicode(unistr)
-    ans = txt2rtf(unistr)
+    # Raw line endings are ignored by RTF readers. Escape the text first,
+    # so a literal backslash followed by "line" stays literal.
+    ans = txt2rtf(unistr).replace('\r\n', '\n').replace('\r', '\n').replace('\n', r'\line ')
     # txt2rtf() writes one fallback character after each \u, the file being
     # edited may set \uc to a different number
     return r'\uc1 ' + ans if any(ord(c) > 127 and c != '\xa0' for c in unistr) else ans
@@ -297,7 +299,9 @@ def decode(raw: str, codec: str, uc: int = 1) -> str:
             text(CONTROL_SYMBOL_TEXT[symbol])
     flush_bytes()
     flush_surrogate()
-    return ''.join(ans)
+    # Word reads \\line as a vertical tab, which it saves as \\'0b, and it
+    # saves newlines in values as raw carriage returns and line feeds in \\'xx
+    return ''.join(ans).replace('\r\n', '\n').replace('\r', '\n').replace('\x0b', '\n')
 
 
 class Group(NamedTuple):
@@ -533,6 +537,16 @@ def find_tests() -> unittest.TestSuite:
             for attr in 'title authors publisher comments tags'.split():
                 self.assertEqual(getattr(m, attr), getattr(o, attr))
 
+        def test_rtf_metadata_line_breaks(self) -> None:
+            m = Metadata('Title', ['Writer'])
+            m.comments = 'One\r\nTwo\n\nThree\r4. Café {text}\\line'
+            for src in (rb'{\rtf1\ansi\pard Body}', rb'{\rtf1\ansi{\info{\subject Old}}\pard Body}'):
+                with self.subTest(src=src):
+                    stream = BytesIO(src)
+                    set_metadata(stream, m)
+                    self.assertEqual(get_metadata(stream).comments, 'One\nTwo\n\nThree\n4. Café {text}\\line')
+                    self.assertTrue(stream.getvalue().endswith(rb'\pard Body}'))
+
         def test_rtf_metadata_truncated(self) -> None:
             # A file that ends inside the info block
             self.assertEqual(get_metadata(BytesIO(rb'{\rtf1\ansi{\info{\title Truncated}{\author A')).title, 'Truncated')
@@ -565,6 +579,8 @@ def find_tests() -> unittest.TestSuite:
             t(rb'{\rtf1\ansi\uc0{\fonttbl{\f0\uc2 X;}}{\info{\title \u38263 X}}}', '\u9577X')
             # A single \uN outside the BMP and white space from control symbols, as older versions of calibre wrote them
             t(rb'{\rtf1{\info{\title  \u128512?\~ }}}', '\U0001f600\xa0')
+            # Line breaks as Word saves them
+            t(rb"{\rtf1{\info{\title a\'0bb\'0dc\'0ad\'0d\'0ae}}}", 'a\nb\nc\nd\ne')
             # An info block before the code page, as older versions of calibre wrote it
             t(rb'{\rtf1{\info{\title ' + b'x' * 600 + rb"}{\author \'c2}}\ansi\ansicpg1251 text}", 'x' * 600, ['В'])
 
