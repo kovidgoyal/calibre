@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2012, Kovid Goyal <kovid@kovidgoyal.net>
 
-import numbers
 import os
 import re
 from datetime import datetime as _datetime
@@ -10,8 +9,9 @@ from typing import TYPE_CHECKING, Any, cast
 from calibre import strftime
 from calibre.customize import CatalogPlugin
 from calibre.customize.conversion import DummyReporter
-from calibre.ebooks.metadata import format_isbn
+from calibre.ebooks.metadata import fmt_sidx, format_isbn
 from calibre.library.catalogs import FIELDS, TEMPLATE_ALLOWED_FIELDS, Option
+from calibre.library.catalogs.csv_xml import custom_column_as_string
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
@@ -131,7 +131,7 @@ class BIBTEX(CatalogPlugin):
     ) -> None:
         from calibre.library.save_to_disk import preprocess_template
         from calibre.utils.bibtex import BibTeX
-        from calibre.utils.date import isoformat
+        from calibre.utils.date import is_date_undefined, isoformat
         from calibre.utils.filenames import ascii_text
         from calibre.utils.html2text import html2text
         from calibre.utils.logging import default_log as log
@@ -168,13 +168,7 @@ class BIBTEX(CatalogPlugin):
 
             for field in fields:
                 if field.startswith('#'):
-                    # The type of a custom column value depends on the column datatype
-                    item: Any = db.get_field(entry['id'], field, index_is_id=True)
-                    m = db.new_api.field_metadata[field]
-                    if isinstance(item, (bool, numbers.Number)):
-                        item = repr(item)
-                    elif m.get('is_multiple'):
-                        item = m['is_multiple']['list_to_ui'].join(filter(None, item))
+                    item: Any = custom_column_as_string(db.get_field(entry['id'], field, index_is_id=True), db.field_metadata.get(field, {}))
                 elif field == 'title_sort':
                     item = entry['sort']
                 elif field == 'library_name':
@@ -204,7 +198,7 @@ class BIBTEX(CatalogPlugin):
                     bibtex_entry.append(f'calibreid = "{int(item)}"')
 
                 elif field == 'rating':
-                    bibtex_entry.append(f'rating = "{int(item)}"')
+                    bibtex_entry.append(f'rating = "{float(item) / 2:.2g}"')
 
                 elif field == 'size':
                     bibtex_entry.append(f'{field} = "{int(item)} octets"')
@@ -239,12 +233,14 @@ class BIBTEX(CatalogPlugin):
                         bibtex_entry.append('file = "{}"'.format(', '.join(files)))
 
                 elif field == 'series_index':
-                    bibtex_entry.append(f'volume = "{int(item)}"')
+                    bibtex_entry.append(f'volume = "{fmt_sidx(item)}"')
 
                 elif field == 'timestamp':
                     bibtex_entry.append('timestamp = "{}"'.format(isoformat(item).partition('T')[0]))  # ty: ignore[invalid-argument-type]
 
                 elif field == 'pubdate' and isinstance(item, _datetime):
+                    if is_date_undefined(item):
+                        continue
                     bibtex_entry.append(f'year = "{item.year}"')
                     bibtex_entry.append('month = "{}"'.format(bibtexdict.utf8ToBibtex(strftime('%b', item))))
 
@@ -279,11 +275,11 @@ class BIBTEX(CatalogPlugin):
                     if tpl_field in ['pubdate', 'timestamp']:
                         tpl_field = isoformat(entry[tpl_field]).partition('T')[0]
                     elif tpl_field in ['tags', 'authors']:
-                        tpl_field = entry[tpl_field][0]
+                        tpl_field = entry[tpl_field][0] if entry[tpl_field] else ''
                     elif tpl_field in ['id', 'series_index']:
                         tpl_field = str(entry[tpl_field])
                     else:
-                        tpl_field = entry[tpl_field]
+                        tpl_field = entry[tpl_field] or ''
                     return ascii_text(tpl_field)
                 else:
                     return ''

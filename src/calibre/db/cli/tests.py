@@ -641,6 +641,61 @@ class CatalogTest(BaseTest):
             ],
         )
 
+    def test_bibtex_catalog(self) -> None:
+        from calibre.db.cli.cmd_catalog import main, option_parser
+        from calibre.db.cli.main import get_parser
+        from calibre.utils.date import UNDEFINED_DATE, isoformat, utc_tz
+
+        db = self.init_legacy()
+        cache = db.new_api
+        date = datetime(2011, 9, 15, 12, tzinfo=utc_tz)
+        for field, val in {
+            'tags': ('x', 'y'),
+            'series': 'S',
+            'series_index': 2.5,
+            'rating': 7,
+            'pubdate': date,
+            '#authors': ('A One', 'B Two'),
+            '#rating': 7,
+            '#yesno': False,
+            '#date': date,
+        }.items():
+            cache.set_field(field, {1: val})
+        for field in ('tags', 'series', 'rating', '#authors', '#rating', '#yesno', '#date'):
+            cache.set_field(field, {2: None})
+        cache.set_field('pubdate', {2: UNDEFINED_DATE})
+        cache.set_field('series_index', {2: 3})
+
+        class DBCtx(StubDBCtx):
+            @property
+            def db(self) -> LibraryDatabase:
+                return db
+
+        dest = os.path.join(self.mkdtemp(), 'catalog.bib')
+
+        def catalog(*extra: str) -> list[list[str]]:
+            opts, args = option_parser(get_parser, [dest]).parse_args([dest, '--ids', '1,2', '--entry-type', 'misc', *extra])
+            self.assertEqual(main(opts, args, DBCtx()), 0)
+            with open(dest, encoding='utf-8') as f:
+                entries = f.read().split('@misc{')[1:]
+            return [[line.strip(' ,}') for line in entry.strip().splitlines()] for entry in entries]
+
+        first, second = catalog('--fields', 'series_index,rating,pubdate,#authors,#rating,#yesno,#date', '--citation-template', '{tags}{series}{id}')
+        self.assertEqual(first[0], 'xS1')
+        for line in (
+            'volume = "2.5"',
+            'rating = "3.5"',
+            'year = "2011"',
+            'custom_authors = "A One \\& B Two"',
+            'custom_rating = "3.5"',
+            'custom_yesno = "False"',
+            f'custom_date = "{isoformat(date, as_utc=False)}"',
+        ):
+            self.assertIn(line, first)
+        # Empty fields are left out of both the citation and the entry
+        self.assertEqual(second, ['2', 'volume = "3"'])
+        self.assertEqual(len(catalog('--fields', 'all')), 2)
+
 
 class BackupMetadataTest(BaseTest):
     def test_backup_metadata_failure_exit_status(self) -> None:
