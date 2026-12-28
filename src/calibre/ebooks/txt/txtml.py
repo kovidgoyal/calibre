@@ -795,6 +795,41 @@ def find_tests() -> unittest.TestSuite:
             for markup in ('*b*', '_b_', '**b**'):
                 self.assertIn('/c', Textile().textile(f'[{markup}]/c'), markup)
 
+        def test_textile_super_and_sub_scripts(self) -> None:
+            from html import unescape
+
+            from calibre.ebooks.textile import Textile
+
+            def textile(body: str) -> str:
+                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+
+            # Brackets are only used when needed
+            self.assertIn('p. x ^2^, (~a b~) H[~2~]O', textile('<p>x <sup>2</sup>, (<sub>a b</sub>) H<sub>2</sub>O</p>'))
+            # Markup is literal in code, so no brackets are added
+            self.assertIn('@x^2^@', textile('<p><code>x<sup>2</sup></code></p>'))
+            link = '<a href="http://x.com/y">1</a>'
+            for body in (
+                'a<sup>b c</sup> d',
+                '<sup>n+1</sup>b',
+                f'a<sup>{link}</sup> b',
+                f'a<sup>{link}</sup>.',
+                'a<sup><b>b</b></sup> c',
+                'a <sub><i>b</i></sub>, c',
+                'a<sup> 1 </sup>b',
+                '<b>a</b><sup>2</sup>',
+                '<i><sup>1</sup> a</i>',
+                '<i><b>b</b> a</i>',
+                '<b><sup>[2]</sup></b>',
+                'a<sup>2</sup><sub>3</sub>b',
+            ):
+                html = Textile().textile(textile(f'<p>{body}</p>'))
+                with self.subTest(body=body, html=html):
+                    for tag in ('sup', 'sub', 'a'):
+                        pat = rf'<{tag}\b[^>]*>(.*?)</{tag}>'
+                        actual, expected = ([re.sub(r'<[^>]+>', '', x).strip() for x in re.findall(pat, h)] for h in (html, body))
+                        self.assertEqual(actual, expected)
+                    self.assertEqual(''.join(unescape(re.sub(r'<[^>]+>', '', html)).split()), ''.join(re.sub(r'<[^>]+>', '', body).split()))
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))
