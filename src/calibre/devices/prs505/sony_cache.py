@@ -624,7 +624,7 @@ class XMLCache:
         def clean(x: str | bytes) -> str:
             if isinstance(x, bytes):
                 x = x.decode(preferred_encoding, 'replace')
-            x.replace('\0', '')
+            x = x.replace('\0', '')
             return x
 
         def record_set(k: str, v: str | bytes) -> None:
