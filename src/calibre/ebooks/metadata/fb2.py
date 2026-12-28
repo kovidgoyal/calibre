@@ -196,13 +196,12 @@ def _parse_authors(root: _Element, ctx: Context) -> list[str]:
     authors = []
     # pick up authors but only from 1 section <title-info>; otherwise it is not consistent!
     # Those are fallbacks: <src-title-info>, <document-info>
-    author = None
     for author_sec in ['title-info', 'src-title-info', 'document-info']:
         for au in ctx.XPath(f'//fb:{author_sec}/fb:author')(root):
             author = _parse_author(au, ctx)
             if author:
                 authors.append(author)
-        if author:
+        if authors:
             break
 
     # if no author so far
@@ -602,6 +601,21 @@ def find_tests() -> unittest.TestSuite:
             self.assertIsNone(o.publisher)
             self.assertIsNone(o.comments)
             self.assertEqual((o.title, o.authors), ('T', ['A B']))
+
+        def test_fb2_author_fallback(self) -> None:
+            book_author = b'<author><first-name>A</first-name><last-name>B</last-name></author>'
+            blank = b'<author><nickname>  </nickname></author>'
+            src = raw.replace(
+                b'<publish-info>',
+                b'<src-title-info><author><nickname>Original</nickname></author><author/></src-title-info>'
+                b'<document-info><author><nickname>Editor</nickname></author></document-info><publish-info>',
+            )
+            # Use all named authors from the first section with any, even if the last entry is empty.
+            two = book_author + b'<author><nickname>Second</nickname></author>' + blank
+            self.assertEqual(get_metadata(BytesIO(src.replace(book_author, two))).authors, ['A B', 'Second'])
+            src = src.replace(book_author, blank)
+            self.assertEqual(get_metadata(BytesIO(src)).authors, ['Original'])
+            self.assertEqual(get_metadata(BytesIO(src.replace(b'Original', b''))).authors, ['Editor'])
 
         def test_fb2_pubdate_from_year(self) -> None:
             # only the year is stored, the date must not depend on when the file is read
