@@ -44,9 +44,21 @@ if TYPE_CHECKING:
 
 
 def is_comic(list_of_names: Iterable[str]) -> bool:
-    extensions = {x.rpartition('.')[-1].lower() for x in list_of_names if '.' in x and x.lower().rpartition('/')[-1] != 'thumbs.db'}
-    comic_extensions = {'jpg', 'jpeg', 'png'}
-    return len(extensions - comic_extensions) == 0
+    from calibre.libunzip import comic_exts
+
+    has_pages = False
+    for path in list_of_names:
+        if not fname_ok(path):
+            continue
+        name = basename(path.replace('\\', '/')).lower()
+        if name in {'comicinfo.xml', '.ds_store'} or ('__MACOSX' in path and name.startswith('._')):
+            continue
+        if name.rpartition('.')[2] not in comic_exts:
+            return False
+        # Match find_pages(), which also skips renamed __MACOSX folders.
+        if '__MACOSX' not in path:
+            has_pages = True
+    return has_pages
 
 
 def archive_type(stream: IO[bytes]) -> str | None:
