@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from lxml import etree
 
+from calibre import xml_replace_entities
 from calibre.ebooks import unit_convert
 from calibre.ebooks.htmlz.oeb2html import OEB2HTML
 from calibre.ebooks.oeb.base import XHTML, XHTML_NS, barename, namespace, rewrite_links
@@ -29,10 +30,32 @@ if TYPE_CHECKING:
 # confuse with markup
 STAR, UNDERSCORE, PERCENT, LINK_START = '\x01\x02\x03\x04'
 PROTECTED_CHARS = str.maketrans({'*': STAR, '_': UNDERSCORE, '%': PERCENT})
+# Stand-ins for the ends of a code span, whose markup depends on the finished text
+CODE_START, CODE_END = '\x05\x06'
 
 
 def protect(text: str) -> str:
     return text.translate(PROTECTED_CHARS)
+
+
+def escape_html(text: str) -> str:
+    # Only text that looks like an entity or a tag, to keep the output readable
+    text = re.sub(r'&(?=#?\w+;)', '&amp;', text)
+    return re.sub(r'<(?=[a-zA-Z/!?])', '&lt;', text)
+
+
+def format_code_span(match: re.Match[str]) -> str:
+    code = match.group(1)
+    if not code:
+        return ''
+    text, start = match.string, match.start()
+    before = text[start - 1] if start else ' '
+    # Textile only recognises @ after some characters. Also, the content must
+    # not end the span early, be read as markup or be changed by TXT Input.
+    if (before.isspace() or before in '[({>|') and re.search(r'@|==|<(?:code|pre|notextile)\b', code) is None and xml_replace_entities(code) == code:
+        # In a table, macros are expanded before an @ that follows | is seen
+        return f' @{code}@' if before == '|' else f'@{code}@'
+    return f'<code><notextile>{escape_html(code)}</notextile></code>'
 
 
 class TextileMLizer(OEB2HTML):
@@ -64,7 +87,10 @@ class TextileMLizer(OEB2HTML):
 
         txt = self.mlize_spine(oeb_book)
         if self.opts.unsmarten_punctuation:
-            txt = unsmarten(txt)
+            # Textile does not expand macros in code, so leave code unchanged
+            parts = re.split(f'({CODE_START}[^{CODE_END}]*{CODE_END}|<pre><notextile>(?s:.*?)</notextile></pre>)', txt)
+            parts[::2] = map(unsmarten, parts[::2])
+            txt = ''.join(parts)
 
         # Do some tidying up
         txt = self.tidy_up(txt)
@@ -157,6 +183,8 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r'\np\.\n', r'\np. \n', text)
         # reduce blank lines
         text = re.sub(r' \n\n\n', r' \n\n', text)
+
+        text = re.sub(f'{CODE_START}([^{CODE_END}]*){CODE_END}', format_code_span, text)
 
         return text.replace(PERCENT, '%')
 
@@ -253,10 +281,10 @@ class TextileMLizer(OEB2HTML):
         return txt
 
     def prepare_string_for_textile(self, txt: str) -> str:
+        if self.in_code:
+            return protect(txt)
         wrap = re.search(r'(\s([*&_+\-~@%|]|\?{2})\S)|(\S([*&_+\-~@%|]|\?{2})\s)', txt) is not None
-        # Text that looks like a tag. Textile itself escapes code spans, unless they are wrapped in ==
-        if wrap or not self.in_code:
-            txt = re.sub(r'<(?=[a-zA-Z/!?])', '&lt;', txt)
+        txt = escape_html(txt)
         if wrap:
             txt = f' =={txt}== '
         return protect(txt)
@@ -265,6 +293,30 @@ class TextileMLizer(OEB2HTML):
         if self.in_pre:
             return protect(tail)
         return self.prepare_string_for_textile(self.remove_newlines(tail))
+
+    def pre_text(self, elem: _Element, stylizer: Stylizer) -> str:
+        if not isinstance(elem.tag, str) or namespace(elem.tag) != XHTML_NS:
+            return ''
+        style = stylizer.style(elem)
+        if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
+            return ''
+        text = '\n' if barename(elem.tag) == 'br' else elem.text or ''
+        return text + ''.join(self.pre_text(child, stylizer) + (child.tail or '') for child in elem)
+
+    def raw_pre(self, elem: _Element, stylizer: Stylizer) -> str:
+        """
+        TXT Input decodes entities, and Textile escapes the contents of pre. blocks,
+        so text that looks like an entity has to be written as raw HTML instead.
+        Return an empty string if the block does not need this.
+        """
+        text = self.pre_text(elem, stylizer).replace('\r\n', '\n').rstrip()
+        # pre. blocks end at a blank line, leaving the rest to be read as markup
+        exposed = re.search(r'\n[ \t]*\n', text) is not None and escape_html(text) != text
+        if xml_replace_entities(text) == text and not exposed:
+            return ''
+        # A blank line would end the raw block, so put some invisible markup on it
+        text = re.sub(r'(?m)^([ \t]*)$', r'\1</notextile>  <notextile>', escape_html(text))
+        return f'\n\n<pre><notextile>{protect(text)}</notextile></pre>\n\n'
 
     def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None) -> list[str]:
         """
@@ -363,9 +415,9 @@ class TextileMLizer(OEB2HTML):
             if self.in_pre:
                 text.append('\nbc. ')
                 tags.append('')
-            else:
-                text.append('@')
-                tags.append('@')
+            elif not self.in_code:
+                text.append(CODE_START)
+                tags.append(CODE_END)
                 self.in_code = True
         elif tag == 'cite':
             text.append('??')
@@ -373,6 +425,11 @@ class TextileMLizer(OEB2HTML):
         elif tag == 'hr':
             text.append('\n***')
             tags.append('\n')
+        elif tag == 'pre' and (raw := self.raw_pre(elem, stylizer)):
+            text.append(raw)
+            if elem.tail:
+                text.append(self.prepare_tail(elem.tail))
+            return text
         elif tag == 'pre':
             self.in_pre = True
             text.append('\npre. ')
@@ -544,7 +601,7 @@ class TextileMLizer(OEB2HTML):
                     self.style_strike = False
                 elif t == '&':
                     self.style_smallcap = False
-                elif t == '@':
+                elif t == CODE_END:
                     self.in_code = False
                 if t in ('*]', '_]', '+]', '-]', '*', '_'):
                     txt = self.style_embed.pop()

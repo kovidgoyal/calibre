@@ -631,7 +631,7 @@ def find_tests() -> unittest.TestSuite:
                 '<pre>&lt;f&gt;</pre><p><a href="http://x.com" title="&lt;g&gt;">&lt;h&gt;</a></p></body></html>'
             )
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
-            for expected in ('&lt;a> 1 < 2', '@<b>@ @ ==c *&lt;d>== @ &lt;/e>', 'pre. <f>', '"&lt;h>(<g>)":http://x.com'):
+            for expected in ('&lt;a> 1 < 2', '@<b>@ @c *<d>@ &lt;/e>', 'pre. <f>', '"&lt;h>(<g>)":http://x.com'):
                 self.assertIn(expected, text)
 
         def test_textile_tags_after_markup(self) -> None:
@@ -641,6 +641,29 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('<strong><code>x</code></strong>', Textile().textile('[*<code>x</code>*]'))
             # Protected content does not stop the deleted text from being recognized
             self.assertIn('<del><code>x</code></del>', Textile().textile('a [-<code><notextile>x</notextile></code>-]'))
+
+        def test_textile_code_and_entities(self) -> None:
+            from calibre import xml_replace_entities
+            from calibre.ebooks.textile import Textile
+
+            def textile(body: str, *recs: tuple[str, object, int]) -> str:
+                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), *recs)
+
+            def html(body: str, *recs: tuple[str, object, int]) -> str:
+                return Textile().textile(xml_replace_entities(textile(body, *recs)))
+
+            # Literal entity text
+            self.assertIn('a &amp;lt; &amp;copy; &amp;#60; b', html('<p>a &amp;lt; &amp;copy; &amp;#60; b</p>'))
+            self.assertIn('<code><notextile>&amp;copy;</notextile></code>', textile('<p><code>&amp;copy;</code></p>'))
+            self.assertIn('<pre>a &amp;copy;\n  \n  &lt;b></pre>', html('<pre>a &amp;copy;<br/><br/>  &lt;b&gt;</pre>'))
+
+            # Code that Textile would not recognize between @ characters
+            self.assertIn('word<code>&lt;y></code>s', html('<p>word<code>&lt;y&gt;</code>s</p>'))
+            self.assertIn('<strong><code>x</code></strong>', html('<p>a <b><code>x</code></b></p>'))
+            self.assertIn('<del><code>x</code></del>', html('<p>a <s><code>x</code></s></p>'))
+            self.assertIn('<td> <code>a|b</code></td>', html('<table><tr><td><code>a|b</code></td></tr></table>'))
+            self.assertIn('<code>a@b</code>', html('<p><code>a@b</code></p>'))
+            self.assertIn('@¢@ {c|}', textile('<p><code>¢</code> ¢</p>', ('unsmarten_punctuation', True, 3)))
 
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
