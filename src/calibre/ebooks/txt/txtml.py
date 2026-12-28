@@ -506,6 +506,45 @@ def find_tests() -> unittest.TestSuite:
                 md('<table><tr><td><pre>a_b <a href="http://x.com/a_b">l</a> <img src="a_b.png" alt="i"></pre></td></tr></table>'),
             )
 
+        def test_markdown_code_spans(self) -> None:
+            html = (
+                '<html><body>'
+                '<p>Run <code>echo `name`</code> here.</p>'
+                '<p><code>`left</code> and <code>right`</code></p>'
+                '<p><code>a`<span>`</span>b</code> or <code>`</code></p>'
+                '<p><b><code>x`y</code></b> and <code>a*b</code></p>'
+                '<p><code>a`b</code><code>c</code> or <code>`x`</code><code>y`</code></p>'
+                '<p><code>x<br/>a``b</code></p><p>Still a paragraph.</p>'
+                '<p><code>x&#x2028;a``b</code></p><p>After.</p>'
+                '<p><b><code><span style="display:none">skip</span></code></b>visible</p>'
+                '<p><code><span style="display:none">hidden</span></code><code>a`b</code></p>'
+                '<p>along <code> a`b </code> now.</p>'
+                '</body></html>'
+            )
+            text = convert(html, ('txt_output_formatting', 'markdown', 3))
+            self.assertEqual(
+                [line for line in text.splitlines() if line],
+                [
+                    'Run `` echo `name` `` here.',
+                    '`` `left `` and `` right` ``',
+                    '```a``b``` or `` ` ``',
+                    '**``x`y``** and `a*b`',
+                    '``a`b``<!-- -->`c` or `` `x` ``<!-- -->`` y` ``',
+                    '```x a``b```',
+                    'Still a paragraph.',
+                    '```x a``b```',
+                    'After.',
+                    'visible',
+                    '``a`b``',
+                    'along ``  a`b  `` now.',
+                ],
+            )
+
+            # A link inside a code span must not absorb the break before the span.
+            html = '<html><body><p>Before</p><code><a href="https://example.org/">x`y</a></code></body></html>'
+            text = convert(html, ('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3))
+            self.assertIn('Before\n\n``[x`y](https://example.org/)``', text)
+
         def test_markdown_pre_blocks(self) -> None:
             def md(html: str) -> str:
                 recs = (('txt_output_formatting', 'markdown', 3), ('keep_links', True, 3), ('keep_image_references', True, 3))
