@@ -299,7 +299,9 @@ def decode(raw: str, codec: str, uc: int = 1) -> str:
             text(CONTROL_SYMBOL_TEXT[symbol])
     flush_bytes()
     flush_surrogate()
-    return ''.join(ans)
+    # Word reads \\line as a vertical tab, which it saves as \\'0b, and it
+    # saves newlines in values as raw carriage returns and line feeds in \\'xx
+    return ''.join(ans).replace('\r\n', '\n').replace('\r', '\n').replace('\x0b', '\n')
 
 
 class Group(NamedTuple):
@@ -577,6 +579,8 @@ def find_tests() -> unittest.TestSuite:
             t(rb'{\rtf1\ansi\uc0{\fonttbl{\f0\uc2 X;}}{\info{\title \u38263 X}}}', '\u9577X')
             # A single \uN outside the BMP and white space from control symbols, as older versions of calibre wrote them
             t(rb'{\rtf1{\info{\title  \u128512?\~ }}}', '\U0001f600\xa0')
+            # Line breaks as Word saves them
+            t(rb"{\rtf1{\info{\title a\'0bb\'0dc\'0ad\'0d\'0ae}}}", 'a\nb\nc\nd\ne')
             # An info block before the code page, as older versions of calibre wrote it
             t(rb'{\rtf1{\info{\title ' + b'x' * 600 + rb"}{\author \'c2}}\ansi\ansicpg1251 text}", 'x' * 600, ['В'])
 
