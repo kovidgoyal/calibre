@@ -621,6 +621,9 @@ def find_tests() -> unittest.TestSuite:
             chars = '¢£¥©®¼½¾×ßÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïðñòóôõöøùúûüýÿČčĎďĚěĹĺĽľŇňŒœŔŕŘřŜŝŠšŤťŮůŽž•₣₤₨€™♠♣♥♦'
             for char in chars:
                 self.assertEqual(unescape(Textile().macros_only(unsmarten(char))), char)
+            # Macros are not expanded between < and >, their | must not split a table cell even there
+            self.assertIn('<td> x < &#162; > y </td>', Textile().textile('| x < {c|} > y |'))
+            self.assertIn('<td> x < &#162; > y </td>', Textile().textile('| x < {|c} > y |'))
 
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'

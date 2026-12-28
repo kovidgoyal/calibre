@@ -402,6 +402,8 @@ class Textile:
         tatts = self.pba(match.group(1), 'table')
         rows = []
         for row in [x for x in match.group(2).split('\n') if x]:
+            # The cent macro contains a |, expand it so that it does not split the cell
+            row = re.sub(r'{(c\||\|c)}', '&#162;', row)
             rmtch = re.search(rf'^({self.a}{self.c}\. )(.*)', row.lstrip())
             if rmtch:
                 ratts = self.pba(rmtch.group(1), 'tr')
