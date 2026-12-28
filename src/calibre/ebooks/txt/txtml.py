@@ -609,6 +609,18 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('def __init__(self):\n    return 2 ** 3\n', text)
             self.assertIn('a b', text)
 
+        def test_textile_unsmarten(self) -> None:
+            from html import unescape
+
+            from calibre.ebooks.textile import Textile
+            from calibre.ebooks.textile.unsmarten import unsmarten
+
+            html = '<html><body><p>À la carte, 5¢</p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('unsmarten_punctuation', True, 3))
+            self.assertIn('{A`} la carte, 5{c|}', text)
+            for char in 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïðñòóôõöøùúûüýÿ¢£¤¥©®€™':
+                self.assertEqual(unescape(Textile().macros_only(unsmarten(char))), char)
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))
