@@ -447,6 +447,23 @@ class TestWhitespace(BaseTest):
         paragraphs = [text(p) for p in self.xpath('.//w:p', document)]
         self.assertEqual(paragraphs, [expected for html, expected in tests] + ['one', 'two', 'one', '', 'one', '', 'one', 'two'])
 
+    def test_clear_of_line_breaks_roundtrip(self) -> None:
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.ebooks.docx.to_html import Convert
+
+        styles = ('clear:both', 'clear:left', 'clear:right', None)
+        body = ''.join(f'<p>a<br style="{style or ""}"/>b</p>' for style in styles)
+        with TemporaryDirectory() as tdir:
+            html, docx, dest = Path(tdir) / 'input.html', Path(tdir) / 'output.docx', Path(tdir) / 'output'
+            html.write_text(f'<html><head><title>Clear</title></head><body>{body}</body></html>', encoding='utf-8')
+            plumber = Plumber(str(html), str(docx), DevNull())
+            plumber.merge_ui_recommendations([('docx_no_toc', True, 3), ('docx_no_cover', True, 3)])
+            plumber.run()
+            dest.mkdir()
+            Convert(str(docx), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            root = parse((dest / 'index.html').read_bytes(), return_root=True)
+        self.assertEqual(tuple(br.get('style') for br in root.iter('{*}br')), styles)
+
 
 class TestStyles(BaseTest):
     def test_css_font_family_to_docx(self) -> None:

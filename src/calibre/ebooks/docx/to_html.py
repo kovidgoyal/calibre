@@ -768,7 +768,7 @@ class Convert:
                 if typ in {'column', 'page'}:
                     br = BR(style='page-break-after:always')
                 else:
-                    clear = child.get('clear', None)
+                    clear = self.namespace.get(child, 'w:clear')
                     if clear in {'all', 'left', 'right'}:
                         br = BR(style='clear:{}'.format('both' if clear == 'all' else clear))
                     else:
