@@ -200,7 +200,7 @@ def count_pages_oeb(pathtoebook: str, tdir: str, executor: Executor | None = Non
 
 
 def count_pages_txt(pathtoebook: str) -> int:
-    from calibre.ebooks.conversion.plugins.txt_input import decode_txt, detect_txt_encoding
+    from calibre.ebooks.txt.encoding import decode_txt, detect_txt_encoding
 
     with open(pathtoebook, 'rb') as f:
         raw = f.read()
