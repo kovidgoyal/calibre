@@ -1358,6 +1358,19 @@ class TestInput(BaseTest):
         )
         self.assertEqual(len(root.xpath('//*[local-name()="a" and @href]//*[local-name()="ruby"]')), 1)
 
+    def test_link_in_ruby_base(self) -> None:
+        def run(x: str) -> str:
+            return f'<w:r><w:t>{x}</w:t></w:r>'
+
+        def ruby(base: str) -> str:
+            return f'<w:r><w:ruby><w:rt>{run("r")}</w:rt><w:rubyBase>{base}</w:rubyBase></w:ruby></w:r>'
+
+        link = f'<w:hyperlink w:anchor="x">{run("b")}{run("c")}</w:hyperlink>'
+        root = self.convert(f'<w:p><w:bookmarkStart w:id="0" w:name="x"/>{ruby(run("a") + link + run("d"))}</w:p><w:p>{ruby(link)}</w:p>')
+        links = root.xpath('//*[local-name()="ruby"]//*[local-name()="a" and @href]')
+        self.assertEqual([''.join(a.itertext()) for a in links], ['bc', 'bc'])
+        self.assertEqual([''.join(r.itertext()) for r in root.xpath('//*[local-name()="ruby"]')], ['abcdr', 'bcr'])
+
     def test_ruby_in_toc(self) -> None:
         from lxml.html import document_fromstring
 

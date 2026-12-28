@@ -731,12 +731,27 @@ class Convert:
             text = [rmap[r] for r in self.namespace.XPath('./w:rt//w:r')(ruby) if r in rmap]
             if not base or not any(span.text or len(span) for span in text):
                 continue
-            wrapper = self.wrap_elems(base, RUBY())
+            wrapper = self.wrap_elems(self.outermost_wrappers(base), RUBY())
             rt = RT()
-            for span in text:
+            for span in self.outermost_wrappers(text):
                 cast('HtmlElement', span.getparent()).remove(span)  # spans are always inside the body
                 rt.append(span)
             wrapper.append(rt)
+
+    def outermost_wrappers(self, spans: list[HtmlElement]) -> list[HtmlElement]:
+        # Replace spans that are the only contents of a wrapper element, such as
+        # a link, by the wrapper, so that moving them does not empty it
+        members = set(spans)
+        ans: list[HtmlElement] = []
+        for elem in spans:
+            parent = elem.getparent()
+            # Paragraphs are in object_map, wrapper elements are not
+            while parent is not None and parent not in self.object_map and all(c in members for c in parent):
+                members.add(parent)
+                elem, parent = parent, parent.getparent()
+            if elem not in ans:
+                ans.append(elem)
+        return ans
 
     def read_custom_note_mark(self, ref: _Element) -> str | None:
         # The custom mark for a note reference is the text that follows the
