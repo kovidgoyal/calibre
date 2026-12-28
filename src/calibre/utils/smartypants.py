@@ -823,7 +823,8 @@ def _tokenize(html: str) -> list[list[str]]:
     # match = r'''(?: <! ( -- .*? -- \s* )+ > ) |  # comments
     # (?: <\? .*? \?> ) |  # directives
     # %s  # nested tags       ''' % (nested_tags,)
-    tag_soup = re.compile(r'''([^<]*)(<[^>]*>)''')
+    # A quoted attribute value can contain >
+    tag_soup = re.compile(r'''([^<]*)(<[a-zA-Z](?:=\s*"[^"]*"|=\s*'[^']*'|[^>])*+>|<[^>]*>)''')
 
     token_match = tag_soup.search(html)
 
@@ -879,6 +880,11 @@ def run_tests(return_tests: bool = False) -> unittest.TestSuite | None:
             )
 
             self.assertEqual(sp('''<script/><p>It's ok</p>'''), '''<script/><p>It&#8217;s ok</p>''')
+
+        def test_attributes_containing_gt(self) -> None:
+            for tag in ('<img alt="A -> B"/>', "<img alt='A -> B'/>", '<img alt = "it\'s > B" src="b.png">'):
+                self.assertEqual(sp(f'<p>{tag}"abc"</p>'), f'<p>{tag}&#8220;abc&#8221;</p>')
+            self.assertEqual(sp('<p title="unclosed>"abc"'), '<p title="unclosed>&#8220;abc&#8221;')
 
         def test_ordinal_numbers(self) -> None:
             self.assertEqual(sp('21st century'), '21st century')  # no effect.
