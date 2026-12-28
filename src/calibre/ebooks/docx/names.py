@@ -99,6 +99,11 @@ class AttrGetter(Protocol):
     def __call__[T](self, x: _Element, attr: str, default: T, /) -> str | T: ...
 
 
+def property_text(elem: _Element) -> str:
+    # Comments and processing instructions can split a single document property.
+    return ''.join(elem.itertext()).strip()
+
+
 def barename(x: str) -> str:
     return x.rpartition('}')[-1]
 
