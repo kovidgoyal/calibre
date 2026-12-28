@@ -265,7 +265,7 @@ def fmt_sidx(i: float | str | None, fmt: str = '%.2f', use_roman: bool = False) 
         return roman(int(i)) if use_roman else str(int(i))
     ans = fmt % i
     if '.' in ans:
-        ans = ans.rstrip('0')
+        ans = ans.rstrip('0').rstrip('.')
     return ans
 
 

@@ -644,6 +644,7 @@ class CatalogTest(BaseTest):
     def test_bibtex_catalog(self) -> None:
         from calibre.db.cli.cmd_catalog import main, option_parser
         from calibre.db.cli.main import get_parser
+        from calibre.ebooks.metadata import fmt_sidx
         from calibre.utils.date import UNDEFINED_DATE, isoformat, utc_tz
 
         db = self.init_legacy()
@@ -695,6 +696,8 @@ class CatalogTest(BaseTest):
         # Empty fields are left out of both the citation and the entry
         self.assertEqual(second, ['2', 'volume = "3"'])
         self.assertEqual(len(catalog('--fields', 'all')), 2)
+        for sidx, expected in ((2.001, '2'), (2.999, '3'), (2.5, '2.5')):
+            self.assertEqual(fmt_sidx(sidx), expected)
 
 
 class BackupMetadataTest(BaseTest):
