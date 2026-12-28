@@ -9,13 +9,14 @@ import os
 import re
 from typing import IO, TYPE_CHECKING
 
-from calibre import prepare_string_for_xml
 from calibre.ebooks.metadata import MetaInformation
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.localization import _
 from calibre.utils.zipfile import ZipFile
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -44,21 +45,21 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
     for comment in re.findall(rb'(?ms)\\v.*?\\v', pml):
         m = re.search(rb'TITLE="(.*?)"', comment)
         if m:
-            mi.title = re.sub(r'[\x00-\x1f]', '', prepare_string_for_xml(m.group(1).strip().decode('cp1252', 'replace')))
+            mi.title = re.sub(r'[\x00-\x1f]', '', m.group(1).strip().decode('cp1252', 'replace'))
         m = re.search(rb'AUTHOR="(.*?)"', comment)
         if m:
             if mi.authors == [_('Unknown')]:
                 mi.authors = []
-            mi.authors.append(re.sub(r'[\x00-\x1f]', '', prepare_string_for_xml(m.group(1).strip().decode('cp1252', 'replace'))))
+            mi.authors.append(re.sub(r'[\x00-\x1f]', '', m.group(1).strip().decode('cp1252', 'replace')))
         m = re.search(rb'PUBLISHER="(.*?)"', comment)
         if m:
-            mi.publisher = re.sub(r'[\x00-\x1f]', '', prepare_string_for_xml(m.group(1).strip().decode('cp1252', 'replace')))
+            mi.publisher = re.sub(r'[\x00-\x1f]', '', m.group(1).strip().decode('cp1252', 'replace'))
         m = re.search(rb'COPYRIGHT="(.*?)"', comment)
         if m:
-            mi.rights = re.sub(r'[\x00-\x1f]', '', prepare_string_for_xml(m.group(1).strip().decode('cp1252', 'replace')))
+            mi.rights = re.sub(r'[\x00-\x1f]', '', m.group(1).strip().decode('cp1252', 'replace'))
         m = re.search(rb'ISBN="(.*?)"', comment)
         if m:
-            mi.isbn = re.sub(r'[\x00-\x1f]', '', prepare_string_for_xml(m.group(1).strip().decode('cp1252', 'replace')))
+            mi.isbn = re.sub(r'[\x00-\x1f]', '', m.group(1).strip().decode('cp1252', 'replace'))
 
     return mi
 
@@ -82,3 +83,23 @@ def get_cover(name: str, tdir: str, top_level: bool = False) -> tuple[str, bytes
             cover_data = cstream.read()
 
     return ('png', cover_data)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class Test(unittest.TestCase):
+        def test_pml_metadata_special_characters(self) -> None:
+            raw = b'\\v TITLE="Tom & Jerry <1>" AUTHOR="Smith & Wesson" PUBLISHER="A & B" COPYRIGHT="\xa9 X & Y" \\v\nText'
+            with TemporaryDirectory('_pml_test') as tdir:
+                path = os.path.join(tdir, 'book.pml')
+                with open(path, 'wb') as f:
+                    f.write(raw)
+                with open(path, 'rb') as f:
+                    mi = get_metadata(f, extract_cover=False)
+            self.assertEqual(mi.title, 'Tom & Jerry <1>')
+            self.assertEqual(mi.authors, ['Smith & Wesson'])
+            self.assertEqual(mi.publisher, 'A & B')
+            self.assertEqual(mi.rights, '\xa9 X & Y')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
