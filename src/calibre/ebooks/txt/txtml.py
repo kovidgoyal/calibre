@@ -539,6 +539,26 @@ def find_tests() -> unittest.TestSuite:
             text = convert(html, ('txt_output_formatting', 'textile', 3))
             self.assertIn('a == *b* c==', text)
 
+        def test_textile_markup_characters_in_text(self) -> None:
+            def textile(html: str) -> str:
+                return convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+
+            self.assertIn('== the __init__ method with **kwargs==', textile('<p>a<i>b</i> the __init__ method with **kwargs</p>'))
+            self.assertIn('my__var, 2**3 and 5%%.', textile('<p>my__var, 2**3 and 5%%.</p>'))
+            self.assertIn('[**Note*] text', textile('<p><b>*Note</b> text</p>'))
+            self.assertIn('"a":http://x.com/b__c', textile('<p><a href="http://x.com/b__c">a</a> d</p>'))
+
+        def test_textile_links_without_target(self) -> None:
+            html = '<html><body><p><a href="http://x.com">a</a> b <a href="#none">c</a> d <a href="#none">e</a>.</p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+            self.assertIn('"a":http://x.com b ', text)
+
+        def test_textile_text_after_pre(self) -> None:
+            html = '<html><body><pre>def __init__(self):\n    return 2 ** 3</pre><p>a\nb</p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3))
+            self.assertIn('def __init__(self):\n    return 2 ** 3\n', text)
+            self.assertIn('a b', text)
+
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3), ('use_alt_text_for_images', True, 3))

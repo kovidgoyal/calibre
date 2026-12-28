@@ -25,6 +25,16 @@ if TYPE_CHECKING:
     from calibre.ebooks.oeb.stylizer import Style
 
 
+# Stand-ins, invalid in XML, for characters from the book that tidy_up() must not
+# confuse with markup
+STAR, UNDERSCORE, PERCENT, LINK_START = '\x01\x02\x03\x04'
+PROTECTED_CHARS = str.maketrans({'*': STAR, '_': UNDERSCORE, '%': PERCENT})
+
+
+def protect(text: str) -> str:
+    return text.translate(PROTECTED_CHARS)
+
+
 class TextileMLizer(OEB2HTML):
     MAX_EM = 10
 
@@ -84,7 +94,10 @@ class TextileMLizer(OEB2HTML):
                 if txt != '%':
                     text = re.sub(r'([^' + t + '|^\n])' + t + r'\]\[' + t + '([^' + t + '])', r'\1\2', text)
                     text = re.sub(r'([^' + t + '|^\n])' + t + t + '([^' + t + '])', r'\1\2', text)
-                text = re.sub(r'(\s|[*_\'"])\[(' + t + '[a-zA-Z0-9 \'",.*_]+' + t + r')\](\s|[*_\'"?!,.])', r'\1\2\3', text)
+                # Keep the brackets when the text itself starts or ends with one of these characters
+                edge = f'[{STAR}{UNDERSCORE}]'
+                inner = f'(?!{edge})[a-zA-Z0-9 \'",.*_{STAR}{UNDERSCORE}]+(?<!{edge})'
+                text = re.sub(r'(\s|[*_\'"])\[(' + t + inner + t + r')\](\s|[*_\'"?!,.])', r'\1\2\3', text)
             return text
 
         # Now tidyup links and ids - remove ones that don't have a corresponding opposite
@@ -92,13 +105,16 @@ class TextileMLizer(OEB2HTML):
             for i in self.our_links:
                 if i[0] == '#':
                     if i not in self.our_ids:
-                        text = re.sub(r'"(.+)":' + i + r'(\s)', r'\1\2', text)
+                        text = re.sub(LINK_START + '([^' + LINK_START + ']*)":' + i + r'(?!\w)', r'\1', text)
             for i in self.our_ids:
                 if i not in self.our_links:
                     text = re.sub(r'%?\(' + i + '\\)\xa0?%?', '', text)
 
+        text = text.replace(LINK_START, '"')
+
         # Remove obvious non-needed escaping, add sub/sup-script ones
         text = check_escaping(text, [r'\*', '_', r'\*'])
+        text = text.replace(STAR, '*').replace(UNDERSCORE, '_')
         # escape the super/sub-scripts if needed
         text = re.sub(r'(\w)([~^]\w+[~^])', r'\1[\2]', text)
         # escape the super/sub-scripts if needed
@@ -141,7 +157,7 @@ class TextileMLizer(OEB2HTML):
         # reduce blank lines
         text = re.sub(r' \n\n\n', r' \n\n', text)
 
-        return text
+        return text.replace(PERCENT, '%')
 
     def remove_newlines(self, text: str) -> str:
         text = text.replace('\r\n', ' ')
@@ -237,12 +253,12 @@ class TextileMLizer(OEB2HTML):
 
     def prepare_string_for_textile(self, txt: str) -> str:
         if re.search(r'(\s([*&_+\-~@%|]|\?{2})\S)|(\S([*&_+\-~@%|]|\?{2})\s)', txt):
-            return f' =={txt}== '
-        return txt
+            txt = f' =={txt}== '
+        return protect(txt)
 
     def prepare_tail(self, tail: str) -> str:
         if self.in_pre:
-            return tail
+            return protect(tail)
         return self.prepare_string_for_textile(self.remove_newlines(tail))
 
     def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None) -> list[str]:
@@ -331,7 +347,7 @@ class TextileMLizer(OEB2HTML):
         elif tag in ('abbr', 'acronym'):
             if txt := attribs.get('title'):
                 text.append('')
-                tags.append('(' + txt + ')')
+                tags.append('(' + protect(txt) + ')')
         elif tag == 'sup':
             text.append('^')
             tags.append('^')
@@ -354,16 +370,17 @@ class TextileMLizer(OEB2HTML):
         elif tag == 'pre':
             self.in_pre = True
             text.append('\npre. ')
-            tags.append('pre\n')
+            tags.append('pre')
         elif tag == 'a':
             if self.opts.keep_links:
                 if 'href' in attribs:
-                    text.append('"')
+                    href = attribs['href']
+                    text.append(LINK_START)
                     tags.append('a')
-                    tags.append('":' + attribs['href'])
-                    self.our_links.append(attribs['href'])
+                    tags.append('":' + (href if href.startswith('#') else protect(href)))
+                    self.our_links.append(href)
                     if 'title' in attribs:
-                        tags.append('(' + attribs['title'] + ')')
+                        tags.append('(' + protect(attribs['title']) + ')')
                     self.in_a_link = True
                 else:
                     text.append('%')
@@ -372,12 +389,12 @@ class TextileMLizer(OEB2HTML):
             if self.opts.keep_image_references:
                 txt = '!' + self.check_halign(style)
                 txt += self.check_valign(style)
-                txt += attribs['src']
+                txt += protect(attribs['src'])
                 text.append(txt)
                 if 'alt' in attribs:
                     txt = attribs['alt']
                     if txt != '':
-                        text.append('(' + txt + ')')
+                        text.append('(' + protect(txt) + ')')
                 tags.append('!')
             elif self.opts.use_alt_text_for_images:
                 if alt := attribs.get('alt'):
@@ -486,9 +503,7 @@ class TextileMLizer(OEB2HTML):
         # Process tags that contain text.
         if hasattr(elem, 'text') and elem.text:
             txt = elem.text
-            if not self.in_pre:
-                txt = self.prepare_string_for_textile(self.remove_newlines(txt))
-            text.append(txt)
+            text.append(protect(txt) if self.in_pre else self.prepare_string_for_textile(self.remove_newlines(txt)))
             self.id_no_text = ''
 
         # Recurse down into tags within the tag we are in.
@@ -501,6 +516,7 @@ class TextileMLizer(OEB2HTML):
             if t in ('pre', 'ul', 'ol', 'li', 'table'):
                 if t == 'pre':
                     self.in_pre = False
+                    text.append('\n')
                 elif t in ('ul', 'ol'):
                     if self.list:
                         self.list.pop()
