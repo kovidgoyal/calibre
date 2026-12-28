@@ -34,6 +34,7 @@ def archive_file_data(root: str, path: str) -> tuple[str, bytes] | None:
 
 
 def find_tests() -> unittest.TestSuite:
+    import io
     import os
     import tempfile
     import unittest
@@ -76,6 +77,18 @@ def find_tests() -> unittest.TestSuite:
                         zf.writestr('c/1.webp', b'page')
                     self.assertEqual(extract_cover_image(path), ('c/1.webp', b'page'))
                     self.assertEqual(count_pages_cbz(path), 1)
+
+        def test_metadata_of_archive_without_files(self) -> None:
+            from calibre.ebooks.metadata.zip import get_metadata
+
+            for names in ((), ('folder.d/',), ('README', 'Thumbs.db')):
+                with self.subTest(names=names):
+                    buf = io.BytesIO()
+                    with ZipFile(buf, 'w') as zf:
+                        for name in names:
+                            zf.writestr(name, b'')
+                    buf.seek(0)
+                    self.assertTrue(get_metadata(buf).is_null('title'))
 
         def test_archive_file_data(self) -> None:
             with tempfile.TemporaryDirectory() as tdir:

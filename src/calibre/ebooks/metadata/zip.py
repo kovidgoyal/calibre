@@ -13,7 +13,8 @@ if TYPE_CHECKING:
 
 
 def get_metadata(stream: IO[bytes]) -> Metadata:
-    from calibre.ebooks.metadata.archive import is_comic
+    from calibre.ebooks.metadata import MetaInformation
+    from calibre.ebooks.metadata.archive import fname_ok, is_comic
     from calibre.ebooks.metadata.meta import get_metadata
 
     stream_type = None
@@ -22,6 +23,9 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
     if is_comic(names):
         # Is probably a comic
         return get_metadata(stream, 'cbz')
+    if not any(map(fname_ok, names)):
+        # An empty archive or one containing only junk, there is nothing to read
+        return MetaInformation(None, None)
 
     for f in names:
         stream_type = os.path.splitext(f)[1].lower()
