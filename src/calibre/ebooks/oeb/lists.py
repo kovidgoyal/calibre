@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from calibre.ebooks.docx.footnotes import format_note_number
 from calibre.ebooks.oeb.base import barename
+from calibre.utils.cleantext import clean_xml_chars
 
 if TYPE_CHECKING:
     from lxml.etree import _Element
@@ -53,7 +54,8 @@ def bullet_marker(list_style_type: str) -> str | None:
     None if the item is numbered.
     """
     if list_style_type.startswith(('"', "'")):
-        return css_string(list_style_type).strip()[:MAX_BULLET_LENGTH]
+        # CSS escapes can create control characters, which are not allowed in XML
+        return clean_xml_chars(css_string(list_style_type)).strip()[:MAX_BULLET_LENGTH]
     name = list_style_type.lower()
     return '' if name == 'none' else BULLETS.get(name)
 

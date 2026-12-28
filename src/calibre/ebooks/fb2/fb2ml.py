@@ -1114,6 +1114,8 @@ def find_tests() -> unittest.TestSuite:
                 '1. a', 'c', 'd', '3. e',
             )  # fmt: skip
             check('<ul style="list-style-type: \'&lt;- \'"><li>a</li></ul>', '<- a')
+            # control characters, from CSS escapes, are removed from custom markers
+            check('<ul style="list-style-type: \'\\1 x\\2 \\8 \'"><li>a</li></ul>', 'x a')
             root = convert({'a.html': '<body><table><tr><td><ol><li><p>a</p></li><li>b</li></ol></td></tr></table></body>'}, {})
             self.assertEqual(' '.join(root.xpath('string(//*[local-name()="td"])').split()), '1. a 2. b')
 
