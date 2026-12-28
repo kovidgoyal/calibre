@@ -1213,22 +1213,23 @@ class Search:
         a saved search it uses, cannot be parsed."""
         sqp = self.create_parser(dbcache)
         try:
-            fm = dbcache.field_metadata
-            for location, _query in sqp.get_queried_fields(query):
-                # Resolve the location as Parser.get_matches() does
-                if len(location) > 2 and location.startswith('@') and location[1:] in sqp.grouped_search_terms:
-                    location = location[1:]
-                key = fm.search_term_to_field_key(icu_lower(location.strip()))
-                for loc in key if isinstance(key, list) else (key,):
-                    if fm.search_term_to_field_key(icu_lower(loc.strip())) == 'template':
-                        return True
-            return False
+            return 'template' in self.queried_field_keys(sqp, dbcache, query)
         finally:
             sqp.dbcache = sqp.lookup_saved_search = None  # ty: ignore[invalid-assignment]
 
+    def queried_field_keys(self, sqp: Parser, dbcache: Cache, query: str) -> Iterator[str]:
+        fm = dbcache.field_metadata
+        for location, _query in sqp.get_queried_fields(query):
+            # Resolve the location as Parser.get_matches() does
+            if len(location) > 2 and location.startswith('@') and location[1:] in sqp.grouped_search_terms:
+                location = location[1:]
+            key = fm.search_term_to_field_key(icu_lower(location.strip()))
+            for loc in key if isinstance(key, list) else (key,):
+                yield cast('str', fm.search_term_to_field_key(icu_lower(loc.strip())))
+
     def query_is_cacheable(self, sqp: Parser, dbcache: Cache, query: str) -> bool:
         if query:
-            for name, value in sqp.get_queried_fields(query):
+            for name in self.queried_field_keys(sqp, dbcache, query):
                 if name == 'template':
                     return False
                 elif name in dbcache.field_metadata.all_field_keys():

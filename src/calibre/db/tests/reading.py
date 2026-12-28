@@ -1270,6 +1270,30 @@ class ReadingTest(BaseTest):
 
     # }}}
 
+    def test_date_search_caching(self) -> None:  # {{{
+        "Test that searches relative to the current date are not cached, however the date field is specified"
+        cache = self.init_cache()
+        now = datetime.datetime.now(local_tz)
+        cache.set_field('timestamp', {1: now, 2: now - datetime.timedelta(days=30), 3: now - datetime.timedelta(days=30)})
+        cache.set_pref('grouped_search_make_user_categories', ['added'])
+        cache.set_pref('grouped_search_terms', {'added': ['title', 'date']})
+        cache.set_pref('virtual_libraries', {'New': 'date:today'})
+        cache.saved_search_add('new', 'date:today')
+        queries = 'date:today', 'date:>7daysago', 'added:today', '@added:today', 'search:"=new"'
+        for query in queries:
+            with self.subTest(query=query):
+                self.assertEqual({1}, cache.search(query))
+                self.assertEqual({1}, cache.search('', query))
+        self.assertEqual({1}, cache.books_in_virtual_library('New'))
+        with patch('calibre.db.search.now', return_value=now + datetime.timedelta(days=10)):
+            for query in queries:
+                with self.subTest(query=query, days_later=10):
+                    self.assertEqual(set(), cache.search(query))
+                    self.assertEqual(set(), cache.search('', query))
+            self.assertEqual(set(), cache.books_in_virtual_library('New'))
+
+    # }}}
+
     def test_restore_format_from_trash_clears_caches(self) -> None:  # {{{
         "Test that composite columns and cached searches are not stale after a format is restored from the trash"
         cache = self.init_cache()
