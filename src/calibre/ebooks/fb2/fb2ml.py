@@ -100,6 +100,9 @@ class FB2MLizer:
         self.link_start_tag = '<a>'
         # The lists that are being converted, the innermost one is last
         self.open_lists: list[OpenList] = []
+        # The marker of a list item that is yet to be output, before the first
+        # content of the item
+        self.pending_marker = ''
 
     def extract_content(self, oeb_book: OEBBook, opts: Values) -> str:
         self.log.info('Converting XHTML to FB2 markup...')
@@ -248,13 +251,17 @@ class FB2MLizer:
         return '<?xml version="1.0" encoding="UTF-8"?>\n' + output
 
     def clean_text(self, text: str) -> str:
-        # Remove pointless tags, but keep their contents.
-        text = re.sub(r'(?mu)<(strong|emphasis|strikethrough|sub|sup)>(\s*)</\1>', r'\2', text)
-
-        # Put the marker of a list item in its first paragraph, unless that is
-        # the first item of a nested list, which has its own marker.
-        text = re.sub(rf'<p>({MARKER_START}[^{MARKER_END}]*{MARKER_END})\s*</p>((?:\s|<empty-line/>|<p>\s*</p>)*)<p>(?!{MARKER_START})', r'\2<p>\1', text)
+        # The markers of list items are output just before their first content,
+        # move them before the tags that were opened for that content
+        opening_tag = r'<(?:strong|emphasis|strikethrough|sub|sup)>|<a(?: [^>]*)?>|<\?fb2-anchor [^>]*>'
+        text = re.sub(rf'((?:(?:{opening_tag})\s*)+)({MARKER_START}[^{MARKER_END}]*{MARKER_END})', r'\2\1', text)
         text = re.sub(rf'{MARKER_START}([^{MARKER_END}]*){MARKER_END}\s*', r'\1 ', text)
+
+        # Remove pointless tags, but keep their contents. Removing a tag can
+        # leave the tag around it empty.
+        count = 1
+        while count:
+            text, count = re.subn(r'(?mu)<(strong|emphasis|strikethrough|sub|sup)>(\s*)</\1>', r'\2', text)
 
         # Clean up paragraphs endings.
         text = re.sub(r'(?ma)\s+</p>', '</p>', text)
@@ -580,6 +587,20 @@ class FB2MLizer:
             return self.close_open_p(tags)[0], []
         return self.ensure_p()
 
+    def take_marker(self) -> list[str]:
+        marker, self.pending_marker = self.pending_marker, ''
+        return [marker] if marker else []
+
+    def flush_marker(self) -> list[str]:
+        """
+        Output the pending marker, when there is no content of its item for it
+        to go before, in a paragraph of its own if no paragraph is open
+        """
+        marker = self.take_marker()
+        if marker and not (self.in_p or self.in_table_cell):
+            return ['<p>', *marker, '</p>']
+        return marker
+
     def is_skipped(self, elem: _Element, stylizer: Stylizer) -> bool:
         if not xhtml_tag(elem):
             return True
@@ -857,6 +878,8 @@ class FB2MLizer:
         ):
             rows = self.table_rows(elem_tree, stylizer, page)
             if rows:
+                # The marker cannot be in the table
+                fb2_out += self.flush_marker()
                 fb2_out += self.dump_table(elem_tree, rows, stylizer, page, tag_stack + tags, anchors)
                 tags.reverse()
                 fb2_out += self.close_tags(tags)
@@ -874,6 +897,7 @@ class FB2MLizer:
                 p_txt, p_tag = self.ensure_p()
                 fb2_out += p_txt
                 tags += p_tag
+                fb2_out += self.take_marker()
                 fb2_out.append(f'<image l:href="#{self.image_hrefs[ihref]}"/>')
             else:
                 self.log.warn(f'Ignoring image not in manifest: {ihref}')
@@ -902,6 +926,12 @@ class FB2MLizer:
                 fb2_out.append('<empty-line/>' * multiplier)
             self.block_ended = False
         is_block = tag != 'hr' and self.is_block(elem_tree, stylizer)
+        marker = ''
+        if tag == 'li' and self.open_lists and style['display'] == 'list-item':
+            marker = list_marker(style, self.open_lists[-1].number_item(elem_tree))
+            if marker:
+                # An outer item can have no content before this one
+                fb2_out += self.flush_marker()
         if tag in ('div', 'li', 'p') or (is_block and self.in_p):
             p_text, added_p = self.close_open_p(tag_stack + tags)
             fb2_out += p_text
@@ -912,10 +942,8 @@ class FB2MLizer:
             fb2_out.append(' ')
         if tag in LIST_TAGS:
             self.open_lists.append(OpenList(elem_tree, stylizer))
-        elif tag == 'li' and self.open_lists and style['display'] == 'list-item':
-            marker = list_marker(style, self.open_lists[-1].number_item(elem_tree))
-            if marker:
-                fb2_out.append(f'{MARKER_START}{prepare_string_for_xml(marker)}{MARKER_END}')
+        if marker:
+            self.pending_marker = f'{MARKER_START}{prepare_string_for_xml(marker)}{MARKER_END}'
         if tag == 'a' and (href := elem_tree.attrib.get('href', None)) and 'a' not in tag_stack + tags:
             if urlparse(href).netloc:
                 fb2_href = urlnormalize(href)
@@ -965,6 +993,7 @@ class FB2MLizer:
             if elem_tree.text.strip():
                 p_text, p_tags = self.start_inline_content(parents)
                 fb2_out += p_text
+                fb2_out += self.take_marker()
             fb2_out += self.text_in_p(elem_tree.text)
 
         # Process sub-elements and the text after them.
@@ -984,6 +1013,7 @@ class FB2MLizer:
                     p_text, new_p_tags = self.start_inline_content(parents + p_tags)
                     fb2_out += p_text
                     p_tags += new_p_tags
+                    fb2_out += self.take_marker()
                 if skipped and not item.tail.strip():
                     fb2_out.append(prepare_string_for_xml(item.tail))
                 else:
@@ -991,6 +1021,9 @@ class FB2MLizer:
 
         if tag in LIST_TAGS:
             self.open_lists.pop()
+        if marker:
+            # The item has no content
+            fb2_out += self.flush_marker()
 
         # Close open FB2 tags.
         fb2_out += self.close_tags(p_tags)
@@ -1116,6 +1149,22 @@ def find_tests() -> unittest.TestSuite:
             check('<ul style="list-style-type: \'&lt;- \'"><li>a</li></ul>', '<- a')
             # control characters, from CSS escapes, are removed from custom markers
             check('<ul style="list-style-type: \'\\1 x\\2 \\8 \'"><li>a</li></ul>', 'x a')
+            # items with no content do not put their markers on what follows
+            check('<ol><li>a</li><li></li></ol><p>d</p>', '1. a', '2.', 'd')
+            check('<ul><li><span> </span></li></ul><h1>d</h1>', '\u2022', 'd')
+            check('<ol><li><table><tr><td>c</td></tr></table></li></ol><p>d</p>', '1.', 'd')
+            # empty paragraphs around blocks in formatted text and links
+            check('<ol><li style="font-weight: bold; font-style: italic"><p>a</p></li></ol>', '1. a')
+            check('<ol><li><a href="http://x.org/"><div>a</div></a></li></ol>', '', '1. a')
+            # the marker is not part of the formatting or link of the content
+            for body in ('<b>a</b>', '<i><b>a</b></i>', '<a href="http://x.org/">a</a>', '<p><sup>a</sup></p>', '<img src="i.png"/>'):
+                root = convert({'a.html': f'<body><ol><li>{body}</li></ol></body>'}, {})
+                self.assertEqual([p.text for p in root.xpath('//*[local-name()="body"]//*[local-name()="p"]')], ['1. '], body)
+            # linked items
+            root = convert({'a.html': '<body><p><a href="#n">s</a></p><ol><li id="n"><p>a</p></li></ol></body>'}, {})
+            a = root.xpath('//*[local-name()="a"]')[0]
+            target = root.xpath('//*[@id=$id]', id=a.get('{http://www.w3.org/1999/xlink}href')[1:])[0]
+            self.assertEqual(''.join(target.itertext()), '1. a')
             root = convert({'a.html': '<body><table><tr><td><ol><li><p>a</p></li><li>b</li></ol></td></tr></table></body>'}, {})
             self.assertEqual(' '.join(root.xpath('string(//*[local-name()="td"])').split()), '1. a 2. b')
 
