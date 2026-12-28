@@ -681,7 +681,7 @@ class Convert:
                 span.set('title', tt)
             url = hyperlink.get('url', None)
             anchor = hyperlink.get('anchor', None)
-            if url is None:
+            if not url:
                 if anchor in self.anchor_map:
                     span.set('href', '#' + self.anchor_map[anchor])
                     continue

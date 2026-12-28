@@ -235,6 +235,7 @@ class TestHyperlinks(BaseTest):
             (field(r'HYPERLINK "https://example.com/page" \l "part"', 'five'), 'five', 'https://example.com/page#part'),
             (field(r'HYPERLINK "https://example.com/page"', 'six'), 'six', 'https://example.com/page'),
             (field(r'HYPERLINK \l "mark"', 'seven'), 'seven', '#id_mark'),
+            (field(r'HYPERLINK "" \l "mark"', 'eight'), 'eight', '#id_mark'),
         )
         files = {
             '[Content_Types].xml': f'<Types xmlns="{pkg}/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
