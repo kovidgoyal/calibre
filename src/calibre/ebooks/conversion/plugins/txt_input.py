@@ -457,6 +457,13 @@ def find_tests() -> unittest.TestSuite:
                 t(text, enc)
             t('Ça a été très agréable. ' * 20, 'cp1252')
 
+            # Slightly damaged UTF-8
+            raw = ('it’s ' * 8).encode('utf-8')
+            for damaged in (raw + b'\xff', raw + '’'.encode()[:-1]):
+                self.assertEqual(detect_txt_encoding(damaged), 'utf-8')
+            # A legacy encoding that ends like a truncated UTF-8 sequence
+            self.assertNotEqual(detect_txt_encoding(('The café was closé' * 20).encode('cp1252')), 'utf-8')
+
         def test_detected_big5_extensions(self) -> None:
             # 裏 and € are CP950 extensions, ‧ and ～ are valid Big5 bytes that keep
             # their Big5 mappings

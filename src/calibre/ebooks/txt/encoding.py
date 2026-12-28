@@ -26,19 +26,25 @@ def big5_extensions_error_handler(exc: UnicodeError) -> tuple[str, int]:
     return '\ufffd', exc.end
 
 
+def is_probably_utf8(raw: bytes) -> bool:
+    # Text in other encodings is very unlikely to contain many more valid UTF-8
+    # sequences than invalid bytes, so this allows for a little damage. An
+    # incomplete sequence at the end, as in a truncated file, is not output by the
+    # incremental decoder.
+    text = codecs.getincrementaldecoder('utf-8')('surrogateescape').decode(raw)
+    valid_text = text.encode('utf-8', 'ignore')  # drops the invalid bytes
+    num_invalid = len(text) - len(valid_text.decode('utf-8'))
+    num_valid = len(valid_text.decode('utf-8')) - len(valid_text.decode('ascii', 'ignore'))
+    return num_valid > 0 and num_valid >= 4 * num_invalid
+
+
 def detect_txt_encoding(raw: bytes) -> str:
     from calibre.ebooks.chardet import detect
 
-    if not raw.isascii():
-        # uchardet often detects UTF-8 text with only a few non-ASCII
-        # characters as a single byte encoding, but text in other encodings
-        # is very unlikely to be valid UTF-8
-        try:
-            raw.decode('utf-8')
-        except UnicodeDecodeError:
-            pass
-        else:
-            return 'utf-8'
+    # uchardet often detects UTF-8 text with only a few non-ASCII characters as
+    # a single byte encoding
+    if not raw.isascii() and is_probably_utf8(raw):
+        return 'utf-8'
     enc = detect(raw[:4096])['encoding']
     if enc and enc.lower().replace('_', '-').strip() in (
         'gb2312',
