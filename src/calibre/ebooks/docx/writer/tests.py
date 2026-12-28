@@ -236,6 +236,7 @@ class TestHyperlinks(BaseTest):
             (field(r'HYPERLINK "https://example.com/page"', 'six'), 'six', 'https://example.com/page'),
             (field(r'HYPERLINK \l "mark"', 'seven'), 'seven', '#id_mark'),
             (field(r'HYPERLINK "" \l "mark"', 'eight'), 'eight', '#id_mark'),
+            ('<w:p><w:hyperlink r:id="rId3" w:anchor="part"><w:r><w:t>nine</w:t></w:r></w:hyperlink></w:p>', 'nine', 'https://example.com/#part'),
         )
         files = {
             '[Content_Types].xml': f'<Types xmlns="{pkg}/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
@@ -245,7 +246,8 @@ class TestHyperlinks(BaseTest):
             'word/_rels/document.xml.rels': (
                 f'<Relationships xmlns="{pkg}/relationships">'
                 f'<Relationship Id="rId1" Type="{rel}/hyperlink" Target="https://example.com/page?a=b" TargetMode="External"/>'
-                f'<Relationship Id="rId2" Type="{rel}/hyperlink" Target="https://example.com/#has" TargetMode="External"/></Relationships>'
+                f'<Relationship Id="rId2" Type="{rel}/hyperlink" Target="https://example.com/#has" TargetMode="External"/>'
+                f'<Relationship Id="rId3" Type="{rel}/hyperlink" Target="https://example.com/#" TargetMode="External"/></Relationships>'
             ),
             'word/document.xml': (
                 f'<w:document xmlns:w="{self.namespace.namespaces["w"]}" xmlns:r="{rel}"><w:body>'

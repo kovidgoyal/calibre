@@ -61,7 +61,8 @@ class Text:
 
 def url_with_fragment(url: str, fragment: str | None) -> str:
     # Word stores the fragment of the URL of an external link separately
-    return f'{url}#{fragment}' if fragment and '#' not in url else url
+    base, _, existing = url.partition('#')
+    return f'{base}#{fragment}' if fragment and not existing else url
 
 
 def html_lang(docx_lang: str | None) -> str | None:
