@@ -6,6 +6,7 @@ Read meta information from eReader pdb files.
 
 import re
 import struct
+import unicodedata
 from typing import IO, TYPE_CHECKING
 
 from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
 
 
 def encode_metadata(text: str) -> bytes:
+    # cp1252 has no combining characters, so compose them with their base letters
+    text = unicodedata.normalize('NFC', text)
     try:
         return text.encode('cp1252')
     except UnicodeEncodeError:

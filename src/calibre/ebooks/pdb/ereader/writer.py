@@ -318,6 +318,10 @@ def find_tests() -> unittest.TestSuite:
             mi = get_metadata(stream, extract_cover=False)
             self.assertEqual((mi.title, mi.authors), ('San Ti Ærø', ['Zoë Ünder']))
 
+            # Decomposed accented letters are not lost
+            mi = get_metadata(write_ereader('Cafe\u0301', ['Zoe\u0308'], ''), extract_cover=False)
+            self.assertEqual((mi.title, mi.authors), ('Café', ['Zoë']))
+
             # Control characters are removed
             mi = get_metadata(write_ereader('Caf\x7fé', ['Zo\të'], 'Ærø'), extract_cover=False)
             self.assertEqual((mi.title, mi.authors), ('Café', ['Zoë']))
