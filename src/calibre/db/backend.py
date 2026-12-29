@@ -3075,7 +3075,6 @@ class DB:
                 except Exception:
                     removals.append((annot_id,))
                     continue
-                now = utcnow()
                 new_annot: JSONDict = {'removed': True, 'timestamp': ts, 'type': annot_type}
                 uuid = annot_data.get('uuid')
                 if uuid is not None:
@@ -3083,25 +3082,34 @@ class DB:
                 else:
                     new_annot['title'] = annot_data['title']
                 replacements.append((json.dumps(new_annot), timestamp, annot_id))
-        if replacements:
-            self.executemany("UPDATE annotations SET annot_data=?, timestamp=?, searchable_text='' WHERE id=?", replacements)
-        if removals:
-            self.executemany('DELETE FROM annotations WHERE id=?', removals)
+        with self.conn:
+            cursor = self.conn.cursor()
+            books = set()
+            if replacements:
+                books.update(cursor.executemany("UPDATE annotations SET annot_data=?, timestamp=?, searchable_text='' WHERE id=? RETURNING book", replacements))
+            if removals:
+                books.update(cursor.executemany('DELETE FROM annotations WHERE id=? RETURNING book', removals))
+            if books:
+                cursor.executemany('INSERT OR IGNORE INTO annotations_dirtied (book) VALUES (?)', books)
 
     def update_annotations(self, annot_id_map: Mapping[int, JSONDict]) -> None:
         now = utcnow()
         ts = now.isoformat()
         timestamp = (now - EPOCH).total_seconds()
         with self.conn:
+            books = set()
             for annot_id, annot in annot_id_map.items():
                 atype = annot['type']
                 aid, text = annot_db_data(annot)
                 if aid is not None:
                     annot['timestamp'] = ts
-                    self.execute(
-                        'UPDATE annotations SET annot_data=?, timestamp=?, annot_type=?, searchable_text=?, annot_id=? WHERE id=?',
+                    updated = self.execute(
+                        'UPDATE annotations SET annot_data=?, timestamp=?, annot_type=?, searchable_text=?, annot_id=? WHERE id=? RETURNING book',
                         (json.dumps(annot), timestamp, atype, text, aid, annot_id),
                     )
+                    books.update(updated)
+            if books:
+                self.executemany('INSERT OR IGNORE INTO annotations_dirtied (book) VALUES (?)', books)
 
     def all_annotations(
         self,
