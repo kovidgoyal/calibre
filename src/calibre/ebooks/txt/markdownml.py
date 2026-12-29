@@ -598,7 +598,11 @@ class MarkdownMLizer(OEB2HTML):
                 self.start_block(text)
             # Add the list to our lists of lists so we can track
             # nested lists.
-            self.list.append({'name': tag, 'num': list_number(attribs.get('start'), 1) - 1})
+            # num is the number of the previous item
+            step, start = 1, 1
+            if tag == 'ol' and 'reversed' in attribs:
+                step, start = -1, len(self.xhtml_children(elem, stylizer, 'li'))
+            self.list.append({'name': tag, 'num': list_number(attribs.get('start'), start) - step, 'step': step})
         elif tag == 'li' and (self.in_inline or self.in_pre):
             text.append('\n' if self.in_pre else ' ')
         elif tag == 'li':
@@ -612,7 +616,8 @@ class MarkdownMLizer(OEB2HTML):
             marker = '+ '
             first = jump = False
             if li['name'] == 'ol':
-                number = list_number(attribs.get('value'), min(li['num'] + 1, MAX_LIST_NUMBER))
+                following = max(0, min(li['num'] + li['step'], MAX_LIST_NUMBER))
+                number = list_number(attribs.get('value'), following)
                 first = li.get('first', True)
                 jump = not first and number != li['num'] + 1
                 li['first'], li['num'] = False, number

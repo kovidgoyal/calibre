@@ -669,6 +669,15 @@ def find_tests() -> unittest.TestSuite:
             # Very large numbers are limited
             self.assertEqual(md('<ol start="999999999"><li>a</li><li>b</li></ol>'), '99999. a\n<!-- -->\n99999. b')
 
+            # Reversed lists count down
+            self.assertEqual(md('<ol reversed=""><li>a</li><li>b</li></ol>'), '2. a\n<!-- -->\n1. b')
+            self.assertEqual(md('<ol reversed="" start="7"><li>a</li><li>b</li></ol>'), '7. a\n<!-- -->\n6. b')
+            self.assertEqual(
+                md('<ol reversed="" start="1"><li>a</li><li>b</li><li>c</li></ol>'),
+                '1. a\n<!-- -->\n0. b\n<!-- -->\n0. c',
+            )
+            self.assertEqual(md('<ol reversed=""><li style="display:none">h</li><li>a</li></ol>'), '1. a')
+
         def test_markdown_nested_ordered_list_numbers(self) -> None:
             def md(html: str) -> str:
                 text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
