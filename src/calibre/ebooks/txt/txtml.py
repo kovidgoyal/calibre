@@ -923,6 +923,39 @@ def find_tests() -> unittest.TestSuite:
                 with self.subTest(body=body):
                     self.assertEqual(html(body), expected)
 
+        def test_textile_tables(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def html(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3))
+                return re.sub(r'>[ \t\n]+<', '><', Textile().textile(txt)).strip()
+
+            def table(*rows: str) -> str:
+                return '<table>' + ''.join(f'<tr>{row}</tr>' for row in rows) + '</table>'
+
+            for body, expected in (
+                # A cell is a single line
+                (table('<td><p>a</p><p>b</p></td><td><div>c</div></td>'), table('<td>a<br />b</td><td>c</td>')),
+                (table('<td>a<br/>b</td><td><ol><li>c</li><li>d</li></ol></td>'), table('<td>a<br />b</td><td>1. c<br />2. d</td>')),
+                (table('<td><b>a<br/>b</b></td>'), table('<td><strong>a</strong><br /><strong>b</strong></td>')),
+                # | does not split cells
+                (table('<td>a|b</td><td><code>c|d</code></td>'), table('<td>a<span></span>|b</td><td><code>c|d</code></td>')),
+                # White space, empty rows and empty tables
+                ('<table>\n <tbody>\n  <tr>\n   <td>a</td>\n   <td>b</td>\n  </tr>\n  <tr></tr>\n </tbody>\n</table>', table('<td>a</td><td>b</td>')),
+                ('<table></table><p>a</p>', '<p>a</p>'),
+                # Captions and loose text around a table
+                ('<table><caption>a</caption><tr><td>b</td></tr></table>', '<p style="text-align:center;">a</p>' + table('<td>b</td>')),
+                (f'a{table("<td>b</td>")}c', '<p>a</p>' + table('<td>b</td>') + '<p>c</p>'),
+                # Text that looks like the attributes of a cell
+                (table('<td>(a). b</td>'), table('<td>(a). b</td>')),
+                # Tables that Textile cannot express are written as paragraphs
+                (table(f'<td>{table("<td>a</td>")}</td><td>b</td>'), table('<td>a</td>') + '<p>b</p>'),
+                (f'<ul><li>a{table("<td>b</td>")}</li></ul>', '<ul><li>a</li></ul><p>b</p>'),
+                (table('a<td>b</td>'), '<p>a</p><p>b</p>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertEqual(html(body), expected)
+
         def test_textile_images_and_line_breaks_in_scripts(self) -> None:
             from calibre.ebooks.textile import Textile
 
