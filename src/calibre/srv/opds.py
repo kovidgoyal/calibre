@@ -20,7 +20,7 @@ from calibre.constants import __appname__
 from calibre.db import FTSQueryError
 from calibre.db.view import sanitize_sort_field_name
 from calibre.ebooks.metadata import authors_to_string, fmt_sidx, rating_to_stars
-from calibre.library.comments import comments_to_html
+from calibre.library.comments import comments_to_html, remove_scripts
 from calibre.srv.errors import HTTPBadRequest, HTTPInternalServerError, HTTPNotFound, HTTPPreconditionRequired, HTTPUnprocessableEntity
 from calibre.srv.fts import book_ids_from_user_restriction
 from calibre.srv.http_request import parse_uri
@@ -327,11 +327,11 @@ def acquisition_extra(mi: Metadata, request_context: RequestContext) -> list[str
                     )
                 )
             elif datatype == 'comments' or (fm['datatype'] == 'composite' and fm['display'].get('contains_html', False)):
-                extra.append(f'{xml(cast("str", name))}: {comments_to_html(str(val))}<br />')
+                extra.append(f'{xml(cast("str", name))}: {remove_scripts(comments_to_html(str(val)))}<br />')
             else:
                 extra.append(f'{xml(cast("str", name))}: {xml(str(val))}<br />')
     if mi.comments:
-        comments = comments_to_html(mi.comments)
+        comments = remove_scripts(comments_to_html(mi.comments))
         extra.append(comments)
     return extra
 

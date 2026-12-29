@@ -11,6 +11,7 @@ from calibre.utils.html2text import html2text
 
 if TYPE_CHECKING:
     import unittest
+    from collections.abc import Callable
 
 # Hackish - ignoring sentences ending or beginning in numbers to avoid
 # confusion with decimal points.
@@ -163,8 +164,18 @@ def is_safe_url(url: str, is_link: bool = True) -> bool:
     return scheme in safe_url_schemes and not (is_link and scheme == 'data')
 
 
-def remove_active_content(html: str) -> str:
-    "Remove everything except a small set of inert elements and attributes from the HTML fragment"
+def filter_html(
+    html: str,
+    remove_tags: frozenset[str],
+    keep_tag: Callable[[str], bool],
+    keep_attribute: Callable[[str, str, str], bool],
+) -> str:
+    """
+    Parse the HTML fragment, filter it and serialize it again. Elements in
+    remove_tags are removed along with their contents, other elements for which
+    keep_tag() returns False are replaced by their contents and attributes are
+    removed if keep_attribute(tag, name, value) returns False.
+    """
     from html5_parser import parse
     from lxml.html import tostring
 
@@ -174,19 +185,49 @@ def remove_active_content(html: str) -> str:
     # Process descendants before their ancestors
     for elem in reversed(tuple(body.iterdescendants())):
         # The tag of comments and processing instructions is not a string
-        if not isinstance(elem.tag, str) or elem.tag in unsafe_content_tags:
+        if not isinstance(elem.tag, str) or elem.tag in remove_tags:
             elem.drop_tree()
             continue
-        allowed_attributes = safe_tags.get(elem.tag)
-        if allowed_attributes is None:
+        if not keep_tag(elem.tag):
             elem.drop_tag()
             continue
         for name, value in elem.items():
-            if name not in allowed_attributes or (name in ('href', 'src') and not is_safe_url(value, name == 'href')):
+            if not keep_attribute(elem.tag, name, value):
                 del elem.attrib[name]
     # Serialize only the contents of <body>, not the <body> tag itself
     ans = prepare_string_for_xml(body.text or '') + ''.join(tostring(child, encoding='unicode') for child in body)
     return ans.strip()
+
+
+def remove_active_content(html: str) -> str:
+    "Remove everything except a small set of inert elements and attributes from the HTML fragment"
+
+    def keep_attribute(tag: str, name: str, value: str) -> bool:
+        return name in safe_tags[tag] and (name not in ('href', 'src') or is_safe_url(value, name == 'href'))
+
+    return filter_html(html, unsafe_content_tags, safe_tags.__contains__, keep_attribute)
+
+
+# The elements that are removed along with their contents by remove_scripts()
+script_tags = frozenset('applet base embed frame frameset iframe link math meta noembed noframes noscript object plaintext script svg template xmp'.split())
+url_attributes = frozenset('action background cite data formaction href longdesc lowsrc poster src srcset'.split())
+image_url_attributes = frozenset(('background', 'poster', 'src', 'srcset'))
+
+
+def remove_scripts(html: str) -> str:
+    """
+    Remove scripts, event handlers and unsafe URLs from the HTML fragment,
+    preserving all other formatting.
+    """
+
+    def keep_attribute(tag: str, name: str, value: str) -> bool:
+        # xmlns would change the meaning of elements when parsed as XML. Note
+        # that namespace prefixes are already removed by the parser.
+        if name.startswith(('on', 'xmlns')):
+            return False
+        return name not in url_attributes or is_safe_url(value, name not in image_url_attributes)
+
+    return filter_html(html, script_tags, lambda tag: True, keep_attribute)
 
 
 def sanitize_comments_html(html: str) -> str:
@@ -234,5 +275,20 @@ def find_tests() -> unittest.TestSuite:
                 '<p><b>a</b> &amp; <a href="https://a.com/?b=1&amp;c=2">d</a></p>': '<p><strong>a</strong> &amp; <a href="https://a.com/?b=1&amp;c=2">d</a></p>',
             }.items():
                 self.assertEqual(sanitize_comments_html(src), expected, src)
+
+        def test_remove_scripts(self) -> None:
+            formatting = '<div class="a" style="color: red"><table><tbody><tr><td><font size="2">a</font></td></tr></tbody></table></div>'
+            for src, expected in {
+                formatting: formatting,
+                '<style>p { color: red }</style><p>a</p>': '<style>p { color: red }</style><p>a</p>',
+                '<p>a<script>b</script><!--c--><iframe></iframe><svg onload="d"></svg></p>': '<p>a</p>',
+                '<p OnClick="a" onload="b">c</p><img src="x" onerror="d">': '<p>c</p><img src="x">',
+                '<a href=" JavaScript:a">b</a><a href="java&#9;script:a">c</a>': '<a>b</a><a>c</a>',
+                '<form action="javascript:a"><button formaction="vbscript:b">c</button></form>': '<form><button>c</button></form>',
+                '<img src="data:image/png;base64,a"><a href="data:text/html,b">c</a>': '<img src="data:image/png;base64,a"><a>c</a>',
+                '<x:script xmlns:x="http://www.w3.org/1999/xhtml">a</x:script>': '<x_script>a</x_script>',
+                '<p xmlns="http://www.w3.org/2000/svg">a</p>': '<p>a</p>',
+            }.items():
+                self.assertEqual(remove_scripts(src), expected, src)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
