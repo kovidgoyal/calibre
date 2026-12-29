@@ -31,10 +31,17 @@ def escape_entities(txt: str) -> str:
     return re.sub(r'&(?=#?\w+;)', '&amp;', txt)
 
 
+# Longer numbers need list item contents to be indented by so much that
+# python-markdown reads the indented text as code
+MAX_LIST_NUMBER = 99999
+
+
 def list_number(value: str | None, default: int) -> int:
-    # Markdown numbers an ordered list from its first number, which has up to 9 digits
-    value = (value or '').strip()
-    return int(value) if value.isascii() and value.isdigit() and len(value) <= 9 else default
+    # Parse the number like browsers do, ignoring anything after the digits.
+    # Markdown cannot express negative numbers.
+    m = re.match(r'[ \t\n\f\r]*([-+]?[0-9]+)', value or '')
+    ans = int(m.group(1)) if m else default
+    return min(ans, MAX_LIST_NUMBER) if ans >= 0 else default
 
 
 def has_balanced_parentheses(text: str) -> bool:
@@ -607,7 +614,7 @@ class MarkdownMLizer(OEB2HTML):
             if li['name'] == 'ol':
                 first = li.get('first', True)
                 li['first'] = False
-                li['num'] = list_number(attribs.get('value'), li['num'] + 1)
+                li['num'] = list_number(attribs.get('value'), min(li['num'] + 1, MAX_LIST_NUMBER))
                 marker = str(li['num']) + '. '
             # Add a new line to start the item
             if first and len(self.list) > 1 and li['num'] != 1:

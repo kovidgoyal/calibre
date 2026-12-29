@@ -664,6 +664,10 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(md('<ol><li>a</li><li value="7">b</li><li>c</li></ol>'), '1. a\n7. b\n8. c')
             self.assertEqual(md('<ol start="x"><li>a</li></ol>'), '1. a')
             self.assertEqual(md('<ol start="-2"><li>a</li></ol>'), '1. a')
+            for start in ('+5', ' 5.', '5abc'):
+                self.assertEqual(md(f'<ol start="{start}"><li>a</li></ol>'), '5. a')
+            # Very large numbers are limited
+            self.assertEqual(md('<ol start="999999999"><li>a</li><li>b</li></ol>'), '99999. a\n99999. b')
 
         def test_markdown_nested_ordered_list_numbers(self) -> None:
             def md(html: str) -> str:
