@@ -1765,6 +1765,9 @@ Python[/URL] documentation for more examples. Returns the empty string if format
         # Templates can come from untrusted sources, so str.format() cannot be
         # used directly
         from calibre.ebooks.metadata.book.base import format_number
+        from calibre.utils.formatter import MAX_FORMAT_WIDTH, MAX_NUMBER_TEMPLATE_LENGTH
+
+        fmt = partial(format_number, max_length=MAX_NUMBER_TEMPLATE_LENGTH, max_width=MAX_FORMAT_WIDTH)
 
         if '{' not in template:
             template = '{0:' + template + '}'
@@ -1773,17 +1776,17 @@ Python[/URL] documentation for more examples. Returns the empty string if format
         except Exception:
             return ''
         try:  # Try formatting the value as a float
-            return format_number(template, v1)
+            return fmt(template, v1)
         except Exception:
             pass
         try:  # Try formatting the value as an int, without the precision lost by float()
-            return format_number(template, int(val))
+            return fmt(template, int(val))
         except Exception:
             pass
         try:  # Try formatting the value as an integral float, such as 3.0
             v2 = trunc(v1)
             if v2 == v1:
-                return format_number(template, v2)
+                return fmt(template, v2)
         except Exception:
             pass
         return ''

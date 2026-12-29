@@ -1796,6 +1796,9 @@ def cached_lex_scanner() -> re.Scanner:  # type: ignore
 # Limit on the widths and number precisions in template format specifications,
 # to prevent templates from using up all memory
 MAX_FORMAT_WIDTH = 1000
+# Limit on the length of the formats used by the format_number() template function,
+# which can contain arbitrary text around the number
+MAX_NUMBER_TEMPLATE_LENGTH = 2000
 # [[fill]align][sign][z][#][0][width][grouping][.precision]
 format_spec_pat = re.compile(r'(?:.?[<>=^])?[-+ ]?z?#?(\d*)[,_]?(?:\.(\d+))?', re.DOTALL)
 

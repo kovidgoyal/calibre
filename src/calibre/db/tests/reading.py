@@ -331,7 +331,10 @@ class ReadingTest(BaseTest):
         self.assertEqual(evaluate("program: format_number(1234.5, '{0:,.2f}')"), '1,234.50')
         self.assertEqual(evaluate("program: format_number(5, '05d')"), '00005')
         self.assertEqual(evaluate('{title:.5000}'), 'A title')  # only truncates
-        for fmt in ('{0.__class__}', '{0:x>400000000}', '{0:.400000000f}', '{0:{0}}', '{0}' * 100):
+        # Templates allow wider and longer formats than columns
+        self.assertEqual(len(evaluate("program: format_number(1, '{0:x>150}')")), 150)
+        self.assertIn('x' * 500, evaluate(f"program: format_number(1, '{'x' * 500}{{0}}')"))
+        for fmt in ('{0.__class__}', '{0:x>400000000}', '{0:.400000000f}', '{0:x>1001}', '{0:{0}}', '{0}' * 700):
             self.assertEqual(evaluate(f"program: format_number(1, '{fmt}')"), '', fmt)
         for template in (
             '{title:x>400000000}',

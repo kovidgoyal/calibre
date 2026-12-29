@@ -140,7 +140,7 @@ MAX_NUMBER_FORMAT_LENGTH = 200
 MAX_NUMBER_FORMAT_WIDTH = 100
 
 
-def format_number(number_format: str, val: object) -> str:
+def format_number(number_format: str, val: object, max_length: int = MAX_NUMBER_FORMAT_LENGTH, max_width: int = MAX_NUMBER_FORMAT_WIDTH) -> str:
     """
     Equivalent to number_format.format(val), except that the only replacement
     fields allowed are {} and {0}, optionally with a format spec that has no
@@ -152,12 +152,12 @@ def format_number(number_format: str, val: object) -> str:
     """
     if not isinstance(val, (int, float)):
         raise TypeError('Only numbers can be formatted with a number format')
-    if len(number_format) > MAX_NUMBER_FORMAT_LENGTH:
+    if len(number_format) > max_length:
         raise ValueError('Number format is too long')
     for literal_text, field_name, format_spec, conversion in Formatter().parse(number_format):
         if field_name is not None and (field_name not in ('', '0') or '{' in (format_spec or '')):
             raise ValueError(f'Unsupported replacement field in number format: {number_format!r}')
-        if any(int(x) > MAX_NUMBER_FORMAT_WIDTH for x in re.findall(r'\d+', format_spec or '')):
+        if any(int(x) > max_width for x in re.findall(r'\d+', format_spec or '')):
             raise ValueError(f'Too large width or precision in number format: {number_format!r}')
     return number_format.format(val)
 
