@@ -20,6 +20,7 @@ from calibre.ebooks.oeb.base import DC, OPF, OPF2_NSMAP
 from calibre.utils.config import from_json, to_json
 from calibre.utils.date import fix_only_date, is_date_undefined, isoformat, utcnow, w3cdtf
 from calibre.utils.date import parse_date as parse_date_
+from calibre.utils.icu import lower as icu_lower
 from calibre.utils.iso8601 import parse_iso8601
 from calibre.utils.localization import _, canonicalize_lang
 
@@ -951,17 +952,23 @@ def set_series(root: _Element, prefixes: Prefixes, refines: Refines, series: str
     # calibre displays the first series. Leave independent collections alone
     # and retain the identifier and alternate names of an existing series.
     primary = next((meta for meta, name, _index in collections if name), None)
-    for meta, name, index in collections:
-        if name == series:
-            if index != series_index:
-                set_series_position(meta, refines, series_index)
-            if meta is primary:
-                return
-            assert primary is not None
-            primary.addprevious(meta)
-            break
-    else:
+    # A change of case only is still the same series, but prefer an exact match
+    match = next((c for c in collections if c[1] == series), None)
+    if match is None:
+        lname = icu_lower(series)
+        match = next((c for c in collections if icu_lower(c[1]) == lname), None)
+    if match is None:
         create_series(root, refines, series, fmt_sidx(series_index), before=primary)
+    else:
+        meta, name, index = match
+        if name != series:
+            set_metadata_text(meta, series)
+        if index != series_index:
+            set_series_position(meta, refines, series_index)
+        if meta is primary:
+            return
+        assert primary is not None
+        primary.addprevious(meta)
     if primary is not None:
         remove_collections(root, refines, [primary])
 

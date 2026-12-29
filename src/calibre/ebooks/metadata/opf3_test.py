@@ -536,6 +536,11 @@ class TestOPF3(unittest.TestCase):
             self.ae(root.xpath('//*[@refines="#s" and @property="dcterms:identifier"]/text()'), ['urn:example:one'])
             self.ae(root.xpath('//*[@refines="#box" and @property="group-position"]/text()'), ['7'])
 
+        mi.series = 'A Series'
+        apply_metadata(root, mi)
+        self.ae(collections(), others + ['A Series', 'A collection of series'])
+        self.ae(root.xpath('//*[@refines="#s" and @property="dcterms:identifier"]/text()'), ['urn:example:one'])
+
         mi.series = 'Another series'
         apply_metadata(root, mi)
         self.ae(collections(), others + ['Another series'])
