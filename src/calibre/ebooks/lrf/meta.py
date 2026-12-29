@@ -720,11 +720,11 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null
         category = mi.category
         assert isinstance(category, (str, bytes))  # an arbitrary attribute, set to a string by ebook-meta --category
         lrf.category = category
-    if mi.comments:
+    if mi.comments or remove_null('comments'):
         lrf.free_text = mi.comments
     if mi.author_sort:
         lrf.author_reading = mi.author_sort
-    if mi.publisher:
+    if mi.publisher or remove_null('publisher'):
         lrf.publisher = mi.publisher
 
 

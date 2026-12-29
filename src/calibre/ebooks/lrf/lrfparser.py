@@ -265,6 +265,26 @@ def find_tests() -> unittest.TestSuite:
                     with lrf.open('rb') as f:
                         self.assertEqual(get_metadata(f).tags, expected)
 
+        def test_lrf_set_metadata_clear_fields(self) -> None:
+            from calibre.ebooks.lrf.meta import get_metadata, set_metadata
+            from calibre.ebooks.metadata.book.base import Metadata
+
+            with TemporaryDirectory() as tdir:
+                src, lrf = (Path(tdir) / name for name in ('input.html', 'book.lrf'))
+                src.write_text('<html><head><title>T</title></head><body><p>Text</p></body></html>', encoding='utf-8')
+                Plumber(str(src), str(lrf), DevNull()).run()
+                mi = Metadata('T', ['A'])
+                mi.comments, mi.publisher = 'Comments', 'Pub'
+                with lrf.open('r+b') as f:
+                    set_metadata(f, mi)
+                # Empty fields are only removed from the file when asked for
+                for null_fields, expected in (((), ('Comments', 'Pub')), (('comments', 'publisher'), ('', None))):
+                    with lrf.open('r+b') as f:
+                        set_metadata(f, Metadata('T', ['A']), null_fields=null_fields)
+                    with lrf.open('rb') as f:
+                        o = get_metadata(f)
+                        self.assertEqual((o.comments, o.publisher), expected)
+
         def test_lrf_set_metadata_authors(self) -> None:
             from calibre.ebooks.lrf.meta import get_metadata, set_metadata
             from calibre.ebooks.metadata.book.base import Metadata
