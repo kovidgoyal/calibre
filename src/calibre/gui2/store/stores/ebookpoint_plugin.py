@@ -64,7 +64,7 @@ class EbookpointStore(BasicStoreConfig, StorePlugin):
     def search(self, query: bytes | str, max_results: int = 25, timeout: int = 60) -> Iterator[SearchResult]:
         url = (
             'http://ebookpoint.pl/search?qa=&szukaj='
-            + quote_plus((query.decode('utf-8') if isinstance(query, bytes) else query))
+            + quote_plus(query.decode('utf-8') if isinstance(query, bytes) else query)
             + '&serwisyall=0&wprzyg=0&wsprzed=1&wyczerp=0&format=em-p'
         )
 
