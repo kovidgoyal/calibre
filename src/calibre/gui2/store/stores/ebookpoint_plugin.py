@@ -1,7 +1,7 @@
-# License: GPLv3 Copyright: 2011-2023, Tomasz Długosz <tomek3d@gmail.com>
+# License: GPLv3 Copyright: 2011-2026, Tomasz Długosz <tomek3d@gmail.com>
 
 
-store_version = 10  # Needed for dynamic plugin loading
+store_version = 11  # Needed for dynamic plugin loading
 
 import re
 from base64 import b64encode
@@ -64,8 +64,8 @@ class EbookpointStore(BasicStoreConfig, StorePlugin):
     def search(self, query: bytes | str, max_results: int = 25, timeout: int = 60) -> Iterator[SearchResult]:
         url = (
             'http://ebookpoint.pl/search?qa=&szukaj='
-            + quote_plus((query.decode('utf-8') if isinstance(query, bytes) else query).encode('iso-8859-2'))
-            + '&serwisyall=0&wprzyg=0&wsprzed=1&wyczerp=0&formaty=em-p'
+            + quote_plus((query.decode('utf-8') if isinstance(query, bytes) else query))
+            + '&serwisyall=0&wprzyg=0&wsprzed=1&wyczerp=0&format=em-p'
         )
 
         br = browser()
@@ -81,10 +81,9 @@ class EbookpointStore(BasicStoreConfig, StorePlugin):
                 if not id:
                     continue
 
-                formats = ', '.join(data.xpath('.//ul[@class="book-type book-type-points"]//span[@class="popup"]/span/text()'))
-                cover_url = ''.join(data.xpath('.//p[@class="cover  "]/img/@data-src'))
-                title = ''.join(data.xpath('.//div[@class="book-info"]/h3/a[1]/text()'))
-                author = ''.join(data.xpath('.//p[@class="author"]//text()'))
+                cover_url = ''.join(data.xpath('.//p[@class="cover "]/img/@data-src'))
+                title = ''.join(data.xpath('.//div[@class="book-info "]/p[1]/a/text()|.//div[@class="book-info book-info-long-title"]/p[1]/a/text()'))
+                author = ''.join(data.xpath('.//p[@class="author "]//text()'))
                 price = ''.join(data.xpath('.//p[@class="price price-incart"]/a/ins/text()|.//p[@class="price price-add"]/a/text()'))
 
                 counter -= 1
@@ -96,6 +95,5 @@ class EbookpointStore(BasicStoreConfig, StorePlugin):
                 s.price = re.sub(r'\.', ',', price)
                 s.detail_item = id.strip()
                 s.drm = SearchResult.DRM_UNLOCKED
-                s.formats = formats.upper()
 
                 yield s
