@@ -13,8 +13,8 @@ from book_list.globals import get_current_query, get_session_data
 from book_list.library_data import library_data
 from book_list.router import set_default_mode_handler
 from modals import close_all_modals, create_modal_container, is_modal_visible, show_modal
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 from utils import parse_url_params
 
 

@@ -8,8 +8,8 @@ from dom import get_widget_css
 from read_book.chrome import apply_viewer_chrome_colors
 from read_book.main_overlay_style import MAIN_OVERLAY_TS_CLASS, main_overlay_css
 from read_book.prefs.colors import create_colors_panel, current_color_scheme, set_current_color_scheme
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 @test

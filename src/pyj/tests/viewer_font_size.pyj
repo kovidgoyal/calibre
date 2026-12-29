@@ -5,8 +5,8 @@ from __python__ import hash_literals
 from elementmaker import E
 
 from read_book.prefs.font_size import create_font_size_panel
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, test
+from tests.book_list_helpers import with_empty_session
 
 
 @test

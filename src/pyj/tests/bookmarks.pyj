@@ -7,8 +7,8 @@ from elementmaker import E
 from modals import close_all_modals, create_modal_container
 from read_book.annotations import AnnotationsManager, merge_annotation_maps
 from read_book.bookmarks import create_bookmarks_list, create_bookmarks_panel
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 OLD_TIMESTAMP = '2020-01-01T00:00:00.000Z'

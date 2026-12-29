@@ -13,8 +13,8 @@ from book_list.saved_virtual_libraries import (
 )
 from book_list.saved_virtual_library_icon_picker import create_saved_virtual_library_icon_picker
 from session import UserSessionData
-from test_book_list_helpers import with_empty_session, with_username
 from testing import assert_equal, test
+from tests.book_list_helpers import with_empty_session, with_username
 from widgets import choice_keydown
 
 

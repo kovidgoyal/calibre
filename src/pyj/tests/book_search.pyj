@@ -9,8 +9,8 @@ from modals import close_all_modals, create_modal_container
 from read_book.globals import ui_operations
 from read_book.search import SearchOverlay
 from read_book.shortcuts import create_shortcut_map
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 def search_result(num, chapter=1):
