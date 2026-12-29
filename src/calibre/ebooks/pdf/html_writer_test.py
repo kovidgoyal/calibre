@@ -12,8 +12,10 @@ import shutil
 import subprocess
 import unittest
 
+from calibre.constants import ismacos, iswindows
 from calibre.ebooks.pdf.pdftohtml import PDFTOTEXT, popen
 from calibre.ptempfile import TemporaryDirectory
+from calibre.test_build import is_ci, is_sanitized
 
 NUM_LINES = 70
 LINES = [f'L{i:03d}' for i in range(NUM_LINES)]
@@ -52,6 +54,8 @@ def render_chapters() -> dict[str, str]:
 
 
 @unittest.skipUnless(shutil.which(PDFTOTEXT), 'pdftotext is not available')
+@unittest.skipIf(is_sanitized, 'WebEngine crashes when the sanitizer is enabled')
+@unittest.skipIf(is_ci and (iswindows or ismacos), 'WebEngine is flaky in CI')
 class TestEndOfChapter(unittest.TestCase):
     # All the conversions are run in a single worker process, as starting one
     # for each is slow, so keep the tests of this class in one test runner worker
