@@ -871,9 +871,14 @@ def set_rating(root: _Element, prefixes: Prefixes, refines: Refines, val: float 
 
 
 def series_collections(root: _Element, refines: Refines) -> Iterator[tuple[_Element, str, float]]:
-    # A collection can itself belong to a series. Only the book's own
-    # memberships describe the book's position in a series.
-    for meta in XPath('./opf:metadata/opf:meta[@property="belongs-to-collection" and @id and not(@refines)]')(root):
+    # A collection can itself belong to a series, which says nothing about the
+    # book's position in a series. All other memberships are treated as the
+    # book's, as some files have them refine, for example, the title.
+    collections = XPath('./opf:metadata/opf:meta[@property="belongs-to-collection"]')(root)
+    nested = {'#' + meta.get('id', '') for meta in collections if meta.get('id')}
+    for meta in collections:
+        if not meta.get('id') or meta.get('refines') in nested:
+            continue
         props = properties_for_id(meta.get('id'), refines)
         if props.get('collection-type') == 'series':
             try:
@@ -938,6 +943,10 @@ def remove_collections(root: _Element, refines: Refines, pending: list[_Element]
         parent = elem.getparent()
         if parent is not None:
             parent.remove(elem)
+        # Keep the index valid for the other writers that share it
+        target = elem.get('refines') or ''
+        if target.startswith('#') and elem in (siblings := refines.get(target[1:], [])):
+            siblings.remove(elem)
 
 
 def set_series(root: _Element, prefixes: Prefixes, refines: Refines, series: str | None, series_index: float) -> None:

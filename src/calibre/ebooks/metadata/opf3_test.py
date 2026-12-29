@@ -575,6 +575,21 @@ class TestOPF3(unittest.TestCase):
                 else:
                     self.assertFalse(root.xpath('//*[@refines]'))
 
+    def test_series_refining_other_element(self) -> None:
+        root = self.get_opf(
+            '<dc:identifier id="i">calibre:1</dc:identifier>'
+            '<meta id="s" refines="#i" property="belongs-to-collection">A series</meta>'
+            '<meta refines="#s" property="collection-type">series</meta>'
+        )
+        mi = read_metadata(root)
+        self.ae(mi.series, 'A series')
+        # Replacing both the series and the element it refines must not fail
+        mi.series, mi.application_id = 'Another series', 2
+        apply_metadata(root, mi)
+        mi = read_metadata(root)
+        self.ae((mi.series, mi.application_id), ('Another series', '2'))
+        self.ae(root.xpath('//*[@property="belongs-to-collection"]/text()'), ['Another series'])
+
     # }}}
 
     def test_user_metadata(self) -> None:  # {{{
