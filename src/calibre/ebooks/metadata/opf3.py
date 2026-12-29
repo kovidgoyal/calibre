@@ -1240,7 +1240,7 @@ def apply_metadata(
         set_publisher(root, prefixes, refines, mi.publisher)
     if ok('tags'):
         set_tags(root, prefixes, refines, mi.tags)
-    if ok('rating') and mi.rating is not None and float(mi.rating) > 0.1:
+    if ok('rating') and (not mi.rating or float(mi.rating) > 0.1):
         set_rating(root, prefixes, refines, mi.rating)
     if ok('series'):
         sidx = mi.series_index if isinstance(mi.series_index, (int, float)) else 1.0
