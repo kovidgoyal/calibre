@@ -563,6 +563,9 @@ class ContentTest(LibraryBaseTest):
             self.ae(r.status, 400)
             r, data = request('/search?' + urlencode({'query': 'rating:abc'}))
             self.ae(r.status, 400)
+            body = json.dumps({'query': 'rating:abc', 'offset': 0, 'sort': 'title', 'sort_order': 'asc', 'vl': ''})
+            r, data = request('/interface-data/more-books', prefix='', method='POST', data=body)
+            self.ae(r.status, BAD_REQUEST)
 
     # }}}
 

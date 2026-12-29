@@ -613,7 +613,10 @@ def more_books(ctx: Context, rd: RequestData) -> dict:
         raise HTTPBadRequest(f'Invalid query: {as_unicode(err)}')
     ans: dict = {}
     with db.safe_read_lock:
-        ans['search_result'] = search_result(ctx, rd, db, query, num, offset, sorts, orders, vl)
+        try:
+            ans['search_result'] = search_result(ctx, rd, db, query, num, offset, sorts, orders, vl)
+        except ParseException as err:
+            raise HTTPBadRequest(f'Invalid search expression: {as_unicode(err)}')
         mdata = ans['metadata'] = {}
         for book_id in ans['search_result']['book_ids']:
             data = book_as_json(db, book_id)
