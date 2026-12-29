@@ -39,7 +39,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
 
     mo = re.search(r'(?u)^[ ]*(?P<title>.+)[ ]*(\n{3}|(\r\n){3}|\r{3})[ ]*(?P<author>.+)[ ]*(\n|\r\n|\r)$', mdata)
     if mo is not None:
-        mi.title = mo.group('title').strip()
+        mi.title = mo.group('title').strip() or mi.title
         authors = [x.strip() for x in mo.group('author').split(',') if x.strip()]
         if authors:
             mi.authors = authors
@@ -58,5 +58,12 @@ def find_tests() -> unittest.TestSuite:
                 mi = get_metadata(io.BytesIO(raw))
                 self.assertEqual(mi.title, 'My Title')
                 self.assertEqual(mi.authors, ['Jane Doe', 'John Roe'])
+
+        def test_txt_metadata_blank_fields(self) -> None:
+            stream = io.BytesIO(b'\t\n\n\n , ,\n')
+            stream.name = 'filename.txt'
+            mi = get_metadata(stream)
+            self.assertEqual(mi.title, 'filename')
+            self.assertEqual(mi.authors, ['Unknown'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
