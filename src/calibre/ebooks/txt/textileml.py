@@ -38,6 +38,99 @@ CODE_START, CODE_END = '\x05\x06'
 LINK_END, LITERAL_LINK_END = '\x07\x08'
 # Stand-ins for the start and end of super/sub-scripts, which may need brackets around them
 SCRIPT_START, SCRIPT_END = '\x0e\x0f'
+# Stand-in for the start of the prefix of a paragraph, heading or quote, which
+# Textile only recognises after a blank line
+BLOCK_START = '\x10'
+# Stand-in for the end of a table, which has to be followed by a blank line
+TABLE_END = '\x11'
+# Stand-in put before text that Textile would read as attributes after a marker
+TEXT_START = '\x12'
+# Text that Textile does not treat as part of the markup around it
+EMPTY_SPAN = '<span></span>'
+# A | that does not split the cell of a table. Textile only recognises <notextile>
+# after white space or some characters, such as the end of a tag.
+LITERAL_PIPE = f'{EMPTY_SPAN}<notextile>|</notextile>'
+TABLE_PARTS = ('table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th')
+# What Textile reads as the attributes of a table cell at its start, _ making it a header
+CELL_ATTRIBUTES = re.compile(r'_|(?:[<>=^~\\/(){}\[\]][^\s|]*)?\. ')
+
+# Elements whose markup starts with a prefix that the markers of a style must follow
+PREFIXED_TAGS = ('blockquote', 'li', 'td', 'th', 'dt', 'dd')
+# Markers cannot span these elements, so an element containing any of them is not styled
+# as a whole, only its own text is, and its children inherit the style
+BLOCK_TAGS = ('p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+              'blockquote', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'pre', 'hr')  # fmt: skip
+
+
+def line_break(styles: list[str]) -> tuple[str, str]:
+    """
+    The markers that close the open styles before a line break and the ones that open them
+    again after it, styles being the opening markers
+    """
+    opening = ''.join(styles)
+    return opening[::-1].replace('[', ']'), opening
+
+
+def has_blocks(elem: _Element) -> bool:
+    return next(elem.iterdescendants(*map(XHTML, BLOCK_TAGS)), None) is not None
+
+
+def starts_block(elem: _Element) -> bool:
+    """
+    Whether elem is a paragraph at the start of a list item or quote, which has to follow
+    the prefix of that block on the same line
+    """
+    while (parent := elem.getparent()) is not None:
+        if parent[0] is not elem or (parent.text or '').strip():
+            break
+        assert isinstance(parent.tag, str)  # only elements have children
+        tag = barename(parent.tag)
+        if tag in ('li', 'blockquote'):
+            return True
+        if tag != 'div':
+            break
+        elem = parent
+    return False
+
+
+def has_stray_content(table: _Element) -> bool:
+    """Whether there is text or an element between the parts of a table, outside its cells"""
+    allowed = tuple(map(XHTML, (*TABLE_PARTS[1:], 'caption', 'colgroup', 'col')))
+    for part in table.iter(*map(XHTML, ('table', 'thead', 'tbody', 'tfoot', 'tr'))):
+        if (part.text or '').strip(' \t\r\n'):
+            return True
+        for child in part:
+            if (child.tail or '').strip(' \t\r\n') or (isinstance(child.tag, str) and child.tag not in allowed):
+                return True
+    return False
+
+
+def is_data_table(elem: _Element) -> bool:
+    """
+    Whether the table that elem is a part of can be written as a Textile table. Textile
+    cannot nest tables or put them in list items and quotes, and all their text has to be
+    in cells.
+    """
+    table = elem if elem.tag == XHTML('table') else next(elem.iterancestors(XHTML('table')), None)
+    if table is None or next(table.iterdescendants(XHTML('table')), None) is not None or has_stray_content(table):
+        return False
+    return next(table.iterancestors(XHTML('li'), XHTML('blockquote')), None) is None
+
+
+def guard_text(match: re.Match[str]) -> str:
+    """
+    Textile reads text such as (a), [b] or :c following the opening marker of a style or link
+    as its class, language, citation, etc. and removes it from the text. Put an empty span in front of
+    such text to prevent that.
+    """
+    markup = match.group(1)
+    text = match.string[match.end() : match.string.find('\n', match.end()) % (len(match.string) + 1)]
+    attributes = re.match(Textile.c, text)
+    assert attributes is not None  # the pattern can match nothing
+    # Outside of links, a bracketed group followed by white space or the closing marker is kept
+    kept = LINK_START not in markup and re.match(r'(?:\([^()]*\)|\[[^\]]*\]|\{[^{}]*\})(?:\s|[*_+-]\]|$)', text)
+    eaten = (attributes.end() and not kept) or re.match(r':\S', text)
+    return markup + (EMPTY_SPAN if eaten else '')
 
 
 def protect(text: str) -> str:
@@ -79,7 +172,8 @@ def format_script(match: re.Match[str]) -> str:
     marker, content = match.groups()
     # Textile does not allow white space next to the markers
     text = content.strip()
-    if not text:
+    # A line break in a table cell is written as <br />
+    if not text.replace('<br />', '').strip():
         return content
     leading = content[: len(content) - len(content.lstrip())]
     trailing = content[len(content.rstrip()) :]
@@ -90,7 +184,7 @@ def format_script(match: re.Match[str]) -> str:
     unpaired = len(re.findall(f'(?<!{SCRIPT_START}){re.escape(marker)}', line)) % 2
     # The markers also cannot be used for text that spans lines, contains the marker,
     # as nested scripts do, or starts like a language code, so use HTML tags
-    if unpaired or marker in text or '\n' in text or re.match(r'\[[a-zA-Z][-\w]*\]', text):
+    if unpaired or marker in text or '\n' in text or '<br />' in text or re.match(r'\[[a-zA-Z][-\w]*\]', text):
         tag = Textile.span_tags[marker]
         ans = f'<{tag}>{text}</{tag}>'
     else:
@@ -111,7 +205,7 @@ class TextileMLizer(OEB2HTML):
         self.opts = opts
         self.in_pre = False
         self.in_code = False
-        self.in_table = False
+        self.in_cell = False
         self.links = {}
         self.list = []
         self.our_links = []
@@ -171,8 +265,19 @@ class TextileMLizer(OEB2HTML):
                 # Keep the brackets when the text itself starts or ends with one of these characters
                 edge = f'[{STAR}{UNDERSCORE}]'
                 inner = f'(?!{edge})[a-zA-Z0-9 \'",.*_{STAR}{UNDERSCORE}]+(?<!{edge})'
-                text = re.sub(r'(\s|[*_\'"])\[(' + t + inner + t + r')\](\s|[*_\'"?!,.])', r'\1\2\3', text)
+                # Textile does not recognise markers next to other markers without brackets
+                text = re.sub(r'(\s|[\'"])\[(' + t + inner + t + r')\](?=\s|[\'"?!,.])', r'\1\2', text)
             return text
+
+        text = re.sub(f'\n*{TABLE_END}[ \n]*', '\n\n', text)
+        # The paragraph of a <div> that starts with another block has no text of its own
+        text = re.sub(f'\n{BLOCK_START}p[^\\s.]*\\. (?=\n{BLOCK_START})', '', text)
+        text = re.sub(f'(?<=[^\n])\n{BLOCK_START}', '\n\n', text).replace(BLOCK_START, '')
+
+        # The opening markers of styles and links, with the attributes added to them
+        opening = rf'\[?(?:[*_+\-~^%]|\?\?)|{LINK_START}|{SCRIPT_START}[~^]'
+        attributes = r'\{[^}\n]*\}|\(#[^)\n]*\)\xa0?'
+        text = re.sub(f'((?:(?:{opening})(?:{attributes})*)+){TEXT_START}', guard_text, text).replace(TEXT_START, '')
 
         # Now tidyup links and ids - remove ones that don't have a corresponding opposite
         if self.opts.keep_links:
@@ -211,7 +316,8 @@ class TextileMLizer(OEB2HTML):
         # blank paragraph
         text = re.sub(r'\n(p.*\.)\n', r'\n\1 \n\n', text)
         # blank paragraph
-        text = text.replace('\n\xa0', '\np. ')
+        text = re.sub(r'\n\n\xa0(?=[^\n])', '\n\np. \xa0', text)  # keep the indentation
+        text = text.replace('\n\n\xa0', '\n\np. ')
         # blank paragraph
         text = re.sub(r'\np[<>=]{1,2}?\. \xa0', r'\np. ', text)
         text = re.sub(r'(^|\n)(p.*\. ?\n)(p.*\.)', r'\1\3', text)
@@ -220,7 +326,7 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r' {2,}\|', r' |', text)
 
         # Now put back spaces removed earlier as they're needed here
-        text = re.sub(r'\np\.\n', r'\np. \n', text)
+        text = re.sub(r'(?m)^p\.$(?=\n)', 'p. ', text)
         # reduce blank lines
         text = re.sub(r' \n\n\n', r' \n\n', text)
 
@@ -233,6 +339,10 @@ class TextileMLizer(OEB2HTML):
         num = 1
         while num:  # innermost first, as they can be nested
             text, num = re.subn(f'{SCRIPT_START}([~^])([^{SCRIPT_START}{SCRIPT_END}]*){SCRIPT_END}', format_script, text)
+
+        # An empty paragraph at the end has nothing to separate
+        text = re.sub(r'(?:(?:^|\n+)(?:p|h[1-6]|bq)[^\s.]*\. *)+(?=\n*$)', '', text)
+        text = re.sub(r'(?m)^((?:h[1-6]|bq)[^\s.]*\.)$', r'\1 ', text)
 
         return text.replace(PERCENT, '%')
 
@@ -333,6 +443,7 @@ class TextileMLizer(OEB2HTML):
             return protect(txt)
         wrap = re.search(r'(\s([*&_+\-~@%|]|\?{2})\S)|(\S([*&_+\-~@%|]|\?{2})\s)', txt) is not None
         txt = escape_html(txt)
+        txt = re.sub(r'^(\s*)(?=[(){\[<>=:])', rf'\1{TEXT_START}', txt)
         if wrap:
             txt = f' =={txt}== '
         return protect(txt)
@@ -366,6 +477,117 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r'(?m)^([ \t]*)$', r'\1</notextile>  <notextile>', escape_html(text))
         return f'\n\n<pre><notextile>{protect(text)}</notextile></pre>\n\n'
 
+    def open_styles(self, tag: str, style: Style, text: list[str], tags: list[str]) -> None:
+        # Textile does not read markup in pre. blocks, and a <br> has no text to style
+        if self.in_pre or tag in ('pre', 'br'):
+            return
+        if style['font-style'] == 'italic' or tag in ('i', 'em'):
+            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'cite'):
+                if not self.style_italic:
+                    if self.in_a_link:
+                        text.append('_')
+                        tags.append('_')
+                    else:
+                        text.append('[_')
+                        tags.append('_]')
+                    self.style_embed.append(text[-1])
+                    self.style_italic = True
+        if style['font-weight'] in ('bold', 'bolder') or tag in ('b', 'strong'):
+            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th'):
+                if not self.style_bold:
+                    if self.in_a_link:
+                        text.append('*')
+                        tags.append('*')
+                    else:
+                        text.append('[*')
+                        tags.append('*]')
+                    self.style_embed.append(text[-1])
+                    self.style_bold = True
+        if style['text-decoration'] == 'underline' or tag in ('u', 'ins'):
+            if tag != 'a':
+                if not self.style_under:
+                    text.append('[+')
+                    tags.append('+]')
+                    self.style_embed.append(text[-1])
+                    self.style_under = True
+        if style['text-decoration'] == 'line-through' or tag in ('strike', 'del', 's'):
+            if not self.style_strike:
+                text.append('[-')
+                tags.append('-]')
+                self.style_embed.append(text[-1])
+                self.style_strike = True
+
+    def split_styled(self, text: str, num_styles: int) -> tuple[str, str, str]:
+        """
+        Textile does not allow white space next to the markers of a style. Split the text of an
+        element that opened num_styles styles into the parts that go in front of the opening
+        markers, between the markers and behind the closing ones. White space around line breaks
+        is moved outside of the markers and lines with only white space get none.
+        """
+        # A <br> closes all open styles before the newline and opens them again after it
+        closing, opening = line_break(self.style_embed)
+        # The same for the styles of the ancestors only, which are open outside of this element
+        outer_break = '\n'.join(line_break(self.style_embed[:-num_styles]))
+
+        parts: list[tuple[str, str, str]] = []
+        for line in text.split(f'{closing}\n{opening}'):
+            match = re.fullmatch(r'(\s*)(.*?)(\s*)', line, flags=re.DOTALL)
+            assert match is not None  # the pattern matches any text
+            parts.append((match.group(1), match.group(2), match.group(3)))
+        filled = [i for i, (before, core, after) in enumerate(parts) if core]
+        if not filled:
+            return outer_break.join(''.join(p) for p in parts), '', ''
+        first, last = filled[0], filled[-1]
+
+        leading = ''.join(''.join(p) + outer_break for p in parts[:first]) + parts[first][0]
+        trailing = parts[last][2] + ''.join(outer_break + ''.join(p) for p in parts[last + 1 :])
+        content, pending = parts[first][1], parts[first][2]
+        for before, core, after in parts[first + 1 : last + 1]:
+            if core:
+                content += f'{closing}{pending}\n{before}{opening}{core}'
+                pending = after
+            else:
+                pending += f'\n{before}'
+        return leading, content, trailing
+
+    def close_styles(self, tags: list[str]) -> None:
+        for t in tags:
+            if t in ('*]', '*'):
+                self.style_bold = False
+            elif t in ('_]', '_'):
+                self.style_italic = False
+            elif t == '+]':
+                self.style_under = False
+            elif t == '-]':
+                self.style_strike = False
+            else:
+                continue
+            self.style_embed.pop()
+
+    def style_text(self, tag: str, style: Style, content: str) -> list[str]:
+        """Put the markers of the styles of an element around a piece of its text"""
+        opening: list[str] = []
+        closing: list[str] = []
+        self.open_styles(tag, style, opening, closing)
+        if not closing:
+            return [content]
+        leading, content, trailing = self.split_styled(content, len(closing))
+        self.close_styles(closing)
+        if not content:
+            return [leading]
+        return [leading, *opening, content, *reversed(closing), trailing]
+
+    def one_line(self, content: str) -> str:
+        """A row of a Textile table has to be on one line, with | only between its cells"""
+
+        # Code is literal, so it cannot contain <br />
+        content = re.sub(f'{CODE_START}([^{CODE_END}]*){CODE_END}', lambda m: m.group(1) if '\n' in m.group(1) else m.group(), content)
+        content = re.sub(r'[ \t\r]*\n[ \t\r\n]*', '\n', content).strip(' \t\r\n')
+        # Textile reads code before tables, so only the | outside of it splits cells
+        parts = re.split(f'({CODE_START}[^{CODE_END}]*{CODE_END})', content)
+        parts[::2] = [p.replace('|', LITERAL_PIPE) for p in parts[::2]]
+        return ''.join(parts).replace('\n', '<br />')
+
     def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None) -> list[str]:
         """
         @elem: The element in the etree that we are working on.
@@ -385,6 +607,10 @@ class TextileMLizer(OEB2HTML):
         tags = []
         tag = barename(elem.tag)
         attribs = elem.attrib
+        table_start = 1  # where the caption of a table goes
+        # The position of the start of a link in text and of its end in tags
+        link: tuple[int, int] | None = None
+        link_has_title = False
 
         # Ignore anything that is set to not be displayed.
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
@@ -392,8 +618,17 @@ class TextileMLizer(OEB2HTML):
                 return [self.prepare_tail(elem.tail)]
             return ['']
 
+        in_data_table = False
+        if tag == 'caption':
+            tag = 'div'  # Textile tables have no captions
+        elif tag in TABLE_PARTS:
+            in_data_table = is_data_table(elem)
+            if not in_data_table:
+                tag = 'div' if tag in ('td', 'th') else ''
+        is_cell = in_data_table and tag in ('td', 'th')
+
         # Soft scene breaks.
-        if 'margin-top' in style.cssdict() and style['margin-top'] != 'auto':
+        if not (self.in_cell or in_data_table) and 'margin-top' in style.cssdict() and style['margin-top'] != 'auto':
             ems = min(int(round(float(style.marginTop) / style.fontSize) - 1), self.MAX_EM)
             if ems >= 1:
                 text.append('\n\n\xa0' * ems)
@@ -401,53 +636,37 @@ class TextileMLizer(OEB2HTML):
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div'):
             if tag == 'div':
                 tag = 'p'
-            text.append(self.build_block(tag, style, attribs, stylizer))
-            text.append('. ')
-            tags.append('\n')
+            if self.in_cell:
+                # A block in a cell can only be a line of its own
+                text.append('\n')
+                tags.append('\n')
+            elif not starts_block(elem):
+                text.append(self.build_block(tag, style, attribs, stylizer).replace('\n', '\n' + BLOCK_START))
+                text.append('. ')
+                tags.append('\n')
+            elif elem.getnext() is not None or (elem.tail or '').strip():
+                tags.append('\n')
 
-        if style['font-style'] == 'italic' or tag in ('i', 'em'):
-            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'cite'):
-                if self.style_italic == False:  # ruff: ignore[true-false-comparison]
-                    if self.in_a_link:
-                        text.append('_')
-                        tags.append('_')
-                    else:
-                        text.append('[_')
-                        tags.append('_]')
-                    self.style_embed.append('_')
-                    self.style_italic = True
-        if style['font-weight'] in ('bold', 'bolder') or tag in ('b', 'strong'):
-            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th'):
-                if self.style_bold == False:  # ruff: ignore[true-false-comparison]
-                    if self.in_a_link:
-                        text.append('*')
-                        tags.append('*')
-                    else:
-                        text.append('[*')
-                        tags.append('*]')
-                    self.style_embed.append('*')
-                    self.style_bold = True
-        if style['text-decoration'] == 'underline' or tag in ('u', 'ins'):
-            if tag != 'a':
-                if self.style_under == False:  # ruff: ignore[true-false-comparison]
-                    text.append('[+')
-                    tags.append('+]')
-                    self.style_embed.append('+')
-                    self.style_under = True
-        if style['text-decoration'] == 'line-through' or tag in ('strike', 'del', 's'):
-            if self.style_strike == False:  # ruff: ignore[true-false-comparison]
-                text.append('[-')
-                tags.append('-]')
-                self.style_embed.append('-')
-                self.style_strike = True
+        style_tags, style_start, num_styles = 0, 0, 0
+        # Elements containing blocks are only styled around their own text
+        styles_own_text = has_blocks(elem)
+        if tag not in PREFIXED_TAGS and not styles_own_text:
+            style_tags, style_start = len(tags), len(text)
+            self.open_styles(tag, style, text, tags)
+            num_styles = len(tags) - style_tags
         if tag == 'br':
-            text.extend(reversed(self.style_embed))
-            text.append('\n')
-            text.extend(self.style_embed)
+            if self.in_pre:
+                text.append('\n')
+            elif self.in_a_link:
+                # Textile does not break lines in the text of a link, and styles around the
+                # link cannot be closed inside it
+                text.append(' ')
+            else:
+                text.append('\n'.join(line_break(self.style_embed)))
             tags.append('')
             self.remove_space_after_newline = True
         if tag == 'blockquote':
-            text.append('\nbq. ')
+            text.append('\n' if self.in_cell else f'\n{BLOCK_START}bq. ')
             tags.append('\n')
         elif tag in ('abbr', 'acronym'):
             if txt := attribs.get('title'):
@@ -475,21 +694,24 @@ class TextileMLizer(OEB2HTML):
             text.append('??')
             tags.append('??')
         elif tag == 'hr':
-            text.append('\n***')
+            text.append('<hr />' if self.in_cell else '\n***')
             tags.append('\n')
-        elif tag == 'pre' and (raw := self.raw_pre(elem, stylizer)):
+        elif tag == 'pre' and not self.in_cell and (raw := self.raw_pre(elem, stylizer)):
             text.append(raw)
             if elem.tail:
                 text.append(self.prepare_tail(elem.tail))
             return text
         elif tag == 'pre':
             self.in_pre = True
-            text.append('\npre. ')
+            text.append('\n' if self.in_cell else '\npre. ')
             tags.append('pre')
         elif tag == 'a':
             if self.opts.keep_links:
                 if 'href' in attribs:
                     href = attribs['href']
+                    if self.in_cell:
+                        href = href.replace('|', '%7C')
+                    link = len(text), len(tags)
                     text.append(LINK_START)
                     tags.append('a')
                     end = LITERAL_LINK_END if self.in_code or self.in_pre else LINK_END
@@ -497,6 +719,7 @@ class TextileMLizer(OEB2HTML):
                     self.our_links.append(href)
                     if 'title' in attribs:
                         tags.append('(' + protect(attribs['title']) + ')')
+                    link_has_title = 'title' in attribs
                     self.in_a_link = True
                 else:
                     text.append('%')
@@ -526,7 +749,10 @@ class TextileMLizer(OEB2HTML):
             else:
                 li = {'name': 'ul', 'num': 0}
             text.append('\n')
-            if li['name'] == 'ul':
+            if self.in_cell:
+                li['num'] = int(li['num']) + 1
+                text.append('\u2022 ' if li['name'] == 'ul' else f'{li["num"]}. ')
+            elif li['name'] == 'ul':
                 text.append('*' * len(self.list) + ' ')
             elif li['name'] == 'ol':
                 text.append('#' * len(self.list) + ' ')
@@ -544,36 +770,40 @@ class TextileMLizer(OEB2HTML):
             text.append('')
             tags.append('\n')
         elif tag == 'table':
-            txt = self.build_block(tag, style, attribs, stylizer)
-            txt += '. \n'
-            if txt != '\ntable. \n':
-                text.append(txt)
-            else:
-                text.append('\n')
-            tags.append('')
+            if next(elem.iterdescendants(XHTML('td'), XHTML('th')), None) is not None:
+                txt = self.build_block(tag, style, attribs, stylizer) + '. \n'
+                txt = '\n' if txt == '\ntable. \n' else txt
+                table_start = len(text)
+                text.append(txt.replace('\n', '\n' + BLOCK_START, 1))
+                tags.append(TABLE_END)
         elif tag == 'tr':
-            txt = self.build_block('', style, attribs, stylizer)
-            txt += '. '
-            if txt != '\n. ':
-                txt = txt.replace('\n', '')
-                text.append(txt)
-            tags.append('|\n')
-        elif tag == 'td':
+            # Textile does not allow rows without cells
+            if next(elem.iterchildren(XHTML('td'), XHTML('th')), None) is not None:
+                txt = self.build_block('', style, attribs, stylizer)
+                txt += '. '
+                if txt != '\n. ':
+                    txt = txt.replace('\n', '')
+                    text.append(txt)
+                tags.append('|\n')
+        elif is_cell:
             text.append('|')
-            txt = ''
-            txt += self.check_halign(style)
-            txt += self.check_valign(style)
+            txt = '_' if tag == 'th' else ''
             if 'colspan' in attribs:
                 txt += '\\' + attribs['colspan']
             if 'rowspan' in attribs:
                 txt += '/' + attribs['rowspan']
+            if tag == 'td':
+                txt += self.check_halign(style)
+                txt += self.check_valign(style)
+            if self.opts.keep_links:
+                txt += self.check_id_tag(attribs)
+                self.id_no_text = ''
             txt += self.check_styles(style)
             if txt != '':
                 text.append(txt + '. ')
             tags.append('')
-        elif tag == 'th':
-            text.append('|_. ')
-            tags.append('')
+            self.in_cell = True
+            cell_start, cell_prefix = len(text), txt
         elif tag == 'span':
             if style['font-variant'] == 'small-caps':
                 if self.style_smallcap == False:  # ruff: ignore[true-false-comparison]
@@ -589,8 +819,13 @@ class TextileMLizer(OEB2HTML):
                     text.append(txt)
                     tags.append('%')
 
-        if self.opts.keep_links and 'id' in attribs:
-            if tag not in ('body', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'table'):
+        if tag in PREFIXED_TAGS and not styles_own_text:
+            style_tags, style_start = len(tags), len(text)
+            self.open_styles(tag, style, text, tags)
+            num_styles = len(tags) - style_tags
+
+        if self.opts.keep_links and 'id' in attribs and not is_cell:
+            if tag not in ('body', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', *TABLE_PARTS):
                 text.append(self.check_id_tag(attribs))
 
         # Process the styles for any that we want to keep
@@ -608,26 +843,71 @@ class TextileMLizer(OEB2HTML):
             'a',
             'img',
             'span',
-            'table',
-            'tr',
-            'td',
+            *TABLE_PARTS,
         ):
             if not self.in_a_link:
                 text.append(self.check_styles(style))
 
+        content_start = len(text)
+        # Where the text following the prefix of a block starts
+        block_start = style_start if num_styles else content_start
+
         # Process tags that contain text.
-        if hasattr(elem, 'text') and elem.text:
+        # White space between the parts of a table would end up in its rows
+        between_cells = in_data_table and not is_cell
+        if hasattr(elem, 'text') and elem.text and not (between_cells and not elem.text.strip(' \t\r\n')):
             txt = elem.text
-            text.append(protect(txt) if self.in_pre else self.prepare_string_for_textile(self.remove_newlines(txt)))
+            txt = protect(txt) if self.in_pre else self.prepare_string_for_textile(self.remove_newlines(txt))
+            text += self.style_text(tag, style, txt) if styles_own_text else [txt]
             self.id_no_text = ''
 
         # Recurse down into tags within the tag we are in.
         for item in elem:
-            text += self.dump_text(item, stylizer)
+            parts = self.dump_text(item, stylizer)
+            if item.tail and between_cells and not item.tail.strip(' \t\r\n'):
+                del parts[-1]  # the tail is the last part
+            elif styles_own_text and item.tail:
+                parts[-1:] = self.style_text(tag, style, parts[-1])
+            if between_cells and tag == 'table' and item.tag == XHTML('caption'):
+                text.insert(table_start, ''.join(parts))
+                table_start += 1
+            else:
+                text += parts
 
-        # Close all open tags.
+        if link is not None and not ''.join(text[content_start:]).strip(' \n'):
+            # Textile does not recognise a link without text
+            text[link[0]] = ''
+            del tags[link[1] :]
+            self.in_a_link = False
+
+        if link is not None and self.in_a_link and not link_has_title and ''.join(text[content_start:]).rstrip().endswith(')'):
+            text.append(EMPTY_SPAN)
+
+        # Close all open tags. The markers of the styles opened by this element are at
+        # text[style_start:style_start + num_styles], their closing markers are at
+        # tags[style_tags:style_tags + num_styles] and its content starts at content_start.
+        trailing = ''
+        if num_styles:
+            leading, content, trailing = self.split_styled(''.join(text[content_start:]), num_styles)
+            text.insert(style_start, leading)
+            text[content_start + 1 :] = [content]
+            if len(tags) - style_tags == num_styles and not ''.join(text[style_start + num_styles + 1 :]):
+                # Nothing to put markers around
+                del text[style_start + 1 :]
+                self.close_styles(tags[style_tags:])
+                del tags[style_tags:]
+        if tag in ('p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote'):
+            content = ''.join(text[block_start:])
+            if not styles_own_text:
+                # A line break at the start of a block would separate the text from its prefix
+                content = content.lstrip(' \n')
+            if tag in ('li', 'blockquote') and not content.strip(' \n'):
+                content = '\xa0'  # Textile does not recognise an empty block
+            text[block_start:] = [content]
         tags.reverse()
-        for t in tags:
+        # The position of the last closing marker of a style, after reversing
+        last_style = len(tags) - style_tags - 1
+        for i, t in enumerate(tags):
             if t in ('pre', 'ul', 'ol', 'li', 'table'):
                 if t == 'pre':
                     self.in_pre = False
@@ -643,24 +923,24 @@ class TextileMLizer(OEB2HTML):
                     t = ''
                 text.append(self.id_no_text)
                 self.id_no_text = ''
-                if t in ('*]', '*'):
-                    self.style_bold = False
-                elif t in ('_]', '_'):
-                    self.style_italic = False
-                elif t == '+]':
-                    self.style_under = False
-                elif t == '-]':
-                    self.style_strike = False
-                elif t == '&':
+                if t == '&':
                     self.style_smallcap = False
                 elif t == CODE_END:
                     self.in_code = False
-                if t in ('*]', '_]', '+]', '-]', '*', '_'):
-                    txt = self.style_embed.pop()
+                self.close_styles([t])
                 text.append(f'{t}')
+                if i == last_style:
+                    text.append(trailing)
+
+        if is_cell:
+            self.in_cell = False
+            content = self.one_line(''.join(text[cell_start:]))
+            if not cell_prefix and CELL_ATTRIBUTES.match(content.lstrip(TEXT_START)):
+                content = '. ' + content  # empty attributes, so that the text is kept
+            text[cell_start:] = [content]
 
         # Soft scene breaks.
-        if 'margin-bottom' in style.cssdict() and style['margin-bottom'] != 'auto':
+        if not (self.in_cell or in_data_table) and 'margin-bottom' in style.cssdict() and style['margin-bottom'] != 'auto':
             ems = min(round((float(style.marginBottom) / style.fontSize) - 1), self.MAX_EM)
             if ems >= 1:
                 text.append('\n\n\xa0' * ems)

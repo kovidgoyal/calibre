@@ -836,6 +836,153 @@ def find_tests() -> unittest.TestSuite:
                     actual, expected = (''.join(unescape(re.sub(r'<[^>]+>', '', h)).split()) for h in (html, body))
                     self.assertEqual(actual, expected)
 
+        def test_textile_white_space_in_styles(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def textile(body: str) -> str:
+                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+
+            self.assertIn('p. *Note* a _b_ c', textile('<p><b>Note </b>a<i> b </i>c</p>'))
+            self.assertIn('p. a b', textile('<p>a<b> </b>b</p>'))
+            for body, expected in (
+                ('<b>a </b>b', '<strong>a</strong> b'),
+                ('a<u> b</u>', 'a <ins>b</ins>'),
+                ('a <s>b </s>c', 'a <del>b</del> c'),
+                ('<b>a&#160;</b>b', '<strong>a</strong>\xa0b'),
+                ('<b><i>a </i></b>b', '<strong><em>a</em></strong> b'),
+                ('<b>a <i>b </i></b>c', '<strong>a <em>b</em></strong> c'),
+                ('<b>a <i> </i></b>c', '<strong>a</strong> c'),
+                ('<b>a<br/></b>b', '<strong>a</strong><br />b'),
+                ('<b><i>a <br/></i>b</b>', '<strong><em>a</em></strong><br /><strong>b</strong>'),
+                ('<a href="http://x.com/y"><b>a </b>b</a>', '<a href="http://x.com/y"><strong>a</strong> b</a>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertIn(expected, re.sub(r' {2,}', ' ', Textile().textile(textile(f'<p>{body}</p>'))))
+
+        def test_textile_styled_lines(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def html(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3))
+                return re.sub(r'>[ \t\n]+<', '><', Textile().textile(txt))
+
+            for body, expected in (
+                # Indentation after a line break is kept
+                ('<p><i>a<br/>&#160;&#160;b</i></p>', '<em>a</em><br />\xa0\xa0<em>b</em>'),
+                ('<p><i>a&#160;<br/>&#8195;b</i></p>', '<em>a</em>\xa0<br />\u2003<em>b</em>'),
+                ('<p>a<br/>&#160;&#160;b</p>', 'a<br />\xa0\xa0b'),
+                ('<pre><b>a<br/>    <i>b</i></b></pre>', '<pre>a\n    b\n</pre>'),
+                # Lines with no text get no markers
+                ('<p><i>a<br/><br/>b</i></p>', '<p><em>a</em></p><p><em>b</em></p>'),
+                ('<p><b><i>a <br/> </i> <br/> c</b></p>', '<p><strong><em>a</em></strong></p><p><strong>c</strong></p>'),
+                # The markers follow the prefix of the block
+                ('<ul><li style="font-weight:bold"> a </li></ul>', '<li><strong>a</strong></li>'),
+                ('<blockquote style="font-style:italic">a</blockquote>', '<em>a</em></p></blockquote>'),
+                ('<table><tr><td style="font-weight:bold"> a </td></tr></table>', '<td><strong>a</strong></td>'),
+                ('<table><tr style="font-weight:bold"><td>a</td><td>b</td></tr></table>', '<td><strong>a</strong></td><td><strong>b</strong></td>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertIn(expected, html(f'{body}'))
+
+        def test_textile_blocks(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def html(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+                return re.sub(r'>[ \t\n]+<', '><', Textile().textile(txt)).strip()
+
+            for body, expected in (
+                # No literal block prefixes or bullets
+                ('<p><br/>x</p>', '<p>x</p>'),
+                ('<p></p><p>x</p>', '<p></p><p>x</p>'),
+                ('<ul><li></li><li>b</li></ul>', '<ul><li>\xa0</li><li>b</li></ul>'),
+                ('<ol><li><p>a</p></li><li><div><p>b</p></div></li></ol>', '<ol><li>a</li><li>b</li></ol>'),
+                ('<blockquote><p>a</p></blockquote>', '<blockquote><p>a</p></blockquote>'),
+                # Styled elements that contain blocks
+                ('<div style="font-weight:bold"><p>a</p><p>b</p></div>', '<p><strong>a</strong></p><p><strong>b</strong></p>'),
+                ('<blockquote style="font-style:italic"><p>a</p></blockquote>', '<blockquote><p><em>a</em></p></blockquote>'),
+                ('<ul><li style="font-weight:bold"><p>a</p></li></ul>', '<ul><li><strong>a</strong></li></ul>'),
+                ('<b><div>a</div>tail</b>', '<p><strong>a</strong><br /><strong>tail</strong></p>'),
+                # Adjacent styles
+                ('<p><i>a</i><i><b>b&#160;</b>c</i></p>', '<p><em>a<strong>b</strong>\xa0c</em></p>'),
+                ('<p><s>a<b> b<br/>c</b></s></p>', '<p><del>a <strong>b</strong></del><br /><del><strong>c</strong></del></p>'),
+                # Empty elements and links
+                ('<p>a</p><h2><br/></h2><p>b</p>', '<p>a</p><h2></h2><p>b</p>'),
+                ('<p>a</p><blockquote></blockquote>', '<p>a</p><blockquote><p>\xa0</p></blockquote>'),
+                ('<p>a</p><p></p>', '<p>a</p>'),
+                ('<ul><li><p></p></li></ul>', '<ul><li>\xa0</li></ul>'),
+                ('<p><b><a href="http://x.com/"><br/></a></b>x</p>', '<p>x</p>'),
+                # A block after loose text, and a <div> starting with a block
+                ('a<p>b</p>', '<p>a</p><p>b</p>'),
+                ('<div><div><p>a</p></div></div>', '<p>a</p>'),
+                # A line break in the text of a link
+                ('<p><b><a href="http://x.com/">a<br/>b</a></b></p>', '<p><strong><a href="http://x.com/">a b</a></strong></p>'),
+                # Indentation after a blank line
+                ('<p>a<br/><br/>&#160;&#160;b</p>', '<p>a</p><p>\xa0\xa0b</p>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertEqual(html(body), expected)
+
+        def test_textile_tables(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def html(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3))
+                return re.sub(r'>[ \t\n]+<', '><', Textile().textile(txt)).strip()
+
+            def table(*rows: str) -> str:
+                return '<table>' + ''.join(f'<tr>{row}</tr>' for row in rows) + '</table>'
+
+            for body, expected in (
+                # A cell is a single line
+                (table('<td><p>a</p><p>b</p></td><td><div>c</div></td>'), table('<td>a<br />b</td><td>c</td>')),
+                (table('<td>a<br/>b</td><td><ol><li>c</li><li>d</li></ol></td>'), table('<td>a<br />b</td><td>1. c<br />2. d</td>')),
+                (table('<td><b>a<br/>b</b></td>'), table('<td><strong>a</strong><br /><strong>b</strong></td>')),
+                # | does not split cells
+                (table('<td>a|b</td><td><code>c|d</code></td>'), table('<td>a<span></span>|b</td><td><code>c|d</code></td>')),
+                # White space, empty rows and empty tables
+                ('<table>\n <tbody>\n  <tr>\n   <td>a</td>\n   <td>b</td>\n  </tr>\n  <tr></tr>\n </tbody>\n</table>', table('<td>a</td><td>b</td>')),
+                ('<table></table><p>a</p>', '<p>a</p>'),
+                # Captions and loose text around a table
+                ('<table><caption>a</caption><tr><td>b</td></tr></table>', '<p style="text-align:center;">a</p>' + table('<td>b</td>')),
+                (f'a{table("<td>b</td>")}c', '<p>a</p>' + table('<td>b</td>') + '<p>c</p>'),
+                # Text that looks like the attributes of a cell
+                (table('<td>(a). b</td>'), table('<td>(a). b</td>')),
+                # Tables that Textile cannot express are written as paragraphs
+                (table(f'<td>{table("<td>a</td>")}</td><td>b</td>'), table('<td>a</td>') + '<p>b</p>'),
+                (f'<ul><li>a{table("<td>b</td>")}</li></ul>', '<ul><li>a</li></ul><p>b</p>'),
+                (table('a<td>b</td>'), '<p>a</p><p>b</p>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertEqual(html(body), expected)
+
+        def test_textile_text_like_attributes(self) -> None:
+            from html import escape, unescape
+
+            from calibre.ebooks.textile import Textile
+
+            def visible_text(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+                return unescape(re.sub(r'</?[a-z][^<>]*>', '', Textile().textile(txt))).strip()
+
+            for text in ('(a). Item', '(1)-(3)', '(see), then', '[Note]: x', ':a b', '=5', '>10'):
+                for template in ('<b>{}</b>', '<i>{}</i>', '<u>{}</u>', '<sup>{}</sup>', '<cite>{}</cite>', '<a href="http://x.com/">{}</a>'):
+                    with self.subTest(text=text, template=template):
+                        self.assertEqual(visible_text(f'<p>{template.format(escape(text, quote=False))}</p>'), text)
+            # Links, where the text can also be read as a title, and table cells
+            for body, text in (
+                ('<p><a href="http://x.com/">(1) Introduction</a></p>', '(1) Introduction'),
+                ('<p><a href="http://x.com/">Chapter (1)</a></p>', 'Chapter (1)'),
+                ('<p><a href="http://x.com/"><b>Chapter (1)</b></a></p>', 'Chapter (1)'),
+                ('<table><tr><td>. . .</td></tr></table>', '. . .'),
+                ('<table><tr><td>_a</td></tr></table>', '_a'),
+            ):
+                with self.subTest(body=body):
+                    self.assertEqual(visible_text(body), text)
+            # Nothing is added where Textile keeps the text
+            txt = convert('<html><body><p>(a). b <b>(a) c</b></p></body></html>', ('txt_output_formatting', 'textile', 3))
+            self.assertIn('p. (a). b [*(a) c*]', txt)
+
         def test_textile_images_and_line_breaks_in_scripts(self) -> None:
             from calibre.ebooks.textile import Textile
 

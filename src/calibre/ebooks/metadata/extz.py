@@ -114,11 +114,12 @@ def get_first_opf_name(zf: ZipFile) -> str:
     names = zf.namelist()
     opfs = []
     for n in names:
-        if n.endswith('.opf') and '/' not in n:
+        if n.lower().endswith('.opf') and '/' not in n:
             opfs.append(n)
     if not opfs:
         raise Exception('No OPF found')
-    opfs.sort()
+    # Prefer the files we already recognized when there is more than one.
+    opfs.sort(key=lambda name: (not name.endswith('.opf'), name))
     return opfs[0]
 
 
@@ -153,6 +154,27 @@ def find_tests() -> unittest.TestSuite:
                 zf.writestr('metadata.opf', opf)
             set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
             return get_metadata(stream, extract_cover=False)
+
+        def test_extz_opf_extension_case(self) -> None:
+            for name in ('metadata.OPF', 'Metadata.OpF'):
+                with self.subTest(name=name):
+                    stream = io.BytesIO()
+                    with ZipFile(stream, 'w') as zf:
+                        zf.writestr('nested/book.opf', opf.replace('Old title', 'Nested'))
+                        zf.writestr(name, opf)
+                    self.assertEqual(get_metadata(stream).title, 'Old title')
+                    set_metadata(stream, Metadata('New title', ['A B']))
+                    self.assertEqual(get_metadata(stream).title, 'New title')
+                    with ZipFile(stream) as zf:
+                        self.assertEqual(zf.namelist(), ['nested/book.opf', name])
+                        self.assertIn(b'Nested', zf.read('nested/book.opf'))
+
+            # An archive that already worked must keep using the same file.
+            stream = io.BytesIO()
+            with ZipFile(stream, 'w') as zf:
+                zf.writestr('A.OPF', opf.replace('Old title', 'Other'))
+                zf.writestr('book.opf', opf)
+            self.assertEqual(get_metadata(stream).title, 'Old title')
 
         def test_extz_metadata_clear_fields(self) -> None:
             # Only the null fields in null_fields are removed

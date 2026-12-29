@@ -206,10 +206,12 @@ class TXTInput(InputFormatPlugin):
                     file_ext = ext
                     with open(x, 'rb') as tf:
                         txt += tf.read() + b'\n\n'
-            if os.path.exists('metadata.opf'):
+            # The extension can be in any case, prefer the lowercase one
+            opf_names = sorted((x for x in os.listdir('.') if x.lower() == 'metadata.opf'), key=lambda x: x != 'metadata.opf')
+            if opf_names:
                 from calibre.utils.xml_parse import safe_xml_fromstring
 
-                with open('metadata.opf', 'rb') as mf:
+                with open(opf_names[0], 'rb') as mf:
                     raw = mf.read()
                 try:
                     root = safe_xml_fromstring(raw)
@@ -404,6 +406,23 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(txtz_formatting_for_extension('markdown'), 'markdown')
             self.assertEqual(txtz_formatting_for_extension('.textile'), 'textile')
             self.assertIsNone(txtz_formatting_for_extension('.txt'))
+
+        def test_txtz_opf_extension_case(self) -> None:
+            from pathlib import Path
+
+            from calibre.ebooks.conversion.plumber import Plumber
+            from calibre.ptempfile import TemporaryDirectory
+            from calibre.utils.logging import DevNull
+            from calibre.utils.zipfile import ZipFile
+
+            opf = '<package><text-formatting>textile</text-formatting></package>'
+            with TemporaryDirectory() as tdir:
+                src, dest = Path(tdir) / 'input.txtz', Path(tdir) / 'output.txt'
+                with ZipFile(str(src), 'w') as zf:
+                    zf.writestr('index.txt', 'h1. Heading')
+                    zf.writestr('metadata.OPF', opf)
+                Plumber(str(src), str(dest), DevNull()).run()
+                self.assertEqual(dest.read_text(encoding='utf-8').strip(), 'Heading')
 
         def test_txt_unwrap_lines(self) -> None:
             from calibre.ebooks.conversion.utils import HeuristicProcessor
