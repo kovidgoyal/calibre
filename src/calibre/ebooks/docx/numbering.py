@@ -416,8 +416,8 @@ class Numbering:
                 li.set('style', 'display:table-row')
                 obj = object_map[li]
                 bs = styles.para_cache[obj]
+                indent = bs.css.pop('margin-right' if li.get('dir') == 'rtl' else 'margin-left', '0')
                 if i == 0:
-                    wrap.set('style', 'display:table; padding-left:{}'.format(bs.css.get('margin-left', '0')))
-                bs.css.pop('margin-left', None)
+                    wrap.set('style', f'display:table; padding-left:{indent}')
                 for child in li:
                     child.set('style', 'display:table-cell')

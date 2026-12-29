@@ -317,6 +317,9 @@ class Styles:
             for attr in ans.all_properties:
                 if not (is_numbering and attr == 'text_indent'):  # skip text-indent for lists
                     setattr(ans, attr, self.para_val(parent_styles, direct_formatting, attr))
+            # Direction and indents can be inherited independently. Map start and end to physical margins only now.
+            if ans.bidi is True:
+                ans.margin_left, ans.margin_right = ans.margin_right, ans.margin_left
             ans.linked_style = direct_formatting.linked_style
         return ans
 
