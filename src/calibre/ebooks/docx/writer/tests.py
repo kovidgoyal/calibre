@@ -633,6 +633,24 @@ class TestStyles(BaseTest):
         # The label must not be forced to the left of the text
         self.assertEqual(rtl.xpath('.//*[@dir="ltr"]'), [])
 
+    def test_rtl_toc_levels(self) -> None:
+        from lxml.html.builder import A
+
+        from calibre.ebooks.docx.styles import Styles
+        from calibre.ebooks.docx.tables import Tables
+        from calibre.ebooks.docx.toc import from_toc
+
+        w = self.namespace.namespaces['w']
+        entries = ''.join(f'<w:p><w:pPr><w:bidi/><w:ind w:left="{start}" w:right="{end}"/></w:pPr><w:hyperlink/></w:p>' for start, end in ((0, 720), (720, 0)))
+        doc = etree.fromstring(
+            f'<w:body xmlns:w="{w}"><w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText>TOC \\h</w:instrText></w:r></w:p>{entries}</w:body>'
+        )
+        links = {x: A(text, href=f'#{text}') for x, text in zip(self.xpath('//w:hyperlink', doc), ('parent', 'child'))}
+        styles = Styles(self.namespace, Tables(self.namespace))
+        toc = from_toc(doc, links, styles, {}, DevNull(), self.namespace)
+        assert toc is not None
+        self.assertEqual([(x.text, [y.text for y in x]) for x in toc], [('parent', ['child'])])
+
     def test_line_height_at_least(self) -> None:
         # atLeast line heights must scale with the font size, otherwise lines
         # overlap when the font size is changed, for example by PDF Output
