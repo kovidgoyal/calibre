@@ -208,7 +208,7 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('H & <h>', [item.title for item in plumber.oeb.toc])
 
         def test_lrf_set_metadata_tags(self) -> None:
-            from calibre.ebooks.lrf.meta import get_metadata, set_metadata
+            from calibre.ebooks.lrf.meta import LRFMetaFile, get_metadata, set_metadata
             from calibre.ebooks.metadata.book.base import Metadata
 
             with TemporaryDirectory() as tdir:
@@ -222,6 +222,15 @@ def find_tests() -> unittest.TestSuite:
                     set_metadata(f, mi)
                 with lrf.open('rb') as f:
                     self.assertEqual(get_metadata(f).tags, tags)
+                # The classification is read as a tag, it must not be duplicated or kept when the tag is removed
+                with lrf.open('r+b') as f:
+                    LRFMetaFile(f).classification = 'Zed'
+                for tags in (['tag one', 'Zed'], ['tag one']):
+                    with lrf.open('r+b') as f:
+                        mi.tags = tags
+                        set_metadata(f, mi)
+                    with lrf.open('rb') as f:
+                        self.assertEqual(get_metadata(f).tags, tags)
 
         def test_lrf_set_metadata_authors(self) -> None:
             from calibre.ebooks.lrf.meta import get_metadata, set_metadata

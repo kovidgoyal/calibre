@@ -276,7 +276,7 @@ def get_metadata(stream: IO[bytes] | LRFMetaFile) -> Metadata:
     mi.author = lrf.author.strip()
     mi.comments = lrf.free_text.strip()
     mi.category = lrf.category.strip() + ', ' + lrf.classification.strip()
-    tags = [x.strip() for x in mi.category.split(',') if x.strip()]
+    tags = list(dict.fromkeys(x.strip() for x in mi.category.split(',') if x.strip()))
     if tags:
         mi.tags = tags
     if mi.category.strip() == ',':
@@ -717,6 +717,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
         lrf.author = authors_to_string(mi.authors)
     if mi.tags:
         lrf.category = ', '.join(mi.tags)
+        lrf.classification = ''  # get_metadata() reads it as tags, so it is now in category
     if getattr(mi, 'category', False):
         category = mi.category
         assert isinstance(category, (str, bytes))  # an arbitrary attribute, set to a string by get_metadata()
