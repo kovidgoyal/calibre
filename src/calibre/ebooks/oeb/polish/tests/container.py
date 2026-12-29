@@ -393,13 +393,18 @@ class ContainerTests(BaseTest):
         self.assertEqual(c.parsed('b.html').xpath('//*/@href'), [c.name_to_href(nname, 'b.html') + '#caf%C3%A9'])
 
     def test_split_parent_links(self) -> None:
+        "Links to a container spanning the split keep pointing to its beginning"
         c = get_container(get_simple_book())
         c.add_file(
             'ch.html',
-            b'<body id="book"><div id="part"><h1>Heading</h1><p>Start</p><h2 id="second">Next</h2><a href="#part">Back</a></div></body>',
+            xhtml('<div id="part"><h1>Heading</h1><p>Start</p><h2 id="second">Next</h2><a href="#part">Back</a></div>', body_attrs=' id="book"'),
         )
-        c.add_file('nav/other.html', b'<p><a href="../ch.html#book">Book</a><a href="../ch.html#part">Part</a><a href="../ch.html#second">Next</a></p>')
+        c.add_file('nav/other.html', xhtml('<p><a href="../ch.html#book">Book</a><a href="../ch.html#part">Part</a><a href="../ch.html#second">Next</a></p>'))
         bottom = split(c, 'ch.html', '//*[@id="second"]')
+        for name in ('ch.html', bottom):
+            root = c.parsed(name)
+            assert isinstance(root, etree._Element)
+            self.assertEqual(len(root.xpath('//*[@id="part"]/*')), 2, f'The container does not span the split in {name}')
         links = c.parsed('nav/other.html')
         assert isinstance(links, etree._Element)
         self.assertEqual(links.xpath('//*/@href'), ['../ch.html#book', '../ch.html#part', c.name_to_href(bottom, 'nav/other.html') + '#second'])
@@ -409,14 +414,21 @@ class ContainerTests(BaseTest):
         self.check_links(c)
 
     def test_split_anchor_priority(self) -> None:
+        "Which file a link points to when a fragment matches more than one thing"
         c = get_container(get_simple_book())
         c.add_file(
             'ch.html',
-            b'<head><meta name="author" content="Writer"/></head><body><div id="A">'
-            b'<p><a name="old">Start</a><a href="#author">Below</a><a href="#%41">Literal</a></p>'
-            b'<p id="author">By</p><a name="%41">Marker</a><p id="old">Details</p></div></body>',
+            xhtml(
+                # "old" is a legacy named anchor in the first file and an id in
+                # the second, the id wins. "%41" is a literal named anchor, it
+                # must not be decoded to "A", the id of the container.
+                '<div id="A"><p><a name="old">Start</a><a href="#author">Below</a><a href="#%41">Literal</a></p>'
+                '<p id="author">By</p><a name="%41">Marker</a><p id="old">Details</p></div>',
+                # The name of a <meta> is not a link destination
+                head='<meta name="author" content="Writer"/>',
+            ),
         )
-        c.add_file('nav.html', b'<a href="ch.html#author">By</a><a href="ch.html#%41">Marker</a><a href="ch.html#old">Details</a>')
+        c.add_file('nav.html', xhtml('<a href="ch.html#author">By</a><a href="ch.html#%41">Marker</a><a href="ch.html#old">Details</a>'))
         bottom = split(c, 'ch.html', '//*[@id="author"]')
         nav, first = c.parsed('nav.html'), c.parsed('ch.html')
         assert isinstance(nav, etree._Element) and isinstance(first, etree._Element)
