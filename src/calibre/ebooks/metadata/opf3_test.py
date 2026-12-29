@@ -501,6 +501,75 @@ class TestOPF3(unittest.TestCase):
         self.ae(('yyy', 2.1), rt(root))
         self.ae(('zzz', 3.3), st(root, 'zzz', 3.3))
 
+    def test_series_collections(self) -> None:
+        other = (
+            '<meta property="belongs-to-collection">Book club</meta>'
+            '<meta id="box" property="belongs-to-collection">Box set</meta>'
+            '<meta refines="#box" property="collection-type">set</meta>'
+            '<meta refines="#box" property="group-position">7</meta>'
+            '<meta id="parent" refines="#box" property="belongs-to-collection">Parent series</meta>'
+            '<meta refines="#parent" property="collection-type">series</meta>'
+        )
+        series = (
+            '<meta id="s" property="belongs-to-collection">A series</meta>'
+            '<meta refines="#s" property="collection-type">series</meta>'
+            '<meta refines="#s" property="dcterms:identifier">urn:example:one</meta>'
+            '<meta id="set" refines="#s" property="belongs-to-collection">A collection of series</meta>'
+            '<meta refines="#set" property="collection-type">set</meta>'
+        )
+        root = self.get_opf(other + series)
+
+        def collections() -> list[str]:
+            return root.xpath('//*[@property="belongs-to-collection"]/text()')
+
+        others = ['Book club', 'Box set', 'Parent series']
+        mi = read_metadata(root)
+        self.ae((mi.series, mi.series_index), ('A series', 1))
+        mi.title = 'New title'
+        apply_metadata(root, mi)
+        self.ae(collections(), others + ['A series', 'A collection of series'])
+        self.assertFalse(root.xpath('//*[@refines="#s" and @property="group-position"]'))
+        for index in (2.5, 3):
+            mi.series_index = index
+            apply_metadata(root, mi)
+            self.ae(read_metadata(root).series_index, index)
+            self.ae(root.xpath('//*[@refines="#s" and @property="dcterms:identifier"]/text()'), ['urn:example:one'])
+            self.ae(root.xpath('//*[@refines="#box" and @property="group-position"]/text()'), ['7'])
+
+        mi.series = 'Another series'
+        apply_metadata(root, mi)
+        self.ae(collections(), others + ['Another series'])
+        self.assertFalse(root.xpath('//*[@refines="#s" or @refines="#set"]'))
+        mi.series = None
+        apply_metadata(root, mi, null_fields=('series',))
+        self.ae(collections(), others)
+        self.assertIsNone(read_metadata(root).series)
+
+    def test_multiple_series(self) -> None:
+        raw = (
+            '<meta property="belongs-to-collection" id="id">First</meta>'
+            '<meta refines="#id" property="collection-type">series</meta>'
+            '<link rel="authority" id="ref" refines="#id" href="https://example.org/first"/>'
+            '<meta property="display-seq" refines="#ref">1</meta>'
+            '<meta property="belongs-to-collection" id="b">Second</meta>'
+            '<meta refines="#b" property="collection-type">series</meta>'
+            '<meta refines="#b" property="dcterms:identifier">urn:example:two</meta>'
+            '<link rel="authority" refines="#b" href="https://example.org/second"/>'
+        )
+        for series, names in (('New', ['New', 'Second']), ('Second', ['Second']), (None, [])):
+            with self.subTest(series=series):
+                root = self.get_opf(raw)
+                set_series(root, read_prefixes(root), read_refines(root), series, 4)
+                self.ae(root.xpath('//*[@property="belongs-to-collection"]/text()'), names)
+                self.ae(read_metadata(root).series, series)
+                self.assertFalse(root.xpath('//*[@id="ref" or @refines="#ref"]'))
+                if series:
+                    self.ae(read_metadata(root).series_index, 4)
+                    self.ae(root.xpath('//*[@refines="#b" and @property="dcterms:identifier"]/text()'), ['urn:example:two'])
+                    self.ae(root.xpath('//*[@refines="#b"]/@href'), ['https://example.org/second'])
+                else:
+                    self.assertFalse(root.xpath('//*[@refines]'))
+
     # }}}
 
     def test_user_metadata(self) -> None:  # {{{
