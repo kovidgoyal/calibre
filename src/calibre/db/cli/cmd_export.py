@@ -35,6 +35,10 @@ def implementation(
     is_remote = notify_changes is not None
     if action == 'all_ids':
         return db.all_book_ids()
+    # args can come from an untrusted content server client and can contain
+    # arbitrary serializable objects, which must not be formatted into errors
+    if not args or not isinstance(args[0], int):
+        raise TypeError('The book id must be an integer')
     if action == 'setup':
         book_id, formats = cast('tuple[int, str]', args)
         if not db.has_id(book_id):
@@ -46,7 +50,7 @@ def implementation(
         plugboards['extra_files_for_export'] = extra_files_for_export
         return mi, plugboards, formats, db.library_id, db.pref('user_template_functions', [])
     if action == 'cover':
-        return db.cover(cast('int', args[0]))
+        return db.cover(args[0])
     if action == 'fmt':
         book_id, fmt, dest = cast('tuple[int, str, str]', args)
         if is_remote:

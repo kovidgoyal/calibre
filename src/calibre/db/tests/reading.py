@@ -283,6 +283,32 @@ class ReadingTest(BaseTest):
 
     # }}}
 
+    def test_number_format(self) -> None:  # {{{
+        "Test that number formats, which can come from untrusted sources, can only format the value itself"
+        from calibre.ebooks.metadata.book.base import Metadata
+
+        def formatted(number_format: str, value: float) -> str | None:
+            mi = Metadata('title')
+            mi.set_user_metadata('#x', {'datatype': 'float', 'name': 'x', 'is_multiple': {}, 'display': {'number_format': number_format}, '#value#': value})
+            return mi.format_field('#x')[1]
+
+        for number_format, expected in (('{}', '1234.5'), ('{0:.2f}', '1234.50'), ('${:,.2f}', '$1,234.50'), ('{{{0!s}}}', '{1234.5}')):
+            self.assertEqual(formatted(number_format, 1234.5), expected, number_format)
+        for number_format in (
+            '{0.real}',
+            '{.__class__}',
+            '{0[0]}',
+            '{x}',
+            '{1}',
+            '{0:{0.real}}',
+            '{:{.__class__}}',
+            '{0} {0.real}',
+            '{',
+        ):
+            self.assertEqual(formatted(number_format, 1234.5), '1234.5', number_format)
+
+    # }}}
+
     def test_get_cover(self) -> None:  # {{{
         "Test cover() returns the same data for both backends"
         from calibre.library.database2 import LibraryDatabase2

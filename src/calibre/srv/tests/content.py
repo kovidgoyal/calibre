@@ -10,6 +10,7 @@ from compression import zlib
 from io import BytesIO
 from typing import TYPE_CHECKING
 
+from calibre.ebooks.metadata.book.base import Metadata
 from calibre.ebooks.metadata.epub import get_metadata
 from calibre.ebooks.metadata.opf2 import OPF
 from calibre.ptempfile import TemporaryDirectory
@@ -571,6 +572,27 @@ class ContentTest(LibraryBaseTest):
             r = conn.getresponse()
             r.read()
             self.ae(r.status, http.client.FORBIDDEN)
+
+    # }}}
+
+    def test_cdb_export_requires_integer_id(self) -> None:  # {{{
+        "Test that a metadata record sent in place of a book id is not formatted into the error message"
+        from calibre.utils.serialize import MSGPACK_MIME, msgpack_dumps
+
+        mi = Metadata('title')
+        mi.set_user_metadata('#x', {'datatype': 'int', 'name': 'x', 'is_multiple': {}, 'display': {'number_format': '{0.__class__}'}, '#value#': 1})
+        with self.create_server() as server:
+            conn = server.connect()
+            for action, extra in (('setup', ['all']), ('cover', []), ('fmt', ['TXT', '']), ('extra_file', ['data/x', ''])):
+                conn.request('POST', '/cdb/cmd/export/0', body=msgpack_dumps([action, mi, *extra]), headers={'Content-Type': MSGPACK_MIME})
+                r = conn.getresponse()
+                self.ae(r.status, http.client.OK)
+                ans = json.loads(r.read())
+                self.assertIn('must be an integer', ans['err'], action)
+                self.assertNotIn('class', ans['err'], action)
+            conn.request('POST', '/cdb/cmd/export/0', body=msgpack_dumps(['setup', 1, 'all']), headers={'Content-Type': MSGPACK_MIME})
+            r = conn.getresponse()
+            self.assertNotIn(b'"err"', r.read())
 
     # }}}
 

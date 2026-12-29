@@ -38,6 +38,7 @@ from calibre.db.search import CONTAINS_MATCH, EQUALS_MATCH, REGEXP_MATCH, _match
 from calibre.db.utils import force_to_bool
 from calibre.devices.interface import BookList
 from calibre.ebooks.metadata import authors_to_string, fmt_sidx, string_to_authors, title_sort
+from calibre.ebooks.metadata.book.base import format_number
 from calibre.ebooks.metadata.book.formatter import SafeFormat
 from calibre.gui2 import error_dialog, is_dark_theme, qapplication_or_fail, simple_excepthook
 from calibre.gui2.library import DEFAULT_SORT
@@ -1176,7 +1177,7 @@ class BooksModel(QAbstractTableModel):  # {{{
                         return None
                     if fmt:
                         try:
-                            return fmt.format(val)
+                            return format_number(fmt, val)
                         except TypeError, ValueError, AttributeError, IndexError, KeyError:
                             pass
                     return val

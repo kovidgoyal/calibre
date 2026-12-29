@@ -6,6 +6,7 @@ import traceback
 from collections.abc import Iterable, Sequence
 from contextlib import suppress
 from datetime import date
+from string import Formatter
 from typing import TYPE_CHECKING, TypedDict, cast
 
 from calibre import prints
@@ -131,6 +132,20 @@ def ck(typ: str) -> str:
 
 def cv(val: str) -> str:
     return val.strip().replace(',', '|')
+
+
+def format_number(number_format: str, val: object) -> str:
+    """
+    Equivalent to number_format.format(val), except that the only replacement
+    fields allowed are {} and {0}, optionally with a format spec that has no
+    nested fields. Number formats can come from untrusted sources and
+    str.format() would otherwise allow them to access arbitrary attributes and
+    items. Raises ValueError for disallowed formats.
+    """
+    for literal_text, field_name, format_spec, conversion in Formatter().parse(number_format):
+        if field_name is not None and (field_name not in ('', '0') or '{' in (format_spec or '')):
+            raise ValueError(f'Unsupported replacement field in number format: {number_format!r}')
+    return number_format.format(val)
 
 
 class Metadata:
@@ -875,7 +890,7 @@ class Metadata:
                 try:
                     fmt = cmeta['display'].get('number_format', None)
                     if fmt is not None:
-                        res = fmt.format(res)
+                        res = format_number(fmt, res)
                 except Exception:
                     pass
             return (name, str(res), orig_res, cmeta)
