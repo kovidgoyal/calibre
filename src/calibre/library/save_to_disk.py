@@ -520,7 +520,10 @@ def sanitize_args(root: str, opts: SaveOptions | None) -> tuple[str, SaveOptions
         opts = config().parse()
     root = os.path.abspath(root)
 
-    opts.template = preprocess_template(opts.template)
+    # Only plain templates use the old path and field aliases. In a program
+    # they can be part of a string literal or a floor division expression.
+    if not opts.template.startswith(('program:', 'python:')):
+        opts.template = preprocess_template(opts.template)
     length = 255 if iswindows else 1024
     length -= 15
     length -= len(root)
