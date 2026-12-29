@@ -54,6 +54,12 @@ class TestLocaleNames(unittest.TestCase):
             'FRE': 'fra',
             'chi': 'zho',
             'english': 'eng',
+            # Deprecated ISO 639-1 codes
+            'iw': 'heb',
+            'IW_IL': 'heb',
+            'in': 'ind',
+            'ji': 'yid',
+            'jw': 'jav',
             'xyz': None,
             '': None,
         }.items():
