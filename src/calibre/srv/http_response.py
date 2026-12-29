@@ -110,7 +110,8 @@ def parse_multipart_byterange(buf: IO[bytes], content_type: str) -> list[tuple[i
 
 
 def parse_if_none_match(val: str) -> set[str]:  # {{{
-    return {x.strip() for x in val.split(',')}
+    # RFC 9110 requires weak comparison, so W/"x" matches "x"
+    return {x.strip().removeprefix('W/') for x in val.split(',')}
 
 
 # }}}
