@@ -167,7 +167,10 @@ def format_code_span(match: re.Match[str]) -> str:
 
 def format_link(match: re.Match[str]) -> str:
     text, url = match.groups()
-    link = f'"{text}":{url}'
+    # A " would end the text of the link, except in code, which Textile reads before links
+    parts = re.split(f'({CODE_START}[^{CODE_END}]*{CODE_END})', text)
+    parts[::2] = [p.replace('"', '&quot;') for p in parts[::2]]
+    link = f'"{"".join(parts)}":{url}'
     # Without brackets, Textile only ends the URL at white space, ignoring some
     # punctuation before it
     after = r'[.,:!?]*(?:\s|$)' if '(' in url else r'\)?[.,:!?]*(?:\s|$)'
@@ -314,7 +317,7 @@ class TextileMLizer(OEB2HTML):
                 edge = f'[{STAR}{UNDERSCORE}]'
                 inner = f'(?!{edge})[a-zA-Z0-9 \'",.*_{STAR}{UNDERSCORE}]+(?<!{edge})'
                 # Textile does not recognise markers next to other markers without brackets
-                text = re.sub(r'(\s|[\'"])\[(' + t + inner + t + r')\](?=\s|[\'"?!,.])', r'\1\2', text)
+                text = re.sub(rf'(\s|[\'"{LINK_START}])\[(' + t + inner + t + r')\](?=\s|[\'"?!,.])', r'\1\2', text)
             return text
 
         text = re.sub(f'\n*{TABLE_END}[ \n]*', '\n\n', text)
@@ -539,23 +542,15 @@ class TextileMLizer(OEB2HTML):
         if style['font-style'] == 'italic' or tag in ('i', 'em'):
             if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'cite'):
                 if not self.style_italic:
-                    if self.in_a_link:
-                        text.append('_')
-                        tags.append('_')
-                    else:
-                        text.append('[_')
-                        tags.append('_]')
+                    text.append('[_')
+                    tags.append('_]')
                     self.style_embed.append(text[-1])
                     self.style_italic = True
         if style['font-weight'] in ('bold', 'bolder') or tag in ('b', 'strong'):
             if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th'):
                 if not self.style_bold:
-                    if self.in_a_link:
-                        text.append('*')
-                        tags.append('*')
-                    else:
-                        text.append('[*')
-                        tags.append('*]')
+                    text.append('[*')
+                    tags.append('*]')
                     self.style_embed.append(text[-1])
                     self.style_bold = True
         if style['text-decoration'] == 'underline' or tag in ('u', 'ins'):
@@ -620,9 +615,9 @@ class TextileMLizer(OEB2HTML):
 
     def close_styles(self, tags: list[str]) -> None:
         for t in tags:
-            if t in ('*]', '*'):
+            if t == '*]':
                 self.style_bold = False
-            elif t in ('_]', '_'):
+            elif t == '_]':
                 self.style_italic = False
             elif t == '+]':
                 self.style_under = False
