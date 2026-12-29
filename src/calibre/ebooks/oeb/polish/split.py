@@ -416,8 +416,12 @@ def merged_fragment(fragment: str, anchor_map: Mapping[str, str], anchors: Colle
     if target is None:
         return fragment
     # Keep the original spelling if possible. A literal id in another chapter
-    # can also shadow the encoded spelling of the destination.
-    encoded = fragment if target == original else quote(target)
+    # can shadow the encoded spelling of the destination.
+    if target == original and (fragment == target or fragment not in anchors):
+        return fragment
+    # Not all code that reads links decodes fragments, so encode only if the link
+    # was encoded or the id itself looks encoded.
+    encoded = quote(target) if fragment != original or unquote(target) != target else target
     return target if encoded in anchors else encoded
 
 

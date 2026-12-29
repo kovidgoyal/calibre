@@ -673,6 +673,18 @@ class ContainerTests(BaseTest):
                 self.assertEqual(root.xpath('//*[@id="a:b_1"]/text()'), ['Second'])
                 self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), ['#a:b_1', 'first.html#a:b_1'])
 
+    def test_merge_unencoded_fragments(self) -> None:
+        ids = ('café', 'ch:1')
+        c = get_container(get_simple_book())
+        body = ''.join(f'<p id="{x}">x</p>' for x in ids)
+        c.add_file('one.html', body.encode())
+        c.add_file('two.html', body.encode())
+        c.add_file('links.html', ''.join(f'<a href="two.html#{x}">x</a>' for x in ids).encode())
+        merge(c, 'text', ('one.html', 'two.html'), 'one.html')
+        root = c.parsed('links.html')
+        assert isinstance(root, etree._Element)
+        self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), [f'one.html#{x}_1' for x in ids])
+
     def test_merge_file(self) -> None:
         "Test merging of files"
         book = get_simple_book()
