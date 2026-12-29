@@ -468,7 +468,7 @@ class TestHTTP(BaseTest):
                 conn.request('GET', '/cached', headers={'If-None-Match': r.getheader('ETag')})
                 r = conn.getresponse()
                 self.ae(r.status, http.client.NOT_MODIFIED), r.read()
-                self.ae({k: r.getheader(k) for k in cache_headers}, cache_headers)
+                self.ae({k: r.getheader(k) for k in cache_headers}, cache_headers | {'Vary': 'Accept, Accept-Encoding'})
 
             # Test gzip
             raw = b'a' * 20000
@@ -513,6 +513,37 @@ class TestHTTP(BaseTest):
                     r = conn.getresponse()
                     self.ae(r.status, http.client.NOT_MODIFIED), r.read()
                     self.ae(r.getheader('ETag'), val)
+
+            # Responses that can be compressed vary with Accept-Encoding, however they are sent
+            def with_vary(data: RequestData) -> object:
+                data.outheaders['Vary'] = 'Accept'
+                return data.generate_static_output('vary', lambda: raw)
+
+            for handler_for_vary, vary in (
+                (with_vary, 'Accept, Accept-Encoding'),
+                (lambda data: data.etagged_dynamic_response('vary', lambda: raw), 'Accept-Encoding'),
+            ):
+                server.change_handler(handler_for_vary)
+                conn = server.connect()
+                for headers in ({}, {'Accept-Encoding': 'gzip'}, {'Range': 'bytes=0-9'}):
+                    conn.request('GET', '/vary', headers=headers)
+                    r = conn.getresponse()
+                    self.ae(r.getheader('Vary'), vary, headers), r.read()
+                    conn.request('GET', '/vary', headers=headers | {'If-None-Match': r.getheader('ETag')})
+                    r = conn.getresponse()
+                    self.ae(r.status, http.client.NOT_MODIFIED), r.read()
+                    self.ae(r.getheader('Vary'), vary, headers)
+
+            # Responses that are never compressed do not
+            def image(data: RequestData) -> object:
+                data.outheaders['Content-Type'] = 'image/png'
+                return data.generate_static_output('image', lambda: raw)
+
+            server.change_handler(image)
+            conn = server.connect()
+            conn.request('GET', '/image', headers={'Accept-Encoding': 'gzip'})
+            r = conn.getresponse()
+            self.assertIsNone(r.getheader('Vary')), r.read()
 
             server.change_handler(lambda _conn: raw)
             # HTTP/1.0 has no chunked transfer encoding, so no gzip

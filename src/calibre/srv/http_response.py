@@ -117,6 +117,14 @@ def parse_if_none_match(val: str) -> set[str]:  # {{{
 # }}}
 
 
+def is_compressible_type(content_type: str) -> bool:  # {{{
+    ct = content_type.partition(';')[0]
+    return not ct or ct.startswith(('text/', 'image/svg')) or ct in COMPRESSIBLE_TYPES
+
+
+# }}}
+
+
 def acceptable_encoding(val: str | None, allowed: frozenset[str] = frozenset({'gzip'})) -> str | None:  # {{{
     for x in sort_q_values(val):
         x = x.lower()
@@ -818,6 +826,10 @@ class HTTPConnection(HTTPRequest):
                     etag = output.etag
                     if f'W/{etag}' in header_as_str(request.inheaders.get('If-None-Match', '')):
                         etag = f'W/{etag}'
+                    # For the same reason, send Vary even though the response
+                    # may be too small to be compressed, which is harmless
+                    if self.opts.compress_min_size > -1 and is_compressible_type(request.outheaders.get('Content-Type', '')):
+                        request.outheaders['Vary'] = 'Accept-Encoding'
                     self.send_not_modified(request.outheaders, etag)
                 else:
                     self.simple_response(http.client.PRECONDITION_FAILED)
@@ -849,16 +861,17 @@ class HTTPConnection(HTTPRequest):
             output = dynamic_output(output(), outheaders, etag=output.etag)
         else:
             output = GeneratedOutput(output)  # ty: ignore[invalid-argument-type]
-        ct = outheaders.get('Content-Type', '').partition(';')[0]
-        compressible = not ct or ct.startswith(('text/', 'image/svg')) or ct.partition(';')[0] in COMPRESSIBLE_TYPES
-        compressible = (
-            compressible
+        # Whether the response is compressed for clients that accept it
+        negotiable = (
+            is_compressible_type(outheaders.get('Content-Type', ''))
             and request.status_code == http.client.OK
             # Only output of known length is compressed, generated output is sent as is
             and (opts.compress_min_size > -1 and output.content_length is not None and output.content_length >= opts.compress_min_size)
-            and acceptable_encoding(header_as_str(request.inheaders.get('Accept-Encoding', '')))
-            and not is_http1
         )
+        if negotiable:
+            # Caches must not use one form of the response for all clients
+            outheaders['Vary'] = 'Accept-Encoding'
+        compressible = negotiable and acceptable_encoding(header_as_str(request.inheaders.get('Accept-Encoding', ''))) and not is_http1
         accept_ranges = not compressible and output.accept_ranges and request.status_code == http.client.OK and not is_http1
         # output.accept_ranges is True only for ReadableOutput, which always has a content_length
         content_length = output.content_length
