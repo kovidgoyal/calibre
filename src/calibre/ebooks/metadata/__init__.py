@@ -496,7 +496,7 @@ def check_issn(issn: str | None) -> str | None:
     try:
         digits = tuple(map(int, issn[:7]))
         products = [(8 - i) * d for i, d in enumerate(digits)]
-        check = 11 - sum(products) % 11
+        check = (11 - sum(products) % 11) % 11
         if (check == 10 and issn[7] == 'X') or check == int(issn[7]):
             return issn
     except Exception:
