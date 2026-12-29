@@ -366,6 +366,35 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r'(?m)^([ \t]*)$', r'\1</notextile>  <notextile>', escape_html(text))
         return f'\n\n<pre><notextile>{protect(text)}</notextile></pre>\n\n'
 
+    def split_styled(self, text: str, num_styles: int) -> tuple[str, str, str]:
+        # Textile does not allow white space next to the markers of a style. Return what to put
+        # in front of the opening markers, between the markers, and behind the closing ones.
+        def line_break(styles: list[str]) -> str:
+            return ''.join(reversed(styles)) + '\n' + ''.join(styles)
+
+        inside, outside = line_break(self.style_embed), line_break(self.style_embed[:-num_styles])
+        space = r'[^\S\n]'
+        text = re.sub(f'{space}*{re.escape(inside)}{space}*', lambda m: inside, text)
+        edge = f'(?:{space}|{re.escape(inside)})*'
+        match = re.fullmatch(f'({edge})(.*?)({edge})', text, flags=re.DOTALL)
+        assert match is not None  # the pattern matches any text
+        leading, content, trailing = match.groups()
+        return leading.replace(inside, outside), content, trailing.replace(inside, outside)
+
+    def close_styles(self, tags: list[str]) -> None:
+        for t in tags:
+            if t in ('*]', '*'):
+                self.style_bold = False
+            elif t in ('_]', '_'):
+                self.style_italic = False
+            elif t == '+]':
+                self.style_under = False
+            elif t == '-]':
+                self.style_strike = False
+            else:
+                continue
+            self.style_embed.pop()
+
     def dump_text(self, elem: _Element, stylizer: Stylizer, page: Manifest.Item | None = None) -> list[str]:
         """
         @elem: The element in the etree that we are working on.
@@ -405,6 +434,7 @@ class TextileMLizer(OEB2HTML):
             text.append('. ')
             tags.append('\n')
 
+        style_tags, style_start = len(tags), len(text)
         if style['font-style'] == 'italic' or tag in ('i', 'em'):
             if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'cite'):
                 if self.style_italic == False:  # ruff: ignore[true-false-comparison]
@@ -440,6 +470,7 @@ class TextileMLizer(OEB2HTML):
                 tags.append('-]')
                 self.style_embed.append('-')
                 self.style_strike = True
+        num_styles = len(tags) - style_tags
         if tag == 'br':
             text.extend(reversed(self.style_embed))
             text.append('\n')
@@ -615,6 +646,8 @@ class TextileMLizer(OEB2HTML):
             if not self.in_a_link:
                 text.append(self.check_styles(style))
 
+        content_start = len(text)
+
         # Process tags that contain text.
         if hasattr(elem, 'text') and elem.text:
             txt = elem.text
@@ -626,8 +659,19 @@ class TextileMLizer(OEB2HTML):
             text += self.dump_text(item, stylizer)
 
         # Close all open tags.
+        trailing = ''
+        if num_styles:
+            leading, content, trailing = self.split_styled(''.join(text[content_start:]), num_styles)
+            text.insert(style_start, leading)
+            text[content_start + 1 :] = [content]
+            if len(tags) - style_tags == num_styles and not ''.join(text[style_start + num_styles + 1 :]):
+                # Nothing to put markers around
+                del text[style_start + 1 :]
+                self.close_styles(tags[style_tags:])
+                del tags[style_tags:]
         tags.reverse()
-        for t in tags:
+        last_style = len(tags) - style_tags - 1
+        for i, t in enumerate(tags):
             if t in ('pre', 'ul', 'ol', 'li', 'table'):
                 if t == 'pre':
                     self.in_pre = False
@@ -643,21 +687,14 @@ class TextileMLizer(OEB2HTML):
                     t = ''
                 text.append(self.id_no_text)
                 self.id_no_text = ''
-                if t in ('*]', '*'):
-                    self.style_bold = False
-                elif t in ('_]', '_'):
-                    self.style_italic = False
-                elif t == '+]':
-                    self.style_under = False
-                elif t == '-]':
-                    self.style_strike = False
-                elif t == '&':
+                if t == '&':
                     self.style_smallcap = False
                 elif t == CODE_END:
                     self.in_code = False
-                if t in ('*]', '_]', '+]', '-]', '*', '_'):
-                    txt = self.style_embed.pop()
+                self.close_styles([t])
                 text.append(f'{t}')
+                if i == last_style:
+                    text.append(trailing)
 
         # Soft scene breaks.
         if 'margin-bottom' in style.cssdict() and style['margin-bottom'] != 'auto':
