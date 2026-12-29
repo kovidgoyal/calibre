@@ -716,7 +716,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
     if mi.authors:
         lrf.author = authors_to_string(mi.authors)
     if mi.tags:
-        lrf.category = mi.tags[0]
+        lrf.category = ', '.join(mi.tags)
     if getattr(mi, 'category', False):
         category = mi.category
         assert isinstance(category, (str, bytes))  # an arbitrary attribute, set to a string by get_metadata()
