@@ -528,14 +528,13 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, upda
     raw = b'<?xml version="1.0" encoding="UTF-8"?>\n'
     raw += etree.tostring(root, method='xml', encoding='utf-8', xml_declaration=False)
 
-    stream.seek(0)
-    stream.truncate()
     if zip_file_name:
-        from calibre.utils.zipfile import ZipFile
+        from calibre.utils.zipfile import safe_replace
 
-        with ZipFile(stream, 'w') as zf:
-            zf.writestr(zip_file_name, raw)
+        safe_replace(stream, zip_file_name, raw)
     else:
+        stream.seek(0)
+        stream.truncate()
         stream.write(raw)
 
 
@@ -576,6 +575,23 @@ def find_tests() -> unittest.TestSuite:
             set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
             stream.seek(0)
             return get_metadata(stream)
+
+        def test_fb2_metadata_preserves_archive_members(self) -> None:
+            from calibre.utils.zipfile import ZipFile
+
+            stream = BytesIO()
+            with ZipFile(stream, 'w') as zf:
+                zf.writestr('notes.txt', b'Keep this')
+                zf.writestr('Text/book.FB2', raw)
+                zf.writestr('other.fb2', raw)
+            set_metadata(stream, MetaInformation('New title', ['A B']))
+            stream.seek(0)
+            with ZipFile(stream) as zf:
+                self.assertEqual(zf.namelist(), ['notes.txt', 'Text/book.FB2', 'other.fb2'])
+                self.assertEqual(zf.read('notes.txt'), b'Keep this')
+                self.assertEqual(zf.read('other.fb2'), raw)
+                self.assertEqual(get_metadata(BytesIO(zf.read('Text/book.FB2'))).title, 'New title')
+                self.assertIsNone(zf.testzip())
 
         def test_fb2_metadata_clear_fields(self) -> None:
             # Only the null fields in null_fields are removed
