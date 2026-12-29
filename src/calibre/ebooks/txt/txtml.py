@@ -821,6 +821,11 @@ def find_tests() -> unittest.TestSuite:
                 '<i><b>b</b> a</i>',
                 '<b><sup>[2]</sup></b>',
                 'a<sup>2</sup><sub>3</sub>b',
+                'a<sup>b<sup>c</sup></sup> d',
+                'a<sub><sub>b</sub> c</sub>',
+                'a<sup>[note]</sup>^ d',
+                'a<sup>b^c</sup> d',
+                'a ^&gt;b c<sup>:%</sup>',
             ):
                 html = Textile().textile(textile(f'<p>{body}</p>'))
                 with self.subTest(body=body, html=html):
@@ -828,7 +833,16 @@ def find_tests() -> unittest.TestSuite:
                         pat = rf'<{tag}\b[^>]*>(.*?)</{tag}>'
                         actual, expected = ([re.sub(r'<[^>]+>', '', x).strip() for x in re.findall(pat, h)] for h in (html, body))
                         self.assertEqual(actual, expected)
-                    self.assertEqual(''.join(unescape(re.sub(r'<[^>]+>', '', html)).split()), ''.join(re.sub(r'<[^>]+>', '', body).split()))
+                    actual, expected = (''.join(unescape(re.sub(r'<[^>]+>', '', h)).split()) for h in (html, body))
+                    self.assertEqual(actual, expected)
+
+        def test_textile_images_and_line_breaks_in_scripts(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            html = '<html><body><p>a<sup><img src="x.png"></sup> b<sub>c<br>d</sub></p></body></html>'
+            text = convert(html, ('txt_output_formatting', 'textile', 3), ('keep_image_references', True, 3))
+            html = Textile().textile(text)
+            self.assertRegex(html, r'a<sup><img [^>]*/></sup> b<sub>c<br />d</sub>')
 
         def test_textile_image_alt(self) -> None:
             html = '<html><body><p>Before <img src="x.png" alt="red square"> after.</p></body></html>'

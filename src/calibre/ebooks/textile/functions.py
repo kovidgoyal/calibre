@@ -60,7 +60,11 @@ def getimagesize(url: str) -> str | None:
 
 
 class Textile:
-    hlgn = r'(?:\<(?!>|/?(?:strong|b|cite|em|i|del|span|ins|sub|sup|code|notextile)[ >])|(?<!<)\>|\<\>|\=|[()]+(?! ))'
+    # The HTML tags for the inline markers
+    span_tags = {'**': 'b', '*': 'strong', '??': 'cite', '-': 'del', '__': 'i', '_': 'em', '%': 'span', '+': 'ins', '~': 'sub', '^': 'sup'}
+    # A < that starts one of these tags is not an alignment
+    html_tags = '|'.join((*span_tags.values(), 'img', 'code', 'notextile'))
+    hlgn = rf'(?:\<(?!>|/?(?:{html_tags})[ >])|(?<!<)\>|\<\>|\=|[()]+(?! ))'
     vlgn = r'[\-^~]'
     clas = r'(?:\([^)]+\))'
     lnge = r'(?:\[[a-zA-Z][-\w]*\])'
@@ -909,19 +913,7 @@ class Textile:
     def fSpan(self, match: re.Match[str]) -> str:
         _, tag, atts, cite, content, end, _ = match.groups()
 
-        qtags = {
-            '*': 'strong',
-            '**': 'b',
-            '??': 'cite',
-            '_': 'em',
-            '__': 'i',
-            '-': 'del',
-            '%': 'span',
-            '+': 'ins',
-            '~': 'sub',
-            '^': 'sup',
-        }
-        tag = qtags[tag]
+        tag = self.span_tags[tag]
         atts = self.pba(atts)
         if cite:
             atts = atts + f'cite="{cite}"'
