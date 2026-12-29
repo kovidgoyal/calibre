@@ -836,6 +836,29 @@ def find_tests() -> unittest.TestSuite:
                     actual, expected = (''.join(unescape(re.sub(r'<[^>]+>', '', h)).split()) for h in (html, body))
                     self.assertEqual(actual, expected)
 
+        def test_textile_white_space_in_styles(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def textile(body: str) -> str:
+                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+
+            self.assertIn('p. *Note* a _b_ c', textile('<p><b>Note </b>a<i> b </i>c</p>'))
+            self.assertIn('p. a b', textile('<p>a<b> </b>b</p>'))
+            for body, expected in (
+                ('<b>a </b>b', '<strong>a</strong> b'),
+                ('a<u> b</u>', 'a <ins>b</ins>'),
+                ('a <s>b </s>c', 'a <del>b</del> c'),
+                ('<b>a&#160;</b>b', '<strong>a</strong>\xa0b'),
+                ('<b><i>a </i></b>b', '<strong><em>a</em></strong> b'),
+                ('<b>a <i>b </i></b>c', '<strong>a <em>b</em></strong> c'),
+                ('<b>a <i> </i></b>c', '<strong>a</strong> c'),
+                ('<b>a<br/></b>b', '<strong>a</strong><br />b'),
+                ('<b><i>a <br/></i>b</b>', '<strong><em>a</em></strong><br /><strong>b</strong>'),
+                ('<a href="http://x.com/y"><b>a </b>b</a>', '<a href="http://x.com/y"><strong>a</strong> b</a>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertIn(expected, re.sub(r' {2,}', ' ', Textile().textile(textile(f'<p>{body}</p>'))))
+
         def test_textile_images_and_line_breaks_in_scripts(self) -> None:
             from calibre.ebooks.textile import Textile
 
