@@ -873,7 +873,8 @@ class Textile:
 
         atts = self.pba(atts)
         if title:
-            atts = atts + f' title="{self.encode_html(title)}"'
+            # A " can only be in the title as an entity
+            atts = atts + ' title="{}"'.format(self.encode_html(title.replace('&quot;', '"')))
 
         if not self.noimage:
             text = self.image(text)
@@ -953,6 +954,7 @@ class Textile:
         atts = self.pba(atts)
 
         if title:
+            title = title.replace('"', '&#34;')  # a " would end the attribute
             atts = atts + f' title="{title}" alt="{title}"'
         else:
             atts = atts + ' alt=""'

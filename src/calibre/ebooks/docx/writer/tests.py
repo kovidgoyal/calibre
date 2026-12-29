@@ -1415,7 +1415,7 @@ class TestConversion(BaseTest):
 
 
 class TestInput(BaseTest):
-    def convert(self, body: str) -> etree._Element:
+    def convert(self, body: str, numbering: str = '') -> etree._Element:
         from calibre.ebooks.docx.to_html import Convert
 
         w, r = self.namespace.namespaces['w'], self.namespace.namespaces['r']
@@ -1426,6 +1426,7 @@ class TestInput(BaseTest):
                 f'<Relationship Id="rId1" Type="{r}/officeDocument" Target="word/document.xml"/></Relationships>'
             ),
             'word/document.xml': f'<w:document xmlns:w="{w}" xmlns:r="{r}"><w:body>{body}</w:body></w:document>',
+            'word/numbering.xml': f'<w:numbering xmlns:w="{w}">{numbering}</w:numbering>',
         }
         with TemporaryDirectory() as tdir:
             path = Path(tdir) / 'input.docx'
@@ -1510,6 +1511,122 @@ class TestInput(BaseTest):
         assert toc is not None
         self.assertEqual([x.text for x in toc], ['漢字x', 'y'])
         self.assertEqual(len(body.xpath('//rt')), 1)
+
+    def test_table_vmerge_with_gridspan(self) -> None:
+        def tc(text: str = '', span: int = 1, vmerge: str | None = None, hmerge: str | None = None) -> str:
+            props = f'<w:gridSpan w:val="{span}"/>' if span > 1 else ''
+            for attr, val in (('vMerge', vmerge), ('hMerge', hmerge)):
+                if val is not None:
+                    props += f'<w:{attr} w:val="{val}"/>' if val else f'<w:{attr}/>'
+            content = f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p>' if text else '<w:p/>'
+            return f'<w:tc><w:tcPr>{props}</w:tcPr>{content}</w:tc>'
+
+        def tr(*cells: str, skip: int = 0) -> str:
+            before = f'<w:trPr><w:gridBefore w:val="{skip}"/></w:trPr>' if skip else ''
+            return f'<w:tr>{before}{"".join(cells)}</w:tr>'
+
+        def convert(cols: int, *rows: str) -> list[list[tuple[str, int, int]]]:
+            grid = '<w:gridCol w:w="1200"/>' * cols
+            root = self.convert(f'<w:tbl><w:tblGrid>{grid}</w:tblGrid>{"".join(rows)}</w:tbl>')
+            self.assertFalse(root.xpath('//*[local-name()="body"]/*[local-name()="p"]'))
+            (table,) = root.xpath('//*[local-name()="table"]')
+            return [
+                [(' '.join(td.itertext()).strip(), int(td.get('colspan', '1')), int(td.get('rowspan', '1'))) for td in row.xpath('./*[local-name()="td"]')]
+                for row in table.xpath('.//*[local-name()="tr"]')
+            ]
+
+        # The cells to the left of the two vertical merges change from
+        # one wide cell to two narrow ones and back again.
+        self.assertEqual(
+            convert(
+                4,
+                tr(tc('Group', 2), tc('Cost', vmerge='restart'), tc('Unit', vmerge='restart')),
+                tr(tc('A'), tc('B'), tc('USD', vmerge=''), tc(vmerge='continue')),
+                tr(tc('Total', 2), tc(vmerge=''), tc('End')),
+            ),
+            [
+                [('Group', 2, 1), ('Cost USD', 1, 3), ('Unit', 1, 2)],
+                [('A', 1, 1), ('B', 1, 1)],
+                [('Total', 2, 1), ('End', 1, 1)],
+            ],
+        )
+        # Legacy horizontal merges, a multi-column vertical merge and a
+        # row that skips leading grid columns.
+        self.assertEqual(
+            convert(
+                5,
+                tr(tc('Name', hmerge='restart'), tc(hmerge=''), tc('Details', 2, 'restart'), tc('X')),
+                tr(tc(span=2, vmerge=''), tc('Y'), skip=2),
+            ),
+            [[('Name', 2, 1), ('Details', 2, 2), ('X', 1, 1)], [('', 2, 1), ('Y', 1, 1)]],
+        )
+        # Skipped columns are honored even without a table grid
+        self.assertEqual(
+            convert(0, tr(tc('A'), tc('V', vmerge='restart')), tr(tc(vmerge=''), skip=1)),
+            [[('A', 1, 1), ('V', 1, 2)], [('', 1, 1)]],
+        )
+        # An invalid continuation with a different width must retain its contents.
+        self.assertEqual(
+            convert(2, tr(tc('Top', 2, 'restart')), tr(tc('Keep', vmerge=''), tc('Right'))),
+            [[('Top', 2, 1)], [('Keep', 1, 1), ('Right', 1, 1)]],
+        )
+        self.assertEqual(
+            convert(
+                3,
+                tr(tc('First', vmerge='restart', hmerge='restart'), tc('Second', vmerge='restart', hmerge=''), tc('A')),
+                tr(tc('Third', vmerge='', hmerge='restart'), tc(vmerge='', hmerge=''), tc('B')),
+            ),
+            [[('First Second Third', 2, 2), ('A', 1, 1)], [('B', 1, 1)]],
+        )
+        # Continuations with no restart above them are merged with each other
+        self.assertEqual(
+            convert(
+                2,
+                tr(tc('A'), tc('X', vmerge='')),
+                tr(tc('B'), tc('Y', vmerge='')),
+                tr(tc('C'), tc('D')),
+                tr(tc('E'), tc('Z', vmerge='')),
+            ),
+            [[('A', 1, 1), ('X Y', 1, 2)], [('B', 1, 1)], [('C', 1, 1), ('D', 1, 1)], [('E', 1, 1), ('Z', 1, 1)]],
+        )
+
+        # As in Word, empty continuations do not use up list numbers, while
+        # those with text do
+        def item(text: str, vmerge: str | None = None) -> str:
+            numbered = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+            return tc(text, vmerge=vmerge).replace('<w:p>', numbered).replace('<w:p/>', f'{numbered}</w:p>')
+
+        numbering = (
+            '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>'
+            '<w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+        )
+        rows = (tr(item('one', 'restart')), tr(item('', '')), tr(item('two')), tr(item('a', 'restart')), tr(item('b', '')), tr(item('c')))
+        root = self.convert(f'<w:tbl><w:tblGrid><w:gridCol w:w="1200"/></w:tblGrid>{"".join(rows)}</w:tbl>', numbering)
+        items = root.xpath('//*[local-name()="li"]')
+        self.assertEqual([''.join(li.itertext()).strip() for li in items], ['one', 'two', 'a', 'b', 'c'])
+        self.assertEqual([li.get('value') for li in items if li.get('value')], ['2', '3', '5'])
+
+        # Continuations that only look empty are removed, others are not
+        def cont(content: str) -> str:
+            return tc(vmerge='').replace('<w:p/>', content)
+
+        root = self.convert(
+            '<w:tbl><w:tblGrid><w:gridCol w:w="1200"/></w:tblGrid>'
+            + tr(tc('M', vmerge='restart'))
+            + tr(cont('<w:p><w:r><w:rPr><w:b/></w:rPr></w:r></w:p>'))
+            + tr(cont('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr></w:p>'))
+            + tr(cont('<w:p><w:r><w:br/></w:r></w:p>'))
+            + '</w:tbl>'
+        )
+        (td,) = root.xpath('//*[local-name()="td"]')
+        self.assertEqual([x.tag.rpartition('}')[-1] for x in td], ['p', 'p'])
+        self.assertEqual(len(td.xpath('.//*[local-name()="br"]')), 1)
+        # The frame pass needs a parent even for an empty continuation.
+        framed = tc(vmerge='').replace('<w:p/>', '<w:p><w:pPr><w:framePr/></w:pPr></w:p>')
+        self.assertEqual(
+            convert(3, tr(tc('Header', 2), tc('Total', vmerge='restart')), tr(tc('A'), tc('B'), framed)),
+            [[('Header', 2, 1), ('Total', 1, 2)], [('A', 1, 1), ('B', 1, 1)]],
+        )
 
 
 def find_tests() -> unittest.TestSuite:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2025, Kovid Goyal <kovid at kovidgoyal.net>
 
-from calibre.ebooks.oeb.base import OEB_DOCS, OEB_STYLES
+from calibre.ebooks.oeb.base import OEB_DOCS, OEB_STYLES, XPath
 from calibre.ebooks.oeb.polish.container import EpubContainer, get_container
 from calibre.ebooks.oeb.polish.kepubify import (
     CSS_COMMENT_COOKIE,
@@ -217,3 +217,50 @@ class KepubifyTests(BaseTest):
                 expected = expected, expected
             perform(src, expected[0], False)
             perform(src, expected[1], True)
+
+    def test_kepubify_preserves_body_and_span_text(self) -> None:
+        def doc(body: str) -> str:
+            return f'<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>{body}</body></html>'
+
+        wrapper = '<div id="book-columns"><div id="book-inner">Inner <p>Inside</p> tail</div></div>'
+        span = '<span class="koboSpan" id="kobo.1.1">Before <b>one</b> mid <i>two</i> after</span>'
+        remove = Options(for_removal=True)
+        for before, after in (
+            ('  Text only.  ', '  Text only.  '),
+            ('Lead <p>Inside</p> tail', 'Lead <p>Inside</p> tail'),
+            ('Before ' + wrapper + ' after <p>End</p>', 'Before Inner <p>Inside</p> tail after <p>End</p>'),
+            ('<p>First</p> ' + wrapper + ' <p>End</p>', '<p>First</p> Inner <p>Inside</p> tail <p>End</p>'),
+            ('<p>Start <em>here</em> ' + span + ' tail</p>', '<p>Start <em>here</em> Before <b>one</b> mid <i>two</i> after tail</p>'),
+            ('<p><img src="i"/> <i>Next</i></p>', '<p><img src="i"/> <i>Next</i></p>'),
+        ):
+            with self.subTest(before=before):
+                expected = parse(doc(after))
+                self.assertEqual(serialize_html(kepubify_html_data(doc(before), opts=remove)), serialize_html(expected))
+                for justify in (False, True):
+                    root = kepubify_html_data(doc(before), opts=Options(prefer_justification=justify))
+                    self.assertEqual(XPath('string(./h:body)')(root), XPath('string(./h:body)')(expected))
+                    kepubify_parsed_html(root, KOBO_JS_NAME, remove)
+                    self.assertEqual(serialize_html(root), serialize_html(expected))
+
+    def test_kepubify_removes_clashing_ids(self) -> None:
+        raw = '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><div id="book-columns"/><p id="book-inner">One</p></body></html>'
+        root = kepubify_html_data(raw)
+        for q in ('book-columns', 'book-inner'):
+            self.assertEqual(len(XPath(f'//*[@id="{q}"]')(root)), 1)
+
+    def test_kepubify_indented_body(self) -> None:
+        raw = '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>\n  <p>One</p><p>Two</p></body></html>'
+        for justify in (False, True):
+            root = kepubify_html_data(raw, opts=Options(prefer_justification=justify))
+            self.assertEqual(XPath('//h:p/h:span/@id')(root), ['kobo.1.1', 'kobo.2.1'])
+            kepubify_parsed_html(root, KOBO_JS_NAME, Options(for_removal=True))
+            self.assertEqual(serialize_html(root), serialize_html(parse(raw)))
+
+    def test_kepubify_without_head(self) -> None:
+        for text in ('Text only', 'Lead <p>Inside</p> tail'):
+            raw = f'<html xmlns="http://www.w3.org/1999/xhtml"><body>{text}</body></html>'
+            for justify in (False, True):
+                opts = Options(prefer_justification=justify, extra_css='p { color: black }')
+                root = kepubify_html_data(raw, opts=opts)
+                kepubify_parsed_html(root, KOBO_JS_NAME, Options(for_removal=True))
+                self.assertEqual(serialize_html(root), serialize_html(parse(raw)))

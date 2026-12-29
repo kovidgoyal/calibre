@@ -834,6 +834,40 @@ def find_tests() -> unittest.TestSuite:
             self.assertIn('@"a":http://x.com/a@', textile(f'<p><code>{a}</code></p>'))
             self.assertIn('"a":http://x.com/as', textile(f'<pre>{a}s</pre>'))
 
+        def test_textile_styled_text_and_quotes_in_links(self) -> None:
+            from calibre import xml_replace_entities
+            from calibre.ebooks.textile import Textile
+
+            # The text of a link and its expected HTML
+            cases = (
+                ('a <b>b</b> c', 'a <strong>b</strong> c'),
+                ('<b>a</b>', '<strong>a</strong>'),
+                ('a<b>b</b>c', 'a<strong>b</strong>c'),
+                ('<i>a</i>b', '<em>a</em>b'),
+                ('<b><i>a</i>b</b>', '<strong><em>a</em>b</strong>'),
+                ('a "b"', 'a &#8220;b&#8221;'),
+                ('<b>"a" b</b>', '<strong>&#8220;a&#8221; b</strong>'),
+                ('<code>a "b"</code> "c"', '<code>a "b"</code> &#8220;c&#8221;'),
+            )
+            # A single conversion for all the cases, as conversions are slow
+            body = ''.join(f'<p><a href="http://x.com/{i}">{text}</a> d</p>' for i, (text, _) in enumerate(cases))
+            body += '<p><a href="http://x.com/t" title="a &quot;b&quot; c">d</a></p>'
+            txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+            # Brackets are only used when needed
+            self.assertIn('"a *b* c":http://x.com/0', txt)
+            self.assertIn('"*a*":http://x.com/1', txt)
+            html = Textile().textile(xml_replace_entities(txt))
+            for i, (text, expected) in enumerate(cases):
+                with self.subTest(text=text):
+                    self.assertIn(f'<a href="http://x.com/{i}">{expected}</a> d', html)
+            self.assertIn('<a href="http://x.com/t" title="a &#34;b&#34; c">d</a>', html)
+
+        def test_textile_quotes_in_image_alt_text(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            html = Textile().textile('!a.png(b "c" d)!')
+            self.assertIn('title="b &#34;c&#34; d" alt="b &#34;c&#34; d"', html)
+
         def test_textile_link_aliases(self) -> None:
             from calibre.ebooks.textile import Textile
 

@@ -3,6 +3,7 @@
 
 import filecmp
 import os
+from collections import defaultdict
 from typing import TYPE_CHECKING, cast
 
 from calibre.db.utils import find_identical_books
@@ -42,6 +43,25 @@ def merge_extra_files(newdb: Cache, book_id: int, extra_file_map: dict[str, str]
             to_add[relpath] = path
     if to_add:
         newdb.add_extra_files(book_id, to_add, replace=False, auto_rename=True)
+
+
+def merge_annotations(db: Cache, book_id: int, newdb: Cache, dest_book_ids: Collection[int], format_map: dict[str, str]) -> None:
+    # A move removes the source even when no new book is added, so annotations
+    # must follow their format. Positions are only meaningful in the file they
+    # were made in, so destination books that do not end up with the incoming
+    # file (because theirs was kept) do not get its annotations. Each reader's
+    # annotations are merged with their own, including deletion markers.
+    groups = defaultdict(list)
+    for item in db.all_annotations_for_book(book_id):
+        groups[item['format'].upper(), item['user_type'], item['user']].append(item['annotation'])
+    for (fmt, user_type, user), annotations in groups.items():
+        path = format_map.get(fmt)
+        if path is None:
+            continue
+        for dest_id in dest_book_ids:
+            dest_path = newdb.format_abspath(dest_id, fmt)
+            if dest_path and filecmp.cmp(path, dest_path, shallow=False):
+                newdb.merge_annotations_for_book(dest_id, fmt, annotations, user_type=user_type, user=user)
 
 
 def automerge_book(
@@ -169,7 +189,10 @@ def copy_one_book(
                     new_book_id = automerge_book(automerge_action, book_id, mi, identical_book_list, newdb, format_map, extra_file_map)
                     return_data['action'] = 'automerge'
                     return_data['new_book_id'] = new_book_id
-                    postprocess_copy(book_id, new_book_id, new_authors, db, newdb, identical_books_data, duplicate_action)
+                    if new_book_id is None:
+                        merge_annotations(db, book_id, newdb, identical_book_list, format_map)
+                    else:
+                        postprocess_copy(book_id, new_book_id, new_authors, db, newdb, identical_books_data, duplicate_action)
                 else:
                     return_data['action'] = 'duplicate'
                 return return_data

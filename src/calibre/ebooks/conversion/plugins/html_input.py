@@ -30,6 +30,8 @@ def sanitize_file_name(x: str) -> str:
         ans = ans.replace(ch, '_')
         q = quote(ch, safe='')
         ans = re.sub(f'\\{q}', '_', ans, flags=re.IGNORECASE)
+    # The result is used as a URL, so it must not contain anything that looks like an escape
+    ans = re.sub(r'%(?=[0-9a-fA-F]{2})', '_', ans)
     ans = ans.strip().rstrip('.')
     ans, ext = ans.rpartition('.')[::2]
     return (ans.strip() + '.' + ext.strip()).rstrip('.')
@@ -205,9 +207,8 @@ class HTMLInput(InputFormatPlugin):
             id, href = oeb.manifest.generate(id='html', href=sanitize_file_name(bname))
             htmlfile_map[path] = href
             item = oeb.manifest.add(id, href, 'text/html')
-            if path == htmlpath and '%' in path:
-                bname = urlquote(bname)
-            item.html_input_href = bname
+            # DirContainer.read() unquotes the path it is given
+            item.html_input_href = urlquote(bname)
             oeb.spine.add(item, True)
 
         self.added_resources = {}

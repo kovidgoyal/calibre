@@ -281,6 +281,36 @@ def find_tests() -> unittest.TestSuite:
                 links = [x for x in c.iterlinks('index.html', get_line_numbers=False) if x and 'one' in x]
                 self.assertEqual(links, ['index.html#one'])
 
+        def test_percent_in_file_names(self) -> None:
+            # A literal %XX in a file name must neither be decoded when reading
+            # the file nor end up in the name used inside the book
+            from urllib.parse import quote
+
+            from calibre.ebooks.conversion.cli import main
+            from calibre.ebooks.oeb.polish.container import get_container
+            from calibre.ptempfile import TemporaryDirectory
+            from calibre.utils.logging import DevNull
+
+            with TemporaryDirectory('html-input-test') as tdir:
+                chapters = ('a b.html', 'a%20b.html', 'c%25d.html', 'e%2520f.html')
+                for i, name in enumerate(chapters):
+                    with open(os.path.join(tdir, name), 'w') as f:
+                        f.write(f'<html><body><p>chapter {i}</p></body></html>')
+                src = os.path.join(tdir, 'in%20dex.html')
+                with open(src, 'w') as f:
+                    f.write('<html><body>' + ''.join(f'<a href="{quote(x)}">link</a>' for x in chapters) + '</body></html>')
+                dest = os.path.join(tdir, 'out.epub')
+                main(['ebook-convert', src, dest, '--no-default-epub-cover'])
+                c = get_container(dest, log=DevNull(), tweak_mode=True)
+                spine = [name for name, linear in c.spine_names]
+                self.assertEqual(len(spine), 1 + len(chapters))
+                links = [x for x in c.iterlinks(spine[0], get_line_numbers=False) if x and x.endswith('.html')]
+                self.assertEqual(len(links), len(chapters))
+                for i, href in enumerate(links):
+                    name = c.href_to_name(href, spine[0])
+                    assert name is not None
+                    self.assertIn(f'chapter {i}', str(c.raw_data(name)))
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestHTMLInput)
 
 

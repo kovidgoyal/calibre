@@ -17,9 +17,10 @@ from calibre import CurrentDir
 from calibre.ebooks.oeb.polish.container import OCF_NS, clone_container
 from calibre.ebooks.oeb.polish.container import get_container as _gc
 from calibre.ebooks.oeb.polish.errors import InvalidBook
-from calibre.ebooks.oeb.polish.replace import rationalize_folders, remove_links_to, rename_files
+from calibre.ebooks.oeb.polish.replace import rationalize_folders, remove_links_to, rename_files, replace_ids
 from calibre.ebooks.oeb.polish.split import do_split, merge, split, split_at_body_children
 from calibre.ebooks.oeb.polish.tests.base import BaseTest, get_simple_book, get_split_book
+from calibre.ebooks.oeb.polish.toc import TOC, verify_toc_destinations
 from calibre.ptempfile import TemporaryDirectory, TemporaryFile
 from calibre.utils.filenames import nlinks_file
 from calibre.utils.logging import DevNull
@@ -618,6 +619,86 @@ class ContainerTests(BaseTest):
         fs.page_breaks = [(XPath('//*[@id="a"]'), True), (XPath('//*[@id="b"]'), True)]
         fs.split_on_page_breaks(root.getroottree())
         self.assertEqual(['t\nintro', 't\nAaBb'], [''.join(t.getroot().itertext()) for t in fs.trees])
+
+    def test_merge_chapter_self_links(self) -> None:
+        for chapter in ('a/two.html', 'b/two.html'):
+            with self.subTest(chapter=chapter):
+                c = get_container(get_simple_book())
+                master = 'a/one.html'
+                c.add_file(master, '<p id="here">First</p><p id="café">First note</p>'.encode())
+                c.add_file(
+                    chapter,
+                    (
+                        '<p id="here">Second</p><p><a href="two.html#here">self</a> <a href="two.html">top</a>'
+                        ' <a href="#here">local</a> <a href="../a/one.html#here">first</a></p>'
+                        '<p id="café"><a href="#caf%C3%A9">note</a><a href="two.html#caf%C3%A9">also note</a></p>'
+                    ).encode(),
+                )
+                merge(c, 'text', (master, chapter), master)
+                root = c.parsed(master)
+                assert isinstance(root, etree._Element)
+                self.assertEqual(root.xpath('//*[@id="here_1"]/text()'), ['Second'])
+                links = root.xpath('//*[local-name()="a"]/@href')
+                self.assertEqual(links[:3], ['one.html#here_1', 'one.html#here_1', '#here_1'])
+                self.assertEqual(c.href_to_name(links[3], master), master)
+                self.assertTrue(links[3].endswith('#here'))
+                self.assertEqual(links[4:], ['#caf%C3%A9_1', 'one.html#caf%C3%A9_1'])
+                self.check_links(c)
+
+    def test_merge_literal_fragments(self) -> None:
+        c = get_container(get_simple_book())
+        c.add_file('a.html', b'<body id="body"><p id="A">First</p><p id="a%20b">Old</p><a name="a%3Ab">Earlier</a></body>')
+        c.add_file(
+            'b/source.html',
+            b'<body id="body"><p id="x%20">Start</p><p id="A">Second</p><p id="%41">Literal</p><p id="a%20b">New</p>'
+            b'<a href="source.html#body">Top</a><a href="source.html">Start</a><a href="#%41">Literal</a>'
+            b'<a href="#a%20b">New</a><p id="a:b"><a href="#a%3ab">Here</a></p></body>',
+        )
+        merge(c, 'text', ('a.html', 'b/source.html'), 'a.html')
+        root = c.parsed('a.html')
+        assert isinstance(root, etree._Element)
+        self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), ['a.html#x%2520', 'a.html#x%2520', '#%41', '#a%2520b_1', '#a%3ab'])
+        self.check_links(c)
+
+    def test_merge_escaped_collision(self) -> None:
+        for other in ('first.html', 'last.html'):
+            with self.subTest(other=other):
+                c = get_container(get_simple_book())
+                for name in ('first.html', 'last.html'):
+                    literal = '<p id="a%3Ab_1">Other</p>' if name == other else ''
+                    c.add_file(name, (('<p id="a:b">First</p>' if name == 'first.html' else '<p>Last</p>') + literal).encode())
+                c.add_file('two.html', b'<p id="a:b">Second</p><a href="#a:b">Local</a><a href="two.html#a:b">Self</a>')
+                merge(c, 'text', ('first.html', 'two.html', 'last.html'), 'first.html')
+                root = c.parsed('first.html')
+                assert isinstance(root, etree._Element)
+                self.assertEqual(root.xpath('//*[@id="a:b_1"]/text()'), ['Second'])
+                self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), ['#a:b_1', 'first.html#a:b_1'])
+
+    def test_merge_unencoded_fragments(self) -> None:
+        ids = ('café', 'ch:1')
+        c = get_container(get_simple_book())
+        body = ''.join(f'<p id="{x}">x</p>' for x in ids)
+        c.add_file('one.html', body.encode())
+        c.add_file('two.html', body.encode())
+        c.add_file('links.html', ''.join(f'<a href="two.html#{x}">x</a>' for x in ids).encode())
+        merge(c, 'text', ('one.html', 'two.html'), 'one.html')
+        root = c.parsed('links.html')
+        assert isinstance(root, etree._Element)
+        self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), [f'one.html#{x}_1' for x in ids])
+
+    def test_encoded_fragments(self) -> None:
+        c = get_container(get_simple_book())
+        c.add_file('a.html', '<p id="café">x</p><a href="#caf%C3%A9">x</a>'.encode())
+        c.add_file('b.html', b'<a href="a.html#caf%C3%A9">x</a>')
+        toc = TOC()
+        toc.add('x', 'a.html', 'caf%C3%A9')
+        verify_toc_destinations(c, toc)
+        self.assertTrue(next(toc.iterdescendants()).dest_exists)
+        self.assertTrue(replace_ids(c, {'a.html': {'café': 'new'}}))
+        for name, expected in (('a.html', '#new'), ('b.html', 'a.html#new')):
+            root = c.parsed(name)
+            assert isinstance(root, etree._Element)
+            self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), [expected])
 
     def test_merge_file(self) -> None:
         "Test merging of files"

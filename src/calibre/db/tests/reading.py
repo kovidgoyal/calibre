@@ -1263,6 +1263,9 @@ class ReadingTest(BaseTest):
         self.assertFalse(_match('..x', ('a.x',), ACCENT_MATCH))
         self.assertTrue(_match('..x', ('a..x',), ACCENT_MATCH))
         self.assertTrue(_match('..military', ('history.military.wwii',), EQUALS_MATCH))
+        self.assertTrue(_match('..military', ('Fiction', 'History.Military.WWII'), EQUALS_MATCH))
+        self.assertTrue(_match('..military', ('A', 'History / Military / WWII'), EQUALS_MATCH, hierarchy_separator='/'))
+        self.assertFalse(_match('..military', ('Fiction', 'History.MilitaryHistory'), EQUALS_MATCH))
 
         # regular expressions see the original case so that inline groups can disable IGNORECASE
         self.assertTrue(_match('^alpha$', ('Alpha',), REGEXP_MATCH))

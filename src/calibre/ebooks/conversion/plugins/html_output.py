@@ -4,8 +4,8 @@ import os
 import re
 import shutil
 from os.path import abspath, basename, dirname, exists
-from os.path import relpath as _relpath
 from typing import TYPE_CHECKING
+from urllib.parse import quote, unquote
 
 from calibre import CurrentDir
 from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation, OutputFormatPlugin
@@ -23,8 +23,14 @@ if TYPE_CHECKING:
     from calibre.utils.logging import Log
 
 
-def relpath(*args: str) -> str:
-    return _relpath(*args).replace(os.sep, '/')
+def relative_href(path: str, start: str) -> str:
+    return quote(os.path.relpath(path, start).replace(os.sep, '/'))
+
+
+def content_href(href: str, output_dir: str, start: str) -> str:
+    # The book href is already escaped, but the output directory is a filesystem path.
+    path, sep, fragment = href.partition('#')
+    return relative_href(os.path.join(output_dir, unquote(path)), start) + sep + fragment
 
 
 def strip_outer_tag(markup: str, tag: str) -> str:
@@ -66,33 +72,28 @@ class HTMLOutput(OutputFormatPlugin):
 
         from calibre.ebooks.oeb.base import element
         from calibre.utils.cleantext import clean_xml_chars
-        from polyglot.urllib import unquote
 
-        with CurrentDir(output_dir):
+        def build_node(current_node: TOC, parent: _Element | None = None) -> _Element:
+            if parent is None:
+                parent = etree.Element('ul')
+            elif len(current_node.nodes):
+                parent = element(parent, ('ul'))
+            for node in current_node.nodes:
+                point = element(parent, 'li')
+                href = content_href(node.href, output_dir, dirname(ref_url)) if node.href else ''
+                link = element(point, 'a', href=clean_xml_chars(href))
+                title = node.title
+                if isinstance(title, bytes):
+                    title = title.decode('utf-8')
+                if title:
+                    title = re.sub(r'\s+', ' ', title)
+                link.text = clean_xml_chars(title)  # ty: ignore[invalid-argument-type] non-root TOC nodes always have a title
+                build_node(node, point)
+            return parent
 
-            def build_node(current_node: TOC, parent: _Element | None = None) -> _Element:
-                if parent is None:
-                    parent = etree.Element('ul')
-                elif len(current_node.nodes):
-                    parent = element(parent, ('ul'))
-                for node in current_node.nodes:
-                    point = element(parent, 'li')
-                    href = relpath(abspath(unquote(node.href)), dirname(ref_url))
-                    if isinstance(href, bytes):
-                        href = href.decode('utf-8')
-                    link = element(point, 'a', href=clean_xml_chars(href))
-                    title = node.title
-                    if isinstance(title, bytes):
-                        title = title.decode('utf-8')
-                    if title:
-                        title = re.sub(r'\s+', ' ', title)
-                    link.text = clean_xml_chars(title)  # ty: ignore[invalid-argument-type] non-root TOC nodes always have a title
-                    build_node(node, point)
-                return parent
-
-            wrap = etree.Element('div')
-            wrap.append(build_node(oeb_book.toc))
-            return wrap
+        wrap = etree.Element('div')
+        wrap.append(build_node(oeb_book.toc))
+        return wrap
 
     def generate_html_toc(self, oeb_book: OEBBook, ref_url: str, output_dir: str) -> str:
         from lxml import etree
@@ -109,7 +110,6 @@ class HTMLOutput(OutputFormatPlugin):
         from calibre.ebooks.html.meta import EasyMeta
         from calibre.ebooks.metadata import authors_to_string
         from calibre.utils import zipfile
-        from polyglot.urllib import unquote
 
         # read template files
         if opts.template_html_index is not None:
@@ -170,10 +170,9 @@ class HTMLOutput(OutputFormatPlugin):
         }
 
         with open(output_file, 'wb') as f:
-            nextLink = oeb_book.spine[0].href
-            nextLink = relpath(output_dir + os.sep + nextLink, dirname(output_file))
-            cssLink = relpath(abspath(css_path), dirname(output_file))
-            tocUrl = relpath(output_file, dirname(output_file))
+            nextLink = content_href(oeb_book.spine[0].href, output_dir, dirname(output_file))
+            cssLink = relative_href(css_path, dirname(output_file))
+            tocUrl = relative_href(output_file, dirname(output_file))
             toc_as_html = self.generate_html_toc(oeb_book, output_file, output_dir) if has_toc else ''
             v = basic_template_vars.copy()
             v.update({
@@ -225,21 +224,19 @@ class HTMLOutput(OutputFormatPlugin):
                 # generate link to next page
                 assert item.spine_position is not None  # set for all items in the spine
                 if item.spine_position + 1 < len(oeb_book.spine):
-                    nextLink = oeb_book.spine[item.spine_position + 1].href
-                    nextLink = relpath(abspath(nextLink), dir)
+                    nextLink = content_href(oeb_book.spine[item.spine_position + 1].href, output_dir, dir)
                 else:
                     nextLink = None
 
                 # generate link to previous page
                 if item.spine_position > 0:
-                    prevLink = oeb_book.spine[item.spine_position - 1].href
-                    prevLink = relpath(abspath(prevLink), dir)
+                    prevLink = content_href(oeb_book.spine[item.spine_position - 1].href, output_dir, dir)
                 else:
                     prevLink = None
 
-                cssLink = relpath(abspath(css_path), dir)
-                tocUrl = relpath(output_file, dir)
-                firstContentPageLink = oeb_book.spine[0].href
+                cssLink = relative_href(css_path, dir)
+                tocUrl = relative_href(output_file, dir)
+                firstContentPageLink = content_href(oeb_book.spine[0].href, output_dir, dir)
 
                 # render template
                 def toc() -> None:
@@ -292,6 +289,36 @@ def find_tests() -> unittest.TestSuite:
         return strip_outer_tag(etree.tostring(body, pretty_print=True, encoding='unicode'), 'body')
 
     class HTMLOutputTest(unittest.TestCase):
+        def test_html_output_links(self) -> None:
+            from optparse import Values
+            from tempfile import TemporaryDirectory
+            from zipfile import ZipFile
+
+            from calibre.ebooks.conversion.plugins.html_input import HTMLInput
+            from calibre.ebooks.oeb.base import XHTML_MIME, OEBBook
+            from calibre.utils.logging import default_log
+
+            book = OEBBook(default_log)
+            book.metadata.add('title', 'Book')
+            markup = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><p id="start">A</p></body></html>'
+            for i, chapter in enumerate(('text/ch%201.xhtml', 'ch%232.xhtml')):
+                book.spine.add(book.manifest.add(f'c{i}', chapter, XHTML_MIME, data=safe_xml_fromstring(markup)))
+                book.toc.add(f'Chapter {i}', chapter + '#start')
+            opts = Values({'template_html_index': None, 'template_html': None, 'template_css': None, 'extract_to': None})
+            with TemporaryDirectory() as tdir:
+                path = os.path.join(tdir, 'Book #1%20.zip')
+                HTMLOutput(None).convert(book, path, HTMLInput(None), opts, default_log)
+                with ZipFile(path) as z:
+                    index = z.read('Book #1%20.html')
+                    first = z.read('Book #1%20_files/text/ch 1.xhtml')
+                    second = z.read('Book #1%20_files/ch#2.xhtml')
+            self.assertIn(b'href="Book%20%231%2520_files/text/ch%201.xhtml#start"', index)
+            self.assertIn(b'href="Book%20%231%2520_files/text/ch%201.xhtml"', index)
+            self.assertIn(b'href="Book%20%231%2520_files/calibreHtmlOutBasicCss.css"', index)
+            self.assertIn(b'href="../../Book%20%231%2520.html"', first)
+            self.assertIn(b'href="../ch%232.xhtml"', first)
+            self.assertIn(b'href="text/ch%201.xhtml"', second)
+
         def test_strip_body(self) -> None:
             # text directly in the body is serialized on a single line
             ans = body_content('First marker <b>middle</b> last marker.')

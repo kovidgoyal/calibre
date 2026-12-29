@@ -1187,6 +1187,65 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_automerge_annotations(self) -> None:
+        from calibre.db.copy_to_library import copy_one_book
+        from calibre.utils.date import EPOCH
+
+        src = self.init_cache()
+        dest = self.init_cache(self.cloned_library)
+        # Two matching records, both of which receive the incoming formats.
+        other = copy_one_book(1, src, dest)['new_book_id']
+        assert other is not None
+
+        def a(age: int, **kw: object) -> tuple[dict[str, object], float]:
+            kw['timestamp'] = (EPOCH + timedelta(seconds=age)).isoformat()
+            return kw, float(age)
+
+        older = a(1, type='highlight', uuid='h1', notes='Old')
+        newer = a(2, type='highlight', uuid='h1', notes='New')
+        kept = a(1, type='bookmark', title='Destination')
+        added = a(2, type='bookmark', title='Source')
+        removed = a(3, type='highlight', uuid='h2', removed=True)
+        dest.set_annotations_for_book(1, 'FMT1', [newer, kept, a(1, type='highlight', uuid='h2')])
+        src.set_annotations_for_book(1, 'FMT2', [added], user_type='web', user='Sam')
+        dest.set_annotations_for_book(1, 'FMT2', [kept], user_type='web', user='Jo')
+
+        latest = a(4, type='highlight', uuid='h1', notes='Latest')
+        for action, incoming, expected in (('ignore', older, newer), ('overwrite', latest, latest)):
+            src.set_annotations_for_book(1, 'FMT1', [incoming, added, removed])
+            result = copy_one_book(1, src, dest, duplicate_action='add_formats_to_existing', automerge_action=action)
+            self.assertIsNone(result['new_book_id'])
+            self.assertEqual(result['action'], 'automerge')
+            self.assertCountEqual(dest.annotations_map_for_book(1, 'FMT1')['highlight'], [expected[0], removed[0]])
+            self.assertCountEqual(dest.annotations_map_for_book(1, 'FMT1')['bookmark'], [kept[0], added[0]])
+            self.assertEqual(dest.annotations_map_for_book(1, 'FMT2', 'web', 'Jo'), {'bookmark': [kept[0]]})
+            for book_id in (1, other):
+                self.assertEqual(dest.annotations_map_for_book(book_id, 'FMT2', 'web', 'Sam'), {'bookmark': [added[0]]})
+                self.assertFalse(dest.annotations_map_for_book(book_id, 'FMT2'))
+            self.assertCountEqual(dest.all_annotations_for_book(other), src.all_annotations_for_book(1))
+
+        # Annotations only follow a format into books that end up with the incoming file.
+        src.set_annotations_for_book(1, 'FMT1', [added])
+        for action, merged in (('ignore', False), ('overwrite', True)):
+            dest.add_format(1, 'FMT1', BytesIO(b'another edition'), run_hooks=False)
+            dest.set_annotations_for_book(1, 'FMT1', [kept])
+            dest.set_annotations_for_book(other, 'FMT1', [])
+            dest.remove_formats({1: ('FMT2',)})
+            dest.set_annotations_for_book(1, 'FMT2', [], user_type='web', user='Sam')
+            copy_one_book(1, src, dest, duplicate_action='add_formats_to_existing', automerge_action=action)
+            self.assertCountEqual(dest.annotations_map_for_book(1, 'FMT1')['bookmark'], [kept[0], added[0]] if merged else [kept[0]])
+            self.assertEqual(dest.annotations_map_for_book(other, 'FMT1'), {'bookmark': [added[0]]})
+            self.assertEqual(dest.annotations_map_for_book(1, 'FMT2', 'web', 'Sam'), {'bookmark': [added[0]]})
+
+        # With a conflicting format, "new record" should only copy annotations into the new record.
+        before = dest.all_annotations_for_book(1)
+        src.set_annotations_for_book(1, 'FMT1', [a(4, type='bookmark', title='Separate copy')])
+        result = copy_one_book(1, src, dest, duplicate_action='add_formats_to_existing', automerge_action='new record')
+        new_id = result['new_book_id']
+        assert new_id is not None
+        self.assertCountEqual(dest.all_annotations_for_book(new_id), src.all_annotations_for_book(1))
+        self.assertCountEqual(dest.all_annotations_for_book(1), before)
+
     def test_copy_to_library_without_formats(self) -> None:  # {{{
         from calibre.db.copy_to_library import copy_one_book
 
@@ -1195,6 +1254,7 @@ class AddRemoveTest(BaseTest):
         src_db = self.init_cache()
         src_db.remove_formats({1: src_db.formats(1)})
         self.assertFalse(src_db.formats(1))
+        src_db.set_annotations_for_book(1, 'FMT1', [({'type': 'bookmark', 'title': 'Saved', 'timestamp': '1970-01-01T00:00:00Z'}, 0)])
         data = b'extra data without an ebook format'
         src_db.add_extra_files(1, {'data/notes.txt': BytesIO(data)})
 
@@ -1206,6 +1266,7 @@ class AddRemoveTest(BaseTest):
                 self.assertEqual(rdata['action'], 'automerge')
                 self.assertIsNone(rdata['new_book_id'])
                 self.assertEqual(dest_db.all_book_ids(), book_ids)
+                self.assertFalse(dest_db.all_annotations_for_book(1))  # no format was moved
                 extra_files = {ef.relpath: ef.file_path for ef in dest_db.list_extra_files(1)}
                 self.assertEqual(set(extra_files), {'data/notes.txt'})
                 with open(extra_files['data/notes.txt'], 'rb') as f:

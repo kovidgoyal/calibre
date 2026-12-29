@@ -5,7 +5,7 @@ import copy
 import os
 import re
 from typing import TYPE_CHECKING, cast
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from kgcss import RuleType
 from lxml import etree
@@ -409,12 +409,29 @@ def multisplit(container: Container, name: str, xpath: str, before: bool = True)
     return all_names[1:]
 
 
+def merged_fragment(fragment: str, anchor_map: Mapping[str, str], anchors: Collection[str]) -> str:
+    # As in check_link_destination(), try the literal id before decoding.
+    original = fragment if fragment in anchor_map else unquote(fragment)
+    target = anchor_map.get(original)
+    if target is None:
+        return fragment
+    # Keep the original spelling if possible. A literal id in another chapter
+    # can shadow the encoded spelling of the destination.
+    if target == original and (fragment == target or fragment not in anchors):
+        return fragment
+    # Not all code that reads links decodes fragments, so encode only if the link
+    # was encoded or the id itself looks encoded.
+    encoded = quote(target) if fragment != original or unquote(target) != target else target
+    return target if encoded in anchors else encoded
+
+
 class MergeLinkReplacer:
     replaced: bool
     file_type: str
 
-    def __init__(self, base: str, anchor_map: Mapping[str, Mapping[str, str]], master: str, container: Container) -> None:
+    def __init__(self, base: str, anchor_map: Mapping[str, Mapping[str, str]], master: str, container: Container, anchors: Collection[str]) -> None:
         self.container, self.anchor_map = container, anchor_map
+        self.anchors = anchors
         self.master = master
         self.base = base
         self.replaced = False
@@ -427,8 +444,7 @@ class MergeLinkReplacer:
         if amap is None:
             return url
         purl = urlparse(url)
-        frag = purl.fragment or ''
-        frag = amap.get(frag, frag)
+        frag = merged_fragment(purl.fragment, amap, self.anchors)
         url = self.container.name_to_href(self.master, self.base) + '#' + frag
         self.replaced = True
         return url
@@ -489,6 +505,7 @@ def merge_html(container: Container, names: Iterable[str], master: str, insert_p
     master_base = os.path.dirname(master)
     anchor_map: dict[str, dict[str, str]] = {n: {} for n in names if n != master}
     first_anchor_map: dict[str, str | None] = {}
+    local_links: list[tuple[_Element, str, dict[str, str]]] = []
 
     for name in names:
         if name == master:
@@ -501,9 +518,10 @@ def merge_html(container: Container, names: Iterable[str], master: str, insert_p
                 link = head.makeelement(XHTML('link'), rel='stylesheet', type='text/css', href=container.name_to_href(sheet, master))
                 container.insert_into_xml(head, link)
 
-        # Rebase links if master is in a different directory
+        # Keep explicit self-links pointing to the original file until we
+        # know its new anchors. A link to the master may have the same fragment.
         if os.path.dirname(name) != master_base:
-            container.replace_links(name, LinkRebaser(container, name, master))
+            container.replace_links(name, LinkRebaser(container, name, master, rename_self=False))
 
         root = p(name)
         assert isinstance(root, etree._Element)
@@ -527,7 +545,7 @@ def merge_html(container: Container, names: Iterable[str], master: str, insert_p
         amap = anchor_map[name]
         remove_name_attributes(root)
 
-        for elem in root.xpath('//*[@id]'):
+        for elem in XPath('./h:body//*[@id]')(root):
             val = elem.get('id')
             if not val:
                 continue
@@ -537,6 +555,7 @@ def merge_html(container: Container, names: Iterable[str], master: str, insert_p
                 amap[val] = nval
                 seen_anchors.add(nval)
             else:
+                amap[val] = val
                 seen_anchors.add(val)
 
         if 'id' not in first_child.attrib:
@@ -548,25 +567,30 @@ def merge_html(container: Container, names: Iterable[str], master: str, insert_p
             first_child.set('style', first_child.get('style', '') + '; page-break-before: always')
 
         amap[''] = cast('str', first_child.get('id'))  # the id is set above if missing
+        # Only the contents of the source body survive the merge.
+        for anchor in XPath('./@id | ./h:body/@id')(root):
+            amap[anchor] = amap['']
 
-        # Fix links that point to local changed anchors
-        for a in XPath('//h:a[starts-with(@href, "#")]')(root):
-            q = a.get('href')[1:]
-            if q in amap:
-                a.set('href', '#' + amap[q])
         rewrite_idrefs(root, lambda eid: amap.get(eid, eid))  # ruff: ignore[function-uses-loop-variable]
 
         for child in children:
             if isinstance(child, (str, bytes)):
                 add_text(master_body, child)
             else:
-                master_body.append(copy.deepcopy(child))
+                node = copy.deepcopy(child)
+                master_body.append(node)
+                for link in node.iter(XHTML('a')):
+                    if (href := link.get('href', '')).startswith('#'):
+                        local_links.append((link, href[1:], amap))
 
         container.remove_item(name, remove_from_guide=False)
 
-    # Fix all links in the container that point to merged files
+    # Resolve fragments once the ids of all the merged chapters are known.
+    for link, fragment, amap in local_links:
+        link.set('href', '#' + merged_fragment(fragment, amap, seen_anchors))
+
     for fname, media_type in container.mime_map.items():
-        repl = MergeLinkReplacer(fname, anchor_map, master, container)
+        repl = MergeLinkReplacer(fname, anchor_map, master, container, seen_anchors)
         container.replace_links(fname, repl)
 
     return first_anchor_map

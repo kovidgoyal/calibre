@@ -20,6 +20,7 @@ from calibre.ebooks.oeb.base import DC, OPF, OPF2_NSMAP
 from calibre.utils.config import from_json, to_json
 from calibre.utils.date import fix_only_date, is_date_undefined, isoformat, utcnow, w3cdtf
 from calibre.utils.date import parse_date as parse_date_
+from calibre.utils.icu import lower as icu_lower
 from calibre.utils.iso8601 import parse_iso8601
 from calibre.utils.localization import _, canonicalize_lang
 
@@ -869,18 +870,29 @@ def set_rating(root: _Element, prefixes: Prefixes, refines: Refines, val: float 
 # Series {{{
 
 
+def series_collections(root: _Element, refines: Refines) -> Iterator[tuple[_Element, str, float]]:
+    # A collection can itself belong to a series, which says nothing about the
+    # book's position in a series. All other memberships are treated as the
+    # book's, as some files have them refine, for example, the title.
+    collections = XPath('./opf:metadata/opf:meta[@property="belongs-to-collection"]')(root)
+    nested = {'#' + meta.get('id', '') for meta in collections if meta.get('id')}
+    for meta in collections:
+        if not meta.get('id') or meta.get('refines') in nested:
+            continue
+        props = properties_for_id(meta.get('id'), refines)
+        if props.get('collection-type') == 'series':
+            try:
+                index = float(props.get('group-position', '1'))
+            except ValueError:
+                index = 1.0
+            yield meta, normalize_whitespace(metadata_text(meta)), index
+
+
 def read_series(root: _Element, prefixes: Prefixes, refines: Refines) -> tuple[str | None, float]:
+    for _meta, name, index in series_collections(root, refines):
+        if name:
+            return name, index
     series_index = 1.0
-    for meta in XPath('./opf:metadata/opf:meta[@property="belongs-to-collection" and @id]')(root):
-        val = metadata_text(meta)
-        if val:
-            props = properties_for_id(meta.get('id'), refines)
-            if props.get('collection-type') == 'series':
-                try:
-                    series_index = float(props.get('group-position').strip())  # ty: ignore[missing-union-attribute] the AttributeError when missing is suppressed
-                except Exception:
-                    pass
-                return normalize_whitespace(val), series_index
     for si in XPath('./opf:metadata/opf:meta[@name="calibre:series_index"]/@content')(root):
         try:
             series_index = float(si)
@@ -894,21 +906,80 @@ def read_series(root: _Element, prefixes: Prefixes, refines: Refines) -> tuple[s
     return None, series_index
 
 
-def create_series(root: _Element, refines: Refines, series: str, series_index: str) -> None:
+def create_series(root: _Element, refines: Refines, series: str, series_index: str, before: _Element | None = None) -> None:
     m = XPath('./opf:metadata')(root)[0]
     d = m.makeelement(OPF('meta'), attrib={'property': 'belongs-to-collection'})
     d.text = series
-    m.append(d)
+    if before is None:
+        m.append(d)
+    else:
+        before.addprevious(d)
     set_refines(d, refines, refdef('collection-type', 'series'), refdef('group-position', series_index))
+
+
+def set_series_position(meta: _Element, refines: Refines, index: float) -> None:
+    eid = ensure_id(meta)
+    for pos in reversed(refines[eid]):
+        if pos.get('property') == 'group-position':
+            set_metadata_text(pos, fmt_sidx(index))
+            return
+    pos = meta.makeelement(OPF('meta'), attrib={'property': 'group-position', 'refines': '#' + eid})
+    pos.text = fmt_sidx(index)
+    meta.addnext(pos)
+    refines[eid].append(pos)
+
+
+def remove_collections(root: _Element, refines: Refines, pending: list[_Element]) -> None:
+    # A collection may be refined by both meta and link elements, which in
+    # turn can have refinements of their own. Only meta is indexed in refines.
+    links: defaultdict[str, list[_Element]] = defaultdict(list)
+    for link in XPath('./opf:metadata/opf:link[starts-with(@refines, "#")]')(root):
+        links[link.attrib['refines'][1:]].append(link)
+    while pending:
+        elem = pending.pop()
+        if eid := elem.get('id'):
+            pending.extend(refines.pop(eid, ()))
+            pending.extend(links.pop(eid, ()))
+        parent = elem.getparent()
+        if parent is not None:
+            parent.remove(elem)
+        # Keep the index valid for the other writers that share it
+        target = elem.get('refines') or ''
+        if target.startswith('#') and elem in (siblings := refines.get(target[1:], [])):
+            siblings.remove(elem)
 
 
 def set_series(root: _Element, prefixes: Prefixes, refines: Refines, series: str | None, series_index: float) -> None:
     for meta in XPath('./opf:metadata/opf:meta[@name="calibre:series" or @name="calibre:series_index"]')(root):
         remove_element(meta, refines)
-    for meta in XPath('./opf:metadata/opf:meta[@property="belongs-to-collection"]')(root):
-        remove_element(meta, refines)
-    if series:
-        create_series(root, refines, series, fmt_sidx(series_index))
+    collections = list(series_collections(root, refines))
+    series = normalize_whitespace(series)
+    if not series:
+        remove_collections(root, refines, [meta for meta, _name, _index in collections])
+        return
+
+    # calibre displays the first series. Leave independent collections alone
+    # and retain the identifier and alternate names of an existing series.
+    primary = next((meta for meta, name, _index in collections if name), None)
+    # A change of case only is still the same series, but prefer an exact match
+    match = next((c for c in collections if c[1] == series), None)
+    if match is None:
+        lname = icu_lower(series)
+        match = next((c for c in collections if icu_lower(c[1]) == lname), None)
+    if match is None:
+        create_series(root, refines, series, fmt_sidx(series_index), before=primary)
+    else:
+        meta, name, index = match
+        if name != series:
+            set_metadata_text(meta, series)
+        if index != series_index:
+            set_series_position(meta, refines, series_index)
+        if meta is primary:
+            return
+        assert primary is not None
+        primary.addprevious(meta)
+    if primary is not None:
+        remove_collections(root, refines, [primary])
 
 
 # }}}
