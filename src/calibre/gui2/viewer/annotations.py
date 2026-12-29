@@ -175,6 +175,17 @@ def find_tests() -> TestSuite:
         }
 
     class AnnotationsTest(unittest.TestCase):
+        def test_bookmark_title_characters(self) -> None:
+            from calibre.ebooks.oeb.iterator.bookmarks import BM_FIELD_SEP, BookmarksMixin, parse_bookmarks
+
+            for title in ('x^2', 'A^1#B', 'a' + BM_FIELD_SEP + 'b'):
+                raw = BookmarksMixin().serialize_bookmarks([{'type': 'cfi', 'title': title, 'spine': 2, 'pos': '/4/6[a^]b]'}])
+                self.assertEqual(list(parse_bookmarks(raw.encode())), [{'type': 'cfi', 'title': title, 'spine': 2, 'pos': '/4/6[a^]b]'}])
+
+            self.assertEqual(list(parse_bookmarks('x^2^3#start')), [{'type': 'legacy', 'title': 'x^2', 'spine': 3, 'pos': 'start'}])
+            pos = BM_FIELD_SEP.join(('start', 'word', 'end'))
+            self.assertEqual(list(parse_bookmarks('A^3#' + pos)), [{'type': 'legacy', 'title': 'A', 'spine': 3, 'pos': pos}])
+
         def test_merge_annotations(self) -> None:
             for atype in 'bookmark highlight'.split():
                 f = bm if atype == 'bookmark' else hl
