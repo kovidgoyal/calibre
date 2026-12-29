@@ -22,12 +22,12 @@ from shutil import copyfileobj
 from typing import IO, TYPE_CHECKING, TypedDict, cast
 
 from calibre.ebooks.chardet import xml_to_unicode
-from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
+from calibre.ebooks.metadata import MetaInformation, authors_to_string, null_remover, string_to_authors
 from calibre.utils.cleantext import clean_xml_chars
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Collection, Iterator
 
     from calibre.ebooks.lrf.objects import Image, ImageStream
     from calibre.ebooks.metadata.book.base import Metadata
@@ -706,13 +706,14 @@ Show/edit the metadata in an LRF file.\n\n'''),
     return parser
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
+    remove_null = null_remover(apply_null, null_fields)
     lrf = LRFMetaFile(stream)
     if mi.title:
         lrf.title = mi.title
     if mi.authors:
         lrf.author = authors_to_string(mi.authors)
-    if mi.tags:
+    if mi.tags or remove_null('tags'):
         lrf.category = ', '.join(mi.tags)
         lrf.classification = ''  # get_metadata() reads it as tags, so it is now in category
     if getattr(mi, 'category', False):

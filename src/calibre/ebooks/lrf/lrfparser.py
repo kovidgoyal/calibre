@@ -244,6 +244,13 @@ def find_tests() -> unittest.TestSuite:
                     set_metadata(f, mi)
                 with lrf.open('rb') as f:
                     self.assertEqual(get_metadata(f).tags, ['History'])
+                # Empty tags are only removed from the file when asked for
+                mi = Metadata('T', ['A'])
+                for null_fields, expected in (((), ['History']), (('tags',), [])):
+                    with lrf.open('r+b') as f:
+                        set_metadata(f, mi, null_fields=null_fields)
+                    with lrf.open('rb') as f:
+                        self.assertEqual(get_metadata(f).tags, expected)
 
         def test_lrf_set_metadata_authors(self) -> None:
             from calibre.ebooks.lrf.meta import get_metadata, set_metadata
