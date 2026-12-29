@@ -91,6 +91,11 @@ class TestHTTP(BaseTest):
         for q in ('abc', 'nan', '2', '-1', '', '0;x=1'):
             test(f'Invalid q value: {q}', f'gzip;q={q}', None)
         test('q is not the first parameter', 'gzip;x=1;q=0', None)
+        test('Wildcard', '*', 'gzip')
+        test('Wildcard with other encodings', 'br, *;q=0.1', 'gzip')
+        test('Wildcard not acceptable', '*;q=0', None)
+        test('Wildcard does not override refusal', 'gzip;q=0, *', None)
+        test('Explicit item overrides wildcard refusal', '*;q=0, gzip', 'gzip')
 
     # }}}
 

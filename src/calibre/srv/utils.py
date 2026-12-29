@@ -270,8 +270,8 @@ def parse_q_value(params: Iterable[str]) -> float:
     return 1.0
 
 
-def sort_q_values(header_val: str | None) -> Sequence[str]:
-    "Get sorted items from an HTTP header of type: a;q=0.5, b;q=0.7... Items with q=0 are not acceptable and are dropped"
+def parse_q_values(header_val: str | None) -> Sequence[tuple[str, float]]:
+    "Parse an HTTP header of type: a;q=0.5, b;q=0.7... into (item, q) pairs sorted by descending q"
     if not header_val:
         return []
 
@@ -279,8 +279,12 @@ def sort_q_values(header_val: str | None) -> Sequence[str]:
         e, *params = x.split(';')
         return e.strip(), parse_q_value(params)
 
-    items = [x for x in map(item, parse_http_list(header_val)) if x[1] > 0]
-    return tuple(map(itemgetter(0), sorted(items, key=itemgetter(1), reverse=True)))
+    return sorted(map(item, parse_http_list(header_val)), key=itemgetter(1), reverse=True)
+
+
+def sort_q_values(header_val: str | None) -> Sequence[str]:
+    "Get sorted items from an HTTP header of type: a;q=0.5, b;q=0.7... Items with q=0 are not acceptable and are dropped"
+    return tuple(e for e, q in parse_q_values(header_val) if q > 0)
 
 
 def eintr_retry_call[**P, T](func: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
