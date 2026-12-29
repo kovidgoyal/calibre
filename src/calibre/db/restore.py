@@ -208,9 +208,11 @@ class Restore(Thread):
                 continue
             if METADATA_FILE_NAME not in filenames:
                 # Never look for books among the data files of a book, which
-                # content server users can upload
-                with suppress(ValueError):
-                    dirnames.remove(DATA_DIR_NAME)
+                # content server users can upload. The library folder itself
+                # can be named like a book folder, but data/ in it is an author.
+                if dirpath != self.src_library_path:
+                    with suppress(ValueError):
+                        dirnames.remove(DATA_DIR_NAME)
                 continue
             self.dirs.append((dirpath, list(dirnames), filenames, m.group(1)))
             del dirnames[:]

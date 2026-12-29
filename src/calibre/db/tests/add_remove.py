@@ -3,6 +3,7 @@
 
 import glob
 import os
+import shutil
 from contextlib import suppress
 from datetime import timedelta
 from io import BytesIO
@@ -592,6 +593,7 @@ class AddRemoveTest(BaseTest):
         "Test that content server clients cannot put files such as metadata.opf in book folders, for restore to use"
         from calibre.db.cli.cmd_add_format import implementation as add_format
         from calibre.db.restore import Restore
+        from calibre.ebooks.metadata.book.base import Metadata
 
         cache = self.init_cache(self.cloned_library)
         bookdir = os.path.dirname(cache.format_abspath(1, 'FMT1'))
@@ -606,15 +608,23 @@ class AddRemoveTest(BaseTest):
 
         # Restore does not look for books among the data files of a book that has no metadata.opf
         cache.dump_metadata()
-        os.mkdir(os.path.join(bookdir, 'data', 'x (999)'))
-        os.replace(os.path.join(bookdir, 'metadata.opf'), os.path.join(bookdir, 'data', 'x (999)', 'metadata.opf'))
+        # The folder name matches the id, so only skipping data/ prevents the restore
+        os.mkdir(os.path.join(bookdir, 'data', 'x (1)'))
+        os.replace(os.path.join(bookdir, 'metadata.opf'), os.path.join(bookdir, 'data', 'x (1)', 'metadata.opf'))
+        # An author can be called data, even if the library folder is named like a book folder
+        data_book = cache.create_book_entry(Metadata('t', ['data']))
+        cache.dump_metadata()
         library_path = cache.backend.library_path
         cache.close()
-        restorer = Restore(library_path)
+        renamed = os.path.join(self.mkdtemp(), 'Library (2)')
+        shutil.move(library_path, renamed)
+        restorer = Restore(renamed)
         restorer.start()
         restorer.join(60)
         self.assertFalse(restorer.is_alive())
-        self.assertNotIn(999, self.init_cache(library_path).all_book_ids())
+        restored = self.init_cache(renamed).all_book_ids()
+        self.assertNotIn(1, restored)
+        self.assertIn(data_book, restored)
 
     # }}}
 
