@@ -298,10 +298,14 @@ class AuthController:
         return pw and uc.get(un) == normalize_password(pw)
 
     def ban_key(self, data: RequestData) -> str | None:
-        ban_key = data.forwarded_for or data.remote_addr
-        if isinstance(ban_key, bytes):
-            ban_key = ban_key.decode()
-        return ban_key
+        # X-Forwarded-For can be set to anything by clients, so only use it when we
+        # are behind a reverse proxy, in which case the last entry is the one added
+        # by that proxy. Without this, all users of the proxy would share a ban.
+        if self.remote_user_auth:
+            forwarded_for = header_as_str(data.forwarded_for or '').rpartition(',')[2].strip()
+            if forwarded_for:
+                return forwarded_for
+        return data.remote_addr
 
     def check_ban(self, data: RequestData) -> None:
         ban_key = self.ban_key(data)
@@ -350,8 +354,7 @@ class AuthController:
             # handles auth.
             # - Authorization checks are done by the endpoint, we just get the username.
             # The ban list is still checked in remote_user() so Remote-User cannot bypass
-            # an existing ban. Unknown Remote-User values are also counted there, even
-            # though the reverse proxy should normally handle rate limiting.
+            # an existing ban.
             if remote_user is not None:
                 data.username = remote_user
                 return

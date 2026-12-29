@@ -23,6 +23,7 @@ from calibre.srv.routes import json as json_postprocess
 
 if TYPE_CHECKING:
     from calibre.db.cache import Cache
+    from calibre.srv.auth import AuthController
     from calibre.srv.handler import Context
     from calibre.srv.http_response import RequestData
 
@@ -80,15 +81,12 @@ def error(rd: RequestData, err: ErrorSpec) -> JSONResponse:
     return {'code': code, 'message': message}
 
 
-def ban_key(rd: RequestData) -> str:
+def ban_key(ac: AuthController, rd: RequestData) -> str:
     # Failed logins via these endpoints are banned separately from other
     # logins, so that a device retrying with a stale password in the background
     # does not lock out everyone sharing its IP address, such as all users of a
     # reverse proxy
-    remote_addr = rd.forwarded_for or rd.remote_addr
-    if isinstance(remote_addr, bytes):
-        remote_addr = remote_addr.decode()
-    return f'kosync:{remote_addr}'
+    return f'kosync:{ac.ban_key(rd)}'
 
 
 def log_warning(ctx: Context, msg: str) -> None:
@@ -115,7 +113,7 @@ def authorized_user(ctx: Context, rd: RequestData) -> str | None:
     # Count failures towards bans, so that passwords cannot be guessed via
     # these endpoints
     if ctx.auth_controller is not None:
-        ctx.auth_controller.ban_list.failed(ban_key(rd))
+        ctx.auth_controller.ban_list.failed(ban_key(ctx.auth_controller, rd))
     return None
 
 
@@ -124,7 +122,7 @@ def check_user(ctx: Context, rd: RequestData) -> tuple[str, None] | tuple[None, 
     ac = ctx.auth_controller
     # Check both the global ban key and the kosync-specific ban key so a client banned
     # from other connections is also banned from kosync automatically.
-    if ac is not None and (ac.ban_list.is_banned(ac.ban_key(rd)) or ac.ban_list.is_banned(ban_key(rd))):
+    if ac is not None and (ac.ban_list.is_banned(ac.ban_key(rd)) or ac.ban_list.is_banned(ban_key(ac, rd))):
         log_warning(ctx, f'Too many KOReader sync login attempts from: {rd.remote_addr}')
         return None, error(rd, TOO_MANY_ATTEMPTS)
     username = authorized_user(ctx, rd)

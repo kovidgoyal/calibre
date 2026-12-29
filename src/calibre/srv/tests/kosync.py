@@ -166,17 +166,18 @@ class KOSyncTest(LibraryBaseTest):
 
         from types import SimpleNamespace
 
+        from calibre.srv.auth import AuthController
         from calibre.srv.kosync import ban_key
 
         # The remote address is None when the peer address of the socket is unavailable
-        self.assertTrue(ban_key(SimpleNamespace(remote_addr=None, forwarded_for=None)).startswith('kosync:'))
+        self.assertTrue(ban_key(AuthController(), SimpleNamespace(remote_addr=None, forwarded_for=None)).startswith('kosync:'))
 
     def test_kosync_bans_are_separate_from_normal_logins(self) -> None:
         from calibre.srv.tests.ajax import make_request
 
         bad_client = '198.51.100.1'
         good_client = '198.51.100.2'
-        with self.create_server(auth=True, auth_mode='basic', ban_for=1, ban_after=2) as server:
+        with self.create_server(auth=True, auth_mode='basic', ban_for=1, ban_after=2, remote_user_behind_reverse_proxy=True) as server:
             server.handler.ctx.user_manager.add_user('alice', 'secret')
             conn = server.connect()
             for i in range(2):
@@ -189,7 +190,7 @@ class KOSyncTest(LibraryBaseTest):
             # Nor does it affect KOSync clients on other forwarded addresses
             self.ae(self.request(conn, '/users/auth', user='alice', key=key_for('secret'), forwarded_for=good_client)[0], 200)
 
-        with self.create_server(auth=True, auth_mode='basic', ban_for=1, ban_after=2) as server:
+        with self.create_server(auth=True, auth_mode='basic', ban_for=1, ban_after=2, remote_user_behind_reverse_proxy=True) as server:
             server.handler.ctx.user_manager.add_user('alice', 'secret')
             conn = server.connect()
             for i in range(2):

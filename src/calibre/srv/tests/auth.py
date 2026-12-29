@@ -223,32 +223,45 @@ class TestAuth(BaseTest):
 
     # }}}
 
-    def test_remote_user_ban_does_not_lock_out_legitimate_users(self) -> None:  # {{{
-        "Test that invalid Remote-User attempts are banned per forwarded client"
+    def test_unknown_remote_user_does_not_cause_bans(self) -> None:  # {{{
+        "Test that unknown remote users do not lock out valid users of the same reverse proxy"
         r = router(prefer_basic_auth=True, remote_user_auth=True, ban_for=10, ban_after=2)
         with TestServer(r.dispatch) as server:
             r.auth_controller.log = server.log
             conn = server.connect()
 
-            bad_client = '198.51.100.1'
-            good_client = '198.51.100.2'
-
-            def request(headers: dict[str, str | bytes]) -> tuple[int, bytes]:
-                conn.request('GET', '/closed', headers=headers)
+            def request(username: str) -> tuple[int, bytes]:
+                conn.request('GET', '/closed', headers={REMOTE_USER_HEADER: username})
                 res = conn.getresponse()
                 return res.status, res.read()
 
-            bad_headers = {REMOTE_USER_HEADER: 'nosuchuser', 'X-Forwarded-For': bad_client}
-            for _ in range(2):
-                self.ae((http.client.FORBIDDEN, b"No user named 'nosuchuser' exists"), request(bad_headers))
-            self.ae((http.client.FORBIDDEN, b'Too many login attempts'), request(bad_headers))
-            # A legitimate user from a different forwarded address is not affected
-            self.ae((http.client.OK, b'closed'), request({REMOTE_USER_HEADER: 'testuser', 'X-Forwarded-For': good_client}))
-            # Even a valid user from the banned address is blocked
-            self.ae(
-                (http.client.FORBIDDEN, b'Too many login attempts'),
-                request({REMOTE_USER_HEADER: 'testuser', 'X-Forwarded-For': bad_client}),
-            )
+            for _ in range(3):
+                self.ae((http.client.FORBIDDEN, b"No user named 'nosuchuser' exists"), request('nosuchuser'))
+            self.ae((http.client.OK, b'closed'), request('testuser'))
+
+    # }}}
+
+    def test_ban_using_forwarded_for(self) -> None:  # {{{
+        "Test that X-Forwarded-For is only used for bans when behind a reverse proxy"
+        for remote_user_auth in (False, True):
+            r = router(prefer_basic_auth=True, remote_user_auth=remote_user_auth, ban_for=10, ban_after=2)
+            with TestServer(r.dispatch) as server:
+                r.auth_controller.log = server.log
+                conn = server.connect()
+
+                def request(forwarded_for: str | bytes, pw: str = 'wrong', conn: http.client.HTTPConnection = conn) -> int:
+                    headers = {'Authorization': b'Basic ' + as_base64_bytes(f'testuser:{pw}'), 'X-Forwarded-For': forwarded_for}
+                    conn.request('GET', '/closed', headers=headers)
+                    res = conn.getresponse()
+                    res.read()
+                    return res.status
+
+                # The client controls all but the last entry, which is added by the proxy
+                for i in range(2):
+                    self.ae(http.client.UNAUTHORIZED, request(f'10.0.0.{i}, 198.51.100.1' if remote_user_auth else f'10.0.0.{i}'))
+                self.ae(http.client.FORBIDDEN, request('10.0.0.9, 198.51.100.1' if remote_user_auth else '10.0.0.9', pw='testpw'))
+                # A value that is not valid UTF-8 does not cause an internal error
+                self.ae(http.client.OK if remote_user_auth else http.client.FORBIDDEN, request(b'\xff', pw='testpw'))
 
     # }}}
 
