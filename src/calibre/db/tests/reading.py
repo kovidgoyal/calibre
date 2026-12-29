@@ -287,7 +287,7 @@ class ReadingTest(BaseTest):
         "Test that number formats, which can come from untrusted sources, can only format the value itself"
         from calibre.ebooks.metadata.book.base import Metadata
 
-        def formatted(number_format: str, value: float) -> str | None:
+        def formatted(number_format: str, value: float | str) -> str | None:
             mi = Metadata('title')
             mi.set_user_metadata('#x', {'datatype': 'float', 'name': 'x', 'is_multiple': {}, 'display': {'number_format': number_format}, '#value#': value})
             return mi.format_field('#x')[1]
@@ -304,8 +304,16 @@ class ReadingTest(BaseTest):
             '{:{.__class__}}',
             '{0} {0.real}',
             '{',
+            '{0:101}',
+            '{0:.101f}',
+            '{0:0>1000000000}',
+            '{0:\u0661\u0660\u0660\u0660}',  # non-ASCII digits are accepted by str.format()
+            '{0}' * 100,
         ):
             self.assertEqual(formatted(number_format, 1234.5), '1234.5', number_format)
+        self.assertEqual(formatted('{0:0100.2f}', 1.5), f'{1.5:0100.2f}')
+        # Only numbers are formatted, not, for example, nested records
+        self.assertEqual(formatted('<{0}>', 'x'), 'x')
 
     # }}}
 
