@@ -145,6 +145,9 @@ def find_tests() -> unittest.TestSuite:
     core_rel = (
         '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
     )
+    app_rel = (
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
+    )
     core_override = '<Override PartName="{}" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
     core = (
         '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"'
@@ -232,10 +235,6 @@ def find_tests() -> unittest.TestSuite:
                 '<dc:description>Old comments</dc:description><dc:language>fr</dc:language>',
             )
             app = '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Old publisher</Company></Properties>'
-            app_rel = (
-                '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"'
-                ' Target="docProps/app.xml"/>'
-            )
             stream = make_docx(core_rel + app_rel, core_override.format('/docProps/core.xml'), has_core=True, core=full_core, app=app)
             set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
             stream.seek(0)
@@ -275,6 +274,34 @@ def find_tests() -> unittest.TestSuite:
                 mi.languages = [lang]
                 self.assertEqual(self.roundtrip(mi).languages, ['fra'])
                 self.assertEqual(self.roundtrip(mi, apply_null=True).languages, [])
+
+        def test_docx_property_text(self) -> None:
+            props = core.replace('Old', 'River<!-- note -->bank').replace(
+                '<dc:subject>Kept</dc:subject>',
+                '<dc:creator>Sam<!-- note -->ple Author</dc:creator><dc:subject>New<!-- note --> England</dc:subject>'
+                '<cp:keywords>One;Two<?edit x?> words;Three</cp:keywords><dc:language><!-- note -->en</dc:language>',
+            )
+            app = (
+                '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+                '<Company>Test <!-- note -->Press</Company></Properties>'
+            )
+            stream = make_docx(core_rel + app_rel, core_override.format('/docProps/core.xml'), has_core=True, core=props, app=app)
+            mi = get_metadata(stream)
+            self.assertEqual(mi.title, 'Riverbank')
+            self.assertEqual(mi.authors, ['Sample Author'])
+            self.assertEqual(mi.tags, ['New England', 'One', 'Two words', 'Three'])
+            self.assertEqual(mi.languages, ['eng'])
+            self.assertEqual(mi.publisher, 'Test Press')
+
+        def test_docx_split_subject(self) -> None:
+            props = core.replace('Kept', 'New<!-- note --> England')
+            stream = make_docx(core_rel, core_override.format('/docProps/core.xml'), has_core=True, core=props)
+            mi = Metadata('Updated', ['Author'])
+            mi.tags = ['Another', 'New England']
+            set_metadata(stream, mi)
+            stream.seek(0)
+            # A retained subject still comes before the keywords.
+            self.assertEqual(get_metadata(stream).tags, ['New England', 'Another'])
 
         def test_docx_subject_read_as_tag(self) -> None:
             # A subject that is no longer a tag must not come back as one
