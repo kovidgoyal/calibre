@@ -35,6 +35,8 @@ CODE_START, CODE_END = '\x05\x06'
 # Stand-ins for the end of a link, which may need brackets around it, unless it is
 # in code, where the text is literal
 LINK_END, LITERAL_LINK_END = '\x07\x08'
+# Stand-ins for the start and end of super/sub-scripts, which may need brackets around them
+SCRIPT_START, SCRIPT_END = '\x0e\x0f'
 
 
 def protect(text: str) -> str:
@@ -70,6 +72,21 @@ def format_link(match: re.Match[str]) -> str:
     if re.fullmatch(r'[-A-Za-z0-9+&@#/?=~_(|!:,.;]*[-A-Za-z0-9+&@#/=~_|]', url) and re.match(after, match.string[match.end() :]):
         return link
     return f'[{link}]'
+
+
+def format_script(match: re.Match[str]) -> str:
+    marker, content = match.groups()
+    # Textile does not allow white space next to the markers
+    text = content.strip()
+    if not text:
+        return content
+    before = match.string[match.start() - 1 : match.start()] + content[: len(content) - len(content.lstrip())]
+    after = content[len(content.rstrip()) :] + match.string[match.end() : match.end() + 1]
+    ans = f'{marker}{text}{marker}'
+    # Without brackets, Textile only recognises the markers next to white space or some punctuation
+    if not re.search(r'(?:^|[\s(])$', before) or not re.match(r'$|[\s.,;:!?)]', after):
+        ans = f'[{ans}]'
+    return content[: len(content) - len(content.lstrip())] + ans + content[len(content.rstrip()) :]
 
 
 class TextileMLizer(OEB2HTML):
@@ -153,14 +170,9 @@ class TextileMLizer(OEB2HTML):
                 if i not in self.our_links:
                     text = re.sub(r'%?\(' + i + '\\)\xa0?%?', '', text)
 
-        # Remove obvious non-needed escaping, add sub/sup-script ones
+        # Remove obvious non-needed escaping
         text = check_escaping(text, [r'\*', '_', r'\*'])
         text = text.replace(STAR, '*').replace(UNDERSCORE, '_')
-        # escape the super/sub-scripts if needed
-        text = re.sub(rf'([\w{LINK_END}])([~^]\w+[~^])', r'\1[\2]', text)
-        # escape the super/sub-scripts if needed
-        text = re.sub(r'([~^]\w+[~^])(\w)', r'[\1]\2', text)
-
         # remove empty spans
         text = re.sub(r'%\xa0+', r'%', text)
         # remove empty spans - MAY MERGE SOME ?
@@ -204,6 +216,9 @@ class TextileMLizer(OEB2HTML):
         # Literal links and the outer one of nested links are left as is
         text = text.replace(LINK_START, '"').replace(LINK_END, '').replace(LITERAL_LINK_END, '')
         text = re.sub(f'{CODE_START}([^{CODE_END}]*){CODE_END}', format_code_span, text)
+        num = 1
+        while num:  # innermost first, as they can be nested
+            text, num = re.subn(f'{SCRIPT_START}([~^])([^{SCRIPT_START}{SCRIPT_END}]*){SCRIPT_END}', format_script, text)
 
         return text.replace(PERCENT, '%')
 
@@ -425,11 +440,15 @@ class TextileMLizer(OEB2HTML):
                 text.append('')
                 tags.append('(' + protect(txt) + ')')
         elif tag == 'sup':
-            text.append('^')
-            tags.append('^')
+            # Markup is literal in code
+            literal = self.in_code or self.in_pre
+            text.append('^' if literal else SCRIPT_START + '^')
+            tags.append('^' if literal else SCRIPT_END)
         elif tag == 'sub':
-            text.append('~')
-            tags.append('~')
+            # Markup is literal in code
+            literal = self.in_code or self.in_pre
+            text.append('~' if literal else SCRIPT_START + '~')
+            tags.append('~' if literal else SCRIPT_END)
         elif tag == 'code':
             if self.in_pre:
                 text.append('\nbc. ')

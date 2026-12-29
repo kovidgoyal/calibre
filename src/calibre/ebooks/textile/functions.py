@@ -60,10 +60,10 @@ def getimagesize(url: str) -> str | None:
 
 
 class Textile:
-    hlgn = r'(?:\<(?!>|(?:code|notextile)>)|(?<!<)\>|\<\>|\=|[()]+(?! ))'
+    hlgn = r'(?:\<(?!>|/?(?:strong|b|cite|em|i|del|span|ins|sub|sup|code|notextile)[ >])|(?<!<)\>|\<\>|\=|[()]+(?! ))'
     vlgn = r'[\-^~]'
     clas = r'(?:\([^)]+\))'
-    lnge = r'(?:\[[^\]]+\])'
+    lnge = r'(?:\[[a-zA-Z][-\w]*\])'
     styl = r'(?:\{[^}]+\})'
     cspn = r'(?:\\\d+)'
     rspn = r'(?:\/\d+)'
