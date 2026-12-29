@@ -275,12 +275,11 @@ def get_metadata(stream: IO[bytes] | LRFMetaFile) -> Metadata:
     mi = MetaInformation(lrf.title.strip(), authors)
     mi.author = lrf.author.strip()
     mi.comments = lrf.free_text.strip()
-    mi.category = lrf.category.strip() + ', ' + lrf.classification.strip()
-    tags = list(dict.fromkeys(x.strip() for x in mi.category.split(',') if x.strip()))
+    # mi.category is not set, as set_metadata() would write it in preference to mi.tags
+    category = lrf.category + ',' + lrf.classification
+    tags = list(dict.fromkeys(x.strip() for x in category.split(',') if x.strip()))
     if tags:
         mi.tags = tags
-    if mi.category.strip() == ',':
-        mi.category = None
     mi.publisher = lrf.publisher.strip()
     mi.set('cover_data', lrf.get_cover())  # None is stored as (None, None)
     try:
@@ -301,8 +300,6 @@ def get_metadata(stream: IO[bytes] | LRFMetaFile) -> Metadata:
         mi.set('authors', None)  # stored as [_('Unknown')]
     if not mi.author or 'unknown' in mi.author.lower():
         mi.author = None
-    if not mi.category or 'unknown' in mi.category.lower():
-        mi.category = None
     if not mi.publisher or 'unknown' in mi.publisher.lower() or 'some publisher' in mi.publisher.lower():
         mi.publisher = None
 
@@ -720,7 +717,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
         lrf.classification = ''  # get_metadata() reads it as tags, so it is now in category
     if getattr(mi, 'category', False):
         category = mi.category
-        assert isinstance(category, (str, bytes))  # an arbitrary attribute, set to a string by get_metadata()
+        assert isinstance(category, (str, bytes))  # an arbitrary attribute, set to a string by ebook-meta --category
         lrf.category = category
     if mi.comments:
         lrf.free_text = mi.comments

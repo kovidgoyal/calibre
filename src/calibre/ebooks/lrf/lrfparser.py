@@ -231,6 +231,19 @@ def find_tests() -> unittest.TestSuite:
                         set_metadata(f, mi)
                     with lrf.open('rb') as f:
                         self.assertEqual(get_metadata(f).tags, tags)
+                # Changing the tags of metadata that was read from the file
+                with lrf.open('r+b') as f:
+                    mi = get_metadata(f)
+                    mi.tags = ['changed']
+                    set_metadata(f, mi)
+                with lrf.open('rb') as f:
+                    self.assertEqual(get_metadata(f).tags, ['changed'])
+                # A category that is set explicitly, as by ebook-meta --category, is still written
+                with lrf.open('r+b') as f:
+                    mi.category = 'History'
+                    set_metadata(f, mi)
+                with lrf.open('rb') as f:
+                    self.assertEqual(get_metadata(f).tags, ['History'])
 
         def test_lrf_set_metadata_authors(self) -> None:
             from calibre.ebooks.lrf.meta import get_metadata, set_metadata
