@@ -113,6 +113,7 @@ def book_to_json(
         assert isinstance(format_metadata, Mapping)  # set by Cache.get_metadata()
         mi.format_metadata = {k.lower(): dict(v) for k, v in format_metadata.items()}
         for v in mi.format_metadata.values():
+            v.pop('path', None)  # do not reveal where files are on the server
             mtime = v.get('mtime', None)
             if mtime is not None:
                 v['mtime'] = isoformat(mtime, as_utc=True)

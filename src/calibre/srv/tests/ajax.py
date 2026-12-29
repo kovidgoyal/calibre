@@ -143,6 +143,15 @@ class ContentTest(LibraryBaseTest):
             r, data = request('s?ids=1,2')
             self.ae(set(data), {'1', '2'})
 
+            # The paths of files on the server are not sent
+            for prefix, url in (('/ajax/book', '/1'), ('/ajax/books', '?ids=1'), ('/get/json', '/1')):
+                r, data = make_request(conn, url, prefix=prefix)
+                formats = data.get('1', data)['format_metadata']
+                self.assertTrue(formats, prefix)
+                for fm in formats.values():
+                    self.assertIn('size', fm)
+                    self.assertNotIn('path', fm, prefix)
+
     # }}}
 
     def test_move_duplicate_to_library(self) -> None:  # {{{
