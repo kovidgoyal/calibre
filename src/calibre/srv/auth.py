@@ -2,6 +2,7 @@
 # License: GPLv3 Copyright: 2015, Kovid Goyal <kovid at kovidgoyal.net>
 
 import http.client
+import ipaddress
 import os
 import random
 import struct
@@ -14,6 +15,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from calibre.srv.errors import HTTPAuthRequired, HTTPForbidden, HTTPSimpleResponse
 from calibre.srv.http_request import normalize_header_name, parse_uri
+from calibre.srv.loop import is_ip_trusted, parse_trusted_ips
+from calibre.srv.opts import DEFAULT_TRUSTED_PROXIES
 from calibre.srv.users import normalize_password
 from calibre.srv.utils import encode_path, header_as_str, parse_http_dict
 from calibre.utils.monotonic import monotonic
@@ -275,6 +278,7 @@ class AuthController:
         user_credentials: UserCredentials | None = None,
         prefer_basic_auth: bool = False,
         remote_user_auth: bool = False,
+        trusted_proxies: str | None = None,
         realm: str = 'calibre',
         max_age_seconds: float = MAX_AGE_SECONDS,
         log: Log | None = None,
@@ -283,6 +287,7 @@ class AuthController:
     ) -> None:
         self.user_credentials, self.prefer_basic_auth = user_credentials, prefer_basic_auth
         self.remote_user_auth = remote_user_auth
+        self.trusted_proxies = tuple(parse_trusted_ips(trusted_proxies or DEFAULT_TRUSTED_PROXIES)) if remote_user_auth else ()
         self.ban_list = BanList(ban_time_in_minutes=ban_time_in_minutes, max_failures_before_ban=ban_after)
         self.log = log
         self.secret = as_hex_unicode(os.urandom(random.randint(20, 30)))
@@ -297,15 +302,34 @@ class AuthController:
         assert uc is not None
         return pw and uc.get(un) == normalize_password(pw)
 
+    def is_trusted_proxy(self, address: str | None) -> bool:
+        if not self.trusted_proxies:
+            return False
+        try:
+            parsed = ipaddress.ip_address(address or '')
+        except ValueError:
+            return False
+        return is_ip_trusted(parsed, self.trusted_proxies)
+
     def ban_key(self, data: RequestData) -> str | None:
-        # X-Forwarded-For can be set to anything by clients, so only use it when we
-        # are behind a reverse proxy, in which case the last entry is the one added
-        # by that proxy. Without this, all users of the proxy would share a ban.
-        if self.remote_user_auth:
-            forwarded_for = header_as_str(data.forwarded_for or '').rpartition(',')[2].strip()
-            if forwarded_for:
-                return forwarded_for
-        return data.remote_addr
+        # The address of the client. X-Forwarded-For can be set to anything by
+        # clients, so only the entries added by trusted proxies are used. Each
+        # proxy appends the address it got the request from, so the client is the
+        # first untrusted address, reading from the right.
+        ans = data.remote_addr
+        if not self.is_trusted_proxy(ans):
+            return ans
+        forwarded_for = ','.join(map(header_as_str, data.inheaders.get('X-Forwarded-For', all=True)))
+        for entry in reversed(forwarded_for.split(',')):
+            entry = entry.strip()
+            try:
+                ipaddress.ip_address(entry)
+            except ValueError:
+                break
+            ans = entry
+            if not self.is_trusted_proxy(entry):
+                break
+        return ans
 
     def check_ban(self, data: RequestData) -> None:
         ban_key = self.ban_key(data)
@@ -328,6 +352,10 @@ class AuthController:
             return None
         username = header_as_str(remote_user).strip()
         if not username:
+            return None
+        if not self.is_trusted_proxy(data.remote_addr):
+            if self.log is not None:
+                self.log.warn(f'Ignoring the {REMOTE_USER_HEADER} header from {data.remote_addr} as it is not a trusted proxy')
             return None
 
         if self.user_credentials is not None and self.user_credentials.get(username) is not None:

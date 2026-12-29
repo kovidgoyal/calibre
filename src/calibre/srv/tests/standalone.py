@@ -11,3 +11,10 @@ class TestStandalone(SimpleTest):
         with self.assertRaises(SystemExit) as se:
             main(['%prog', '--enable-remote-user-behind-reverse-proxy'])
         self.assertEqual(str(se.exception), '--enable-remote-user-behind-reverse-proxy requires --enable-auth')
+
+    def test_invalid_trusted_proxies(self) -> None:
+        from calibre.srv.standalone import main
+
+        with self.assertRaises(SystemExit) as se:
+            main(['%prog', '--enable-auth', '--enable-remote-user-behind-reverse-proxy', '--trusted-proxies=nonsense'])
+        self.assertIn('nonsense', str(se.exception))

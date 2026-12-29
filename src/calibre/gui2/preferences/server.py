@@ -303,8 +303,8 @@ class AdvancedTab(QWidget):
                     _(
                         'WARNING: only enable this if calibre is behind a properly'
                         ' configured reverse proxy server that will set Remote-User'
-                        ' and strip any client-supplied values. If the server can be'
-                        ' accessed directly, anyone can impersonate any user.'
+                        ' and strip any client-supplied values. Anyone who can connect'
+                        ' from a trusted proxy address can impersonate any user.'
                     )
                 )
                 warning.setWordWrap(True)
@@ -1545,6 +1545,13 @@ class ConfigWidget(ConfigWidgetBase):
                 tuple(parse_trusted_ips(settings['trusted_ips']))
             except Exception as e:
                 error_dialog(self, _('Invalid trusted IPs'), str(e), show=True)
+                return False
+        if settings['trusted_proxies']:
+            try:
+                tuple(parse_trusted_ips(settings['trusted_proxies']))
+            except Exception as e:
+                error_dialog(self, _('Invalid trusted proxies'), str(e), show=True)
+                self.tabs_widget.setCurrentWidget(self.advanced_tab)
                 return False
         listen_on = cast('str | None', settings['listen_on'])
         if listen_on and (err := validate_listen_on(listen_on)):

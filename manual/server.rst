@@ -477,15 +477,21 @@ the exact username stored in calibre. The password for the reverse proxy and the
 Users still need a password in the calibre user database for KOReader sync, which does not use the reverse proxy's
 authentication.
 
+calibre only accepts these headers from the addresses of trusted reverse proxies, by default ``127.0.0.1,::1``, that
+is, a reverse proxy running on the same computer. If your reverse proxy connects from elsewhere, for example from
+another computer or container, specify its address with ``--trusted-proxies``, which takes a comma separated list of
+addresses and networks, such as ``--trusted-proxies=192.168.1.5,172.18.0.0/16``. From other addresses, the
+``Remote-User`` header is ignored and users must log in with their calibre password.
+
 .. warning::
 
-    Only enable ``--enable-remote-user-behind-reverse-proxy`` when the calibre server is only reachable through the
-    reverse proxy. Otherwise anyone who can connect to the calibre server directly can impersonate any user by sending
-    a ``Remote-User`` header.
+    Anyone who can connect to the calibre server from a trusted address can impersonate any user by sending a
+    ``Remote-User`` header. Trust only your reverse proxy, not networks that also contain clients, and remember that
+    with the default this includes every program running on the computer with the server.
 
-    The reverse proxy must also replace or remove any ``Remote-User`` header sent by the client before forwarding the
+    The reverse proxy must replace or remove any ``Remote-User`` header sent by the client before forwarding the
     request to calibre. It must also set the ``X-Forwarded-For`` header, replacing it or appending the client's address
-    to it, as calibre uses the last address in it to ban clients after repeated login failures.
+    to it, as calibre uses it to ban clients after repeated login failures.
 
 The reverse proxy should authenticate all requests, except those for the KOReader sync service under ``/kosync``, which
 authenticates directly against the calibre user database. The web server must still remove any client-supplied
@@ -503,9 +509,10 @@ certificates can be obtained and automatically renewed from `Let's Encrypt <http
 certificates and redirects to HTTPS automatically. Both nginx and Apache use a password file created with ``htpasswd``,
 while Caddy keeps password hashes, generated with ``caddy hash-password``, in its configuration file.
 
-If the reverse proxy is itself behind another trusted proxy, configure that proxy chain using nginx's
-``ngx_http_realip_module``, Apache's ``mod_remoteip`` or Caddy's ``trusted_proxies`` option, so that calibre gets the
-address of the client rather than of the other proxy.
+If the reverse proxy is itself behind other proxies, add their addresses to ``--trusted-proxies`` as well, and have each
+proxy append to the ``X-Forwarded-For`` header rather than replace it, so that calibre can find the address of the
+client. In nginx use ``$proxy_add_x_forwarded_for``, in Apache do not unset the header and in Caddy use the
+``trusted_proxies`` option.
 
 For nginx with HTTP Basic authentication and an external password file::
 

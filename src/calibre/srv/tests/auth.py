@@ -8,6 +8,7 @@ import subprocess
 import time
 from collections import namedtuple
 from http.cookiejar import CookieJar
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from urllib.error import HTTPError
 from urllib.request import HTTPBasicAuthHandler, HTTPCookieProcessor, HTTPDigestAuthHandler, build_opener
@@ -59,7 +60,9 @@ def android_user(ctx: Context, data: RequestData) -> str:
     return f'user:{data.username}'
 
 
-def router(prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int = 5, remote_user_auth: bool = False) -> Router:
+def router(
+    prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int = 5, remote_user_auth: bool = False, trusted_proxies: str | None = None
+) -> Router:
     from calibre.srv.auth import AuthController
 
     return Router(
@@ -70,6 +73,7 @@ def router(prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int =
             ban_after=ban_after,
             prefer_basic_auth=prefer_basic_auth,
             remote_user_auth=remote_user_auth,
+            trusted_proxies=trusted_proxies,
             realm=REALM,
             max_age_seconds=1,
         ),
@@ -262,6 +266,56 @@ class TestAuth(BaseTest):
                 self.ae(http.client.FORBIDDEN, request('10.0.0.9, 198.51.100.1' if remote_user_auth else '10.0.0.9', pw='testpw'))
                 # A value that is not valid UTF-8 does not cause an internal error
                 self.ae(http.client.OK if remote_user_auth else http.client.FORBIDDEN, request(b'\xff', pw='testpw'))
+
+    # }}}
+
+    def test_untrusted_proxy(self) -> None:  # {{{
+        "Test that the headers set by a reverse proxy are ignored from other addresses"
+        r = router(prefer_basic_auth=True, remote_user_auth=True, trusted_proxies='192.0.2.1', ban_for=10, ban_after=2)
+        with TestServer(r.dispatch) as server:
+            r.auth_controller.log = server.log
+            conn = server.connect()
+
+            def request(headers: dict[str, str | bytes]) -> int:
+                conn.request('GET', '/closed', headers=headers)
+                res = conn.getresponse()
+                res.read()
+                return res.status
+
+            def password(pw: str) -> dict[str, str | bytes]:
+                return {'Authorization': b'Basic ' + as_base64_bytes(f'testuser:{pw}')}
+
+            self.ae(http.client.UNAUTHORIZED, request({REMOTE_USER_HEADER: 'testuser'}))
+            self.ae(http.client.OK, request({REMOTE_USER_HEADER: 'testuser'} | password('testpw')))
+            for i in range(2):
+                self.ae(http.client.UNAUTHORIZED, request(password('wrong') | {'X-Forwarded-For': f'10.0.0.{i}'}))
+            self.ae(http.client.FORBIDDEN, request(password('testpw') | {'X-Forwarded-For': '10.0.0.9'}))
+
+    # }}}
+
+    def test_client_address_behind_proxies(self) -> None:  # {{{
+        "Test finding the address of the client from the X-Forwarded-For header"
+        from calibre.srv.auth import AuthController
+        from calibre.srv.utils import MultiDict
+
+        ac = AuthController(remote_user_auth=True, trusted_proxies='127.0.0.1,10.0.0.0/8')
+
+        def client(remote_addr: str | None, *forwarded_for: str) -> str | None:
+            inheaders: MultiDict[str] = MultiDict()
+            for value in forwarded_for:
+                inheaders['X-Forwarded-For'] = value
+            return ac.ban_key(SimpleNamespace(remote_addr=remote_addr, inheaders=inheaders))
+
+        self.ae(client('127.0.0.1'), '127.0.0.1')
+        self.ae(client('::ffff:127.0.0.1', '198.51.100.1'), '198.51.100.1')
+        # Entries to the left of the first untrusted address are set by the client
+        self.ae(client('127.0.0.1', '192.0.2.9, 198.51.100.1, 10.0.0.1'), '198.51.100.1')
+        # A proxy can add a new header instead of appending to the existing one
+        self.ae(client('127.0.0.1', '192.0.2.9', '198.51.100.1', '10.0.0.1'), '198.51.100.1')
+        self.ae(client('127.0.0.1', '10.0.0.2, 10.0.0.1'), '10.0.0.2')
+        self.ae(client('127.0.0.1', '198.51.100.1, junk, 10.0.0.1'), '10.0.0.1')
+        self.ae(client('192.0.2.1', '198.51.100.1'), '192.0.2.1')
+        self.assertIsNone(client(None, '198.51.100.1'))
 
     # }}}
 
