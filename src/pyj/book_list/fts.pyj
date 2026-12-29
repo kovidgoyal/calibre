@@ -152,6 +152,11 @@ def execute_search_interactive():
     nonlocal current_fts_query
     query = component('query').querySelector('input').value
     q = get_current_query()
+    # Save the other controls even when there is nothing to search for, as the
+    # panel is re-built from the URL
+    q.fts_use_stemming = 'y' if component('related_words').checked else 'n'
+    if q.restricted is 'y':
+        q.restriction = component('restrict').querySelector('input').value
     if not query:
         # Happens when the search box is cleared with its clear button, which
         # triggers a search, so treat it as clearing the search, like the
@@ -161,9 +166,6 @@ def execute_search_interactive():
         return
     q.fts_panel = 'search'
     q.fts_query = query
-    q.fts_use_stemming = 'y' if component('related_words').checked else 'n'
-    if q.restricted is 'y':
-        q.restriction = component('restrict').querySelector('input').value
     current_fts_query = {}
     push_state(q, replace=True)
 

@@ -281,6 +281,32 @@ def fts_clearing_the_search_box_clears_the_search_without_an_error():
 
 
 @test
+def fts_empty_search_keeps_the_other_search_controls():
+    def run(search):
+        def box(name):
+            return component(name).querySelector('input')
+
+        def submit(name, value):
+            box(name).value = value
+            box(name).dispatchEvent(new Event('search'))
+            # The router applies the new state when the panel is shown for real
+            apply_search_panel_state()
+
+        get_current_query().restricted = 'y'
+        apply_search_panel_state()
+        component('related_words').checked = False
+        # A restriction entered before there is anything to search for
+        submit('restrict', 'tags:fiction')
+        assert_equal(box('restrict').value, 'tags:fiction')
+        assert_false(component('related_words').checked)
+        # Clearing the restriction while the search box is empty
+        submit('restrict', '')
+        assert_equal(box('restrict').value, '')
+
+    with_search_panel(run)
+
+
+@test
 def fts_failed_search_is_shown_and_announced():
     def run(search, finish, requests, fail):
         create_modal_container()
