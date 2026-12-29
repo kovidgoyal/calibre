@@ -195,10 +195,23 @@ class HeuristicProcessor:
         for word in ITALICIZE_WORDS:
             html = re.sub(r'(?<=\s|>)' + re.escape(word) + r'(?=\s|<)', f'<i>{word}</i>', html)
 
+        # Scene breaks and omissions such as * * * are not italicized text. Hide
+        # their markers from the patterns by replacing them with noncharacters.
+        # A fourth or later marker that is attached to a word is not part of the
+        # run, as it starts italicized text.
+        markers = '*~/_'
+        hidden = '\ufdd0\ufdd1\ufdd2\ufdd3'
+        hide = str.maketrans(markers, hidden)
+        html = re.sub(
+            r'(?<![^\s>"“\'‘])([*~/_])(?:[^\S\n]+\1){2}(?:[^\S\n]+\1(?!["“\'‘]*\w))*',
+            lambda m: m.group().translate(hide),
+            html,
+        )
+
         search_text = re.sub(r'(?s)<head[^>]*>.*?</head>', '', html)
         search_text = re.sub(r'<[^>]*>', '', search_text)
-        # Scene breaks and omissions such as * * * are not italicized text, search between them
-        sections = re.split(r'(?<!\S)["“\'‘]?([*~/_])(?:[^\S\n]+\1){2,}(?!["“\'‘]*\w)', search_text)
+        # Italicized text cannot continue past a scene break on a line of its own
+        sections = re.split(rf'(?m)^[^\S\n]*[{hidden}](?:[^\S\n]+[{hidden}])+[^\S\n]*$', search_text)
         for pat in ITALICIZE_STYLE_PATS:
             for match in (m for section in sections for m in re.finditer(pat, section)):
                 ital_string = str(match.group('words'))
@@ -214,7 +227,7 @@ class HeuristicProcessor:
                     # the match was not a valid regular expression
                     continue
 
-        return html
+        return html.translate(str.maketrans(hidden, markers))
 
     def markup_chapters(self, html: str, wordcount: int, blanks_between_paragraphs: bool | None) -> str:
         """

@@ -453,10 +453,22 @@ def find_tests() -> unittest.TestSuite:
                 'He wrote * * * that he was <i>ill</i> * * *, and <i>asked</i> for money.',
                 '“* * * these truths,” he wrote, “* * * are <i>self-evident</i>.”',
                 'He wrote * * * <i>“No,”</i> and left.',
+                # Omissions inside italicized text
+                '<i>He wrote * * * and left</i>.',
+                # No space after the break
+                '* * *It was late* now',
+                # A stray marker before a scene break
+                'A *footnote</p>\n<p>* * *</p>\n<p>Another* one.',
             ):
                 expected = f'<p>One</p>\n<p>{expected}</p>'
                 self.assertEqual(italicize(expected.replace('<i>', '*').replace('</i>', '*')), expected)
-            for text, expected in (('_* * *_', '<i>* * *</i>'), ('He wrote * * * _(again)_.', 'He wrote * * * <i>(again)</i>.')):
+            for text, expected in (
+                ('_* * *_', '<i>* * *</i>'),
+                ('He wrote * * * _(again)_.', 'He wrote * * * <i>(again)</i>.'),
+                ('* * * *Late* now', '* * * <i>Late</i> now'),
+                ('*a / / / b*', '<i>a / / / b</i>'),
+                ('_a * * * b_', '<i>a * * * b</i>'),
+            ):
                 self.assertEqual(italicize(f'<p>One</p>\n<p>{text}</p>'), f'<p>One</p>\n<p>{expected}</p>')
 
         def test_txt_decode_bom(self) -> None:
