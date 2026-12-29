@@ -1793,6 +1793,24 @@ def cached_lex_scanner() -> re.Scanner:  # type: ignore
     )
 
 
+# Limit on the widths and number precisions in template format specifications,
+# to prevent templates from using up all memory
+MAX_FORMAT_WIDTH = 1000
+# [[fill]align][sign][z][#][0][width][grouping][.precision]
+format_spec_pat = re.compile(r'(?:.?[<>=^])?[-+ ]?z?#?(\d*)[,_]?(?:\.(\d+))?', re.DOTALL)
+
+
+def check_format_spec(spec: str, is_string: bool) -> None:
+    mo = format_spec_pat.match(spec)
+    assert mo is not None  # every part of the pattern is optional
+    width, precision = mo.groups()
+    # A precision only truncates strings, so is harmless for them
+    too_large = int(width or 0) > MAX_FORMAT_WIDTH or (not is_string and int(precision or 0) > MAX_FORMAT_WIDTH)
+    # Braces would create new replacement fields, which can access attributes
+    if too_large or '{' in spec or '}' in spec:
+        raise ValueError(_('Invalid format specification: {0}').format(spec))
+
+
 class TemplateFormatter(string.Formatter):
     """
     Provides a format function that substitutes '' for any missing value
@@ -1842,6 +1860,7 @@ class TemplateFormatter(string.Formatter):
                 fval = float(val)
             except Exception:
                 raise ValueError(_('format: type {0} requires a decimal (float) value, got {1}').format(typ, val))
+        check_format_spec(fmt, isinstance(fval, str))
         return str(('{0:' + fmt + '}').format(fval))
 
     def _explode_format_string(self, fmt: str) -> tuple[str, ...]:

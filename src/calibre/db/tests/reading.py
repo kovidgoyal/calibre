@@ -317,6 +317,34 @@ class ReadingTest(BaseTest):
 
     # }}}
 
+    def test_template_number_format_limits(self) -> None:  # {{{
+        "Test that templates cannot use format strings to access attributes or use up memory"
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.formatter import SafeFormat
+
+        mi = Metadata('A title')
+        mi.rating = 8
+
+        def evaluate(template: str) -> str:
+            return SafeFormat().safe_format(template, mi, 'ERROR', mi)
+
+        self.assertEqual(evaluate("program: format_number(1234.5, '{0:,.2f}')"), '1,234.50')
+        self.assertEqual(evaluate("program: format_number(5, '05d')"), '00005')
+        self.assertEqual(evaluate('{title:.5000}'), 'A title')  # only truncates
+        for fmt in ('{0.__class__}', '{0:x>400000000}', '{0:.400000000f}', '{0:{0}}', '{0}' * 100):
+            self.assertEqual(evaluate(f"program: format_number(1, '{fmt}')"), '', fmt)
+        for template in (
+            '{title:x>400000000}',
+            '{title:0400000000}',
+            "program: template('[[title:>400000000]]')",
+            '{title:\u0664\u0660\u0660\u0660\u0660}',
+            '{rating:.400000000f}',
+        ):
+            self.assertIn('Invalid format specification', evaluate(template), template)
+        self.assertEqual(len(evaluate('{title:x>1000}')), 1000)
+
+    # }}}
+
     def test_get_cover(self) -> None:  # {{{
         "Test cover() returns the same data for both backends"
         from calibre.library.database2 import LibraryDatabase2

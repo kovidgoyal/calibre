@@ -1762,6 +1762,10 @@ Python[/URL] documentation for more examples. Returns the empty string if format
         val, template = args
         if val in {'', 'None'}:
             return ''
+        # Templates can come from untrusted sources, so str.format() cannot be
+        # used directly
+        from calibre.ebooks.metadata.book.base import format_number
+
         if '{' not in template:
             template = '{0:' + template + '}'
         try:
@@ -1769,17 +1773,17 @@ Python[/URL] documentation for more examples. Returns the empty string if format
         except Exception:
             return ''
         try:  # Try formatting the value as a float
-            return template.format(v1)
+            return format_number(template, v1)
         except Exception:
             pass
         try:  # Try formatting the value as an int, without the precision lost by float()
-            return template.format(int(val))
+            return format_number(template, int(val))
         except Exception:
             pass
         try:  # Try formatting the value as an integral float, such as 3.0
             v2 = trunc(v1)
             if v2 == v1:
-                return template.format(v2)
+                return format_number(template, v2)
         except Exception:
             pass
         return ''
