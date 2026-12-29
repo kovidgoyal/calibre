@@ -6,7 +6,7 @@ from functools import partial
 from itertools import cycle
 from typing import TYPE_CHECKING, cast
 
-from calibre import force_unicode
+from calibre import as_unicode, force_unicode
 from calibre.db.categories import hierarchy_components
 from calibre.db.view import sanitize_sort_field_name
 from calibre.ebooks.metadata import title_sort
@@ -21,6 +21,7 @@ from calibre.utils.config import prefs, tweaks
 from calibre.utils.date import isoformat, timestampfromdt
 from calibre.utils.icu import numeric_sort_key as sort_key
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import ParseException
 
 if TYPE_CHECKING:
     import datetime
@@ -633,17 +634,20 @@ def search(ctx: Context, rd: RequestData, library_id: str | None) -> SearchResul
     query = rd.query.get('query')
     num, offset = get_pagination(rd.query)
     with db.safe_read_lock:
-        return search_result(
-            ctx,
-            rd,
-            db,
-            query,
-            num,
-            offset,
-            rd.query.get('sort', 'title'),
-            rd.query.get('sort_order', 'asc'),
-            rd.query.get('vl') or '',
-        )
+        try:
+            return search_result(
+                ctx,
+                rd,
+                db,
+                query,
+                num,
+                offset,
+                rd.query.get('sort', 'title'),
+                rd.query.get('sort_order', 'asc'),
+                rd.query.get('vl') or '',
+            )
+        except ParseException as err:
+            raise HTTPBadRequest(f'Invalid search expression: {as_unicode(err)}')
 
 
 # }}}
