@@ -205,6 +205,9 @@ class Convert:
                 self.mark_block_runs(paras)
 
         for p, wp in self.object_map.items():
+            # In numbered paragraphs the tab comes after the label and text-indent positions the label
+            if wp.get('calibre_num_id', None) is not None:
+                continue
             if len(p) > 0 and not p.text and len(p[0]) > 0 and not p[0].text and p[0][0].get('class', None) == 'tab':
                 # Paragraph uses tabs for indentation, convert to text-indent
                 parent = p[0]

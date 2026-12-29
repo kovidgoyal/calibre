@@ -502,6 +502,8 @@ class ParagraphStyle:
 
     linked_style: str | None = None
     style_name: str | None = None
+    # The text indent of a numbered paragraph, kept apart from text_indent as it positions the label
+    numbering_text_indent: str | Inherit = inherit
 
     def __init__(self, namespace: DOCXNamespace, pPr: _Element | None = None) -> None:
         self.namespace = namespace

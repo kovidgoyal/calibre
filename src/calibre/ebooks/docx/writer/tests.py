@@ -605,16 +605,16 @@ class TestStyles(BaseTest):
         style = styles.resolve_paragraph(p)
         self.assertEqual((style.margin_left, style.margin_right), ('36pt', '12pt'))
 
-    def list_to_html(self, lvl_text: str, directions: str) -> etree._Element:
+    def list_to_html(self, lvl_text: str, directions: str, suffix: str = 'tab', content: str = '<w:t>item</w:t>') -> etree._Element:
         "Convert a list with one item per character in directions, r for right-to-left and l for left-to-right"
         w = self.namespace.namespaces['w']
         numbering = (
             f'<w:numbering xmlns:w="{w}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/>'
-            f'<w:numFmt w:val="decimal"/><w:lvlText w:val="{lvl_text}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>'
+            f'<w:numFmt w:val="decimal"/><w:suff w:val="{suffix}"/><w:lvlText w:val="{lvl_text}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>'
             '</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
         )
         body = ''.join(
-            f'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>{"<w:bidi/>" if d == "r" else ""}</w:pPr><w:r><w:t>item</w:t></w:r></w:p>'
+            f'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>{"<w:bidi/>" if d == "r" else ""}</w:pPr><w:r>{content}</w:r></w:p>'
             for d in directions
         )
         rel = f'<Relationship Id="rId2" Type="{self.namespace.names["NUMBERING"]}" Target="numbering.xml"/>'
@@ -626,12 +626,23 @@ class TestStyles(BaseTest):
         # Splitting the list must not restart the numbering
         self.assertEqual([x[0].get('value') for x in lists], [None, '3', '4'])
 
-    def test_rtl_custom_list_labels(self) -> None:
-        rtl, ltr = self.list_to_html('%1)', 'rl').xpath('//body/div')
-        self.assertEqual((rtl.get('dir'), rtl.get('style')), ('rtl', 'display:table; padding-right:36pt; margin-left:auto'))
-        self.assertEqual((ltr.get('dir'), ltr.get('style')), (None, 'display:table; padding-left:36pt'))
+    def test_custom_list_labels(self) -> None:
+        def items(directions: str, suffix: str = 'tab') -> list[tuple[str | None, str, str]]:
+            root = self.list_to_html('%1)', directions, suffix)
+            return [(x.getparent().get('dir'), x.get('style'), x.text) for x in root.xpath('//body/div/div/span[1]')]
+
+        style = 'display:inline-block; text-indent:0'
+        hanging = f'{style}; min-width:18pt'
+        self.assertEqual(items('lr'), [(None, hanging, '1)\xa0'), ('rtl', hanging, '2)\xa0')])
+        # Without a tab after the label, the text follows it directly
+        self.assertEqual(items('l', 'space'), [(None, style, '1)\xa0')])
+        self.assertEqual(items('l', 'nothing'), [(None, style, '1)')])
         # The label must not be forced to the left of the text
-        self.assertEqual(rtl.xpath('.//*[@dir="ltr"]'), [])
+        self.assertIsNone(self.list_to_html('%1)', 'r').xpath('//body/div/div/span[1]')[0].get('dir'))
+
+    def test_list_item_leading_tab(self) -> None:
+        root = self.list_to_html('%1)', 'l', content='<w:tab/><w:t>item</w:t>')
+        self.assertEqual(len(root.xpath('//body/div/div//span[@class="tab"]')), 1)
 
     def test_rtl_toc_levels(self) -> None:
         from lxml.html.builder import A
@@ -795,7 +806,9 @@ class TestStyles(BaseTest):
             body = fromstring('<body>' + '<p>x</p>' * len(items) + '</body>')
             paras = body.findall('.//p')
             # a duck-typed stand-in, with only the attributes needed for lists
-            styles = cast('Styles', SimpleNamespace(numbering_style_links={}, para_cache={p: SimpleNamespace(css={}) for p in paras}))
+            styles = cast(
+                'Styles', SimpleNamespace(numbering_style_links={}, para_cache={p: SimpleNamespace(css={}, numbering_text_indent=None) for p in paras})
+            )
             numbering(root, styles, {})
             numbering.apply_markup([(p, '1', ilvl) for p, ilvl in zip(paras, items)], body, styles, {p: p for p in paras}, cast('Images', None))
             return numbering, [(p[0].text or '').rstrip('\xa0') for p in paras]
