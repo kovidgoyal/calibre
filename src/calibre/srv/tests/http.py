@@ -85,6 +85,8 @@ class TestHTTP(BaseTest):
         test('Case insensitive', 'GZIp', 'gzip')
         test('Multiple', 'gzip, identity', 'gzip')
         test('Priority', '1;q=0.5, 2;q=0.75, 3;q=1.0', '3', {'1', '2', '3'})
+        test('Not acceptable', 'gzip;q=0, identity', None)
+        test('Not acceptable with spaces', 'gzip; q=0.0', None)
 
     # }}}
 
@@ -100,6 +102,7 @@ class TestHTTP(BaseTest):
         test('Case insensitive', 'Es', 'es')
         test('Multiple', 'fr, es', 'fr')
         test('Priority', 'en;q=0.1, de;q=0.7, fr;q=0.5', 'de')
+        test('Not acceptable', 'de;q=0', 'en')
         try:
             self.do_accept_language()
         except Exception:
