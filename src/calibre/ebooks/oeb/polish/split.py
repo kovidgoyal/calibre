@@ -249,12 +249,48 @@ def split_at_body_children(tree: _ElementTree, split_points: Sequence[tuple[_Ele
     return split_range(work, 0, cuts)
 
 
+def split_anchor(fragment: str, anchors: Collection[str]) -> str:
+    # Match the literal id first, as in check_link_destination().
+    return fragment if fragment in anchors else unquote(fragment)
+
+
+def has_content(elem: _Element) -> bool:
+    # string() does not include the text of comments
+    if has_text(cast('str', elem.xpath('string()'))):
+        return True
+    tags = ('img', 'svg', 'math', 'video', 'audio', 'canvas', 'object', 'embed', 'iframe')
+    return bool(elem.xpath('descendant-or-self::*[{}]'.format(' or '.join(f'local-name()="{t}"' for t in tags))))
+
+
+def split_anchors(root1: _Element, root2: _Element, top_name: str, bottom_name: str) -> dict[str, str]:
+    """Map the anchors in the two halves of a split file to the name of the file
+    that links to them should point to"""
+    body = get_body(root1)
+    anchors = {'': top_name}
+    # Prefer ids over legacy named anchors
+    for expr, attr in (('//*[@id]', 'id'), ('//*[local-name()="a" and @name]', 'name')):
+        bottom = frozenset(cast('str', elem.get(attr)) for elem in root2.xpath(expr))
+        for elem in root1.xpath(expr):
+            anchor = cast('str', elem.get(attr))  # selected by the XPath expression
+            # A container spanning the split is present in both halves. It
+            # begins in the first file, unless only an empty shell of it is left
+            # there. <html>, <head> and <body> always belong to the first file.
+            if anchor not in bottom or body not in elem.iterancestors() or has_content(elem):
+                anchors.setdefault(anchor, top_name)
+        for anchor in bottom:
+            anchors.setdefault(anchor, bottom_name)
+    return anchors
+
+
 class SplitLinkReplacer:
     replaced: bool
     file_type: str
 
-    def __init__(self, base: str, bottom_anchors: Collection[str], top_name: str, bottom_name: str, container: Container) -> None:
+    def __init__(
+        self, base: str, bottom_anchors: Collection[str], top_name: str, bottom_name: str, container: Container, known_anchors: Collection[str] = ()
+    ) -> None:
         self.bottom_anchors, self.bottom_name = bottom_anchors, bottom_name
+        self.known_anchors = known_anchors or bottom_anchors
         self.container, self.top_name = container, top_name
         self.base = base
         self.replaced = False
@@ -266,7 +302,7 @@ class SplitLinkReplacer:
         if name != self.top_name:
             return url
         purl = urlparse(url)
-        if purl.fragment and unquote(purl.fragment) in self.bottom_anchors:
+        if purl.fragment and split_anchor(purl.fragment, self.known_anchors) in self.bottom_anchors:
             url = self.container.name_to_href(self.bottom_name, self.base) + '#' + purl.fragment
             self.replaced = True
         return url
@@ -312,8 +348,6 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
         raise AbortError('Cannot split on the <body> tag')
     tree1, tree2 = do_split(split_point, container.log, before=before)
     root1, root2 = tree1.getroot(), tree2.getroot()
-    anchors_in_top = frozenset(root1.xpath('//*/@id')) | frozenset(root1.xpath('//*/@name')) | {''}
-    anchors_in_bottom = frozenset(root2.xpath('//*/@id')) | frozenset(root2.xpath('//*/@name'))
     base, ext = name.rpartition('.')[0::2]
     base = re.sub(r'_split\d+$', '', base)
     nname: str | None = None
@@ -324,6 +358,8 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
     manifest_item = container.generate_item(nname, media_type=container.mime_map[name])
     # the href of a generated item always maps back to a name
     bottom_name = cast('str', container.href_to_name(manifest_item.get('href'), container.opf_name))
+
+    anchors = split_anchors(root1, root2, name, bottom_name)
 
     # Fix links in the split trees
     for r in (root1, root2):
@@ -336,22 +372,23 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
                 fname = container.href_to_name(url, name)
             if fname == name:
                 purl = urlparse(url)
-                frag = unquote(purl.fragment)
-                if frag in anchors_in_top:
+                target = anchors.get(split_anchor(purl.fragment, anchors))
+                if target == name:
                     if r is root2:
                         a.set('href', f'{container.name_to_href(name, bottom_name)}#{purl.fragment}')
                     else:
                         a.set('href', '#' + purl.fragment)
-                elif frag in anchors_in_bottom:
+                elif target == bottom_name:
                     if r is root1:
                         a.set('href', f'{container.name_to_href(bottom_name, name)}#{purl.fragment}')
                     else:
                         a.set('href', '#' + purl.fragment)
 
     # Fix all links in the container that point to anchors in the bottom tree
+    anchors_in_bottom = frozenset(anchor for anchor, target in anchors.items() if target == bottom_name)
     for fname, media_type in container.mime_map.items():
         if fname not in {name, bottom_name}:
-            repl = SplitLinkReplacer(fname, anchors_in_bottom, name, bottom_name, container)
+            repl = SplitLinkReplacer(fname, anchors_in_bottom, name, bottom_name, container, anchors)
             container.replace_links(fname, repl)
 
     container.replace(name, root1)
