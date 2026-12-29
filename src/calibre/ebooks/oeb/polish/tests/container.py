@@ -17,9 +17,10 @@ from calibre import CurrentDir
 from calibre.ebooks.oeb.polish.container import OCF_NS, clone_container
 from calibre.ebooks.oeb.polish.container import get_container as _gc
 from calibre.ebooks.oeb.polish.errors import InvalidBook
-from calibre.ebooks.oeb.polish.replace import rationalize_folders, remove_links_to, rename_files
+from calibre.ebooks.oeb.polish.replace import rationalize_folders, remove_links_to, rename_files, replace_ids
 from calibre.ebooks.oeb.polish.split import do_split, merge, split, split_at_body_children
 from calibre.ebooks.oeb.polish.tests.base import BaseTest, get_simple_book, get_split_book
+from calibre.ebooks.oeb.polish.toc import TOC, verify_toc_destinations
 from calibre.ptempfile import TemporaryDirectory, TemporaryFile
 from calibre.utils.filenames import nlinks_file
 from calibre.utils.logging import DevNull
@@ -684,6 +685,20 @@ class ContainerTests(BaseTest):
         root = c.parsed('links.html')
         assert isinstance(root, etree._Element)
         self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), [f'one.html#{x}_1' for x in ids])
+
+    def test_encoded_fragments(self) -> None:
+        c = get_container(get_simple_book())
+        c.add_file('a.html', '<p id="café">x</p><a href="#caf%C3%A9">x</a>'.encode())
+        c.add_file('b.html', b'<a href="a.html#caf%C3%A9">x</a>')
+        toc = TOC()
+        toc.add('x', 'a.html', 'caf%C3%A9')
+        verify_toc_destinations(c, toc)
+        self.assertTrue(next(toc.iterdescendants()).dest_exists)
+        self.assertTrue(replace_ids(c, {'a.html': {'café': 'new'}}))
+        for name, expected in (('a.html', '#new'), ('b.html', 'a.html#new')):
+            root = c.parsed(name)
+            assert isinstance(root, etree._Element)
+            self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), [expected])
 
     def test_merge_file(self) -> None:
         "Test merging of files"

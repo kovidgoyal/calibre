@@ -7,7 +7,7 @@ from copy import deepcopy
 from functools import partial
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple, cast, overload
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from lxml import etree
 from lxml.builder import ElementMaker
@@ -374,7 +374,8 @@ def verify_toc_destinations(container: Container, toc: TOC) -> None:
             continue
         if name not in anchor_map:
             anchor_map[name] = frozenset(anchor_xpath(root))
-        item.dest_exists = item.frag in anchor_map[name]
+        # As in check_link_destination(), try the literal id before decoding
+        item.dest_exists = item.frag in anchor_map[name] or unquote(item.frag) in anchor_map[name]
         if not item.dest_exists:
             item.dest_error = _('The anchor %(a)s does not exist in file %(f)s') % dict(a=item.frag, f=name)
 
