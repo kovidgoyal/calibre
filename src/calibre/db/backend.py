@@ -727,6 +727,7 @@ class DB:
         progress_callback: Callable[[str | None, int], object] = lambda x, y: True,
         load_user_formatter_functions: bool = True,
         temp_db_path: str | None = None,
+        check_path_length: bool = True,
     ) -> None:
         self.is_closed = False
         if isinstance(library_path, bytes):
@@ -737,7 +738,7 @@ class DB:
         self.dbpath = os.path.join(library_path, 'metadata.db')
         self.dbpath = os.environ.get('CALIBRE_OVERRIDE_DATABASE_PATH', self.dbpath)
 
-        if iswindows and len(self.library_path) + 4 * self.PATH_LIMIT + 10 > 259:
+        if check_path_length and iswindows and len(self.library_path) + 4 * self.PATH_LIMIT + 10 > 259:
             raise ValueError(
                 _('Path to library ({0}) too long. It must be less than {1} characters.').format(self.library_path, 259 - 4 * self.PATH_LIMIT - 10)
             )
@@ -745,7 +746,7 @@ class DB:
         if not exists:
             # Be more strict when creating new libraries as the old calculation
             # allowed for max path lengths of 265 chars.
-            if iswindows and len(self.library_path) > self.WINDOWS_LIBRARY_PATH_LIMIT:
+            if check_path_length and iswindows and len(self.library_path) > self.WINDOWS_LIBRARY_PATH_LIMIT:
                 raise ValueError(_('Path to library too long. It must be less than %d characters.') % self.WINDOWS_LIBRARY_PATH_LIMIT)
 
         if temp_db_path is not None:

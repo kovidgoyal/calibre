@@ -549,6 +549,29 @@ class WritingTest(BaseTest):
 
     # }}}
 
+    def test_restore_long_library_path(self) -> None:  # {{{
+        "Test restoring a library whose temporary restore folder exceeds the path length limit on Windows"
+        from calibre.db.restore import Restore
+
+        library_path = self.cloned_library
+        cache = self.init_cache(library_path)
+        cache.dump_metadata(cache.all_book_ids())
+        cache.close()
+        parent = os.path.dirname(library_path)
+        # The library stays usable on Windows, but restore creates a folder next
+        # to it with a name longer than one character, which is over the limit
+        long_parent = os.path.join(parent, 'x' * max(1, 72 - len(parent)))
+        os.mkdir(long_parent)
+        moved = os.path.join(long_parent, 'l')
+        os.rename(library_path, moved)
+        restorer = Restore(moved)
+        restorer.run()
+        self.assertIsNone(restorer.tb, restorer.tb)
+        # Book 3 has no folder, so there is nothing to restore it from
+        self.assertEqual(self.init_cache(moved).all_book_ids(), {1, 2})
+
+    # }}}
+
     def test_set_cover(self) -> None:  # {{{
         "Test setting of cover"
         cache = self.init_cache()

@@ -75,6 +75,9 @@ class Restorer(Cache):
             default_prefs=default_prefs,
             restore_all_prefs=restore_all_prefs,
             progress_callback=progress_callback,
+            # This is a temporary library that never has book folders in it, so
+            # the limit on the length of its path does not apply
+            check_path_length=False,
         )
         Cache.__init__(self, backend)
         for x in ('update_path', 'mark_as_dirty'):
