@@ -884,6 +884,29 @@ def find_tests() -> unittest.TestSuite:
                     actual, expected = (''.join(unescape(re.sub(r'<[^>]+>', '', h)).split()) for h in (html, body))
                     self.assertEqual(actual, expected)
 
+        def test_textile_colors_and_anchors(self) -> None:
+            def textile(body: str) -> str:
+                recs = (('txt_output_formatting', 'textile', 3), ('keep_links', True, 3), ('keep_color', True, 3))
+                return convert(f'<html><body>{body}</body></html>', *recs).strip()
+
+            red = 'style="color: red"'
+            for html, expected in (
+                (f'<p>a <span {red}>b</span>, c</p>', 'a %{color:red;}b%, c'),
+                (f'<p><span {red}>O</span>nce</p>', '[%{color:red;}O%]nce'),
+                (f'<p>a <span {red}>b </span>c</p>', 'a %{color:red;}b% c'),
+                (f'<p>a <span {red}>b<br/>c</span></p>', 'a %{color:red;}b%\n%{color:red;}c%'),
+                (f'<p><b {red}>a<br/>b</b></p>', '[*{color:red;}a*]\n[*{color:red;}b*]'),
+                (f'<p><small {red}>a</small> b</p>', '%{color:red;}a% b'),
+                (f'<p><span {red}>a <span style="color: blue">b</span></span></p>', '<span style="color:red;">a [%{color:blue;}b%]</span>'),
+                (f'<p><code>a <span {red}>b</span></code></p>', '@a b@'),
+                (f'<pre>a <span {red}>b</span></pre>', 'pre. a b'),
+                ('<p>a<a name="x">b</a>c</p>', 'abc'),
+            ):
+                with self.subTest(html=html):
+                    self.assertEqual(textile(html).removeprefix('p. '), expected)
+            text = textile('<p>a<span id="x">b</span>c<a id="y"></a>d <a href="#x">e</a> <a href="#y">f</a></p>')
+            self.assertRegex(text, r'a\[%\(#[^)]+\)b%\]c<span id="[^"]+"></span>d ')
+
         def test_textile_white_space_in_styles(self) -> None:
             from calibre.ebooks.textile import Textile
 
