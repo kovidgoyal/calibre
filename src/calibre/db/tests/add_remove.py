@@ -587,6 +587,19 @@ class AddRemoveTest(BaseTest):
         self.assertEqual((books[0].get('#x'), books[0].get('#y')), ('', 'stored'))
         self.assertNotIn('program: "ran"', evaluated)
 
+        # Nor by overwriting the values or internals of the book object, the
+        # other keys the wireless device driver uses are still loaded
+        book = {'lpath': 'x.epub', 'user_metadata': {'#x': column}, '_is_read_': True}
+        overrides = ({'#x': None}, {'_data': {'user_metadata': {'#x': column}}}, {'__dict__': {'_data': {'user_metadata': {'#x': column}}}})
+        with patch.object(TemplateFormatter, 'evaluate', record):
+            for override in overrides:
+                books.clear()
+                raw = json.dumps([book | override])
+                JsonCodec().decode_from_file(BytesIO(raw.encode()), books, lambda prefix, lpath: Metadata('T'), '')
+                JsonCodec().encode_booklist_metadata(books)
+                self.assertEqual((books[0].get('#x'), books[0].get('_is_read_')), ('', True), override)
+        self.assertNotIn('program: "ran"', evaluated)
+
     # }}}
 
     def test_clients_cannot_write_outside_data(self) -> None:  # {{{

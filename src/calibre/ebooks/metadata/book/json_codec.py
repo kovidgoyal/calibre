@@ -209,6 +209,10 @@ class JsonCodec:
         try:
             book = book_class(prefix, cast('str', json_book.get('lpath')))  # device books always have an lpath
             for key, val in json_book.items():
+                # These would replace the internals of the book object or the
+                # column values, undoing disable_composite_evaluation()
+                if key == '_data' or key.startswith(('__', '#')):
+                    continue
                 meta = self.decode_metadata(key, val)
                 if key == 'user_metadata':
                     book.set_all_user_metadata(cast('dict[str, FieldMetadataDict]', meta))  # see decode_metadata()
