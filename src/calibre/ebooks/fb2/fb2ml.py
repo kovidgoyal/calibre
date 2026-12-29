@@ -9,7 +9,7 @@ import textwrap
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
-from urllib.parse import unquote, urldefrag, urlparse
+from urllib.parse import quote, unquote, urldefrag, urlparse
 from xml.sax.saxutils import escape
 
 from lxml import etree
@@ -948,7 +948,8 @@ class FB2MLizer:
             self.pending_marker = f'{MARKER_START}{escape(marker)}{MARKER_END}'
         if tag == 'a' and (href := elem_tree.attrib.get('href', None)) and 'a' not in tag_stack + tags:
             if urlparse(href).netloc:
-                fb2_href = urlnormalize(href)
+                # Only quote what is not allowed in a URL, urlnormalize() would also quote the reserved characters in the host and query
+                fb2_href = quote(href, safe="/:?#[]@!$&'()*+,;=%~")
             else:
                 # Links to elements that are not in the output are removed by resolve_links()
                 fb2_id = self.link_targets.get(self.link_target(page, href) or '')
@@ -1120,6 +1121,11 @@ def find_tests() -> unittest.TestSuite:
         def test_literal_entity_text(self) -> None:
             root = convert({'a.html': '<body><p>&amp;lt;b&amp;gt; &amp;#60; &amp;copy; &lt;</p></body>'}, {})
             self.assertEqual([p.text for p in root.xpath('//*[local-name()="body"]//*[local-name()="p"]')], ['&lt;b&gt; &#60; &copy; <'])
+
+        def test_external_link_url(self) -> None:
+            for url in ('http://x.org/p?a=1&b=2#f', 'http://x.org:8080/a%20b?q=a+b,c;d', 'http://x.org/ü b'):
+                root = convert({'a.html': f'<body><p><a href="{url.replace("&", "&amp;")}">s</a></p></body>'}, {})
+                self.assertEqual(root.xpath('//*[local-name()="a"]/@*[local-name()="href"]'), [url.replace('ü b', '%C3%BC%20b')])
 
         def test_sectionize_toc_body_id(self) -> None:
             files = {
