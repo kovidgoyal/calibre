@@ -10,8 +10,8 @@ from dom import get_widget_css
 from modals import close_all_modals, create_modal_container
 from read_book.globals import ui_operations
 from read_book.highlights import all_selected_entries, create_highlights_panel, find_next, find_previous, get_container
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 def with_highlights(proceed):
