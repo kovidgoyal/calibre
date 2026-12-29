@@ -579,6 +579,22 @@ class AddRemoveTest(BaseTest):
         set_metadata(cache, lambda *a: None, 'opf', book_id, metadata_from_dict({'title': 'T', 'authors': ['A'], 'cover': secret}))
         self.assertIsNone(cache.cover(book_id))
 
+        # Nor can it be smuggled in by replacing the internals of the record
+        internals = {'title': 'T', 'authors': ['A'], 'languages': [], 'identifiers': {}, 'user_metadata': {}, 'cover': secret, 'cover_data': (None, None)}
+        mi = metadata_from_dict({
+            'title': 'T',
+            'authors': ['A'],
+            '_data': internals,
+            '__class__': 'x',
+            'formatter': 'x',
+            'user_metadata': {'cover': {'datatype': 'text', 'is_multiple': {}, '#value#': secret}},
+        })
+        self.assertIsNone(mi.cover)
+        self.assertNotIsInstance(mi.formatter, str)
+        self.assertEqual(list(mi.custom_field_keys()), [])
+        set_metadata(cache, lambda *a: None, 'opf', book_id, mi)
+        self.assertIsNone(cache.cover(book_id))
+
         # Paths in metadata.db must not escape the library
         cache.add_format(1, 'PNG', BytesIO(b'real'))
         rel = os.path.relpath(victim, self.library_path).replace(os.sep, '/')

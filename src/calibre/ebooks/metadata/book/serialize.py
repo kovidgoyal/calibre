@@ -65,16 +65,22 @@ def metadata_as_dict(mi: Metadata, encode_cover_data: bool = False) -> dict[str,
     return ans
 
 
+# The keys created by metadata_as_dict()
+DESERIALIZABLE_FIELDS = (SERIALIZABLE_FIELDS - {'cover'}) | {'cover_data', 'user_metadata'}
+
+
 def metadata_from_dict(src: Mapping[str, object]) -> Metadata:
     ans = Metadata('Unknown')
     for key, value in src.items():
-        if key == 'cover':
-            # metadata_as_dict() never includes cover, which is a path that
-            # set_metadata() would read, so do not accept it from a
-            # potentially untrusted source, such as a content server client
+        # src can come from an untrusted source, such as a content server
+        # client. Accept only the keys metadata_as_dict() creates, as others
+        # can replace the internals of the object. In particular, cover is not
+        # one of them, as it is a path that set_metadata() would read.
+        if key not in DESERIALIZABLE_FIELDS:
             continue
         if key == 'user_metadata':
-            ans.set_all_user_metadata(cast('dict[str, FieldMetadataDict]', value))  # as created by metadata_as_dict()
+            um = cast('dict[str, FieldMetadataDict]', value)  # as created by metadata_as_dict()
+            ans.set_all_user_metadata({k: v for k, v in um.items() if k.startswith('#')})
         else:
             setattr(ans, key, value)
     return ans
