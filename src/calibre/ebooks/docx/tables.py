@@ -732,7 +732,10 @@ class Table:
                 column += width
                 if s.vMerge == 'restart':
                     current[key] = cell
-                elif s.vMerge == 'continue' and key in previous:
+                elif s.vMerge == 'continue' and key not in previous:
+                    # As in Word, a continuation with nothing to continue starts a merge
+                    current[key] = cell
+                elif s.vMerge == 'continue':
                     start = current[key] = previous[key]
                     anchor = self.style_map[start]
                     anchor.row_span = anchor.row_span + 1 if isinstance(anchor.row_span, int) else 2

@@ -1572,6 +1572,17 @@ class TestInput(BaseTest):
             ),
             [[('First Second Third', 2, 2), ('A', 1, 1)], [('B', 1, 1)]],
         )
+        # Continuations with no restart above them are merged with each other
+        self.assertEqual(
+            convert(
+                2,
+                tr(tc('A'), tc('X', vmerge='')),
+                tr(tc('B'), tc('Y', vmerge='')),
+                tr(tc('C'), tc('D')),
+                tr(tc('E'), tc('Z', vmerge='')),
+            ),
+            [[('A', 1, 1), ('X Y', 1, 2)], [('B', 1, 1)], [('C', 1, 1), ('D', 1, 1)], [('E', 1, 1), ('Z', 1, 1)]],
+        )
         # The frame pass needs a parent even for an empty continuation.
         framed = tc(vmerge='').replace('<w:p/>', '<w:p><w:pPr><w:framePr/></w:pPr></w:p>')
         self.assertEqual(
