@@ -43,12 +43,16 @@ SCRIPT_START, SCRIPT_END = '\x0e\x0f'
 BLOCK_START = '\x10'
 # Stand-in for the end of a table, which has to be followed by a blank line
 TABLE_END = '\x11'
+# Stand-in put before text that Textile would read as attributes after a marker
+TEXT_START = '\x12'
+# Text that Textile does not treat as part of the markup around it
+EMPTY_SPAN = '<span></span>'
 # A | that does not split the cell of a table. Textile only recognises <notextile>
 # after white space or some characters, such as the end of a tag.
-LITERAL_PIPE = '<span></span><notextile>|</notextile>'
+LITERAL_PIPE = f'{EMPTY_SPAN}<notextile>|</notextile>'
 TABLE_PARTS = ('table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th')
-# What Textile reads as the attributes of a table cell at its start
-CELL_ATTRIBUTES = re.compile(r'[_<>=^~\\/(){}\[\]][^\s|]*\. ')
+# What Textile reads as the attributes of a table cell at its start, _ making it a header
+CELL_ATTRIBUTES = re.compile(r'_|(?:[<>=^~\\/(){}\[\]][^\s|]*)?\. ')
 
 # Elements whose markup starts with a prefix that the markers of a style must follow
 PREFIXED_TAGS = ('blockquote', 'li', 'td', 'th', 'dt', 'dd')
@@ -111,6 +115,22 @@ def is_data_table(elem: _Element) -> bool:
     if table is None or next(table.iterdescendants(XHTML('table')), None) is not None or has_stray_content(table):
         return False
     return next(table.iterancestors(XHTML('li'), XHTML('blockquote')), None) is None
+
+
+def guard_text(match: re.Match[str]) -> str:
+    """
+    Textile reads text such as (a), [b] or :c following the opening marker of a style or link
+    as its class, language, citation, etc. and removes it from the text. Put an empty span in front of
+    such text to prevent that.
+    """
+    markup = match.group(1)
+    text = match.string[match.end() : match.string.find('\n', match.end()) % (len(match.string) + 1)]
+    attributes = re.match(Textile.c, text)
+    assert attributes is not None  # the pattern can match nothing
+    # Outside of links, a bracketed group followed by white space or the closing marker is kept
+    kept = LINK_START not in markup and re.match(r'(?:\([^()]*\)|\[[^\]]*\]|\{[^{}]*\})(?:\s|[*_+-]\]|$)', text)
+    eaten = (attributes.end() and not kept) or re.match(r':\S', text)
+    return markup + (EMPTY_SPAN if eaten else '')
 
 
 def protect(text: str) -> str:
@@ -253,6 +273,11 @@ class TextileMLizer(OEB2HTML):
         # The paragraph of a <div> that starts with another block has no text of its own
         text = re.sub(f'\n{BLOCK_START}p[^\\s.]*\\. (?=\n{BLOCK_START})', '', text)
         text = re.sub(f'(?<=[^\n])\n{BLOCK_START}', '\n\n', text).replace(BLOCK_START, '')
+
+        # The opening markers of styles and links, with the attributes added to them
+        opening = rf'\[?(?:[*_+\-~^%]|\?\?)|{LINK_START}|{SCRIPT_START}[~^]'
+        attributes = r'\{[^}\n]*\}|\(#[^)\n]*\)\xa0?'
+        text = re.sub(f'((?:(?:{opening})(?:{attributes})*)+){TEXT_START}', guard_text, text).replace(TEXT_START, '')
 
         # Now tidyup links and ids - remove ones that don't have a corresponding opposite
         if self.opts.keep_links:
@@ -418,6 +443,7 @@ class TextileMLizer(OEB2HTML):
             return protect(txt)
         wrap = re.search(r'(\s([*&_+\-~@%|]|\?{2})\S)|(\S([*&_+\-~@%|]|\?{2})\s)', txt) is not None
         txt = escape_html(txt)
+        txt = re.sub(r'^(\s*)(?=[(){\[<>=:])', rf'\1{TEXT_START}', txt)
         if wrap:
             txt = f' =={txt}== '
         return protect(txt)
@@ -584,6 +610,7 @@ class TextileMLizer(OEB2HTML):
         table_start = 1  # where the caption of a table goes
         # The position of the start of a link in text and of its end in tags
         link: tuple[int, int] | None = None
+        link_has_title = False
 
         # Ignore anything that is set to not be displayed.
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
@@ -692,6 +719,7 @@ class TextileMLizer(OEB2HTML):
                     self.our_links.append(href)
                     if 'title' in attribs:
                         tags.append('(' + protect(attribs['title']) + ')')
+                    link_has_title = 'title' in attribs
                     self.in_a_link = True
                 else:
                     text.append('%')
@@ -852,6 +880,9 @@ class TextileMLizer(OEB2HTML):
             del tags[link[1] :]
             self.in_a_link = False
 
+        if link is not None and self.in_a_link and not link_has_title and ''.join(text[content_start:]).rstrip().endswith(')'):
+            text.append(EMPTY_SPAN)
+
         # Close all open tags. The markers of the styles opened by this element are at
         # text[style_start:style_start + num_styles], their closing markers are at
         # tags[style_tags:style_tags + num_styles] and its content starts at content_start.
@@ -904,7 +935,7 @@ class TextileMLizer(OEB2HTML):
         if is_cell:
             self.in_cell = False
             content = self.one_line(''.join(text[cell_start:]))
-            if not cell_prefix and CELL_ATTRIBUTES.match(content):
+            if not cell_prefix and CELL_ATTRIBUTES.match(content.lstrip(TEXT_START)):
                 content = '. ' + content  # empty attributes, so that the text is kept
             text[cell_start:] = [content]
 

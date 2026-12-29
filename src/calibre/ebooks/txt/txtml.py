@@ -956,6 +956,33 @@ def find_tests() -> unittest.TestSuite:
                 with self.subTest(body=body):
                     self.assertEqual(html(body), expected)
 
+        def test_textile_text_like_attributes(self) -> None:
+            from html import escape, unescape
+
+            from calibre.ebooks.textile import Textile
+
+            def visible_text(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+                return unescape(re.sub(r'</?[a-z][^<>]*>', '', Textile().textile(txt))).strip()
+
+            for text in ('(a). Item', '(1)-(3)', '(see), then', '[Note]: x', ':a b', '=5', '>10'):
+                for template in ('<b>{}</b>', '<i>{}</i>', '<u>{}</u>', '<sup>{}</sup>', '<cite>{}</cite>', '<a href="http://x.com/">{}</a>'):
+                    with self.subTest(text=text, template=template):
+                        self.assertEqual(visible_text(f'<p>{template.format(escape(text, quote=False))}</p>'), text)
+            # Links, where the text can also be read as a title, and table cells
+            for body, text in (
+                ('<p><a href="http://x.com/">(1) Introduction</a></p>', '(1) Introduction'),
+                ('<p><a href="http://x.com/">Chapter (1)</a></p>', 'Chapter (1)'),
+                ('<p><a href="http://x.com/"><b>Chapter (1)</b></a></p>', 'Chapter (1)'),
+                ('<table><tr><td>. . .</td></tr></table>', '. . .'),
+                ('<table><tr><td>_a</td></tr></table>', '_a'),
+            ):
+                with self.subTest(body=body):
+                    self.assertEqual(visible_text(body), text)
+            # Nothing is added where Textile keeps the text
+            txt = convert('<html><body><p>(a). b <b>(a) c</b></p></body></html>', ('txt_output_formatting', 'textile', 3))
+            self.assertIn('p. (a). b [*(a) c*]', txt)
+
         def test_textile_images_and_line_breaks_in_scripts(self) -> None:
             from calibre.ebooks.textile import Textile
 
