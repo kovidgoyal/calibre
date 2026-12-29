@@ -34,7 +34,7 @@ def meta_info_to_oeb_metadata(mi: Metadata, m: OEBMetadata, log: Log, override_i
         m.filter('creator', lambda x: x.role.lower() in ['aut', ''])
         for a in mi.authors:
             attrib = {'role': 'aut'}
-            if mi.author_sort:
+            if not mi.is_null('author_sort'):
                 attrib[OPF('file-as')] = mi.author_sort
             m.add('creator', a, attrib=attrib)
     elif not mi.is_null('author_sort'):
@@ -283,6 +283,20 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(sidx(2.5, '2'), ['2.5'])
             self.assertEqual(sidx(None, '2'), ['2'])
             self.assertEqual(sidx(None, '2', override=True), [])
+
+        def test_author_sort(self) -> None:
+            from calibre.ebooks.oeb.base import OPF
+
+            def file_as(author_sort: str | None) -> list[str | None]:
+                m = OEBBook(default_log).metadata
+                mi = Metadata('t', ['A B'])
+                if author_sort is not None:
+                    mi.author_sort = author_sort
+                meta_info_to_oeb_metadata(mi, m, default_log)
+                return [x.attrib.get(OPF('file-as')) for x in m.creator]
+
+            self.assertEqual(file_as('B, A'), ['B, A'])
+            self.assertEqual(file_as(None), [None])
 
         def test_cover_type(self) -> None:
             from qt.core import QImage
