@@ -85,7 +85,10 @@ def ban_key(rd: RequestData) -> str:
     # logins, so that a device retrying with a stale password in the background
     # does not lock out everyone sharing its IP address, such as all users of a
     # reverse proxy
-    return f'kosync:{rd.remote_addr}'
+    remote_addr = rd.forwarded_for or rd.remote_addr
+    if isinstance(remote_addr, bytes):
+        remote_addr = remote_addr.decode()
+    return f'kosync:{remote_addr}'
 
 
 def log_warning(ctx: Context, msg: str) -> None:
@@ -119,7 +122,9 @@ def authorized_user(ctx: Context, rd: RequestData) -> str | None:
 def check_user(ctx: Context, rd: RequestData) -> tuple[str, None] | tuple[None, JSONResponse]:
     # Return the authorized username or an error response
     ac = ctx.auth_controller
-    if ac is not None and (ac.ban_list.is_banned(rd.remote_addr) or ac.ban_list.is_banned(ban_key(rd))):
+    # Check both the global ban key and the kosync-specific ban key so a client banned
+    # from other connections is also banned from kosync automatically.
+    if ac is not None and (ac.ban_list.is_banned(ac.ban_key(rd)) or ac.ban_list.is_banned(ban_key(rd))):
         log_warning(ctx, f'Too many KOReader sync login attempts from: {rd.remote_addr}')
         return None, error(rd, TOO_MANY_ATTEMPTS)
     username = authorized_user(ctx, rd)

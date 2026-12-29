@@ -215,6 +215,8 @@ def ensure_single_instance() -> None:
 
 def main(args: list[str] = sys.argv) -> None:
     opts, args = cast('tuple[CLIOptions, list[str]]', create_option_parser().parse_args(args))
+    if opts.remote_user_behind_reverse_proxy and not opts.auth:
+        raise SystemExit(_('--enable-remote-user-behind-reverse-proxy requires --enable-auth'))
     if opts.auto_reload and not opts.manage_users:
         if getattr(opts, 'daemonize', False):
             raise SystemExit('Cannot specify --auto-reload and --daemonize at the same time')
