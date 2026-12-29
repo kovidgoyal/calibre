@@ -512,6 +512,21 @@ def find_tests() -> unittest.TestSuite:
             stream.seek(0)
             return get_metadata(stream, extract_cover=False)
 
+        def test_odt_title_escaping(self) -> None:
+            from tempfile import TemporaryDirectory
+            from xml.sax.saxutils import escape
+
+            from calibre.ebooks.odt.input import Extract
+            from calibre.utils.logging import DevNull
+
+            for title in ('War & Peace', 'C++ <Templates>', 'Literal &amp; text'):
+                with self.subTest(title=title), TemporaryDirectory() as tdir:
+                    meta = meta_tmpl.format(f'<office:meta><dc:title>{escape(title)}</dc:title></office:meta>')
+                    Extract()(make_odt(meta, meta_entry), tdir, DevNull())
+                    with open(os.path.join(tdir, 'index.xhtml'), 'rb') as f:
+                        root = safe_xml_fromstring(f.read(), recover=False)
+                    self.assertEqual(root.findtext('.//{*}title'), title)
+
         def test_odt_invalid_publication_date(self) -> None:
             for kind, value in (('string', 'Not set'), ('date', '0000-00-00'), ('string', '9999999999999999999'), ('boolean', 'true')):
                 with self.subTest(value=value):

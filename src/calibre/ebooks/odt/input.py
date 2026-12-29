@@ -6,6 +6,7 @@ Convert an ODT file into a Open Ebook
 
 import os
 from typing import IO, TYPE_CHECKING
+from xml.sax.saxutils import escape
 
 from kgcss import RuleType, StyleRule, parse_stylesheet
 from lxml import etree
@@ -281,7 +282,7 @@ class Extract(ODF2XHTML):
             # the available screen real estate
             html = html.replace('img { width: 100%; height: 100%; }', '')
             # odf2xhtml creates empty title tag
-            html = html.replace('<title></title>', f'<title>{mi.title}</title>')
+            html = html.replace('<title></title>', f'<title>{escape(mi.title)}</title>', 1)
             try:
                 html = self.fix_markup(html, log)
             except Exception:
