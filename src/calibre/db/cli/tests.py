@@ -719,6 +719,9 @@ class CatalogTest(BaseTest):
             self.assertIn(line, first)
         # Empty fields are left out of both the citation and the entry
         self.assertEqual(second, ['2'])
+        # A program prefix is literal text in BibTeX's simple citation templates.
+        first, second = catalog('--fields', 'title', '--citation-template', 'python:{tag}')
+        self.assertEqual((first[0], second[0]), ('python:x', '2'))
         first, second = catalog('--fields', 'all')
         self.assertIn('volume = "2.5"', first)
         self.assertFalse([x for x in second if x.startswith(('volume', 'year', 'month', 'series', 'rating', 'tags'))])
@@ -2027,6 +2030,34 @@ class ExportTest(BaseTest):
             with redirect_stderr(StringIO()) as err:
                 self.assertEqual(main(opts, args, DBCtx()), 0)
             self.assertEqual('none of the requested formats' in err.getvalue(), warned)
+
+    def test_export_program_templates(self) -> None:
+        from calibre.db.cli.cmd_export import implementation, main, option_parser
+        from calibre.db.cli.main import get_parser
+
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+        cache.set_field('authors', {1: ('Ada',)})
+        cache.set_field('tags', {1: ('Spec',)})
+
+        class DBCtx(StubDBCtx):
+            def run(self, name: str, *args: object) -> object:
+                return implementation(cache, None, *args)  # ty: ignore[invalid-argument-type]
+
+        options = ['--formats', 'FMT1', '--dont-update-metadata', '--dont-write-opf', '--dont-save-cover', '--dont-save-extra-files']
+        cases = [
+            ("program: strlen('a//b')", '4'),
+            ("program: strlen('{author} {tag}')", '14'),
+            ('{author}//{tag}', os.path.join('Ada', 'Spec')),
+        ]
+        if os.environ.get('CALIBRE_ALLOW_PYTHON_TEMPLATES', '1') == '1':
+            cases.append(('python:\ndef evaluate(book, context):\n    return str(5 // 2)', '2'))
+        for template, name in cases:
+            with self.subTest(template=template):
+                dest = self.mkdtemp()
+                opts, args = option_parser(get_parser, []).parse_args([*options, '--to-dir', dest, '--template', template, '1'])
+                self.assertEqual(main(opts, args, DBCtx()), 0)
+                self.assertTrue(os.path.isfile(os.path.join(dest, name + '.fmt1')))
 
 
 def find_tests() -> unittest.TestSuite:
