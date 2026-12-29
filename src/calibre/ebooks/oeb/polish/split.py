@@ -249,12 +249,17 @@ def split_at_body_children(tree: _ElementTree, split_points: Sequence[tuple[_Ele
     return split_range(work, 0, cuts)
 
 
+def split_target(fragment: str, anchors: Mapping[str, str]) -> str | None:
+    # Match the literal id first, as in check_link_destination().
+    return anchors.get(fragment) or anchors.get(unquote(fragment))
+
+
 class SplitLinkReplacer:
     replaced: bool
     file_type: str
 
-    def __init__(self, base: str, bottom_anchors: Collection[str], top_name: str, bottom_name: str, container: Container) -> None:
-        self.bottom_anchors, self.bottom_name = bottom_anchors, bottom_name
+    def __init__(self, base: str, anchors: Mapping[str, str], top_name: str, bottom_name: str, container: Container) -> None:
+        self.anchors, self.bottom_name = anchors, bottom_name
         self.container, self.top_name = container, top_name
         self.base = base
         self.replaced = False
@@ -266,7 +271,7 @@ class SplitLinkReplacer:
         if name != self.top_name:
             return url
         purl = urlparse(url)
-        if purl.fragment and unquote(purl.fragment) in self.bottom_anchors:
+        if purl.fragment and split_target(purl.fragment, self.anchors) == self.bottom_name:
             url = self.container.name_to_href(self.bottom_name, self.base) + '#' + purl.fragment
             self.replaced = True
         return url
@@ -312,8 +317,6 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
         raise AbortError('Cannot split on the <body> tag')
     tree1, tree2 = do_split(split_point, container.log, before=before)
     root1, root2 = tree1.getroot(), tree2.getroot()
-    anchors_in_top = frozenset(root1.xpath('//*/@id')) | frozenset(root1.xpath('//*/@name')) | {''}
-    anchors_in_bottom = frozenset(root2.xpath('//*/@id')) | frozenset(root2.xpath('//*/@name'))
     base, ext = name.rpartition('.')[0::2]
     base = re.sub(r'_split\d+$', '', base)
     nname: str | None = None
@@ -324,6 +327,14 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
     manifest_item = container.generate_item(nname, media_type=container.mime_map[name])
     # the href of a generated item always maps back to a name
     bottom_name = cast('str', container.href_to_name(manifest_item.get('href'), container.opf_name))
+
+    # A container spanning the split retains its id in both halves, but
+    # begins in the first file. Prefer ids over legacy named anchors.
+    anchors = {'': name}
+    for path in ('//*/@id', '//*[local-name()="a"]/@name'):
+        for tree, filename in ((root1, name), (root2, bottom_name)):
+            for anchor in tree.xpath(path):
+                anchors.setdefault(anchor, filename)
 
     # Fix links in the split trees
     for r in (root1, root2):
@@ -336,13 +347,13 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
                 fname = container.href_to_name(url, name)
             if fname == name:
                 purl = urlparse(url)
-                frag = unquote(purl.fragment)
-                if frag in anchors_in_top:
+                target = split_target(purl.fragment, anchors)
+                if target == name:
                     if r is root2:
                         a.set('href', f'{container.name_to_href(name, bottom_name)}#{purl.fragment}')
                     else:
                         a.set('href', '#' + purl.fragment)
-                elif frag in anchors_in_bottom:
+                elif target == bottom_name:
                     if r is root1:
                         a.set('href', f'{container.name_to_href(bottom_name, name)}#{purl.fragment}')
                     else:
@@ -351,7 +362,7 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
     # Fix all links in the container that point to anchors in the bottom tree
     for fname, media_type in container.mime_map.items():
         if fname not in {name, bottom_name}:
-            repl = SplitLinkReplacer(fname, anchors_in_bottom, name, bottom_name, container)
+            repl = SplitLinkReplacer(fname, anchors, name, bottom_name, container)
             container.replace_links(fname, repl)
 
     container.replace(name, root1)
