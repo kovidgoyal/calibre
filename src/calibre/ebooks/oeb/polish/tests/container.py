@@ -387,6 +387,37 @@ class ContainerTests(BaseTest):
         self.assertEqual(c.parsed('a.html').xpath('//*/@href'), [c.name_to_href(nname, 'a.html') + '#caf%C3%A9'])
         self.assertEqual(c.parsed('b.html').xpath('//*/@href'), [c.name_to_href(nname, 'b.html') + '#caf%C3%A9'])
 
+    def test_split_parent_links(self) -> None:
+        c = get_container(get_simple_book())
+        c.add_file(
+            'ch.html',
+            b'<body id="book"><div id="part"><h1>Heading</h1><p>Start</p><h2 id="second">Next</h2><a href="#part">Back</a></div></body>',
+        )
+        c.add_file('nav/other.html', b'<p><a href="../ch.html#book">Book</a><a href="../ch.html#part">Part</a><a href="../ch.html#second">Next</a></p>')
+        bottom = split(c, 'ch.html', '//*[@id="second"]')
+        links = c.parsed('nav/other.html')
+        assert isinstance(links, etree._Element)
+        self.assertEqual(links.xpath('//*/@href'), ['../ch.html#book', '../ch.html#part', c.name_to_href(bottom, 'nav/other.html') + '#second'])
+        part = c.parsed(bottom)
+        assert isinstance(part, etree._Element)
+        self.assertEqual(part.xpath('//*/@href'), ['ch.html#part'])
+        self.check_links(c)
+
+    def test_split_anchor_priority(self) -> None:
+        c = get_container(get_simple_book())
+        c.add_file(
+            'ch.html',
+            b'<head><meta name="author" content="Writer"/></head><body><div id="A">'
+            b'<p><a name="old">Start</a><a href="#author">Below</a><a href="#%41">Literal</a></p>'
+            b'<p id="author">By</p><a name="%41">Marker</a><p id="old">Details</p></div></body>',
+        )
+        c.add_file('nav.html', b'<a href="ch.html#author">By</a><a href="ch.html#%41">Marker</a><a href="ch.html#old">Details</a>')
+        bottom = split(c, 'ch.html', '//*[@id="author"]')
+        nav, first = c.parsed('nav.html'), c.parsed('ch.html')
+        assert isinstance(nav, etree._Element) and isinstance(first, etree._Element)
+        self.assertEqual(nav.xpath('//*/@href'), [bottom + '#' + name for name in ('author', '%41', 'old')])
+        self.assertEqual(first.xpath('//*/@href'), [bottom + '#author', bottom + '#%41'])
+
     def test_split_at_body_children(self) -> None:
         "Test that splitting at many points at once matches sequential splitting"
         log = DevNull()
