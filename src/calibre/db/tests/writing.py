@@ -1331,6 +1331,59 @@ class WritingTest(BaseTest):
 
     # }}}
 
+    def test_annotation_edit_backup(self) -> None:
+        from calibre.ebooks.metadata.opf2 import OPF
+        from calibre.utils.date import EPOCH
+
+        cache = self.init_cache()
+        cache.dump_metadata()
+        stamp = EPOCH.isoformat()
+        note = {'timestamp': stamp, 'type': 'highlight', 'uuid': 'h', 'notes': 'original'}
+        mark = {'timestamp': stamp, 'type': 'bookmark', 'title': 'Chapter'}
+        cache.set_annotations_for_book(1, 'FMT1', [(note, 0)])
+        cache.set_annotations_for_book(2, 'FMT1', [(mark, 0)])
+        cache.set_annotations_for_book(3, 'FMT1', [({**note, 'uuid': 'bad'}, 0)])
+
+        def backup(*expected: int) -> None:
+            cache.check_dirtied_annotations()
+            self.assertEqual(set(cache.dirtied_cache), set(expected))
+            cache.dump_metadata()
+            self.assertFalse(cache.dirtied_cache)
+
+        def read(book_id: int) -> list[dict[str, object]]:
+            raw = cache.read_backup(book_id)
+            assert raw is not None
+            result = []
+            for entry in OPF(BytesIO(raw)).read_annotations():
+                annotation = entry['annotation']
+                assert isinstance(annotation, dict)
+                result.append(annotation)
+            return result
+
+        backup(1, 2, 3)
+        ids = {row['book_id']: row['id'] for row in cache.all_annotations()}
+        missing = max(ids.values()) + 1
+        cache.update_annotations({missing: note.copy()})
+        cache.delete_annotations([missing])
+        backup()
+
+        cache.update_annotations({ids[1]: {**note, 'notes': 'edited'}})
+        backup(1)
+        self.assertEqual(read(1)[0]['notes'], 'edited')
+        self.assertEqual(read(2), [mark])
+
+        # Unreadable rows are deleted outright, while valid ones retain a removal marker.
+        cache.backend.execute("UPDATE annotations SET annot_data='{' WHERE id=?", (ids[3],))
+        cache.delete_annotations(iter((ids[1], ids[2], ids[3], missing)))
+        self.assertFalse(cache.book_ids_for_annotations([ids[3]]))
+        backup(1, 2, 3)
+        self.assertTrue(read(1)[0]['removed'])
+        self.assertEqual(read(1)[0]['uuid'], note['uuid'])
+        self.assertTrue(read(2)[0]['removed'])
+        self.assertEqual(read(2)[0]['title'], mark['title'])
+        self.assertFalse(read(3))
+        backup()
+
     def test_changed_events(self) -> None:  # {{{
         def ae(l: object, r: object) -> None:
             # We need to sleep a bit to allow events to happen on its thread
