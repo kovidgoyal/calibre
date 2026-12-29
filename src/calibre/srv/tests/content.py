@@ -576,23 +576,48 @@ class ContentTest(LibraryBaseTest):
     # }}}
 
     def test_cdb_export_requires_integer_id(self) -> None:  # {{{
-        "Test that a metadata record sent in place of a book id is not formatted into the error message"
+        "Test that export does not format whatever is sent in place of a book id into its error messages"
         from calibre.utils.serialize import MSGPACK_MIME, msgpack_dumps
 
-        mi = Metadata('title')
-        mi.set_user_metadata('#x', {'datatype': 'int', 'name': 'x', 'is_multiple': {}, 'display': {'number_format': '{0.__class__}'}, '#value#': 1})
         with self.create_server() as server:
             conn = server.connect()
             for action, extra in (('setup', ['all']), ('cover', []), ('fmt', ['TXT', '']), ('extra_file', ['data/x', ''])):
-                conn.request('POST', '/cdb/cmd/export/0', body=msgpack_dumps([action, mi, *extra]), headers={'Content-Type': MSGPACK_MIME})
+                conn.request('POST', '/cdb/cmd/export/0', body=msgpack_dumps([action, 'not-an-id', *extra]), headers={'Content-Type': MSGPACK_MIME})
                 r = conn.getresponse()
                 self.ae(r.status, http.client.OK)
                 ans = json.loads(r.read())
                 self.assertIn('must be an integer', ans['err'], action)
-                self.assertNotIn('class', ans['err'], action)
+                self.assertNotIn('not-an-id', ans['err'], action)
             conn.request('POST', '/cdb/cmd/export/0', body=msgpack_dumps(['setup', 1, 'all']), headers={'Content-Type': MSGPACK_MIME})
             r = conn.getresponse()
             self.assertNotIn(b'"err"', r.read())
+
+    # }}}
+
+    def test_read_only_commands_refuse_metadata(self) -> None:  # {{{
+        "Test that content server clients cannot send metadata records to read-only commands"
+        from calibre.utils.serialize import CANARY, MSGPACK_MIME, json_dumps, msgpack_dumps
+
+        mi = Metadata('title')
+        with self.create_server(local_write=True) as server:
+            conn = server.connect()
+
+            def status(cmd: str, body: bytes, content_type: str = MSGPACK_MIME) -> int:
+                conn.request('POST', f'/cdb/cmd/{cmd}/0', body=body, headers={'Content-Type': content_type})
+                r = conn.getresponse()
+                r.read()
+                return r.status
+
+            # Records nested inside other values are refused as well
+            for args in ([mi], ['setup', mi, 'all'], [[[mi]]], [{'x': mi}], [{mi}]):
+                self.ae(status('export', msgpack_dumps(args)), http.client.BAD_REQUEST, args)
+                self.ae(status('export', json_dumps(args), 'application/json'), http.client.BAD_REQUEST, args)
+            # A negative type indexes the decoders from the end
+            self.ae(status('export', json.dumps([{CANARY: -3, 'v': {}}]).encode(), 'application/json'), http.client.BAD_REQUEST)
+            self.ae(status('search', msgpack_dumps([mi])), http.client.BAD_REQUEST)
+            # Other object types and commands that make changes are not affected
+            self.ae(status('export', msgpack_dumps(['all_ids', {1}])), http.client.OK)
+            self.ae(status('set_metadata', msgpack_dumps(['opf', 1, mi])), http.client.OK)
 
     # }}}
 

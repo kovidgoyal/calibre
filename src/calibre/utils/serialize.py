@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2017, Kovid Goyal <kovid at kovidgoyal.net>
 
-from typing import TYPE_CHECKING, Any, cast
+from functools import partial
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 MSGPACK_MIME = 'application/x-msgpack'
 CANARY = 'jPoAv3zOyHvQ5JFNYg4hJ9'
@@ -105,28 +106,39 @@ def decode_datetime(x: str, fj: bool) -> datetime:
 decoders = (decode_datetime, lambda x, fj: set(x), decode_metadata, decode_field_metadata, decode_category_tag)
 
 
-def json_decoder(obj: dict[str, Any]) -> Any:  # ruff: ignore[any-type]
+def reject_metadata(x: object, for_json: bool) -> NoReturn:
+    raise ValueError('Book metadata records are not accepted here')
+
+
+# Used when records from an untrusted source are not expected, as converting a
+# record to text evaluates the templates in it
+decoders_without_metadata = tuple(reject_metadata if d is decode_metadata else d for d in decoders)
+
+
+def json_decoder(obj: dict[str, Any], allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
     typ = obj.get(CANARY)
     if typ is None:
         return obj
-    return decoders[typ](obj['v'], True)
+    return (decoders if allow_metadata else decoders_without_metadata)[typ](obj['v'], True)
 
 
-def msgpack_decoder(code: int, data: bytes) -> Any:  # ruff: ignore[any-type]
-    return decoders[code](msgpack_loads(data), False)
+def msgpack_decoder(code: int, data: bytes, allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
+    table = decoders if allow_metadata else decoders_without_metadata
+    return table[code](msgpack_loads(data, allow_metadata=allow_metadata), False)
 
 
-def msgpack_loads(dump: Buffer | str, use_list: bool = True) -> Any:  # ruff: ignore[any-type]
+def msgpack_loads(dump: Buffer | str, use_list: bool = True, allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
     # use_list controls whether msgpack arrays are unpacked as lists or tuples
     import msgpack
 
-    return msgpack.unpackb(dump, ext_hook=msgpack_decoder, raw=False, use_list=use_list, strict_map_key=False)
+    ext_hook = partial(msgpack_decoder, allow_metadata=allow_metadata)
+    return msgpack.unpackb(dump, ext_hook=ext_hook, raw=False, use_list=use_list, strict_map_key=False)
 
 
-def json_loads(data: str | bytes | bytearray) -> Any:  # ruff: ignore[any-type]
+def json_loads(data: str | bytes | bytearray, allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
     import json
 
-    return json.loads(data, object_hook=json_decoder)
+    return json.loads(data, object_hook=partial(json_decoder, allow_metadata=allow_metadata))
 
 
 def pickle_dumps(data: object) -> bytes:
