@@ -94,21 +94,29 @@ def kobo_js() -> bytes:
 def add_style_and_script(root: etree._Element, kobo_js_href: str, opts: Options) -> bool:
 
     def add(parent: etree._Element) -> None:
+        def insert(elem: etree._Element) -> None:
+            # In the body, the leading text is chapter content, not indentation
+            # to copy after each style or script.
+            if parent.tag == XHTML('body'):
+                parent.append(elem)
+            else:
+                insert_self_closing(parent, elem)
+
         e = parent.makeelement(XHTML('style'), type='text/css', id=KOBO_CSS_ID)
         e.text = KOBO_CSS
-        insert_self_closing(parent, e)
+        insert(e)
         e = parent.makeelement(XHTML('style'), type='text/css', id=KOBO_SPAN_STYLE_ID)
         e.text = KOBO_SPAN_CSS
-        insert_self_closing(parent, e)
+        insert(e)
         e.text = (e.text or '') + (e.tail or '')
         extra_css = (opts.hyphenation_css + '\n\n' + opts.extra_css).strip()
         if extra_css:
             e = parent.makeelement(XHTML('style'), type='text/css', id=EXTRA_CSS_ID)
             e.text = '\n' + extra_css
-            insert_self_closing(parent, e)
+            insert(e)
             e.text = (e.text or '') + (e.tail or '')
         e = parent.makeelement(XHTML('script'), type='text/javascript', src=kobo_js_href)
-        insert_self_closing(parent, e)
+        insert(e)
 
     if heads := XPath('./h:head')(root):
         add(heads[-1])
@@ -143,7 +151,7 @@ def wrap_body_contents(body: etree._Element) -> etree._Element:
     # Kobo wraps the body with two div tags,
     # div#book-columns > div#book-inner to provide a target for applying
     # pagination styles.
-    for elem in XPath(f'//*[@id="{OUTER_DIV_ID}" or @id={INNER_DIV_ID}]')(body):
+    for elem in XPath(f'//*[@id="{OUTER_DIV_ID}" or @id="{INNER_DIV_ID}"]')(body):
         elem.attrib.pop('id')
     outer = body.makeelement(XHTML('div'), id=OUTER_DIV_ID)
     inner = body.makeelement(XHTML('div'), id=INNER_DIV_ID)
@@ -158,15 +166,12 @@ def wrap_body_contents(body: etree._Element) -> etree._Element:
 
 
 def unwrap_body_contents(body: etree._Element) -> None:
-    children = []
-    text = ''
-    for inner in XPath(f'./h:div[@id="{OUTER_DIV_ID}"]/h:div[@id="{INNER_DIV_ID}"]')(body):
-        children.extend(inner)
-        if inner.text:
-            text += inner.text
-        extract(inner.getparent())
-    body.extend(children)
-    body.text = text
+    for outer in XPath(f'./h:div[@id="{OUTER_DIV_ID}"]')(body):
+        inners = XPath(f'./h:div[@id="{INNER_DIV_ID}"]')(outer)
+        if inners:
+            for inner in inners:
+                unwrap(inner)
+            unwrap(outer)
 
 
 def add_kobo_spans(inner: etree._Element, root_lang: str | None, prefer_justification: bool = False) -> None:
@@ -271,24 +276,25 @@ def add_kobo_spans(inner: etree._Element, root_lang: str | None, prefer_justific
                 a((child.tail, node, child, node_lang))
             if child_name not in SKIPPED_TAGS:
                 a((child, None, child_name, lang_for_elem(child, node_lang)))
-        if node.text:
+        # Indentation before the first block must not consume a paragraph
+        # number, as Kobo bookmarks refer to the generated span ids.
+        if node.text and not (node is inner and len(node) and node.text.isspace()):
             wrap_text_in_spans(node.text, node, None, node_lang)
 
 
-def unwrap(span: etree.Element) -> None:
-    p = span.getparent()
-    assert p is not None
-    idx = p.index(span)
-    del p[idx]
-    if len(span):
-        p.insert(idx, span[0])
-    else:
-        text = (span.text or '') + (span.tail or '')
-        if idx > 0:
-            prev = p[idx - 1]
-            prev.tail = (prev.tail or '') + text
+def unwrap(elem: etree._Element) -> None:
+    # Keep the contents in place, including text on either side of the wrapper.
+    if elem.text:
+        prev = elem.getprevious()
+        if prev is None:
+            parent = elem.getparent()
+            assert parent is not None
+            parent.text = (parent.text or '') + elem.text
         else:
-            p.text = (p.text or '') + text
+            prev.tail = (prev.tail or '') + elem.text
+    for child in elem:
+        elem.addprevious(child)
+    extract(elem)
 
 
 def remove_kobo_spans(body: etree.Element) -> bool:
