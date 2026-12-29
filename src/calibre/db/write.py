@@ -95,6 +95,13 @@ def multiple_text(sep: str, ui_sep: str, x: MultipleTextInput) -> tuple[str, ...
     return tuple(normalize_whitespace(y) for y in x if y)
 
 
+def split_item_name(name: str, is_multiple: Mapping[str, str] | None) -> tuple[str, ...]:
+    """The values name stands for when an item is renamed to it. Empty if name is blank."""
+    if is_multiple:
+        return multiple_text(is_multiple['ui_to_list'], is_multiple['list_to_ui'], name)
+    return (name,) if name.strip() else ()
+
+
 def adapt_datetime(x: str | bytes | datetime | None) -> datetime | None:
     if isinstance(x, (str, bytes)):
         x = parse_date(x, assume_utc=False, as_utc=False)

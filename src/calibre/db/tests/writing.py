@@ -781,6 +781,15 @@ class WritingTest(BaseTest):
         self.assertEqual(cache.field_for('tags', 1), ('Winter Art', 'Short', 'New'))
         self.assertEqual(cache.field_for('tags', 2), ('Modern Art', 'New'))
 
+        # Fields with a single value cannot be renamed to blank either
+        for field in ('series', 'publisher'):
+            name = cache.field_for(field, 2)
+            item_id = cache.get_item_id(field, name)
+            assert item_id is not None
+            for books in (None, {2}):
+                self.assertEqual(cache.rename_items(field, {item_id: '  '}, restrict_to_book_ids=books)[0], set())
+            self.assertEqual(cache.field_for(field, 2), name)
+
         # An ordinary single rename must not merge two distinct spellings.
         short_id = cache.get_item_id('tags', 'Short')
         assert short_id is not None
