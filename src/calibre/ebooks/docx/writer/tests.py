@@ -626,6 +626,13 @@ class TestStyles(BaseTest):
         # Splitting the list must not restart the numbering
         self.assertEqual([x[0].get('value') for x in lists], [None, '3', '4'])
 
+    def test_rtl_custom_list_labels(self) -> None:
+        rtl, ltr = self.list_to_html('%1)', 'rl').xpath('//body/div')
+        self.assertEqual((rtl.get('dir'), rtl.get('style')), ('rtl', 'display:table; padding-right:36pt; margin-left:auto'))
+        self.assertEqual((ltr.get('dir'), ltr.get('style')), (None, 'display:table; padding-left:36pt'))
+        # The label must not be forced to the left of the text
+        self.assertEqual(rtl.xpath('.//*[@dir="ltr"]'), [])
+
     def test_line_height_at_least(self) -> None:
         # atLeast line heights must scale with the font size, otherwise lines
         # overlap when the font size is changed, for example by PDF Output

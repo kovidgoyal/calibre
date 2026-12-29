@@ -413,14 +413,21 @@ class Numbering:
             wrap.attrib.pop('lvlid')
             wrap.tag = 'div'
             wrap.set('style', 'display:table')
+            rtl = wrap.get('dir') == 'rtl'
+            side = 'right' if rtl else 'left'
+            # The direction of a table does not control which side of the page it is on
+            position = '; margin-left:auto' if rtl else ''
             for i, li in enumerate(wrap.iterchildren('li')):
                 li.tag = 'div'
                 li.attrib.pop('value', None)
                 li.set('style', 'display:table-row')
                 obj = object_map[li]
                 bs = styles.para_cache[obj]
-                indent = bs.css.pop('margin-right' if li.get('dir') == 'rtl' else 'margin-left', '0')
+                indent = bs.css.pop(f'margin-{side}', '0')
                 if i == 0:
-                    wrap.set('style', f'display:table; padding-left:{indent}')
+                    wrap.set('style', f'display:table; padding-{side}:{indent}{position}')
                 for child in li:
                     child.set('style', 'display:table-cell')
+                    if rtl:
+                        # Otherwise cleanup_markup() marks the label as left-to-right
+                        child.set('dir', 'rtl')
