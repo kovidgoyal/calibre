@@ -94,7 +94,9 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                     break
                 if ac == 'replace':
                     if rule['match_type'] == 'matches':
-                        tag = compile_pat(nfc(rule['query'])).sub(rule['replace'], normalized)
+                        replaced = compile_pat(nfc(rule['query'])).sub(rule['replace'], normalized)
+                        if replaced != normalized:
+                            tag = replaced
                     else:
                         tag = rule['replace']
                     if separator and separator in tag:
@@ -130,9 +132,9 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                     ans.append(icu_upper(tag))
                     break
                 if ac == 'split':
-                    stags = list(filter(None, (x.strip() for x in tag.split(rule['replace']))))
+                    stags = list(filter(None, (x.strip() for x in normalized.split(nfc(rule['replace'])))))
                     if stags:
-                        if stags[0] == tag:
+                        if stags[0] == normalized:
                             ans.append(tag)
                         else:
                             tags.extendleft((x, depth + 1) for x in reversed(stags))
@@ -163,7 +165,7 @@ def map_tags(tags: Iterable[str] | None, rules: Collection[Rule] = (), separator
     ans: list[str] = []
     for t in tags:
         ans.extend(apply_rules(t, compiled_rules, separator))
-    return uniq(list(filter(None, ans)))
+    return uniq(list(filter(None, ans)), lambda x: icu_lower(nfc(x)))
 
 
 def find_tests() -> unittest.TestSuite:
@@ -188,6 +190,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(map_tags([city], [{'action': 'remove', 'match_type': 'not_matches', 'query': '^İstanbul$'}]), [city])
             rule = {'action': 'replace', 'match_type': 'matches', 'query': '^İstanbul$', 'replace': 'City'}
             self.assertEqual(map_tags([city], [rule]), ['City'])
+            # Equivalent spellings are duplicates, the first one is kept
+            self.assertEqual(map_tags([decomposed, 'café'], [{'action': 'remove', 'match_type': 'one_of', 'query': 'Tea'}]), [decomposed])
+            # Splitting finds the separator in either spelling
+            for tag, sep in (('ae\u0301b', 'é'), ('aéb', 'e\u0301')):
+                rule = {'action': 'split', 'match_type': 'has', 'query': sep, 'replace': sep}
+                self.assertEqual(map_tags([tag], [rule]), ['a', 'b'])
+            # A regex replacement that changes nothing keeps the spelling of the tag
+            rule = {'action': 'replace', 'match_type': 'matches', 'query': '(.+)', 'replace': r'\1'}
+            self.assertEqual(map_tags([decomposed], [rule], separator=''), [decomposed])
 
         def test_tag_mapper(self) -> None:
 
