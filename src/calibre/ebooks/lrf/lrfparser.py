@@ -221,6 +221,23 @@ def find_tests() -> unittest.TestSuite:
                 with lrf.open('rb') as f:
                     self.assertEqual(get_metadata(f).authors, authors)
 
+        def test_lrf_output_authors(self) -> None:
+            from calibre.ebooks.lrf.meta import get_metadata
+            from calibre.ebooks.metadata import authors_to_string
+
+            authors = ['John Smith', 'AT&T']
+            with TemporaryDirectory() as tdir:
+                src, lrf = (Path(tdir) / name for name in ('input.html', 'book.lrf'))
+                src.write_text('<html><head><title>T</title></head><body><p>Text</p></body></html>', encoding='utf-8')
+                plumber = Plumber(str(src), str(lrf), DevNull())
+                plumber.merge_ui_recommendations([('authors', authors_to_string(authors), 3), ('header', True, 3)])
+                plumber.run()
+                with lrf.open('rb') as f:
+                    self.assertEqual(get_metadata(f).authors, authors)
+                    xml = LRFDocument(f)
+                    xml.parse()
+                    self.assertIn('T by John Smith &amp; AT&amp;T', xml.to_xml(write_files=False))
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(LRFTest)
 
 

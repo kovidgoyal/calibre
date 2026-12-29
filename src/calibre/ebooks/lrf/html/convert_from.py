@@ -1945,7 +1945,7 @@ def process_file(path: str, options: LRFOptions, logger: Log) -> str:
         if not fheader:
             fheader = '%t by %a'
         fheader = re.sub(r'(?<!%)%t', options.title, fheader)
-        fheader = re.sub(r'(?<!%)%a', options.author, fheader)
+        fheader = re.sub(r'(?<!%)%a', options.author.replace('&&', '&'), fheader)  # undo authors_to_string() escaping
         fheader = fheader.replace('%%a', '%a')
         fheader = fheader.replace('%%t', '%t')
         header.append(fheader + '  ')
