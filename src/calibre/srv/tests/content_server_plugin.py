@@ -4,7 +4,7 @@
 from typing import TYPE_CHECKING, Never
 
 from calibre.srv.routes import endpoint
-from calibre.srv.tests.base import BaseTest
+from calibre.srv.tests.base import BaseTest, TestServer
 
 if TYPE_CHECKING:
     from calibre.srv.handler import Context
@@ -123,6 +123,43 @@ class TestPluginDiscovery(BaseTest):
         self.assertEqual(ep.route, '/test-route/ping')
         self.assertFalse(ep.auth_required)
         _initialized_plugins.remove(plugin)
+
+    def test_plugin_request_bodies(self) -> None:
+        "Test that public plugin endpoints receive request bodies only if they ask for them"
+        from calibre.customize import ContentServerPlugin
+        from calibre.customize.ui import _initialized_plugins
+        from calibre.srv.http_response import create_http_handler
+        from calibre.srv.routes import Router
+
+        def has_key(ctx: Context, rd: RequestData) -> bool:
+            return rd.inheaders.get('X-Key') == 'secret'
+
+        class UploadPlugin(ContentServerPlugin):
+            name = 'Upload Plugin'
+
+            def content_server_endpoints(self) -> list[RouteFunction]:
+                @endpoint('/upload/public', auth_required=False, methods=('POST',))
+                def public(ctx: Context, rd: RequestData) -> str:
+                    return rd.read().decode()
+
+                @endpoint('/upload/keyed', auth_required=False, methods=('POST',), accepts_body=has_key)
+                def keyed(ctx: Context, rd: RequestData) -> str:
+                    return rd.read().decode()
+
+                return [public, keyed]
+
+        plugin = UploadPlugin(None)
+        _initialized_plugins.append(plugin)
+        router = Router()
+        self._register_all_plugin_routes(router)
+        _initialized_plugins.remove(plugin)
+        router.finalize()
+        with TestServer(None) as server:
+            server.loop.handler = create_http_handler(router.dispatch, body_filter=router.accepts_body)
+            conn = server.connect()
+            for path, key, expected in (('public', 'secret', b''), ('keyed', 'wrong', b''), ('keyed', 'secret', b'data')):
+                conn.request('POST', '/upload/' + path, body=b'data', headers={'X-Key': key})
+                self.assertEqual(conn.getresponse().read(), expected, (path, key))
 
     def test_disabled_plugin_skipped(self) -> None:
         from calibre.customize import ContentServerPlugin

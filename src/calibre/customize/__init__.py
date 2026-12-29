@@ -1094,6 +1094,13 @@ class ContentServerPlugin(Plugin):  # {{{
 
         The default returns an empty tuple. Override to provide routes.
         Endpoints with auth_required=False will be publicly accessible.
+        Request bodies are only stored for logged in users, so such endpoints
+        receive an empty body, unless they pass accepts_body to @endpoint().
+        It is a function taking (ctx, request_data) that returns True if the
+        body is to be stored. It is called when only the headers have been
+        received, so it must be fast and must base its decision on them, for
+        example by checking an API key. Older versions of calibre do not have
+        this argument, so set minimum_calibre_version if you use it.
         Endpoints with a route matching an existing route will not be added.
         """
         return ()
