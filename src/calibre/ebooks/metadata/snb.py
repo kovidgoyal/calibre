@@ -12,6 +12,8 @@ from calibre.utils.localization import _
 from calibre.utils.xml_parse import safe_xml_fromstring
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -40,9 +42,8 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
                 mi.authors = [_author.text]
             _language = meta.find('.//head/language')
             assert _language is not None
-            lang_text = _language.text
-            assert lang_text is not None
-            mi.language = lang_text.lower().replace('_', '-')
+            if _language.text:
+                mi.language = _language.text.lower().replace('_', '-')
             _publisher = meta.find('.//head/publisher')
             assert _publisher is not None
             mi.publisher = _publisher.text
@@ -61,3 +62,33 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
         traceback.print_exc()
 
     return mi
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre.ptempfile import TemporaryDirectory
+
+    class Test(unittest.TestCase):
+        def test_snb_metadata_empty_language(self) -> None:
+            raw = (b'<book-snbf version="1.0"><head><name>My Title</name><author>Jane Doe</author><language/>'
+                   b'<publisher>Some Publisher</publisher><cover>cover.jpg</cover></head></book-snbf>')
+            with TemporaryDirectory('_snb_test') as tdir:
+                os.makedirs(os.path.join(tdir, 'snbf'))
+                os.makedirs(os.path.join(tdir, 'snbc', 'images'))
+                with open(os.path.join(tdir, 'snbf', 'book.snbf'), 'wb') as f:
+                    f.write(raw)
+                with open(os.path.join(tdir, 'snbc', 'images', 'cover.jpg'), 'wb') as f:
+                    f.write(b'cover')
+                snbFile = SNBFile()
+                snbFile.FromDir(tdir)
+                buf = io.BytesIO()
+                snbFile.Output(buf)
+            buf.seek(0)
+            mi = get_metadata(buf)
+            self.assertEqual(mi.title, 'My Title')
+            self.assertEqual(mi.authors, ['Jane Doe'])
+            self.assertEqual(mi.publisher, 'Some Publisher')
+            self.assertEqual(mi.cover_data, ('jpg', b'cover'))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
