@@ -126,7 +126,8 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
             vtype = tag.get(f'{{{METANS}}}value-type') or 'string'
             val = tag.text
             if name and val:
-                if vtype == 'boolean':
+                # The other fields are used as text, whatever their declared type
+                if vtype == 'boolean' and name in ('opf.metadata', 'opf.nocover'):
                     val = val == 'true'
                 data[name] = val
         opfmeta = False  # we need this later for the cover
@@ -149,7 +150,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
             if data.get('opf.pubdate'):
                 try:
                     mi.pubdate = parse_date(data['opf.pubdate'], assume_utc=True)
-                except ValueError, OverflowError, TypeError:
+                except ValueError, OverflowError:
                     pass
             if data.get('opf.identifiers'):
                 try:
@@ -523,6 +524,13 @@ def find_tests() -> unittest.TestSuite:
                     mi = get_metadata(make_odt(meta, meta_entry), extract_cover=False)
                     self.assertIsNone(mi.pubdate)
                     self.assertEqual((mi.title, mi.authors, mi.series), ('A river at dusk', ['Mina Lake'], 'Rivers'))
+
+        def test_odt_boolean_custom_properties(self) -> None:
+            names = ('authors', 'isbn', 'language', 'rating', 'identifiers')
+            props = ''.join(f'<meta:user-defined meta:name="opf.{x}" meta:value-type="boolean">true</meta:user-defined>' for x in ('metadata', *names))
+            meta = meta_tmpl.format(f'<office:meta><dc:title>A river at dusk</dc:title>{props}</office:meta>')
+            mi = get_metadata(make_odt(meta, meta_entry), extract_cover=False)
+            self.assertEqual(mi.title, 'A river at dusk')
 
         def test_odt_metadata_clear(self) -> None:
             mi = Metadata('New title', ['Some Author'])
