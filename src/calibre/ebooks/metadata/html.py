@@ -367,6 +367,13 @@ class MetadataHtmlTest(unittest.TestCase):
 '''
         return BytesIO(raw)
 
+    def test_input_htm_metadata(self) -> None:
+        from calibre.ebooks.metadata.meta import get_metadata as read_metadata
+
+        mi = read_metadata(self.get_stream('meta_single'), 'htm', force_read_metadata=True)
+        self.assertEqual(mi.title, 'A Meta Tag &amp; Title Ⓒ')
+        self.assertEqual(mi.authors, ['George Washington'])
+
     def test_input_title(self) -> None:
         stream_meta = get_metadata(self.get_stream('title'))
         canon_meta = Metadata('A Title Tag &amp; Title Ⓒ', [_('Unknown')])
