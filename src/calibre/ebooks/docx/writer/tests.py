@@ -1560,6 +1560,11 @@ class TestInput(BaseTest):
             ),
             [[('Name', 2, 1), ('Details', 2, 2), ('X', 1, 1)], [('', 2, 1), ('Y', 1, 1)]],
         )
+        # Skipped columns are honored even without a table grid
+        self.assertEqual(
+            convert(0, tr(tc('A'), tc('V', vmerge='restart')), tr(tc(vmerge=''), skip=1)),
+            [[('A', 1, 1), ('V', 1, 2)], [('', 1, 1)]],
+        )
         # An invalid continuation with a different width must retain its contents.
         self.assertEqual(
             convert(2, tr(tc('Top', 2, 'restart')), tr(tc('Keep', vmerge=''), tc('Right'))),

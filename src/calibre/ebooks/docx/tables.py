@@ -700,7 +700,9 @@ class Table:
         # A vertical merge can continue only across the same grid columns in
         # consecutive rows. A cell's position among its siblings is not its column.
         previous: dict[tuple[int, int], _Element] = {}
-        grid_size = len(self.namespace.XPath('./w:tblGrid/w:gridCol')(self.tbl))
+        # The grid bounds the number of columns a row can skip. Some documents
+        # have no grid, fall back to the maximum number of columns in Word.
+        grid_size = len(self.namespace.XPath('./w:tblGrid/w:gridCol')(self.tbl)) or 63
         for row in rows:
             # Resolve legacy horizontal merges first, so each remaining cell
             # has a single width, just as if it had used gridSpan.
