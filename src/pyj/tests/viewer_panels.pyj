@@ -13,8 +13,8 @@ from read_book.goto import create_location_overlay, create_page_list_overlay
 from read_book.overlay import EndOfBook, Overlay
 from read_book.prefs.head_foot import format_pos
 from read_book.profiles import got_all_profiles
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 @test

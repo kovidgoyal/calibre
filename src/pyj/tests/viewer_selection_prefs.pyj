@@ -6,8 +6,8 @@ from elementmaker import E
 
 from read_book.prefs.selection import create_selection_panel
 from read_book.selection_bar import all_actions
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 @test

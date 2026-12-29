@@ -13,8 +13,8 @@ from read_book.word_actions import create_word_actions_panel
 from session import (
     current_reader_profile, forget_current_reader_profile, session_defaults, set_current_reader_profile, settings_for_reader_profile
 )
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 def with_settings(proceed):

@@ -5,8 +5,8 @@ from __python__ import hash_literals
 from book_list.sidebar import create_sidebar
 from book_list.ui_settings import get_ui_prefs
 from session import session_defaults
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 from utils import parse_url_params
 
 

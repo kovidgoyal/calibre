@@ -9,8 +9,8 @@ from book_list.library_data import (
 from book_list.saved_virtual_libraries import save_saved_virtual_library, saved_virtual_library_item
 from book_list.sidebar import create_sidebar
 from book_list.views import page_is_loaded
-from test_book_list_helpers import with_empty_session, with_username
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session, with_username
 from utils import parse_url_params
 
 

@@ -7,8 +7,8 @@ from elementmaker import E
 from modals import close_all_modals, create_modal_container
 from read_book.globals import ui_operations
 from read_book.read_aloud import PAUSED, PLAYING, STOPPED, WAITING_FOR_PLAY_TO_START, ReadAloud
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 
 def press(elem, key, kw):

@@ -4,8 +4,8 @@ from __python__ import hash_literals
 
 from book_list.theme import css_for_variables, refresh_themed_icons, set_ui_colors, theme_variables, themed_icon_url
 from session import all_settings
-from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_true, test
+from tests.book_list_helpers import with_empty_session
 
 DEFAULT_PRIMARY_HEX = all_settings.ui_highlight_colors.default.light
 
