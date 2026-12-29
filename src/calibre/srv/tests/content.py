@@ -626,8 +626,11 @@ class ContentTest(LibraryBaseTest):
                 self.assertNotIn('missing', ans['err'], user)
                 self.ae(bool(ans['tb']), user == 'writer')
             with patch.object(books, 'failed_jobs', Failed()):
-                for user, expected in (('reader', ''), ('writer', 'a traceback')):
-                    self.ae(request(user, 'GET', '/book-manifest/1/TXT')['traceback'], expected, user)
+                # The viewer only reports a failure if the traceback is not empty
+                self.assertTrue(request('writer', 'GET', '/book-manifest/1/TXT')['traceback'] == 'a traceback')
+                tb = request('reader', 'GET', '/book-manifest/1/TXT')['traceback']
+                self.assertTrue(tb)
+                self.assertNotIn('a traceback', tb)
 
     # }}}
 
