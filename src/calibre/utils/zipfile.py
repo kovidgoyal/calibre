@@ -1293,7 +1293,7 @@ class ZipFile:
             pass
         return targetpath
 
-    def _writecheck(self, zinfo: ZipInfo) -> None:
+    def _writecheck(self, zinfo: ZipInfo, raw_bytes: bool = False) -> None:
         """Check for errors before writing a file to the archive."""
         if zinfo.filename in self.NameToInfo:
             if self.debug:  # Warning for duplicate names
@@ -1304,7 +1304,8 @@ class ZipFile:
             raise RuntimeError('Attempt to write ZIP archive that was already closed')
         if zinfo.compress_type == ZIP_DEFLATED and not zlib:  # ty: ignore[redundant-condition]
             raise RuntimeError('Compression requires the (missing) zlib module')
-        if zinfo.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
+        # Already compressed data is copied as is, whatever its compression method
+        if not raw_bytes and zinfo.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
             raise RuntimeError(f'The compression method {zinfo.compress_type} is not supported')
         if zinfo.file_size > ZIP64_LIMIT:
             if not self._allowZip64:
@@ -1424,7 +1425,7 @@ class ZipFile:
         if not raw_bytes:
             zinfo.file_size = len(byts)  # Uncompressed size
         zinfo.header_offset = self.fp.tell()  # Start of header bytes
-        self._writecheck(zinfo)
+        self._writecheck(zinfo, raw_bytes)
         self._didModify = True
         if not raw_bytes:
             zinfo.CRC = crc32(byts) & 0xFFFFFFFF  # CRC-32 checksum
@@ -1638,10 +1639,16 @@ def do_replace(
         return r
 
     with ZipFile(output_stream, 'w') as ztemp:
+        ztemp.comment = z.comment
         for obj in z.infolist():
-            if isinstance(obj.filename, str):
-                obj.flag_bits |= 0x16  # Set isUTF-8 bit
-            if obj.filename in names:
+            # With duplicate names only the last entry is replaced, as that is
+            # the one read by name
+            if obj.filename in names and obj is z.getinfo(obj.filename):
+                obj.date_time = time.localtime()[:6]
+                # The new data cannot be written with the other methods
+                if obj.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
+                    obj.compress_type = ZIP_DEFLATED
+                    obj.flag_bits &= ~0x06  # options of the old method
                 ztemp.writestr(obj, rbytes(obj.filename))
                 found.add(obj.filename)
             else:
@@ -1991,6 +1998,34 @@ def find_tests() -> unittest.TestSuite:
             safe_replace(buf, 'new.txt', io.BytesIO(b'new'), add_missing=True)
             self.assertIn('new.txt', self._zip_names(buf))
             self.assertEqual(self._read_zip_entry(buf, 'new.txt'), b'new')
+
+        def test_safe_replace_preserves_archive_details(self) -> None:
+            import warnings
+            import zipfile
+
+            # The standard library can create entries with compression methods
+            # that our ZipFile cannot write
+            buf = io.BytesIO()
+            old_date = (2001, 2, 3, 4, 5, 6)
+            with zipfile.ZipFile(buf, 'w') as z:
+                z.comment = b'archive comment'
+                for name, method in (('bz2', zipfile.ZIP_BZIP2), ('lzma', zipfile.ZIP_LZMA), ('replaced', zipfile.ZIP_BZIP2)):
+                    info = zipfile.ZipInfo(name, old_date)
+                    info.compress_type = method
+                    z.writestr(info, name.encode() * 20)
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore', UserWarning)  # duplicate name
+                    for data in (b'first', b'last'):
+                        z.writestr(zipfile.ZipInfo('dup', old_date), data)
+            safe_replace(buf, 'replaced', b'new', extra_replacements={'dup': b'changed'})
+            with zipfile.ZipFile(buf) as z:
+                self.assertEqual(z.comment, b'archive comment')
+                for name in ('bz2', 'lzma'):
+                    self.assertEqual(z.read(name), name.encode() * 20)
+                    self.assertEqual(z.getinfo(name).date_time, old_date)
+                self.assertEqual(z.read('replaced'), b'new')
+                self.assertGreater(z.getinfo('replaced').date_time, old_date)
+                self.assertEqual([z.read(i) for i in z.infolist() if i.filename == 'dup'], [b'first', b'changed'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestZipFileSafeReplace)
 
