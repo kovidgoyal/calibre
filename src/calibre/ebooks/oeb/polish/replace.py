@@ -100,9 +100,10 @@ class IdReplacer:
 class LinkRebaser:
     file_type: str
 
-    def __init__(self, container: Container, old_name: str, new_name: str) -> None:
+    def __init__(self, container: Container, old_name: str, new_name: str, *, rename_self: bool = True) -> None:
         self.old_name, self.new_name = old_name, new_name
         self.container = container
+        self.rename_self = rename_self
         self.replaced = False
 
     def __call__(self, url: str) -> str:
@@ -113,7 +114,7 @@ class LinkRebaser:
         name = self.container.href_to_name(url, self.old_name)
         if not name:
             return url
-        if name == self.old_name:
+        if self.rename_self and name == self.old_name:
             name = self.new_name
         href = self.container.name_to_href(name, self.new_name)
         if frag:
