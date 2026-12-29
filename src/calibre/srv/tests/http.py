@@ -478,6 +478,16 @@ class TestHTTP(BaseTest):
             r = conn.getresponse()
             self.ae(str(len(raw)), r.getheader('Calibre-Uncompressed-Length'))
             self.ae(r.status, http.client.OK), self.ae(zlib.decompress(r.read(), 16 + zlib.MAX_WBITS), raw)
+            # Ranges are of the uncompressed data, which is sent as is
+            server.change_handler(lambda conn: conn.generate_static_output('ranged', lambda: raw))
+            conn = server.connect()
+            conn.request('GET', '/an_etagged_path', headers={'Accept-Encoding': 'gzip', 'Range': 'bytes=0-9'})
+            r = conn.getresponse()
+            self.ae(r.status, http.client.PARTIAL_CONTENT)
+            self.assertIsNone(r.getheader('Transfer-Encoding'))
+            self.assertIsNone(r.getheader('Content-Encoding'))
+            self.ae(r.read(), raw[:10])
+            server.change_handler(lambda _conn: raw)
             # HTTP/1.0 has no chunked transfer encoding, so no gzip
             conn = server.connect()
             conn.send(b'GET /an_etagged_path HTTP/1.0\r\nAccept-Encoding: gzip\r\n\r\n')

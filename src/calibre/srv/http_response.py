@@ -870,6 +870,8 @@ class HTTPConnection(HTTPRequest):
         if ranges is not None and not ranges:
             assert content_length is not None  # ranges are only computed when it is not None
             return self.send_range_not_satisfiable(content_length)
+        if ranges:
+            compressible = False  # ranges are of the uncompressed data
 
         for header in ('Accept-Ranges', 'Content-Encoding', 'Transfer-Encoding', 'ETag', 'Content-Length'):
             outheaders.pop(header, all=True)
@@ -888,7 +890,7 @@ class HTTPConnection(HTTPRequest):
             outheaders.set('ETag', output.etag, replace_all=True)
         if accept_ranges:
             outheaders.set('Accept-Ranges', 'bytes', replace_all=True)
-        if compressible and not ranges:
+        if compressible:
             outheaders.set('Content-Encoding', 'gzip', replace_all=True)
             if getattr(output, 'content_length', None):
                 outheaders.set('Calibre-Uncompressed-Length', f'{output.content_length}')
