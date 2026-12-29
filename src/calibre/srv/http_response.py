@@ -21,7 +21,18 @@ from calibre.constants import __version__
 from calibre.srv.errors import HTTPSimpleResponse
 from calibre.srv.http_request import DiscardedBody, HTTPRequest, read_headers
 from calibre.srv.loop import WRITE
-from calibre.srv.utils import HTTP1, HTTP11, Cookie, MultiDict, get_translator_for_lang, header_as_str, http_date, socket_errors_socket_closed, sort_q_values
+from calibre.srv.utils import (
+    HTTP1,
+    HTTP11,
+    Cookie,
+    MultiDict,
+    get_translator_for_lang,
+    header_as_str,
+    http_date,
+    parse_q_values,
+    socket_errors_socket_closed,
+    sort_q_values,
+)
 from calibre.utils.monotonic import monotonic
 from calibre.utils.speedups import ReadOnlyFileBuffer
 from polyglot.builtins import error_message, reraise
@@ -126,10 +137,15 @@ def is_compressible_type(content_type: str) -> bool:  # {{{
 
 
 def acceptable_encoding(val: str | None, allowed: frozenset[str] = frozenset({'gzip'})) -> str | None:  # {{{
-    for x in sort_q_values(val):
-        x = x.lower()
-        if x in allowed:
-            return x
+    items = tuple((x.lower(), q) for x, q in parse_q_values(val))
+    # A wildcard stands for the encodings that are not listed explicitly
+    unlisted = allowed.difference(x for x, q in items)
+    for x, q in items:
+        if q > 0:
+            if x in allowed:
+                return x
+            if x == '*' and unlisted:
+                return min(unlisted)
 
 
 # }}}

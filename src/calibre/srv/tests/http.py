@@ -85,6 +85,17 @@ class TestHTTP(BaseTest):
         test('Case insensitive', 'GZIp', 'gzip')
         test('Multiple', 'gzip, identity', 'gzip')
         test('Priority', '1;q=0.5, 2;q=0.75, 3;q=1.0', '3', {'1', '2', '3'})
+        test('Not acceptable', 'gzip;q=0, identity', None)
+        test('Not acceptable with spaces', 'gzip; q=0.0', None)
+        test('Not acceptable upper case', 'gzip;Q=0', None)
+        for q in ('abc', 'nan', '2', '-1', '', '0;x=1'):
+            test(f'Invalid q value: {q}', f'gzip;q={q}', None)
+        test('q is not the first parameter', 'gzip;x=1;q=0', None)
+        test('Wildcard', '*', 'gzip')
+        test('Wildcard with other encodings', 'br, *;q=0.1', 'gzip')
+        test('Wildcard not acceptable', '*;q=0', None)
+        test('Wildcard does not override refusal', 'gzip;q=0, *', None)
+        test('Explicit item overrides wildcard refusal', '*;q=0, gzip', 'gzip')
 
     # }}}
 
@@ -100,6 +111,8 @@ class TestHTTP(BaseTest):
         test('Case insensitive', 'Es', 'es')
         test('Multiple', 'fr, es', 'fr')
         test('Priority', 'en;q=0.1, de;q=0.7, fr;q=0.5', 'de')
+        test('Not acceptable', 'de;q=0', 'en')
+        test('Priority with spaces', 'de; q=0.5, fr', 'fr')
         try:
             self.do_accept_language()
         except Exception:
