@@ -37,7 +37,7 @@ version = 0  # change this if you change signature of implementation()
 
 
 def empty(db: Cache, notify_changes: Callable[[ChangeEvent], None] | None, is_remote: bool, args: Sequence[Metadata]) -> tuple[list[int], bool]:
-    mi = metadata_from_client(args[0]) if is_remote else args[0]
+    mi = metadata_from_client(args[0], db.field_metadata) if is_remote else args[0]
     ids, duplicates = db.add_books([(mi, {})])
     if is_remote:
         notify_changes(books_added(ids))  # ty: ignore[not-callable]

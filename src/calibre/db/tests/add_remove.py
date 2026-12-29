@@ -524,6 +524,27 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_records_from_clients(self) -> None:  # {{{
+        "Test that only the values of custom columns are taken from records sent by clients"
+        from calibre.ebooks.metadata.book.serialize import metadata_from_client
+
+        fm = self.init_cache().field_metadata
+        template = {'composite_template': 'program: strcat("x")', 'number_format': '{0:>50}'}
+
+        def column(datatype: str, value: object) -> dict[str, object]:
+            return {'datatype': datatype, 'name': 'n', 'is_multiple': {}, 'display': template, '#value#': value}
+
+        mi = metadata_from_client(
+            {'title': 'T', 'user_metadata': {'#float': column('float', 1.5), '#new': column('composite', None), '#enum': column('int', 1)}}, fm
+        )
+        self.assertEqual(list(mi.custom_field_keys()), ['#float'])
+        self.assertEqual(mi.get('#float'), 1.5)
+        self.assertEqual(mi.get_user_metadata('#float', False)['display'], fm['#float']['display'])
+        with self.assertRaises(TypeError):
+            metadata_from_client('not a record', fm)
+
+    # }}}
+
     def test_set_metadata_field_names(self) -> None:  # {{{
         "Test that content server clients can set only real fields, not arbitrary attributes of the metadata object"
         from calibre.db.cli.cmd_set_metadata import implementation as set_metadata

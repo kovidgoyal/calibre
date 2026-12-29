@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from calibre.ebooks.metadata.book.base import FieldMetadataDict
+    from calibre.library.field_metadata import FieldMetadata
 
 
 def ensure_unicode(obj: object, enc: str = preferred_encoding) -> object:
@@ -86,8 +87,20 @@ def metadata_from_dict(src: Mapping[str, object]) -> Metadata:
     return ans
 
 
-def metadata_from_client(src: object) -> Metadata:
-    "Create a Metadata object from a record sent by a Content server client"
+def metadata_from_client(src: object, field_metadata: FieldMetadata) -> Metadata:
+    """
+    Create a Metadata object from a record sent by a Content server client. Only
+    the values of custom columns are taken from the record, their definitions,
+    which can contain templates, come from the library. Columns that
+    set_metadata() would ignore are dropped.
+    """
     if not isinstance(src, dict):
         raise TypeError('A book metadata record is required')
-    return metadata_from_dict(src)
+    mi = metadata_from_dict({k: v for k, v in src.items() if k != 'user_metadata'})
+    columns = field_metadata.custom_field_metadata(include_composites=False)
+    for key, sent in (src.get('user_metadata') or {}).items():
+        column = columns.get(key)
+        if column is None or sent['datatype'] != column['datatype'] or (column['datatype'] == 'text' and sent['is_multiple'] != column['is_multiple']):
+            continue
+        mi.set_user_metadata(key, dict(column, **{'#value#': sent.get('#value#'), '#extra#': sent.get('#extra#')}))
+    return mi
