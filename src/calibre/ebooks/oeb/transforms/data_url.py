@@ -3,13 +3,14 @@
 
 import re
 from typing import TYPE_CHECKING, cast
+from urllib.parse import unquote_to_bytes
 
 from lxml import etree
 
-from calibre.ebooks.oeb.base import XPath, urlunquote
-from polyglot.builtins import as_bytes
+from calibre.ebooks.oeb.base import XPath
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.conversion.plumber import OptionValues
@@ -43,8 +44,7 @@ class DataURL:
                         self.log.error('Found invalid base64 encoded data URI, ignoring it')
                         continue
                 else:
-                    data = urlunquote(data)
-                data = as_bytes(data)
+                    data = unquote_to_bytes(data)
                 fmt = what(None, data)
                 if not fmt:
                     self.log.warn('Image encoded as data URL has unknown format, ignoring')
@@ -58,3 +58,38 @@ class DataURL:
         item_id, item_href = oeb.manifest.generate('data-url-image', 'data-url-image.' + fmt)
         oeb.manifest.add(item_id, item_href, cast('str', guess_type(item_href)[0]), data=data)
         return item_href
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from base64 import standard_b64encode
+    from io import BytesIO
+    from optparse import Values
+    from urllib.parse import quote_from_bytes
+
+    from PIL import Image
+
+    from calibre.ebooks.oeb.base import XHTML_MIME, OEBBook
+    from calibre.utils.logging import DevNull
+
+    class DataURLTest(unittest.TestCase):
+        def test_data_url_images(self) -> None:
+            for fmt in ('png', 'jpeg'):
+                buf = BytesIO()
+                Image.new('RGB', (2, 2), (10, 20, 30)).save(buf, fmt)
+                raw = buf.getvalue()
+                for param, data in (('', quote_from_bytes(raw)), (';base64', standard_b64encode(raw).decode('ascii'))):
+                    with self.subTest(fmt=fmt, param=param):
+                        oeb = OEBBook(DevNull())
+                        src = f'data:image/{fmt}{param},{data}'
+                        markup = f'<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><img src="{src}"/></body></html>'
+                        page = oeb.manifest.add('page', 'page.html', XHTML_MIME, data=markup)
+                        oeb.spine.add(page)
+                        DataURL()(oeb, Values())
+                        root = page.data
+                        assert isinstance(root, etree._Element)
+                        href = XPath('//h:img/@src')(root)[0]
+                        self.assertFalse(href.startswith('data:'))
+                        self.assertEqual(oeb.manifest.hrefs[href].data, raw)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(DataURLTest)
