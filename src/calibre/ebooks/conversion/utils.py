@@ -197,9 +197,13 @@ class HeuristicProcessor:
 
         search_text = re.sub(r'(?s)<head[^>]*>.*?</head>', '', html)
         search_text = re.sub(r'<[^>]*>', '', search_text)
+        # Scene breaks and omissions such as * * * are not italicized text, search between them
+        sections = re.split(r'(?<!\S)["“\'‘]?([*~/_])(?:[^\S\n]+\1){2,}(?!["“\'‘]*\w)', search_text)
         for pat in ITALICIZE_STYLE_PATS:
-            for match in re.finditer(pat, search_text):
+            for match in (m for section in sections for m in re.finditer(pat, section)):
                 ital_string = str(match.group('words'))
+                if not ital_string.strip():
+                    continue
                 # self.log.debug("italicising "+str(match.group(0))+"    with <i>"+ital_string+"</i>")
                 try:
                     html = re.sub(re.escape(str(match.group(0))), f'<i>{ital_string}</i>', html)
