@@ -1511,6 +1511,74 @@ class TestInput(BaseTest):
         self.assertEqual([x.text for x in toc], ['漢字x', 'y'])
         self.assertEqual(len(body.xpath('//rt')), 1)
 
+    def test_table_vmerge_with_gridspan(self) -> None:
+        def tc(text: str = '', span: int = 1, vmerge: str | None = None, hmerge: str | None = None) -> str:
+            props = f'<w:gridSpan w:val="{span}"/>' if span > 1 else ''
+            for attr, val in (('vMerge', vmerge), ('hMerge', hmerge)):
+                if val is not None:
+                    props += f'<w:{attr} w:val="{val}"/>' if val else f'<w:{attr}/>'
+            content = f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p>' if text else '<w:p/>'
+            return f'<w:tc><w:tcPr>{props}</w:tcPr>{content}</w:tc>'
+
+        def tr(*cells: str, skip: int = 0) -> str:
+            before = f'<w:trPr><w:gridBefore w:val="{skip}"/></w:trPr>' if skip else ''
+            return f'<w:tr>{before}{"".join(cells)}</w:tr>'
+
+        def convert(cols: int, *rows: str) -> list[list[tuple[str, int, int]]]:
+            grid = '<w:gridCol w:w="1200"/>' * cols
+            root = self.convert(f'<w:tbl><w:tblGrid>{grid}</w:tblGrid>{"".join(rows)}</w:tbl>')
+            self.assertFalse(root.xpath('//*[local-name()="body"]/*[local-name()="p"]'))
+            (table,) = root.xpath('//*[local-name()="table"]')
+            return [
+                [(' '.join(td.itertext()).strip(), int(td.get('colspan', '1')), int(td.get('rowspan', '1'))) for td in row.xpath('./*[local-name()="td"]')]
+                for row in table.xpath('.//*[local-name()="tr"]')
+            ]
+
+        # The cells to the left of the two vertical merges change from
+        # one wide cell to two narrow ones and back again.
+        self.assertEqual(
+            convert(
+                4,
+                tr(tc('Group', 2), tc('Cost', vmerge='restart'), tc('Unit', vmerge='restart')),
+                tr(tc('A'), tc('B'), tc('USD', vmerge=''), tc(vmerge='continue')),
+                tr(tc('Total', 2), tc(vmerge=''), tc('End')),
+            ),
+            [
+                [('Group', 2, 1), ('Cost USD', 1, 3), ('Unit', 1, 2)],
+                [('A', 1, 1), ('B', 1, 1)],
+                [('Total', 2, 1), ('End', 1, 1)],
+            ],
+        )
+        # Legacy horizontal merges, a multi-column vertical merge and a
+        # row that skips leading grid columns.
+        self.assertEqual(
+            convert(
+                5,
+                tr(tc('Name', hmerge='restart'), tc(hmerge=''), tc('Details', 2, 'restart'), tc('X')),
+                tr(tc(span=2, vmerge=''), tc('Y'), skip=2),
+            ),
+            [[('Name', 2, 1), ('Details', 2, 2), ('X', 1, 1)], [('', 2, 1), ('Y', 1, 1)]],
+        )
+        # An invalid continuation with a different width must retain its contents.
+        self.assertEqual(
+            convert(2, tr(tc('Top', 2, 'restart')), tr(tc('Keep', vmerge=''), tc('Right'))),
+            [[('Top', 2, 1)], [('Keep', 1, 1), ('Right', 1, 1)]],
+        )
+        self.assertEqual(
+            convert(
+                3,
+                tr(tc('First', vmerge='restart', hmerge='restart'), tc('Second', vmerge='restart', hmerge=''), tc('A')),
+                tr(tc('Third', vmerge='', hmerge='restart'), tc(vmerge='', hmerge=''), tc('B')),
+            ),
+            [[('First Second Third', 2, 2), ('A', 1, 1)], [('B', 1, 1)]],
+        )
+        # The frame pass needs a parent even for an empty continuation.
+        framed = tc(vmerge='').replace('<w:p/>', '<w:p><w:pPr><w:framePr/></w:pPr></w:p>')
+        self.assertEqual(
+            convert(3, tr(tc('Header', 2), tc('Total', vmerge='restart')), tr(tc('A'), tc('B'), framed)),
+            [[('Header', 2, 1), ('Total', 1, 2)], [('A', 1, 1), ('B', 1, 1)]],
+        )
+
 
 def find_tests() -> unittest.TestSuite:
     loader = unittest.defaultTestLoader
