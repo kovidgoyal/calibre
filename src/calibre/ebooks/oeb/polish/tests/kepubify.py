@@ -242,6 +242,12 @@ class KepubifyTests(BaseTest):
                     kepubify_parsed_html(root, KOBO_JS_NAME, remove)
                     self.assertEqual(serialize_html(root), serialize_html(expected))
 
+    def test_kepubify_removes_clashing_ids(self) -> None:
+        raw = '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body><div id="book-columns"/><p id="book-inner">One</p></body></html>'
+        root = kepubify_html_data(raw)
+        for q in ('book-columns', 'book-inner'):
+            self.assertEqual(len(XPath(f'//*[@id="{q}"]')(root)), 1)
+
     def test_kepubify_indented_body(self) -> None:
         raw = '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>\n  <p>One</p><p>Two</p></body></html>'
         for justify in (False, True):

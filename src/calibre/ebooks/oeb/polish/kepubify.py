@@ -151,7 +151,7 @@ def wrap_body_contents(body: etree._Element) -> etree._Element:
     # Kobo wraps the body with two div tags,
     # div#book-columns > div#book-inner to provide a target for applying
     # pagination styles.
-    for elem in XPath(f'//*[@id="{OUTER_DIV_ID}" or @id={INNER_DIV_ID}]')(body):
+    for elem in XPath(f'//*[@id="{OUTER_DIV_ID}" or @id="{INNER_DIV_ID}"]')(body):
         elem.attrib.pop('id')
     outer = body.makeelement(XHTML('div'), id=OUTER_DIV_ID)
     inner = body.makeelement(XHTML('div'), id=INNER_DIV_ID)
