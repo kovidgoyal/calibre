@@ -87,6 +87,10 @@ class ShowQuickviewAction(InterfaceAction):
         self.search_action.triggered.connect(self.search_quickview)
 
     def update_layout_button(self) -> None:
+        # The action can change before the layout is created, for example, if
+        # a plugin calls keyboard.finalize() in its genesis()
+        if not hasattr(self.gui, 'layout_container'):
+            return
         self.qv_button.update_shortcut(self.menuless_qaction)
 
     def toggle_quick_view(self) -> None:
@@ -111,6 +115,8 @@ class ShowQuickviewAction(InterfaceAction):
     def initialization_complete(self) -> None:
         set_quickview_action_plugin(self)
         self.qv_button.toggled.connect(self.toggle_quick_view)
+        # Pick up any shortcut assigned before the button existed
+        self.update_layout_button()
 
     def show_on_startup(self) -> None:
         self.gui.hide_panel('quick_view')
