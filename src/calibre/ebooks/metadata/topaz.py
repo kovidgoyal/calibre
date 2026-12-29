@@ -13,6 +13,7 @@ from calibre.ebooks.metadata import MetaInformation
 from polyglot.builtins import int_to_byte
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Iterable
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -276,7 +277,8 @@ class MetadataUpdater:
         """Return MetaInformation with title, author"""
         self.get_original_metadata()
         title = force_unicode(self.metadata[b'Title'], 'utf-8')
-        authors = force_unicode(self.metadata[b'Authors'], 'utf-8').split(';')
+        # Authors are written separated by '; '
+        authors = [x.strip() for x in force_unicode(self.metadata[b'Authors'], 'utf-8').split(';') if x.strip()]
         return MetaInformation(title, authors)
 
     def get_original_metadata(self) -> None:
@@ -392,6 +394,36 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
 def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
     mu = MetadataUpdater(stream)
     mu.update(mi)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre.utils.localization import _
+
+    def topaz_book(authors: bytes) -> io.BytesIO:
+        fields = ((b'Title', b'Book'), (b'Authors', authors))
+        md = b'\x08metadata\x00' + int_to_byte(len(fields)) + b''.join(int_to_byte(len(k)) + k + int_to_byte(len(v)) + v for k, v in fields)
+        other = b'data'
+        header = b'TPZ0\x02'
+        header += b'c\x08metadata\x01\x00' + int_to_byte(len(md) - 10) + b'\x00'
+        header += b'c\x05other\x01' + int_to_byte(len(md)) + int_to_byte(len(other)) + b'\x00'
+        return io.BytesIO(header + b'd' + md + other)
+
+    class Test(unittest.TestCase):
+        def test_topaz_metadata_authors(self) -> None:
+            self.assertEqual(get_metadata(topaz_book(b'A B;C D')).authors, ['A B', 'C D'])
+            self.assertEqual(get_metadata(topaz_book(b' A B ;  C D; ')).authors, ['A B', 'C D'])
+            self.assertEqual(get_metadata(topaz_book(b'')).authors, [_('Unknown')])
+            stream = topaz_book(b'A B')
+            mi = MetaInformation('New title', ['X Y', 'Z W'])
+            mi.author_sort = ''
+            set_metadata(stream, mi)
+            mi = get_metadata(stream)
+            self.assertEqual(mi.title, 'New title')
+            self.assertEqual(mi.authors, ['X Y', 'Z W'])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
 
 
 if __name__ == '__main__':
