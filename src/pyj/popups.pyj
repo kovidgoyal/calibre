@@ -86,7 +86,7 @@ class CompletionPopup:
     def __init__(self, parent=None, max_items=25, onselect=None, input_id=None, onremove=None):
         # If onremove is specified, the user can remove items, which are
         # history entries, from the list with Shift+Delete or the remove button
-        # shown on the current item. onremove() is called with the text of the
+        # shown on the current item (on every item on touch screens). onremove() is called with the text of the
         # removed item and must forget it, so it does not come back the next
         # time set_all_items() is called.
         self.max_items = max_items
@@ -189,10 +189,16 @@ class CompletionPopup:
             return True
         if (key is 'Delete' or key is 'Del') and event.shiftKey and self.onremove:
             current = self.current_item
-            if current:
+            # With text selected in the input, Shift+Delete cuts it
+            if current and not self.input_has_selection:
                 self.remove_option(current)
                 return True
         return False
+
+    @property
+    def input_has_selection(self):
+        inpt = document.getElementById(self.input_id) if self.input_id else None
+        return bool(inpt and inpt.selectionStart is not inpt.selectionEnd)
 
     @property
     def current_item(self):
@@ -313,6 +319,10 @@ add_extra_css(def ():
         sel + ' > .' + CompletionPopup.TEXT_CLASS, flex_grow='1', min_width='0', white_space='nowrap', text_overflow='ellipsis', overflow='hidden')
     style += build_rule(sel + ' > .' + CompletionPopup.REMOVE_CLASS, visibility='hidden', display='flex', opacity='0.7')
     style += build_rule(sel + ' > .' + CompletionPopup.REMOVE_CLASS + ':hover', opacity='1')
+    # A tap makes an item current before it is clicked, so on touch screens the
+    # button must always be visible, otherwise a tap can land on a button that
+    # was hidden when the user tapped
+    style += '@media (hover: none), (any-pointer: coarse) {' + build_rule(sel + ' > .' + CompletionPopup.REMOVE_CLASS, visibility='visible') + '}\n'
     sel += '.' + CompletionPopup.CURRENT_ITEM_CLASS
     style += build_rule(sel, color=get_color('list-hover-foreground'), background_color=get_color('list-hover-background'))
     style += build_rule(sel + ' > .' + CompletionPopup.REMOVE_CLASS, visibility='visible')

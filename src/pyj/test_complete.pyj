@@ -305,6 +305,23 @@ def completion_shift_delete_removes_the_current_item():
 
 
 @test
+def completion_shift_delete_cuts_selected_text_instead_of_removing():
+    removed = []
+
+    def run(editor):
+        inpt = editor.text_input
+        inpt.focus()
+        inpt.value = 'Al'
+        inpt.dispatchEvent(new Event('input', {'bubbles': True}))
+        keydown(inpt, 'ArrowDown')
+        inpt.select()
+        assert_false(keydown(inpt, 'Delete', True).defaultPrevented)
+        assert_equal(removed, [])
+
+    with_complete(run, def (text): removed.push(text);)
+
+
+@test
 def completion_removal_keeps_the_query_and_upwards_order():
     removed = []
 
