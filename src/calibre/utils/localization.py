@@ -602,6 +602,9 @@ bibliographic_lang_codes = {
     'wel': 'cym',
 }
 
+# Deprecated ISO 639-1 codes, still written by Java and Android software
+deprecated_lang_codes = {'in': 'ind', 'iw': 'heb', 'ji': 'yid', 'jw': 'jav'}
+
 
 def canonicalize_lang(raw: str | bytes | None) -> str | None:
     if not raw:
@@ -618,7 +621,7 @@ def canonicalize_lang(raw: str | bytes | None) -> str | None:
     m2to3 = iso639['2to3']
 
     if len(raw) == 2:
-        ans = m2to3.get(raw, None)
+        ans = m2to3.get(raw) or deprecated_lang_codes.get(raw)
         if ans is not None:
             return ans
     elif len(raw) == 3:
