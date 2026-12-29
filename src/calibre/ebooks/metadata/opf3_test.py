@@ -575,6 +575,15 @@ class TestOPF3(unittest.TestCase):
                 else:
                     self.assertFalse(root.xpath('//*[@refines]'))
 
+        # Updating the displayed series leaves a second one alone
+        root = self.get_opf(raw)
+        for index in (1, 3):
+            set_series(root, read_prefixes(root), read_refines(root), 'First', index)
+            self.ae(read_series(root, read_prefixes(root), read_refines(root)), ('First', index))
+            self.ae(root.xpath('//*[@property="belongs-to-collection"]/text()'), ['First', 'Second'])
+            self.assertTrue(root.xpath('//*[@id="ref"]'))
+            self.assertFalse(root.xpath('//*[@refines="#b" and @property="group-position"]'))
+
     def test_series_refining_other_element(self) -> None:
         root = self.get_opf(
             '<dc:identifier id="i">calibre:1</dc:identifier>'
