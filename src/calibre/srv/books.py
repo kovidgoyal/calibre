@@ -255,12 +255,15 @@ def book_manifest(ctx: Context, rd: RequestData, book_id: int, fmt: str) -> dict
                     raise
             x = failed_jobs.pop(bhash, None)
             if x is not None:
-                return {'aborted': x[0], 'traceback': x[1], 'job_status': 'finished'}
+                # Tracebacks contain paths on the server
+                return {'aborted': x[0], 'traceback': x[1] if ctx.has_write_access(rd) else '', 'job_status': 'finished'}
             job_id = queued_jobs.get(bhash)
             if job_id is None:
                 job_id = queue_job(ctx, partial(db.copy_format_to, book_id, fmt), bhash, fmt, book_id, size, mtime)
     # job_id is None when the server is shutting down
     status, result, tb, aborted = (None, None, None, None) if job_id is None else ctx.job_status(job_id)
+    if tb and not ctx.has_write_access(rd):
+        tb = ''
     return {'aborted': aborted, 'traceback': tb, 'job_status': status, 'job_id': job_id}
 
 

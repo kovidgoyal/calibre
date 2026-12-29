@@ -594,6 +594,43 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_server_paths_are_not_sent_to_readers(self) -> None:  # {{{
+        "Test that errors sent to users who cannot make changes contain no paths or tracebacks"
+        from unittest.mock import patch
+
+        from calibre.srv import books
+        from calibre.utils.serialize import MSGPACK_MIME, msgpack_dumps
+
+        class Failed(dict[str, tuple[bool, str]]):
+            def pop(self, *args: object) -> tuple[bool, str]:
+                return False, 'a traceback'
+
+        with self.create_server(auth=True, auth_mode='basic') as server:
+            um = server.handler.ctx.user_manager
+            um.add_user('writer', 'test')
+            um.add_user('reader', 'test', readonly=True)
+            db = server.handler.router.ctx.library_broker.get(None)
+            db.add_format(1, 'TXT', BytesIO(b'x'), run_hooks=False)
+            conn = server.connect()
+
+            def request(user: str, method: str, path: str, body: bytes = b'') -> dict[str, str]:
+                headers = {'Content-Type': MSGPACK_MIME, 'Authorization': 'Basic ' + as_base64_bytes(f'{user}:test').decode()}
+                conn.request(method, path, body=body, headers=headers)
+                r = conn.getresponse()
+                self.ae(r.status, http.client.OK)
+                return json.loads(r.read())
+
+            args = msgpack_dumps(['extra_file', 1, 'data/missing', ''])
+            for user in ('reader', 'writer'):
+                ans = request(user, 'POST', '/cdb/cmd/export/0', args)
+                self.assertNotIn('missing', ans['err'], user)
+                self.ae(bool(ans['tb']), user == 'writer')
+            with patch.object(books, 'failed_jobs', Failed()):
+                for user, expected in (('reader', ''), ('writer', 'a traceback')):
+                    self.ae(request(user, 'GET', '/book-manifest/1/TXT')['traceback'], expected, user)
+
+    # }}}
+
     def test_records_from_clients_are_not_decoded(self) -> None:  # {{{
         "Test that requests from content server clients never create metadata objects directly"
         from calibre.utils.serialize import CANARY, MSGPACK_MIME, json_dumps, json_loads, msgpack_dumps, msgpack_loads

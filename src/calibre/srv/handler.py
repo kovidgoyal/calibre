@@ -194,6 +194,13 @@ class Context:
         if self.user_manager.is_readonly(request_data.username):
             raise HTTPForbidden(f'The user {request_data.username} does not have permission to make changes')
 
+    def has_write_access(self, request_data: RequestData) -> bool:
+        try:
+            self.check_for_write_access(request_data)
+        except HTTPForbidden:
+            return False
+        return True
+
     def metadata_writable_library_ids(self, request_data: RequestData, library_ids: Iterable[str]) -> list[str]:
         # The libraries in which the user can change book metadata, see the
         # checks in check_for_write_access() and cdb_set_fields()

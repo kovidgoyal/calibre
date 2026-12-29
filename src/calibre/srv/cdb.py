@@ -61,12 +61,15 @@ def cdb_run(ctx: Context, rd: RequestData, which: str, version: int) -> dict[str
     try:
         result = m.implementation(db, partial(ctx.notify_changes, db.backend.library_path), *args)
     except Exception as err:
+        # File system errors contain paths on the server, as do tracebacks, so
+        # only users who can change the library get the latter
+        msg = (err.strerror or 'File system error') if isinstance(err, OSError) else as_unicode(err)
         tb = ''
-        if not getattr(err, 'suppress_traceback', False):
+        if not getattr(err, 'suppress_traceback', False) and ctx.has_write_access(rd):
             import traceback
 
             tb = traceback.format_exc()
-        return {'err': as_unicode(err), 'tb': tb}
+        return {'err': msg, 'tb': tb}
     return {'result': result}
 
 
