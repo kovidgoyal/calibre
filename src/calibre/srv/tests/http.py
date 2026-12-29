@@ -437,6 +437,11 @@ class TestHTTP(BaseTest):
             r = conn.getresponse()
             self.ae(r.status, http.client.NOT_MODIFIED)
             self.ae(r.read(), b'')
+            for val in (f'W/{etag}', f'"x", W/{etag}'):
+                conn.request('GET', '/an_etagged_path', headers={'If-None-Match': val})
+                r = conn.getresponse()
+                self.ae(r.status, http.client.NOT_MODIFIED, val)
+                self.ae(r.read(), b'')
 
             # Test gzip
             raw = b'a' * 20000
