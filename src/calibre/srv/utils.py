@@ -258,7 +258,7 @@ def parse_http_dict(header_val: str | None) -> dict[str, str]:
 
 
 def sort_q_values(header_val: str | None) -> Sequence[str]:
-    "Get sorted items from an HTTP header of type: a;q=0.5, b;q=0.7..."
+    "Get sorted items from an HTTP header of type: a;q=0.5, b;q=0.7... Items with q=0 are not acceptable and are dropped"
     if not header_val:
         return []
 
@@ -266,14 +266,15 @@ def sort_q_values(header_val: str | None) -> Sequence[str]:
         e, r = x.partition(';')[::2]
         p, v = r.partition('=')[::2]
         q = 1.0
-        if p == 'q' and v:
+        if p.strip().lower() == 'q' and v:
             try:
                 q = max(0.0, min(1.0, float(v.strip())))
             except Exception:
                 pass
         return e.strip(), q
 
-    return tuple(map(itemgetter(0), sorted(map(item, parse_http_list(header_val)), key=itemgetter(1), reverse=True)))
+    items = [x for x in map(item, parse_http_list(header_val)) if x[1] > 0]
+    return tuple(map(itemgetter(0), sorted(items, key=itemgetter(1), reverse=True)))
 
 
 def eintr_retry_call[**P, T](func: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
