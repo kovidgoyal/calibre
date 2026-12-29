@@ -260,6 +260,27 @@ def fts_status_warns_about_incomplete_indexing_and_clears_with_query():
 
 
 @test
+def fts_clearing_the_search_box_clears_the_search_without_an_error():
+    def run(search):
+        create_modal_container()
+        pending = search('pending')
+        inpt = component('query').querySelector('input')
+        assert_equal(inpt.value, 'pending')
+        # The clear button of a search input sends a search event with no text
+        inpt.value = ''
+        inpt.dispatchEvent(new Event('search'))
+        assert_false(is_modal_visible())
+        assert_false(get_current_query().fts_query)
+        # The router applies the new state when the panel is shown for real
+        apply_search_panel_state()
+        assert_true(pending.aborted)
+        assert_true(component('results').querySelector('.fts-help-display'))
+        close_all_modals()
+
+    with_search_panel(run)
+
+
+@test
 def fts_failed_search_is_shown_and_announced():
     def run(search, finish, requests, fail):
         create_modal_container()

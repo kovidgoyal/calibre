@@ -151,11 +151,14 @@ def on_initial_fts_fetched(query, container_id, end_type, xhr, ev):
 def execute_search_interactive():
     nonlocal current_fts_query
     query = component('query').querySelector('input').value
-    if not query or query.length < 1:
-        error_dialog(_('No search query specified'), _('A search word/phrase must be specified before attempting to search'))
-        clear_to_help()
-        return
     q = get_current_query()
+    if not query:
+        # Happens when the search box is cleared with its clear button, which
+        # triggers a search, so treat it as clearing the search, like the
+        # desktop app does
+        v'delete q.fts_query'
+        push_state(q, replace=True)
+        return
     q.fts_panel = 'search'
     q.fts_query = query
     q.fts_use_stemming = 'y' if component('related_words').checked else 'n'
