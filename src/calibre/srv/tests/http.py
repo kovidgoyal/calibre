@@ -487,6 +487,33 @@ class TestHTTP(BaseTest):
             self.assertIsNone(r.getheader('Transfer-Encoding'))
             self.assertIsNone(r.getheader('Content-Encoding'))
             self.ae(r.read(), raw[:10])
+            # The strong ETag of the uncompressed form can be used to resume it
+            etag = r.getheader('ETag')
+            conn.request('GET', '/an_etagged_path', headers={'Accept-Encoding': 'gzip', 'Range': 'bytes=10-19', 'If-Range': etag})
+            r = conn.getresponse()
+            self.ae(r.status, http.client.PARTIAL_CONTENT), self.ae(r.read(), raw[10:20])
+            self.ae(r.getheader('ETag'), etag)
+
+            # The compressed form of a response must not have the same strong ETag as the uncompressed form
+            for make_output in (
+                lambda data: data.generate_static_output('gzipped', lambda: raw),
+                lambda data: data.etagged_dynamic_response('gzipped', lambda: raw),
+            ):
+                server.change_handler(make_output)
+                conn = server.connect()
+                conn.request('GET', '/gzipped')
+                r = conn.getresponse()
+                etag = r.getheader('ETag')
+                self.assertFalse(etag.startswith('W/'), etag), r.read()
+                conn.request('GET', '/gzipped', headers={'Accept-Encoding': 'gzip'})
+                r = conn.getresponse()
+                self.ae(r.getheader('ETag'), f'W/{etag}'), r.read()
+                for val in (etag, f'W/{etag}'):
+                    conn.request('GET', '/gzipped', headers={'If-None-Match': val, 'Accept-Encoding': 'gzip' if val != etag else ''})
+                    r = conn.getresponse()
+                    self.ae(r.status, http.client.NOT_MODIFIED), r.read()
+                    self.ae(r.getheader('ETag'), val)
+
             server.change_handler(lambda _conn: raw)
             # HTTP/1.0 has no chunked transfer encoding, so no gzip
             conn = server.connect()

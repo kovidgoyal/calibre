@@ -813,7 +813,12 @@ class HTTPConnection(HTTPRequest):
             matched = '*' in none_match or (output.etag and output.etag in none_match)
             if matched:
                 if self.method in ('GET', 'HEAD'):
-                    self.send_not_modified(request.outheaders, output.etag)
+                    # Whether the response would be compressed is not known
+                    # without generating it, so use the form of the ETag the client has
+                    etag = output.etag
+                    if f'W/{etag}' in header_as_str(request.inheaders.get('If-None-Match', '')):
+                        etag = f'W/{etag}'
+                    self.send_not_modified(request.outheaders, etag)
                 else:
                     self.simple_response(http.client.PRECONDITION_FAILED)
                 return
@@ -873,21 +878,25 @@ class HTTPConnection(HTTPRequest):
         if ranges:
             compressible = False  # ranges are of the uncompressed data
 
+        # The compressed and uncompressed forms of a response differ byte for
+        # byte, so they cannot share a strong ETag
+        response_etag = f'W/{output.etag}' if output.etag and compressible else output.etag
+
         for header in ('Accept-Ranges', 'Content-Encoding', 'Transfer-Encoding', 'ETag', 'Content-Length'):
             outheaders.pop(header, all=True)
 
         matched = '*' in none_match or (output.etag and output.etag in none_match)
         if matched:
             if self.method in ('GET', 'HEAD'):
-                self.send_not_modified(request.outheaders, output.etag)
+                self.send_not_modified(request.outheaders, response_etag)
             else:
                 self.simple_response(http.client.PRECONDITION_FAILED)
             return
 
         output.ranges = None
 
-        if output.etag and self.method in ('GET', 'HEAD'):
-            outheaders.set('ETag', output.etag, replace_all=True)
+        if response_etag and self.method in ('GET', 'HEAD'):
+            outheaders.set('ETag', response_etag, replace_all=True)
         if accept_ranges:
             outheaders.set('Accept-Ranges', 'bytes', replace_all=True)
         if compressible:
