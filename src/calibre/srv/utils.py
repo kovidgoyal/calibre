@@ -25,7 +25,7 @@ from polyglot.binary import from_hex_unicode as decode_name  # ruff: ignore[unus
 from polyglot.builtins import as_unicode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from calibre.db.cache import Cache
     from calibre.prints import PrintKwargs
@@ -257,21 +257,27 @@ def parse_http_dict(header_val: str | None) -> dict[str, str]:
     return ans
 
 
+def parse_q_value(params: Iterable[str]) -> float:
+    "The quality value from the parameters of an item in an Accept* header. An invalid value means not acceptable"
+    for param in params:
+        name, _sep, val = param.partition('=')
+        if name.strip().lower() == 'q':
+            try:
+                q = float(val)
+            except ValueError:
+                return 0.0
+            return q if 0 <= q <= 1 else 0.0  # also rejects nan
+    return 1.0
+
+
 def sort_q_values(header_val: str | None) -> Sequence[str]:
     "Get sorted items from an HTTP header of type: a;q=0.5, b;q=0.7... Items with q=0 are not acceptable and are dropped"
     if not header_val:
         return []
 
     def item(x: str) -> tuple[str, float]:
-        e, r = x.partition(';')[::2]
-        p, v = r.partition('=')[::2]
-        q = 1.0
-        if p.strip().lower() == 'q' and v:
-            try:
-                q = max(0.0, min(1.0, float(v.strip())))
-            except Exception:
-                pass
-        return e.strip(), q
+        e, *params = x.split(';')
+        return e.strip(), parse_q_value(params)
 
     items = [x for x in map(item, parse_http_list(header_val)) if x[1] > 0]
     return tuple(map(itemgetter(0), sorted(items, key=itemgetter(1), reverse=True)))

@@ -25,7 +25,7 @@ from calibre.srv.errors import HTTPBadRequest, HTTPInternalServerError, HTTPNotF
 from calibre.srv.fts import book_ids_from_user_restriction
 from calibre.srv.http_request import parse_uri
 from calibre.srv.routes import endpoint
-from calibre.srv.utils import MultiDict, Offsets, get_library_data, header_as_str, http_date
+from calibre.srv.utils import MultiDict, Offsets, get_library_data, header_as_str, http_date, parse_q_value
 from calibre.utils.config import prefs
 from calibre.utils.date import as_utc, is_date_undefined, timestampfromdt
 from calibre.utils.icu import sort_key
@@ -70,18 +70,7 @@ def accepts_opds2(rd: RequestData) -> bool:
             media_type = media_type.lower()
             if media_type not in qualities:
                 continue
-            q = 1.0
-            for param in params:
-                name, _sep, val = param.partition('=')
-                if name.strip().lower() == 'q':
-                    try:
-                        q = float(val)
-                    except ValueError:
-                        q = 0.0
-                    if not 0 <= q <= 1:  # also rejects nan
-                        q = 0.0
-                    break
-            qualities[media_type] = max(qualities[media_type], q)
+            qualities[media_type] = max(qualities[media_type], parse_q_value(params))
     return qualities[OPDS2_MIME] > qualities['application/atom+xml']
 
 

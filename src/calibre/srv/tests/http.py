@@ -88,6 +88,9 @@ class TestHTTP(BaseTest):
         test('Not acceptable', 'gzip;q=0, identity', None)
         test('Not acceptable with spaces', 'gzip; q=0.0', None)
         test('Not acceptable upper case', 'gzip;Q=0', None)
+        for q in ('abc', 'nan', '2', '-1', '', '0;x=1'):
+            test(f'Invalid q value: {q}', f'gzip;q={q}', None)
+        test('q is not the first parameter', 'gzip;x=1;q=0', None)
 
     # }}}
 
