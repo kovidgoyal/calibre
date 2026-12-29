@@ -17,6 +17,8 @@ from calibre.utils.monotonic import monotonic
 from calibre.utils.resources import get_path as P
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from calibre.srv.http_response import RequestData, StaticOutput
 
 
@@ -442,6 +444,31 @@ class TestHTTP(BaseTest):
                 r = conn.getresponse()
                 self.ae(r.status, http.client.NOT_MODIFIED, val)
                 self.ae(r.read(), b'')
+
+            # Test that a 304 has the headers that affect caching
+            cache_headers = {'Cache-Control': 'max-age=10', 'Content-Location': '/x', 'Expires': 'never', 'Vary': 'Accept'}
+
+            def with_cache_headers(make_output: Callable[[RequestData], object]) -> Callable[[RequestData], object]:
+                def handler(data: RequestData) -> object:
+                    for k, v in cache_headers.items():
+                        data.outheaders[k] = v
+                    return make_output(data)
+
+                return handler
+
+            for make_output in (
+                lambda data: data.generate_static_output('cached', lambda: 'cached'),
+                lambda data: data.etagged_dynamic_response('cached', lambda: 'cached'),
+            ):
+                server.change_handler(with_cache_headers(make_output))
+                conn = server.connect()
+                conn.request('GET', '/cached')
+                r = conn.getresponse()
+                self.ae(r.status, http.client.OK), r.read()
+                conn.request('GET', '/cached', headers={'If-None-Match': r.getheader('ETag')})
+                r = conn.getresponse()
+                self.ae(r.status, http.client.NOT_MODIFIED), r.read()
+                self.ae({k: r.getheader(k) for k in cache_headers}, cache_headers)
 
             # Test gzip
             raw = b'a' * 20000

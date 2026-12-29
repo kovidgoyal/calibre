@@ -622,7 +622,7 @@ class HTTPConnection(HTTPRequest):
         self.log_access(status_code=http.client.REQUESTED_RANGE_NOT_SATISFIABLE, response_size=response_data.sz)
         self.response_ready(response_data)
 
-    def send_not_modified(self, etag: str | None = None) -> None:
+    def send_not_modified(self, outheaders: MultiDict[str], etag: str | None = None) -> None:
         buf = [
             f'{self.response_protocol} {http.client.NOT_MODIFIED} {http.client.responses[http.client.NOT_MODIFIED]}',
             'Content-Length: 0',
@@ -630,6 +630,9 @@ class HTTPConnection(HTTPRequest):
         ]
         if etag is not None:
             buf.append('ETag: ' + etag)
+        # RFC 9110 requires the headers that affect caching to be the same as for a 200
+        for header in ('Cache-Control', 'Content-Location', 'Expires', 'Vary'):
+            buf.extend(f'{header}: {value}' for value in outheaders.get(header, all=True))
         response_data = header_list_to_file(buf)
         self.log_access(status_code=http.client.NOT_MODIFIED, response_size=response_data.sz)
         self.response_ready(response_data)
@@ -810,7 +813,7 @@ class HTTPConnection(HTTPRequest):
             matched = '*' in none_match or (output.etag and output.etag in none_match)
             if matched:
                 if self.method in ('GET', 'HEAD'):
-                    self.send_not_modified(output.etag)
+                    self.send_not_modified(request.outheaders, output.etag)
                 else:
                     self.simple_response(http.client.PRECONDITION_FAILED)
                 return
@@ -874,7 +877,7 @@ class HTTPConnection(HTTPRequest):
         matched = '*' in none_match or (output.etag and output.etag in none_match)
         if matched:
             if self.method in ('GET', 'HEAD'):
-                self.send_not_modified(output.etag)
+                self.send_not_modified(request.outheaders, output.etag)
             else:
                 self.simple_response(http.client.PRECONDITION_FAILED)
             return
