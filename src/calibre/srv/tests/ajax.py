@@ -561,6 +561,8 @@ class ContentTest(LibraryBaseTest):
             self.ae(set(data['book_ids']), {2})
             r, data = request('/search?' + urlencode({'query': 'template:"{tags}#@#:t:=Tag One"'}))
             self.ae(r.status, 400)
+            r, data = request('/search?' + urlencode({'query': 'rating:abc'}))
+            self.ae(r.status, 400)
 
     # }}}
 
