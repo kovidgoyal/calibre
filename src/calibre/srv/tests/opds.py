@@ -90,6 +90,7 @@ class OPDSTest(LibraryBaseTest):
                 self.ae(r.status, OK)
                 self.assertTrue(r.getheader('Content-Type').startswith('application/atom+xml'))
                 self.ae(r.getheader('Vary'), 'Accept')
+                self.ae(r.getheader('Content-Security-Policy'), 'sandbox')
                 self.assertIn(b'<feed', data)
 
             top, links = feed('/opds')

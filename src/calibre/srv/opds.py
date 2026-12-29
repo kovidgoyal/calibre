@@ -88,6 +88,9 @@ def accepts_opds2(rd: RequestData) -> bool:
 def atom(ctx: Context, rd: RequestData, endpoint: RouteFunction, output: bytes | str | etree.Element | dict[str, object]) -> bytes:
     # The same URLs serve both OPDS 1 and OPDS 2.0 feeds, depending on the Accept header
     rd.outheaders.set('Vary', 'Accept', replace_all=True)
+    # Feeds contain HTML from book metadata, do not allow browsers to run
+    # scripts from it
+    rd.outheaders.set('Content-Security-Policy', 'sandbox', replace_all=True)
     rd.outheaders.set('Calibre-Instance-Id', force_unicode(prefs['installation_uuid'], 'utf-8'), replace_all=True)
     if isinstance(output, dict):
         rd.outheaders.set('Content-Type', OPDS2_MIME, replace_all=True)
