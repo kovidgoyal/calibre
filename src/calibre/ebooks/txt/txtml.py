@@ -862,6 +862,12 @@ def find_tests() -> unittest.TestSuite:
                     self.assertIn(f'<a href="http://x.com/{i}">{expected}</a> d', html)
             self.assertIn('<a href="http://x.com/t" title="a &#34;b&#34; c">d</a>', html)
 
+        def test_textile_quotes_in_image_alt_text(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            html = Textile().textile('!a.png(b "c" d)!')
+            self.assertIn('title="b &#34;c&#34; d" alt="b &#34;c&#34; d"', html)
+
         def test_textile_link_aliases(self) -> None:
             from calibre.ebooks.textile import Textile
 

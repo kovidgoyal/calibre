@@ -954,6 +954,7 @@ class Textile:
         atts = self.pba(atts)
 
         if title:
+            title = title.replace('"', '&#34;')  # a " would end the attribute
             atts = atts + f' title="{title}" alt="{title}"'
         else:
             atts = atts + ' alt=""'
