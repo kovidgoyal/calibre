@@ -713,7 +713,7 @@ class OPF:  # {{{
     def read_user_metadata(self) -> None:
         self._user_metadata_ = {}
         temp = Metadata('x', ['x'])
-        from calibre.ebooks.metadata.book.json_codec import decode_is_multiple
+        from calibre.ebooks.metadata.book.json_codec import decode_is_multiple, disable_composite_evaluation
         from calibre.utils.config import from_json
 
         elems = self.root.xpath('//*[name() = "meta" and starts-with(@name,"calibre:user_metadata:") and @content]')
@@ -726,6 +726,7 @@ class OPF:  # {{{
             try:
                 fm = json.loads(fm, object_hook=from_json)
                 decode_is_multiple(fm)
+                disable_composite_evaluation(fm)
                 temp.set_user_metadata(name, fm)
             except Exception:
                 prints('Failed to read user metadata:', name)
@@ -1442,7 +1443,9 @@ class OPF:  # {{{
             # above.
             for x in temp.custom_field_keys():
                 meta = temp.get_user_metadata(x, make_copy=True)
-                if meta is None:
+                if meta is None or meta['datatype'] == 'composite':
+                    # composite values are computed, clearing one would cause the
+                    # template from this file to be evaluated
                     continue
                 if meta['datatype'] == 'text' and meta['is_multiple']:
                     val = mi.get(x, [])

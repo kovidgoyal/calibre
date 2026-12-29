@@ -524,6 +524,56 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_templates_in_book_files_are_not_evaluated(self) -> None:  # {{{
+        "Test that composite column templates from book files are never evaluated"
+        import json
+        from unittest.mock import patch
+        from xml.sax.saxutils import quoteattr
+
+        from calibre.ebooks.metadata.meta import get_metadata
+        from calibre.ebooks.metadata.opf2 import OPF
+        from calibre.ebooks.metadata.xmp import metadata_from_xmp_packet, metadata_to_xmp_packet
+        from calibre.utils.formatter import TemplateFormatter
+
+        definition = {'datatype': 'composite', 'name': 'n', 'label': 'x', 'is_multiple': None, 'display': {'composite_template': 'program: "ran"'}}
+
+        def opf(version: str, column: dict[str, object]) -> bytes:
+            if version == '2.0':
+                meta = f'<meta name="calibre:user_metadata:#x" content={quoteattr(json.dumps(column))}/>'
+            else:
+                meta = f'<meta property="calibre:user_metadata">{json.dumps({"#x": column}).replace("<", "&lt;")}</meta>'
+            return f'''<package xmlns="http://www.idpf.org/2007/opf" version="{version}" unique-identifier="id" prefix="calibre: https://calibre-ebook.com">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>T</dc:title>{meta}</metadata>
+<manifest/><spine/></package>'''.encode()
+
+        cache = self.init_cache()
+        evaluate = TemplateFormatter.evaluate
+        evaluated = []
+
+        def record(self: TemplateFormatter, template: str, *args: object, **kwargs: object) -> str:
+            evaluated.append(template)
+            return evaluate(self, template, *args, **kwargs)
+
+        with patch.object(TemplateFormatter, 'evaluate', record):
+            # A value of null is the same as no value
+            for version, column in (('2.0', definition), ('3.0', definition), ('2.0', definition | {'#value#': None})):
+                mi = get_metadata(BytesIO(opf(version, column)), 'opf')
+                self.assertIn('#x', mi.custom_field_keys(), version)
+                cache.add_books([(mi, {})])
+            source = get_metadata(BytesIO(opf('2.0', definition | {'#value#': 'stored'})), 'opf')
+            self.assertEqual(source.get('#x'), 'stored')
+            source.set_user_metadata('#x', definition | {'is_multiple': {}, '#value#': ''})
+            mi = metadata_from_xmp_packet(metadata_to_xmp_packet(source))
+            self.assertIn('#x', mi.custom_field_keys())
+            cache.add_books([(mi, {})])
+            # Clearing null values must not cause the file's template to run
+            target = OPF(BytesIO(opf('2.0', definition | {'#value#': 'stored'})), populate_spine=False)
+            empty = get_metadata(BytesIO(opf('2.0', definition | {'#value#': ''})), 'opf')
+            target.smart_update(empty, apply_null=True)
+        self.assertNotIn('program: "ran"', evaluated)
+
+    # }}}
+
     def test_records_from_clients(self) -> None:  # {{{
         "Test that only the values of custom columns are taken from records sent by clients"
         from calibre.ebooks.metadata.book.serialize import metadata_from_client

@@ -132,6 +132,17 @@ def decode_is_multiple(fm: dict[str, object]) -> None:
         fm['is_multiple'] = im
 
 
+def disable_composite_evaluation(fm: dict[str, object]) -> None:
+    """
+    Must be called on custom column definitions read from book files, which are
+    untrusted. A composite column without a value evaluates its template when
+    accessed. The values of composite columns are computed by the library, so
+    there is never a need to evaluate the template from a file.
+    """
+    if fm.get('datatype') == 'composite' and fm.get('#value#') is None:
+        fm['#value#'] = ''
+
+
 class JsonCodec:
     def __init__(self, field_metadata: FieldMetadata | None = None) -> None:
         self.field_metadata = field_metadata or FieldMetadata()

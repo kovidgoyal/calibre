@@ -183,7 +183,7 @@ def read_series(root: _Element) -> tuple[str, float] | tuple[None, None]:
 
 
 def read_user_metadata(mi: Metadata, root: _Element) -> None:
-    from calibre.ebooks.metadata.book.json_codec import decode_is_multiple
+    from calibre.ebooks.metadata.book.json_codec import decode_is_multiple, disable_composite_evaluation
     from calibre.utils.config import from_json
 
     fields = set()
@@ -199,6 +199,7 @@ def read_user_metadata(mi: Metadata, root: _Element) -> None:
                         try:
                             fm = json.loads(fm, object_hook=from_json)
                             decode_is_multiple(fm)
+                            disable_composite_evaluation(fm)
                             mi.set_user_metadata(name, fm)
                             fields.add(name)
                         except Exception:

@@ -14,7 +14,7 @@ from lxml import etree
 from calibre import prints
 from calibre.ebooks.metadata import authors_to_string, check_isbn, fmt_sidx, null_remover, string_to_authors
 from calibre.ebooks.metadata.book.base import Metadata
-from calibre.ebooks.metadata.book.json_codec import decode_is_multiple, encode_is_multiple, object_to_unicode
+from calibre.ebooks.metadata.book.json_codec import decode_is_multiple, disable_composite_evaluation, encode_is_multiple, object_to_unicode
 from calibre.ebooks.metadata.utils import create_manifest_item, ensure_unique, normalize_languages, parse_opf, pretty_print_opf
 from calibre.ebooks.oeb.base import DC, OPF, OPF2_NSMAP
 from calibre.utils.config import from_json, to_json
@@ -994,6 +994,7 @@ def deserialize_user_metadata(val: str) -> dict[str, MetadataDict]:
     ans: dict[str, MetadataDict] = {}
     for name, fm in val.items():
         decode_is_multiple(fm)
+        disable_composite_evaluation(fm)
         ans[name] = fm
     return ans
 
@@ -1014,6 +1015,7 @@ def read_user_metadata2(root: _Element, remove_tags: bool = False) -> dict[str, 
         try:
             fm = json.loads(fm, object_hook=from_json)
             decode_is_multiple(fm)
+            disable_composite_evaluation(fm)
             ans[name] = fm
         except Exception:
             prints('Failed to read user metadata:', name)
