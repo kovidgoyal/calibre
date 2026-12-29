@@ -654,6 +654,54 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(md('<ul><li><blockquote><p>a</p><p>b</p></blockquote></li></ul>'), '+ <!-- -->\n\n\t> a\n\t>\n\t> b')
             self.assertEqual(md('<p>a<br/>===</p>'), 'a  \n&#61;==')
 
+        def test_markdown_ordered_list_numbers(self) -> None:
+            def md(html: str) -> str:
+                text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
+                return re.sub(r'\n{2,}', '\n', text).strip()
+
+            self.assertEqual(md('<ol start="5"><li>a</li><li>b</li></ol>'), '5. a\n6. b')
+            self.assertEqual(md('<ol start="0"><li>a</li></ol>'), '0. a')
+            self.assertEqual(md('<ol><li>a</li><li value="7">b</li><li>c</li></ol>'), '1. a\n<!-- -->\n7. b\n8. c')
+            self.assertEqual(md('<ol start="x"><li>a</li></ol>'), '1. a')
+            self.assertEqual(md('<ol start="-2"><li>a</li></ol>'), '1. a')
+            for start in ('+5', ' 5.', '5abc'):
+                self.assertEqual(md(f'<ol start="{start}"><li>a</li></ol>'), '5. a')
+            # Very large numbers are limited
+            self.assertEqual(md('<ol start="999999999"><li>a</li><li>b</li></ol>'), '99999. a\n<!-- -->\n99999. b')
+
+            # Reversed lists count down
+            self.assertEqual(md('<ol reversed=""><li>a</li><li>b</li></ol>'), '2. a\n<!-- -->\n1. b')
+            self.assertEqual(md('<ol reversed="" start="7"><li>a</li><li>b</li></ol>'), '7. a\n<!-- -->\n6. b')
+            self.assertEqual(
+                md('<ol reversed="" start="1"><li>a</li><li>b</li><li>c</li></ol>'),
+                '1. a\n<!-- -->\n0. b\n<!-- -->\n0. c',
+            )
+            self.assertEqual(md('<ol reversed=""><li style="display:none">h</li><li>a</li></ol>'), '1. a')
+
+        def test_markdown_nested_ordered_list_numbers(self) -> None:
+            def md(html: str) -> str:
+                text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
+                return re.sub(r'\n{3,}', '\n\n', text).strip()
+
+            self.assertEqual(md('<ul><li>a<ol start="5"><li>b</li><li>c</li></ol></li></ul>'), '+ a\n\n\t5. b\n\t6. c')
+            self.assertEqual(md('<ol><li>a<ol start="0"><li>b</li></ol></li></ol>'), '1. a\n\n\t0. b')
+            self.assertEqual(md('<ol><li>a<ol><li>b</li></ol></li></ol>'), '1. a\n\t1. b')
+            self.assertEqual(
+                md('<ol><li>a<ol><li>x</li><li value="7">y</li></ol></li><li>b</li></ol>'),
+                '1. a\n\t1. x\n\n\t<!-- -->\n\n\t7. y\n\n2. b',
+            )
+
+        def test_markdown_ordered_list_numbers_round_trip(self) -> None:
+            from calibre.ebooks.txt.processor import convert_markdown
+
+            text = convert(
+                '<html><body><ol start="5"><li>a<ol start="3"><li>b</li></ol></li><li value="9">c</li></ol></body></html>',
+                ('txt_output_formatting', 'markdown', 3),
+            )
+            for extensions in ((), ('sane_lists',)):
+                html = convert_markdown(text, extensions=extensions)
+                self.assertEqual(re.findall(r'<ol start="(\d+)">', html), ['5', '3', '9'])
+
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3))

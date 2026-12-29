@@ -31,6 +31,19 @@ def escape_entities(txt: str) -> str:
     return re.sub(r'&(?=#?\w+;)', '&amp;', txt)
 
 
+# Longer numbers need list item contents to be indented by so much that
+# python-markdown reads the indented text as code
+MAX_LIST_NUMBER = 99999
+
+
+def list_number(value: str | None, default: int) -> int:
+    # Parse the number like browsers do, ignoring anything after the digits.
+    # Markdown cannot express negative numbers.
+    m = re.match(r'[ \t\n\f\r]*([-+]?[0-9]+)', value or '')
+    ans = int(m.group(1)) if m else default
+    return min(ans, MAX_LIST_NUMBER) if ans >= 0 else default
+
+
 def has_balanced_parentheses(text: str) -> bool:
     depth = 0
     for char in text:
@@ -585,7 +598,11 @@ class MarkdownMLizer(OEB2HTML):
                 self.start_block(text)
             # Add the list to our lists of lists so we can track
             # nested lists.
-            self.list.append({'name': tag, 'num': 0})
+            # num is the number of the previous item
+            step, start = 1, 1
+            if tag == 'ol' and 'reversed' in attribs:
+                step, start = -1, len(self.xhtml_children(elem, stylizer, 'li'))
+            self.list.append({'name': tag, 'num': list_number(attribs.get('start'), start) - step, 'step': step})
         elif tag == 'li' and (self.in_inline or self.in_pre):
             text.append('\n' if self.in_pre else ' ')
         elif tag == 'li':
@@ -595,14 +612,29 @@ class MarkdownMLizer(OEB2HTML):
                 li = self.list[-1]
             else:
                 li = {'name': 'ul', 'num': 0}
-            # Add a new line to start the item
-            self.emit_break(text, '\n')
-            self.after_block = False
             # Write the proper sign for ordered and unorded lists.
             marker = '+ '
+            first = jump = False
             if li['name'] == 'ol':
-                li['num'] += 1
-                marker = str(li['num']) + '. '
+                following = max(0, min(li['num'] + li['step'], MAX_LIST_NUMBER))
+                number = list_number(attribs.get('value'), following)
+                first = li.get('first', True)
+                jump = not first and number != li['num'] + 1
+                li['first'], li['num'] = False, number
+                marker = str(number) + '. '
+            # Add a new line to start the item
+            if jump:
+                # Markdown ignores all but the first number of a list, so a
+                # new list is needed, which a comment separates from this one
+                self.start_block(text, '<!-- -->')
+                self.start_block(text)
+            elif first and len(self.list) > 1 and li['num'] != 1:
+                # Only a list numbered from 1 can start right after the text of
+                # the item containing it, otherwise it is read as part of that text
+                self.start_block(text)
+            else:
+                self.emit_break(text, '\n')
+            self.after_block = False
             block_start = len(text)
             tags.append('li')
             self.remove_space_after_newline = True
