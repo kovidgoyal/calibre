@@ -7,18 +7,20 @@ import shutil
 import subprocess
 import time
 from collections import namedtuple
+from hashlib import md5
 from http.cookiejar import CookieJar
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import HTTPBasicAuthHandler, HTTPCookieProcessor, HTTPDigestAuthHandler, build_opener
 
 from calibre.constants import ismacos
-from calibre.ptempfile import TemporaryDirectory
+from calibre.ptempfile import SpooledTemporaryFile, TemporaryDirectory
 from calibre.srv.auth import REMOTE_USER_HEADER
 from calibre.srv.errors import HTTPForbidden
 from calibre.srv.routes import Router, endpoint
-from calibre.srv.tests.base import BaseTest, TestServer
+from calibre.srv.tests.base import BaseTest, LibraryBaseTest, TestServer
 from polyglot.binary import as_base64_bytes, as_hex_unicode
 
 if TYPE_CHECKING:
@@ -733,5 +735,42 @@ class TestAuth(BaseTest):
             del creds['testuser']
             self.ae(open_with_cookie(original_value)[0], http.client.UNAUTHORIZED)
             creds['testuser'] = 'testpw'
+
+    # }}}
+
+
+class TestAuthWithLibrary(LibraryBaseTest):
+    def test_bodies_of_unauthenticated_requests_are_not_stored(self) -> None:  # {{{
+        "Test that the server stores request bodies only for clients that are logged in"
+        body = b'[]' + b' ' * 100000
+        with self.create_server(auth=True, auth_mode='basic') as server:
+            server.handler.ctx.user_manager.add_user('12', 'test')
+            conn = server.connect()
+            good = {'Authorization': 'Basic ' + as_base64_bytes('12:test').decode()}
+            bad = {'Authorization': 'Basic ' + as_base64_bytes('12:wrong').decode()}
+            kosync_key = {'X-Auth-User': '12', 'X-Auth-Key': md5(b'test').hexdigest()}
+            with patch('calibre.srv.http_request.SpooledTemporaryFile', wraps=SpooledTemporaryFile) as store:
+
+                def request(method: str, path: str, headers: dict[str, str], status: int, stored: bool, chunked: bool = False) -> None:
+                    store.reset_mock()
+                    headers = {'Content-Type': 'application/json', **headers}
+                    conn.request(method, path, body=iter((body,)) if chunked else body, headers=headers, encode_chunked=chunked)
+                    r = conn.getresponse()
+                    r.read()
+                    self.ae(r.status, status, path)
+                    self.ae(store.called, stored, path)
+
+                for chunked in (False, True):
+                    request('POST', '/cdb/cmd/list/0', {}, http.client.UNAUTHORIZED, False, chunked=chunked)
+                    request('POST', '/cdb/cmd/list/0', bad, http.client.UNAUTHORIZED, False, chunked=chunked)
+                    request('GET', '/favicon.png', {}, http.client.OK, False, chunked=chunked)
+                request('POST', '/no-such-page', {}, http.client.NOT_FOUND, False)
+                request('POST', '/favicon.png', {}, http.client.METHOD_NOT_ALLOWED, False)
+                request('POST', '/kosync/users/create', {}, http.client.PAYMENT_REQUIRED, False)
+                request('PUT', '/kosync/syncs/progress', {}, http.client.UNAUTHORIZED, False)
+                # Stored and then rejected as an invalid progress report
+                request('PUT', '/kosync/syncs/progress', kosync_key, http.client.FORBIDDEN, True)
+                request('POST', '/cdb/cmd/list/0', good, http.client.OK, True)
+                request('POST', '/cdb/cmd/list/0', good, http.client.OK, True, chunked=True)
 
     # }}}

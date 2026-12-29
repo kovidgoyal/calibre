@@ -16,7 +16,7 @@ from polyglot.builtins import error_message
 from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Buffer, Callable, Iterable
 
     from calibre.srv.http_response import RequestData, StaticOutput
     from calibre.srv.loop import ConnectionEvent
@@ -266,6 +266,20 @@ def parse_content_length(values: Iterable[str | bytes]) -> int:
     return 0 if ans is None else ans
 
 
+class DiscardedBody(BytesIO):
+    "Receives a request body that must not be stored, keeping only its size"
+
+    size = 0
+
+    def write(self, data: Buffer) -> int:
+        n = memoryview(data).nbytes
+        self.size += n
+        return n
+
+    def tell(self) -> int:
+        return self.size
+
+
 class HTTPRequest(Connection):
     request_handler: Callable[[RequestData], object] | None = None
     static_cache: dict[str, StaticOutput] | None = None
@@ -436,13 +450,21 @@ class HTTPRequest(Connection):
             self.read_request_body(inheaders, request_content_length, chunked_read)
 
     def read_request_body(self, inheaders: InHeaders, request_content_length: int, chunked_read: bool) -> None:
-        buf = SpooledTemporaryFile(prefix='rq-body-', max_size=DEFAULT_BUFFER_SIZE, dir=self.tdir)
+        if not chunked_read and request_content_length <= 0:
+            return self.prepare_response(inheaders, BytesIO())
+        # Bodies of requests that will be rejected are read, so that the client
+        # receives the response, but never stored
+        if self.should_store_body(inheaders):
+            buf = SpooledTemporaryFile(prefix='rq-body-', max_size=DEFAULT_BUFFER_SIZE, dir=self.tdir)
+        else:
+            buf = DiscardedBody()
         if chunked_read:
             self.set_state(READ, self.read_chunk_length, inheaders, Accumulator(), buf, [0])
-        elif request_content_length > 0:
-            self.set_state(READ, self.sized_read, inheaders, buf, request_content_length)
         else:
-            self.prepare_response(inheaders, BytesIO())
+            self.set_state(READ, self.sized_read, inheaders, buf, request_content_length)
+
+    def should_store_body(self, inheaders: InHeaders) -> bool:
+        return True
 
     def sized_read(self, inheaders: InHeaders, buf: IO[bytes], request_content_length: int, event: ConnectionEvent) -> None:
         if self.read(buf, request_content_length):

@@ -100,7 +100,9 @@ class Server:
         plugins: list[ServerPlugin] = []
         if opts.use_bonjour:
             plugins.append(BonJour(wait_for_stop=max(0, opts.shutdown_timeout - 0.2)))
-        self.loop = ServerLoop(create_http_handler(self.handler.dispatch), opts=opts, log=log, access_log=access_log, plugins=plugins)
+        self.loop = ServerLoop(
+            create_http_handler(self.handler.dispatch, body_filter=self.handler.accepts_body), opts=opts, log=log, access_log=access_log, plugins=plugins
+        )
         self.handler.set_log(self.loop.log)
         self.handler.set_jobs_manager(self.loop.jobs_manager)
         self.serve_forever = self.loop.serve_forever

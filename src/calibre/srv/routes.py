@@ -16,7 +16,7 @@ from operator import attrgetter
 from typing import TYPE_CHECKING, Concatenate, Literal, Self, cast
 from urllib.parse import quote as urlquote
 
-from calibre.srv.errors import HTTPNotFound, HTTPSimpleResponse, RouteError
+from calibre.srv.errors import HTTPForbidden, HTTPNotFound, HTTPSimpleResponse, RouteError
 from calibre.srv.utils import http_date
 from calibre.utils.serialize import MSGPACK_MIME, json_dumps, msgpack_dumps
 
@@ -95,6 +95,7 @@ class RouteFunction:
     ok_code: int | None
     postprocess: PostProcessFunc | None
     needs_db_write: bool
+    accepts_body: Callable[[Context, RequestData], bool] | None = None
 
     is_endpoint: bool = True
 
@@ -137,6 +138,10 @@ def endpoint[**P, R](
     postprocess: Callable[[Context, RequestData, RouteFunction, R], object] | None = None,
     # Needs write access to the calibre database
     needs_db_write: bool = False,
+    # Request bodies are only stored for authenticated users. Endpoints that do
+    # not require authentication receive an empty body, unless this returns True.
+    # It is called from the server loop with only the headers received.
+    accepts_body: Callable[[Context, RequestData], bool] | None = None,
 ) -> Callable[[Callable[Concatenate[Context, RequestData, P], R]], RouteFunction]:
     from calibre.srv.handler import Context  # ruff: ignore[unused-import]
     from calibre.srv.http_response import RequestData  # ruff: ignore[unused-import]
@@ -155,6 +160,7 @@ def endpoint[**P, R](
             postprocess=cast('PostProcessFunc | None', postprocess),
             ok_code=ok_code,
             needs_db_write=needs_db_write,
+            accepts_body=accepts_body,
         )
         args = positional_args(f)[0]
         if len(args) < 2:
@@ -370,6 +376,26 @@ class Router:
                         # need more sophisticated value parsing
                         c[k] = v.strip('"')
 
+    def accepts_body(self, data: RequestData) -> bool:
+        """
+        Whether the body of a request should be stored. Called before the body
+        is received, so that clients that are not logged in cannot make the
+        server store data.
+        """
+        try:
+            endpoint_ = self.find_route(data.path)[0]
+            if data.method not in endpoint_.methods:
+                return False
+            if not endpoint_.auth_required:
+                # ctx is None only for routers created without a context, in tests
+                return endpoint_.accepts_body is not None and endpoint_.accepts_body(self.ctx, data)  # ty: ignore[invalid-argument-type]
+            if self.auth_controller is None:
+                return True
+            self.read_cookies(data)
+            return self.auth_controller.has_valid_credentials(data, endpoint_)
+        except HTTPSimpleResponse:
+            return False  # dispatch() reports the error to the client
+
     def dispatch(self, data: RequestData) -> object:
         endpoint_, args = self.find_route(data.path)
         if data.method not in endpoint_.methods:
@@ -379,6 +405,9 @@ class Router:
 
         if endpoint_.auth_required and self.auth_controller is not None:
             self.auth_controller(data, endpoint_)
+            if data.body_discarded:
+                # The credentials became valid while the body was being received
+                raise HTTPForbidden('The request body was discarded, please try again')
 
         if endpoint_.ok_code is not None:
             data.status_code = endpoint_.ok_code

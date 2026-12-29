@@ -360,6 +360,7 @@ class Handler:
         assert self.router.ctx is not None
         self.router.ctx.url_for = self.router.url_for
         self.dispatch = self.router.dispatch
+        self.accepts_body = self.router.accepts_body
 
     def _load_content_server_plugin_routes(self) -> None:
         from calibre.customize.ui import content_server_plugins

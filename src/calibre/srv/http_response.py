@@ -19,7 +19,7 @@ from typing import IO, TYPE_CHECKING, NamedTuple, cast
 from calibre import force_unicode, guess_type
 from calibre.constants import __version__
 from calibre.srv.errors import HTTPSimpleResponse
-from calibre.srv.http_request import HTTPRequest, read_headers
+from calibre.srv.http_request import DiscardedBody, HTTPRequest, read_headers
 from calibre.srv.loop import WRITE
 from calibre.srv.utils import HTTP1, HTTP11, Cookie, MultiDict, get_translator_for_lang, header_as_str, http_date, socket_errors_socket_closed, sort_q_values
 from calibre.utils.monotonic import monotonic
@@ -292,6 +292,8 @@ class RequestData:  # {{{
     # Set by AuthController for authenticated requests
     username: str | None = None
     needs_db_write: bool = False
+    # True if the request had a body that was not stored, see Router.accepts_body()
+    body_discarded: bool = False
 
     method: str
     # The URL path, split into unquoted components
@@ -493,6 +495,8 @@ class StaticOutput:
 
 class HTTPConnection(HTTPRequest):
     use_sendfile = False
+    # Decides, from the headers alone, whether the body of a request is to be stored
+    body_filter: Callable[[RequestData], bool] | None = None
 
     def write(self, buf: OutputBuffer, end: int | None = None) -> bool:
         pos = buf.tell()
@@ -562,10 +566,18 @@ class HTTPConnection(HTTPRequest):
         if self.method == 'TRACE':
             msg = cast('str', force_unicode(self.request_line, 'utf-8')) + '\n' + inheaders.pretty()
             return self.simple_response(http.client.OK, msg, close_after_response=False)
+        body_discarded = isinstance(request_body_file, DiscardedBody)
+        if body_discarded:
+            request_body_file = BytesIO()
         request_body_file.seek(0)
+        data = self.create_request_data(inheaders, request_body_file)
+        data.body_discarded = body_discarded
+        self.queue_job(self.run_request_handler, data)
+
+    def create_request_data(self, inheaders: InHeaders, request_body_file: IO[bytes]) -> RequestData:
         outheaders: MultiDict[str] = MultiDict()
         # These are set by parse_request_line() and create_http_handler()
-        data = RequestData(
+        return RequestData(
             cast('str', self.method),
             cast('tuple[str, ...]', self.path),
             cast('MultiDict[str]', self.query),
@@ -583,7 +595,15 @@ class HTTPConnection(HTTPRequest):
             self.forwarded_for,
             self.request_original_uri,
         )
-        self.queue_job(self.run_request_handler, data)
+
+    def should_store_body(self, inheaders: InHeaders) -> bool:
+        if self.body_filter is None:
+            return True
+        try:
+            return self.body_filter(self.create_request_data(inheaders, BytesIO()))
+        except Exception:
+            self.log.exception('Failed to check if the request body should be stored')
+            return False
 
     def run_request_handler(self, data: RequestData) -> tuple[RequestData, object]:
         assert self.request_handler is not None
@@ -893,7 +913,11 @@ class HTTPConnection(HTTPRequest):
         return output
 
 
-def create_http_handler(handler: Callable[[RequestData], object] | None = None, websocket_handler: WebSocketHandler | None = None) -> ConnectionFactory:
+def create_http_handler(
+    handler: Callable[[RequestData], object] | None = None,
+    websocket_handler: WebSocketHandler | None = None,
+    body_filter: Callable[[RequestData], bool] | None = None,
+) -> ConnectionFactory:
     from calibre.srv.web_socket import WebSocketConnection
 
     static_cache: dict[str, StaticOutput] = {}
@@ -909,6 +933,7 @@ def create_http_handler(handler: Callable[[RequestData], object] | None = None, 
     def wrapper(*args: object, **kwargs: object) -> WebSocketConnection:
         ans = WebSocketConnection(*args, **kwargs)
         ans.request_handler = handler
+        ans.body_filter = body_filter
         ans.websocket_handler = websocket_handler
         ans.static_cache = static_cache
         ans.translator_cache = translator_cache

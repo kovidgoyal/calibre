@@ -226,7 +226,7 @@ class LibraryServer(TestServer):
         self.libraries = libraries or (library_path,)
         self.handler = Handler(self.libraries, opts, testing=True, notify_changes=notify_changes)
         self.loop = ServerLoop(
-            create_http_handler(self.handler.dispatch),
+            create_http_handler(self.handler.dispatch, body_filter=self.handler.accepts_body),
             opts=opts,
             plugins=plugins,
             log=ServerLog(level=ServerLog.DEBUG),

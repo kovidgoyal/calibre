@@ -120,7 +120,7 @@ class Server:
         if self.current_thread is None:
             try:
                 self.loop = ServerLoop(
-                    create_http_handler(self.handler.dispatch),
+                    create_http_handler(self.handler.dispatch, body_filter=self.handler.accepts_body),
                     opts=self.opts,
                     log=self.log,
                     access_log=self.access_log,

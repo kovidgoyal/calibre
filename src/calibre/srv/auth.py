@@ -154,7 +154,8 @@ def is_nonce_stale(nonce: str, max_age_seconds: float = MAX_AGE_SECONDS) -> bool
 
 class DigestAuth:  # {{{
     valid_algorithms = {'MD5', 'MD5-SESS'}
-    valid_qops = {'auth', 'auth-int'}
+    # auth-int is not supported as credentials are checked before the body is received
+    valid_qops = {'auth'}
 
     def __init__(self, header_val: str) -> None:
         data = parse_http_dict(header_val)
@@ -194,14 +195,7 @@ class DigestAuth:  # {{{
         # If the "qop" directive's value is "auth" or is unspecified,
         # then A2 is:
         #    A2 = method ":" digest-uri-value
-        #
-        # If the "qop" value is "auth-int", then A2 is:
-        #    A2 = method ":" digest-uri-value ":" H(entity-body)
-        if self.qop == 'auth-int':
-            a2 = f'{data.method}:{self.uri}:{self.H(data.peek())}'
-        else:
-            a2 = f'{data.method}:{self.uri}'
-        return self.H(a2)
+        return self.H(f'{data.method}:{self.uri}')
 
     def request_digest(self, pw: str, data: RequestData) -> str:
         ha1 = self.H(f'{self.username}:{self.realm}:{pw}')
@@ -433,6 +427,50 @@ class AuthController:
             return None
         return username
 
+    def check_authorization(self, data: RequestData, auth: str) -> tuple[str | None, bool]:
+        """
+        Check the value of the Authorization header. Returns the username if it
+        is valid, otherwise None, and whether the digest nonce has expired.
+        """
+        scheme, rest = auth.partition(' ')[::2]
+        scheme = scheme.lower()
+        if scheme == 'digest':
+            da = DigestAuth(rest.strip())
+            if validate_nonce(self.key_order, da.nonce, self.realm, self.secret):
+                uc = self.user_credentials
+                assert uc is not None
+                pw = uc.get(da.username)
+                if pw and da.validate_request(pw, data, self.log):
+                    if is_nonce_stale(da.nonce, self.max_age_seconds):
+                        return None, True
+                    return da.username, False
+        elif self.prefer_basic_auth and scheme == 'basic':
+            try:
+                un, pw = decode_basic_credentials(rest.strip()).partition(':')[::2]
+            except ValueError:
+                raise HTTPSimpleResponse(http.client.BAD_REQUEST, 'The Basic authorization credentials were not valid base64')
+            if not un or not pw:
+                raise HTTPSimpleResponse(http.client.BAD_REQUEST, 'The username or password was empty')
+            if self.check(un, pw):
+                return un, False
+        else:
+            raise HTTPSimpleResponse(http.client.BAD_REQUEST, 'Unsupported authentication method')
+        return None, False
+
+    def has_valid_credentials(self, data: RequestData, endpoint: RouteFunction) -> bool:
+        """
+        Whether authentication of this request will succeed. Unlike calling this
+        object, it does not count failed logins.
+        """
+        if self.remote_user_auth and self.remote_user(data) is not None:
+            return True
+        if endpoint.android_workaround and self.validate_android_cookie(encode_path(*data.path), data.cookies.get(self.ANDROID_COOKIE)) is not None:
+            return True
+        auth = header_as_str(data.inheaders.get('Authorization', ''))
+        if not auth or self.ban_list.is_banned(self.ban_key(data)):
+            return False
+        return self.check_authorization(data, auth)[0] is not None
+
     def do_http_auth(self, data: RequestData, endpoint: RouteFunction) -> None:
         self.check_ban(data)
         auth = header_as_str(data.inheaders.get('Authorization', ''))
@@ -441,31 +479,9 @@ class AuthController:
         data.username = None
 
         if auth:
-            scheme, rest = auth.partition(' ')[::2]
-            scheme = scheme.lower()
-            if scheme == 'digest':
-                da = DigestAuth(rest.strip())
-                if validate_nonce(self.key_order, da.nonce, self.realm, self.secret):
-                    uc = self.user_credentials
-                    assert uc is not None
-                    pw = uc.get(da.username)
-                    if pw and da.validate_request(pw, data, self.log):
-                        nonce_is_stale = is_nonce_stale(da.nonce, self.max_age_seconds)
-                        if not nonce_is_stale:
-                            data.username = da.username
-                            return
-            elif self.prefer_basic_auth and scheme == 'basic':
-                try:
-                    un, pw = decode_basic_credentials(rest.strip()).partition(':')[::2]
-                except ValueError:
-                    raise HTTPSimpleResponse(http.client.BAD_REQUEST, 'The Basic authorization credentials were not valid base64')
-                if not un or not pw:
-                    raise HTTPSimpleResponse(http.client.BAD_REQUEST, 'The username or password was empty')
-                if self.check(un, pw):
-                    data.username = un
-                    return
-            else:
-                raise HTTPSimpleResponse(http.client.BAD_REQUEST, 'Unsupported authentication method')
+            data.username, nonce_is_stale = self.check_authorization(data, auth)
+            if data.username is not None:
+                return
             # Browsers keep sending an expired nonce until they get a new one,
             # so the right password with it is not a failed login
             if not nonce_is_stale:
