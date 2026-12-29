@@ -838,25 +838,29 @@ def find_tests() -> unittest.TestSuite:
             from calibre import xml_replace_entities
             from calibre.ebooks.textile import Textile
 
-            def textile(body: str) -> str:
-                return convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
-
-            # Brackets are only used when needed
-            self.assertIn('"a *b* c":http://x.com/y', textile('<p><a href="http://x.com/y">a <b>b</b> c</a></p>'))
-            self.assertIn('"*a*":http://x.com/y', textile('<p><a href="http://x.com/y"><b>a</b></a></p>'))
-            for body, expected in (
+            # The text of a link and its expected HTML
+            cases = (
+                ('a <b>b</b> c', 'a <strong>b</strong> c'),
+                ('<b>a</b>', '<strong>a</strong>'),
                 ('a<b>b</b>c', 'a<strong>b</strong>c'),
                 ('<i>a</i>b', '<em>a</em>b'),
                 ('<b><i>a</i>b</b>', '<strong><em>a</em>b</strong>'),
                 ('a "b"', 'a &#8220;b&#8221;'),
                 ('<b>"a" b</b>', '<strong>&#8220;a&#8221; b</strong>'),
                 ('<code>a "b"</code> "c"', '<code>a "b"</code> &#8220;c&#8221;'),
-            ):
-                with self.subTest(body=body):
-                    html = Textile().textile(xml_replace_entities(textile(f'<p><a href="http://x.com/y">{body}</a> d</p>')))
-                    self.assertIn(f'<a href="http://x.com/y">{expected}</a> d', html)
-            html = Textile().textile(xml_replace_entities(textile('<p><a href="http://x.com/y" title="a &quot;b&quot; c">d</a></p>')))
-            self.assertIn('<a href="http://x.com/y" title="a &#34;b&#34; c">d</a>', html)
+            )
+            # A single conversion for all the cases, as conversions are slow
+            body = ''.join(f'<p><a href="http://x.com/{i}">{text}</a> d</p>' for i, (text, _) in enumerate(cases))
+            body += '<p><a href="http://x.com/t" title="a &quot;b&quot; c">d</a></p>'
+            txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+            # Brackets are only used when needed
+            self.assertIn('"a *b* c":http://x.com/0', txt)
+            self.assertIn('"*a*":http://x.com/1', txt)
+            html = Textile().textile(xml_replace_entities(txt))
+            for i, (text, expected) in enumerate(cases):
+                with self.subTest(text=text):
+                    self.assertIn(f'<a href="http://x.com/{i}">{expected}</a> d', html)
+            self.assertIn('<a href="http://x.com/t" title="a &#34;b&#34; c">d</a>', html)
 
         def test_textile_link_aliases(self) -> None:
             from calibre.ebooks.textile import Textile
