@@ -47,6 +47,8 @@ TABLE_END = '\x11'
 TEXT_START = '\x12'
 # Stand-ins for the start and end of a span with colors or an id, which may need brackets around it
 SPAN_START, SPAN_END = '\x13\x14'
+# Stand-in put inside [1] and the like, which Textile reads as a footnote when it follows a word
+FOOTNOTE_GUARD = '\x15'
 # Text that Textile does not treat as part of the markup around it
 EMPTY_SPAN = '<span></span>'
 # A | that does not split the cell of a table. Textile only recognises <notextile>
@@ -218,6 +220,7 @@ def format_span(match: re.Match[str]) -> str:
     unpaired = len(re.findall(f'[%{PERCENT}]', line)) % 2
     # The markers also cannot be used for text that contains a %, as nested spans do, or a line break
     if unpaired or re.search(f'[%{PERCENT}\n]|<br />', text):
+        content = escape_percent(content)
         attributes = f' id="{id_[2:-1]}"' if id_ else ''
         if css:
             attributes += ' style="{}"'.format(css[1:-1].replace('"', "'"))
@@ -229,6 +232,17 @@ def format_span(match: re.Match[str]) -> str:
     if not re.search(r'(?:^|[\s(])$', before) or not re.match(r'$|[\s.,;:!?)]', after):
         ans = f'[{ans}]'
     return leading + ans + trailing
+
+
+def escape_percent(content: str) -> str:
+    """
+    Textile reads the text between two % as a span, even inside a <span> tag, so write the
+    % of the book as entities. Code and the addresses of links are literal and keep theirs.
+    """
+    parts = re.split(r'(@[^@\n]*@|<code>(?s:.*?)</code>|":[^\s"]+)', content)
+    if sum(p.count(PERCENT) for p in parts[::2]) > 1:
+        parts[::2] = [p.replace(PERCENT, '&#37;') for p in parts[::2]]
+    return ''.join(parts)
 
 
 class TextileMLizer(OEB2HTML):
@@ -381,6 +395,8 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r'(?:(?:^|\n+)(?:p|h[1-6]|bq)[^\s.]*\. *)+(?=\n*$)', '', text)
         text = re.sub(r'(?m)^((?:h[1-6]|bq)[^\s.]*\.)$', r'\1 ', text)
 
+        text = re.sub(rf'(?<=\w)\[{FOOTNOTE_GUARD}', '&#91;', text).replace(FOOTNOTE_GUARD, '')
+
         return text.replace(PERCENT, '%')
 
     def remove_newlines(self, text: str) -> str:
@@ -481,6 +497,8 @@ class TextileMLizer(OEB2HTML):
         wrap = re.search(r'(\s([*&_+\-~@%|]|\?{2})\S)|(\S([*&_+\-~@%|]|\?{2})\s)', txt) is not None
         txt = escape_html(txt)
         txt = re.sub(r'^(\s*)(?=[(){\[<>=:])', rf'\1{TEXT_START}', txt)
+        if not self.in_pre:
+            txt = re.sub(r'\[(?=[0-9]+\])', rf'[{FOOTNOTE_GUARD}', txt)
         if wrap:
             txt = f' =={txt}== '
         return protect(txt)
@@ -719,7 +737,8 @@ class TextileMLizer(OEB2HTML):
                 text[-1] = SPAN_START + self.check_id_tag(attribs) + text[-1][1:]
                 self.id_no_text = ''
         if tag == 'br':
-            if self.in_pre:
+            if self.in_pre or (self.in_code and not self.in_a_link):
+                # Markers in code would be literal text
                 text.append('\n')
             elif self.in_a_link:
                 # Textile does not break lines in the text of a link, and styles around the

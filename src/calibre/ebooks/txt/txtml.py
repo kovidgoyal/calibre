@@ -904,6 +904,17 @@ def find_tests() -> unittest.TestSuite:
             ):
                 with self.subTest(html=html):
                     self.assertEqual(textile(html).removeprefix('p. '), expected)
+            from calibre.ebooks.textile import Textile
+
+            for html, expected in (
+                (f'<p><span {red}><code>x<br/>z</code></span></p>', '<span style="color:red;"><code>x\nz</code></span>'),
+                ('<p><b><code>x<br/>z</code></b></p>', '<strong><code>x\nz</code></strong>'),
+                (f'<p><span {red}>%off%</span></p>', '<span style="color:red;">&#37;off&#37;</span>'),
+                ('<p>a<a name="x">b</a>[1]</p>', 'ab&#91;1]'),
+                ('<p>a[2] [3]</p>', 'a&#91;2] [3]'),
+            ):
+                with self.subTest(html=html):
+                    self.assertIn(expected, Textile().textile(textile(html)))
             text = textile('<p>a<span id="x">b</span>c<a id="y"></a>d <a href="#x">e</a> <a href="#y">f</a></p>')
             self.assertRegex(text, r'a\[%\(#[^)]+\)b%\]c<span id="[^"]+"></span>d ')
 
