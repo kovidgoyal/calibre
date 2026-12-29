@@ -47,14 +47,11 @@ def cdb_run(ctx: Context, rd: RequestData, which: str, version: int) -> dict[str
         raise HTTPForbidden('Cannot use the command-line db interface with a user who has per library restrictions')
     raw = rd.read()
     ct = {header_as_str(x).lower().partition(';')[0] for x in rd.inheaders.get('Content-Type', all=True)}
-    # Read-only commands, which anyone who can read can run, never need book
-    # records as arguments
-    allow_metadata = not getattr(m, 'readonly', False)
     try:
         if MSGPACK_MIME in ct:
-            args = msgpack_loads(raw, allow_metadata=allow_metadata)
+            args = msgpack_loads(raw, decode_records=False)
         elif 'application/json' in ct:
-            args = json_loads(raw, allow_metadata=allow_metadata)
+            args = json_loads(raw, decode_records=False)
         else:
             raise HTTPBadRequest('Only JSON or msgpack requests are supported')
     except Exception:
@@ -177,9 +174,9 @@ def load_payload_data(rd: RequestData) -> dict:
     ct = {header_as_str(x).lower().partition(';')[0] for x in rd.inheaders.get('Content-Type', all=True)}
     try:
         if MSGPACK_MIME in ct:
-            return msgpack_loads(raw)
+            return msgpack_loads(raw, decode_records=False)
         elif 'application/json' in ct:
-            return json_loads(raw)
+            return json_loads(raw, decode_records=False)
         else:
             raise HTTPBadRequest('Only JSON or msgpack requests are supported')
     except Exception:

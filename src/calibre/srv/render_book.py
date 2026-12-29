@@ -893,7 +893,7 @@ def get_stored_annotations(container: ContainerBase, bookmark_data: bytes | None
         return
     if raw.startswith(EPUB_FILE_TYPE_MAGIC):
         raw = raw[len(EPUB_FILE_TYPE_MAGIC) :].replace(b'\n', b'')
-        yield from json_loads(from_base64_bytes(raw))
+        yield from json_loads(from_base64_bytes(raw), decode_records=False)
         return
 
     from calibre.ebooks.oeb.iterator.bookmarks import parse_bookmarks

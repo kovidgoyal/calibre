@@ -361,7 +361,7 @@ def expire_abandoned_jobs(ctx: Context) -> None:
 
 def parse_download_request(rd: RequestData) -> DownloadRequest:
     try:
-        data = json_loads(rd.read())
+        data = json_loads(rd.read(), decode_records=False)
     except Exception:
         raise HTTPBadRequest('The request must be a JSON object')
     if not isinstance(data, dict):

@@ -594,30 +594,32 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
-    def test_read_only_commands_refuse_metadata(self) -> None:  # {{{
-        "Test that content server clients cannot send metadata records to read-only commands"
-        from calibre.utils.serialize import CANARY, MSGPACK_MIME, json_dumps, msgpack_dumps
+    def test_records_from_clients_are_not_decoded(self) -> None:  # {{{
+        "Test that requests from content server clients never create metadata objects directly"
+        from calibre.utils.serialize import CANARY, MSGPACK_MIME, json_dumps, json_loads, msgpack_dumps, msgpack_loads
 
+        mi = Metadata('title')
+        mi.cover_data = 'jpeg', b'data'
+        # A negative type indexes the decoders from the end
+        negative = json.dumps({CANARY: -3, 'v': {'title': 'title'}})
+        for decoded in (
+            msgpack_loads(msgpack_dumps([[mi]]), decode_records=False)[0][0],
+            json_loads(json_dumps([[mi]]), decode_records=False)[0][0],
+            json_loads(negative, decode_records=False),
+        ):
+            self.assertIs(type(decoded), dict)
+            self.ae(decoded['title'], 'title')
+        self.ae(json_loads(json_dumps(mi), decode_records=False)['cover_data'], ('jpeg', b'data'))
+
+        # Commands that expect a record still work
         mi = Metadata('title')
         with self.create_server(local_write=True) as server:
             conn = server.connect()
-
-            def status(cmd: str, body: bytes, content_type: str = MSGPACK_MIME) -> int:
-                conn.request('POST', f'/cdb/cmd/{cmd}/0', body=body, headers={'Content-Type': content_type})
+            for args in (['opf', 1, mi], ['opf', 1, 'not a record']):
+                conn.request('POST', '/cdb/cmd/set_metadata/0', body=msgpack_dumps(args), headers={'Content-Type': MSGPACK_MIME})
                 r = conn.getresponse()
-                r.read()
-                return r.status
-
-            # Records nested inside other values are refused as well
-            for args in ([mi], ['setup', mi, 'all'], [[[mi]]], [{'x': mi}], [{mi}]):
-                self.ae(status('export', msgpack_dumps(args)), http.client.BAD_REQUEST, args)
-                self.ae(status('export', json_dumps(args), 'application/json'), http.client.BAD_REQUEST, args)
-            # A negative type indexes the decoders from the end
-            self.ae(status('export', json.dumps([{CANARY: -3, 'v': {}}]).encode(), 'application/json'), http.client.BAD_REQUEST)
-            self.ae(status('search', msgpack_dumps([mi])), http.client.BAD_REQUEST)
-            # Other object types and commands that make changes are not affected
-            self.ae(status('export', msgpack_dumps(['all_ids', {1}])), http.client.OK)
-            self.ae(status('set_metadata', msgpack_dumps(['opf', 1, mi])), http.client.OK)
+                self.ae(r.status, http.client.OK)
+                self.ae(b'"err"' in r.read(), args[2] != mi)
 
     # }}}
 

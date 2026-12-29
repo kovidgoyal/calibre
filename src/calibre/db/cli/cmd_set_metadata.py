@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 from calibre import prints
 from calibre.ebooks.metadata.book.base import field_from_string
-from calibre.ebooks.metadata.book.serialize import read_cover
+from calibre.ebooks.metadata.book.serialize import metadata_from_client, read_cover
 from calibre.ebooks.metadata.meta import opf_cover_path
 from calibre.ebooks.metadata.opf import get_metadata
 from calibre.srv.changes import metadata
@@ -36,6 +36,8 @@ def implementation(db: Cache, notify_changes: Callable[[ChangeEvent], None] | No
         with db.write_lock:
             if not db.has_id(book_id):
                 return
+            if is_remote:
+                mi = metadata_from_client(mi)
             changed_ids = db.set_metadata(book_id, mi, force_changes=True, allow_case_change=False)
             if is_remote:
                 notify_changes(metadata(changed_ids))

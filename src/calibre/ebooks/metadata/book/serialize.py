@@ -84,3 +84,10 @@ def metadata_from_dict(src: Mapping[str, object]) -> Metadata:
         else:
             setattr(ans, key, value)
     return ans
+
+
+def metadata_from_client(src: object) -> Metadata:
+    "Create a Metadata object from a record sent by a Content server client"
+    if not isinstance(src, dict):
+        raise TypeError('A book metadata record is required')
+    return metadata_from_dict(src)

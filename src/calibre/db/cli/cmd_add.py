@@ -11,7 +11,7 @@ from calibre import prints
 from calibre.db.adding import cdb_find_in_dir, cdb_recursive_find, compile_rule, create_format_map, run_import_plugins, run_import_plugins_before_metadata
 from calibre.db.utils import find_identical_books
 from calibre.ebooks.metadata import MetaInformation, string_to_authors
-from calibre.ebooks.metadata.book.serialize import read_cover, serialize_cover
+from calibre.ebooks.metadata.book.serialize import metadata_from_client, read_cover, serialize_cover
 from calibre.ebooks.metadata.meta import get_metadata, metadata_from_formats, opf_cover_path
 from calibre.ebooks.metadata.opf import get_metadata as get_opf_metadata
 from calibre.ptempfile import TemporaryDirectory
@@ -37,7 +37,7 @@ version = 0  # change this if you change signature of implementation()
 
 
 def empty(db: Cache, notify_changes: Callable[[ChangeEvent], None] | None, is_remote: bool, args: Sequence[Metadata]) -> tuple[list[int], bool]:
-    mi = args[0]
+    mi = metadata_from_client(args[0]) if is_remote else args[0]
     ids, duplicates = db.add_books([(mi, {})])
     if is_remote:
         notify_changes(books_added(ids))  # ty: ignore[not-callable]

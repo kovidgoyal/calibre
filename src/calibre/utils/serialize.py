@@ -2,7 +2,7 @@
 # License: GPLv3 Copyright: 2017, Kovid Goyal <kovid at kovidgoyal.net>
 
 from functools import partial
-from typing import TYPE_CHECKING, Any, NoReturn, cast
+from typing import TYPE_CHECKING, Any, cast
 
 MSGPACK_MIME = 'application/x-msgpack'
 CANARY = 'jPoAv3zOyHvQ5JFNYg4hJ9'
@@ -85,6 +85,14 @@ def decode_metadata(x: dict[str, Any], for_json: bool) -> Metadata:
     return obj
 
 
+def decode_metadata_as_dict(x: dict[str, Any], for_json: bool) -> dict[str, Any]:
+    from polyglot.binary import from_base64_bytes
+
+    if for_json and x.get('cover_data') and x['cover_data'][1]:
+        x['cover_data'] = x['cover_data'][0], from_base64_bytes(x['cover_data'][1])
+    return x
+
+
 def decode_field_metadata(x: dict[str, Any], for_json: bool) -> FieldMetadata:
     from calibre.library.field_metadata import fm_from_dict
 
@@ -106,39 +114,36 @@ def decode_datetime(x: str, fj: bool) -> datetime:
 decoders = (decode_datetime, lambda x, fj: set(x), decode_metadata, decode_field_metadata, decode_category_tag)
 
 
-def reject_metadata(x: object, for_json: bool) -> NoReturn:
-    raise ValueError('Book metadata records are not accepted here')
+# Used for untrusted data, such as requests to the Content server, where records
+# are converted to Metadata objects only where they are expected, see
+# metadata_from_client()
+decoders_without_records = tuple(decode_metadata_as_dict if d is decode_metadata else d for d in decoders)
 
 
-# Used when records from an untrusted source are not expected, as converting a
-# record to text evaluates the templates in it
-decoders_without_metadata = tuple(reject_metadata if d is decode_metadata else d for d in decoders)
-
-
-def json_decoder(obj: dict[str, Any], allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
+def json_decoder(obj: dict[str, Any], decode_records: bool = True) -> Any:  # ruff: ignore[any-type]
     typ = obj.get(CANARY)
     if typ is None:
         return obj
-    return (decoders if allow_metadata else decoders_without_metadata)[typ](obj['v'], True)
+    return (decoders if decode_records else decoders_without_records)[typ](obj['v'], True)
 
 
-def msgpack_decoder(code: int, data: bytes, allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
-    table = decoders if allow_metadata else decoders_without_metadata
-    return table[code](msgpack_loads(data, allow_metadata=allow_metadata), False)
+def msgpack_decoder(code: int, data: bytes, decode_records: bool = True) -> Any:  # ruff: ignore[any-type]
+    table = decoders if decode_records else decoders_without_records
+    return table[code](msgpack_loads(data, decode_records=decode_records), False)
 
 
-def msgpack_loads(dump: Buffer | str, use_list: bool = True, allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
+def msgpack_loads(dump: Buffer | str, use_list: bool = True, decode_records: bool = True) -> Any:  # ruff: ignore[any-type]
     # use_list controls whether msgpack arrays are unpacked as lists or tuples
     import msgpack
 
-    ext_hook = partial(msgpack_decoder, allow_metadata=allow_metadata)
+    ext_hook = partial(msgpack_decoder, decode_records=decode_records)
     return msgpack.unpackb(dump, ext_hook=ext_hook, raw=False, use_list=use_list, strict_map_key=False)
 
 
-def json_loads(data: str | bytes | bytearray, allow_metadata: bool = True) -> Any:  # ruff: ignore[any-type]
+def json_loads(data: str | bytes | bytearray, decode_records: bool = True) -> Any:  # ruff: ignore[any-type]
     import json
 
-    return json.loads(data, object_hook=partial(json_decoder, allow_metadata=allow_metadata))
+    return json.loads(data, object_hook=partial(json_decoder, decode_records=decode_records))
 
 
 def pickle_dumps(data: object) -> bytes:

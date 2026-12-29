@@ -576,23 +576,24 @@ class AddRemoveTest(BaseTest):
         self.assertIsNone(cache.cover(book_id))
 
         # A cover path sent by a content server client must not be read
-        set_metadata(cache, lambda *a: None, 'opf', book_id, metadata_from_dict({'title': 'T', 'authors': ['A'], 'cover': secret}))
+        set_metadata(cache, lambda *a: None, 'opf', book_id, {'title': 'T', 'authors': ['A'], 'cover': secret})
         self.assertIsNone(cache.cover(book_id))
 
         # Nor can it be smuggled in by replacing the internals of the record
         internals = {'title': 'T', 'authors': ['A'], 'languages': [], 'identifiers': {}, 'user_metadata': {}, 'cover': secret, 'cover_data': (None, None)}
-        mi = metadata_from_dict({
+        record = {
             'title': 'T',
             'authors': ['A'],
             '_data': internals,
             '__class__': 'x',
             'formatter': 'x',
             'user_metadata': {'cover': {'datatype': 'text', 'is_multiple': {}, '#value#': secret}},
-        })
+        }
+        mi = metadata_from_dict(record)
         self.assertIsNone(mi.cover)
         self.assertNotIsInstance(mi.formatter, str)
         self.assertEqual(list(mi.custom_field_keys()), [])
-        set_metadata(cache, lambda *a: None, 'opf', book_id, mi)
+        set_metadata(cache, lambda *a: None, 'opf', book_id, record)
         self.assertIsNone(cache.cover(book_id))
 
         # Paths in metadata.db must not escape the library
