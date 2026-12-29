@@ -254,6 +254,34 @@ def split_target(fragment: str, anchors: Mapping[str, str]) -> str | None:
     return anchors.get(fragment) or anchors.get(unquote(fragment))
 
 
+def has_content(elem: _Element) -> bool:
+    # string() does not include the text of comments
+    if has_text(cast('str', elem.xpath('string()'))):
+        return True
+    tags = ('img', 'svg', 'math', 'video', 'audio', 'canvas', 'object', 'embed', 'iframe')
+    return bool(elem.xpath('descendant-or-self::*[{}]'.format(' or '.join(f'local-name()="{t}"' for t in tags))))
+
+
+def split_anchors(root1: _Element, root2: _Element, top_name: str, bottom_name: str) -> dict[str, str]:
+    """Map the anchors in the two halves of a split file to the name of the file
+    that links to them should point to"""
+    body = get_body(root1)
+    anchors = {'': top_name}
+    # Prefer ids over legacy named anchors
+    for expr, attr in (('//*[@id]', 'id'), ('//*[local-name()="a" and @name]', 'name')):
+        bottom = frozenset(cast('str', elem.get(attr)) for elem in root2.xpath(expr))
+        for elem in root1.xpath(expr):
+            anchor = cast('str', elem.get(attr))  # selected by the XPath expression
+            # A container spanning the split is present in both halves. It
+            # begins in the first file, unless only an empty shell of it is left
+            # there. <html>, <head> and <body> always belong to the first file.
+            if anchor not in bottom or body not in elem.iterancestors() or has_content(elem):
+                anchors.setdefault(anchor, top_name)
+        for anchor in bottom:
+            anchors.setdefault(anchor, bottom_name)
+    return anchors
+
+
 class SplitLinkReplacer:
     replaced: bool
     file_type: str
@@ -328,13 +356,7 @@ def split(container: Container, name: str, loc_or_xpath: str | Sequence[int], be
     # the href of a generated item always maps back to a name
     bottom_name = cast('str', container.href_to_name(manifest_item.get('href'), container.opf_name))
 
-    # A container spanning the split retains its id in both halves, but
-    # begins in the first file. Prefer ids over legacy named anchors.
-    anchors = {'': name}
-    for path in ('//*/@id', '//*[local-name()="a"]/@name'):
-        for tree, filename in ((root1, name), (root2, bottom_name)):
-            for anchor in tree.xpath(path):
-                anchors.setdefault(anchor, filename)
+    anchors = split_anchors(root1, root2, name, bottom_name)
 
     # Fix links in the split trees
     for r in (root1, root2):

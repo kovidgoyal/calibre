@@ -38,6 +38,11 @@ def get_container(path: str, tdir: str | None = None) -> Container:
     return _gc(path, tdir=tdir, tweak_mode=True)
 
 
+def xhtml(body: str, head: str = '', body_attrs: str = '') -> bytes:
+    # A full document, as fragments are re-arranged by the forgiving parser
+    return f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title>{head}</head><body{body_attrs}>{body}</body></html>'.encode()
+
+
 class ContainerTests(BaseTest):
     def test_clone(self) -> None:
         "Test cloning of containers"
@@ -417,6 +422,40 @@ class ContainerTests(BaseTest):
         assert isinstance(nav, etree._Element) and isinstance(first, etree._Element)
         self.assertEqual(nav.xpath('//*/@href'), [bottom + '#' + name for name in ('author', '%41', 'old')])
         self.assertEqual(first.xpath('//*/@href'), [bottom + '#author', bottom + '#%41'])
+
+    def test_split_empty_shell_links(self) -> None:
+        "Links to a container go to the second file if nothing of it is left in the first"
+        c = get_container(get_simple_book())
+        heading = '<h1 class="split">Heading</h1><p>Text</p>'
+        for i, (before_heading, stays) in enumerate((
+            ('<span id="page"/>', False),
+            ('<a name="page"></a>', False),
+            ('<!-- comment -->', False),
+            ('<p> </p><hr/>', False),
+            ('<div id="inner"><span/>', False),
+            ('<p>Text</p>', True),
+            ('<p>\xa0</p>', True),
+            ('<p><img src="x.png" alt=""/></p>', True),
+        )):
+            name, nav = f'ch{i}.html', f'nav{i}.html'
+            end = '</div>' if before_heading.startswith('<div') else ''
+            c.add_file(name, xhtml(f'<p>Intro</p><div id="part">{before_heading}{heading}{end}</div><a href="#part">Back</a>'))
+            c.add_file(nav, xhtml(f'<a href="{name}#part">Part</a>'))
+            bottom = split(c, name, '//*[@class="split"]')
+            links = c.parsed(nav)
+            assert isinstance(links, etree._Element)
+            self.assertEqual(links.xpath('//*/@href'), [(name if stays else bottom) + '#part'], before_heading)
+            part = c.parsed(bottom)
+            assert isinstance(part, etree._Element)
+            self.assertEqual(part.xpath('//*/@href'), [name + '#part' if stays else '#part'], before_heading)
+
+        # <body> belongs to the first file even when nothing is left in it
+        c.add_file('body.html', xhtml('<h1 class="split">Heading</h1>', body_attrs=' id="book"'))
+        c.add_file('toc.html', xhtml('<a href="body.html#book">Book</a>'))
+        split(c, 'body.html', '//*[@class="split"]')
+        links = c.parsed('toc.html')
+        assert isinstance(links, etree._Element)
+        self.assertEqual(links.xpath('//*/@href'), ['body.html#book'])
 
     def test_split_at_body_children(self) -> None:
         "Test that splitting at many points at once matches sequential splitting"
