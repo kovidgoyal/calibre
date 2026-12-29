@@ -884,6 +884,45 @@ def find_tests() -> unittest.TestSuite:
                 with self.subTest(body=body):
                     self.assertIn(expected, html(f'{body}'))
 
+        def test_textile_blocks(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def html(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+                return re.sub(r'>[ \t\n]+<', '><', Textile().textile(txt)).strip()
+
+            for body, expected in (
+                # No literal block prefixes or bullets
+                ('<p><br/>x</p>', '<p>x</p>'),
+                ('<p></p><p>x</p>', '<p></p><p>x</p>'),
+                ('<ul><li></li><li>b</li></ul>', '<ul><li>\xa0</li><li>b</li></ul>'),
+                ('<ol><li><p>a</p></li><li><div><p>b</p></div></li></ol>', '<ol><li>a</li><li>b</li></ol>'),
+                ('<blockquote><p>a</p></blockquote>', '<blockquote><p>a</p></blockquote>'),
+                # Styled elements that contain blocks
+                ('<div style="font-weight:bold"><p>a</p><p>b</p></div>', '<p><strong>a</strong></p><p><strong>b</strong></p>'),
+                ('<blockquote style="font-style:italic"><p>a</p></blockquote>', '<blockquote><p><em>a</em></p></blockquote>'),
+                ('<ul><li style="font-weight:bold"><p>a</p></li></ul>', '<ul><li><strong>a</strong></li></ul>'),
+                ('<b><div>a</div>tail</b>', '<p><strong>a</strong><br /><strong>tail</strong></p>'),
+                # Adjacent styles
+                ('<p><i>a</i><i><b>b&#160;</b>c</i></p>', '<p><em>a<strong>b</strong>\xa0c</em></p>'),
+                ('<p><s>a<b> b<br/>c</b></s></p>', '<p><del>a <strong>b</strong></del><br /><del><strong>c</strong></del></p>'),
+                # Empty elements and links
+                ('<p>a</p><h2><br/></h2><p>b</p>', '<p>a</p><h2></h2><p>b</p>'),
+                ('<p>a</p><blockquote></blockquote>', '<p>a</p><blockquote><p>\xa0</p></blockquote>'),
+                ('<p>a</p><p></p>', '<p>a</p>'),
+                ('<ul><li><p></p></li></ul>', '<ul><li>\xa0</li></ul>'),
+                ('<p><b><a href="http://x.com/"><br/></a></b>x</p>', '<p>x</p>'),
+                # A block after loose text, and a <div> starting with a block
+                ('a<p>b</p>', '<p>a</p><p>b</p>'),
+                ('<div><div><p>a</p></div></div>', '<p>a</p>'),
+                # A line break in the text of a link
+                ('<p><b><a href="http://x.com/">a<br/>b</a></b></p>', '<p><strong><a href="http://x.com/">a b</a></strong></p>'),
+                # Indentation after a blank line
+                ('<p>a<br/><br/>&#160;&#160;b</p>', '<p>a</p><p>\xa0\xa0b</p>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertEqual(html(body), expected)
+
         def test_textile_images_and_line_breaks_in_scripts(self) -> None:
             from calibre.ebooks.textile import Textile
 
