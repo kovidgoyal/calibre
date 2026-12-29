@@ -2000,6 +2000,7 @@ def try_opf(path: str, options: LRFOptions, logger: Log) -> None:
         return
 
     dirpath = os.path.dirname(os.path.abspath(opf))
+    from calibre.ebooks.metadata import authors_to_string
     from calibre.ebooks.metadata.opf2 import OPF as OPF2
 
     with open(opf, 'rb') as f:
@@ -2010,7 +2011,7 @@ def try_opf(path: str, options: LRFOptions, logger: Log) -> None:
             options.title = title
         if getattr(options, 'author', 'Unknown') == 'Unknown':
             if opf.authors:
-                options.author = ', '.join(opf.authors)
+                options.author = authors_to_string(opf.authors)
             if opf.author_sort:
                 options.author_sort = opf.author_sort
         if options.publisher == 'Unknown':
