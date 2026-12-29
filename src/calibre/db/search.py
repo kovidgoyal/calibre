@@ -106,9 +106,8 @@ def _match(
             t = icu_lower(t)
         if matchkind == EQUALS_MATCH:
             if internal_match_ok:
-                if query == t:
+                if query == t or sq in (c.strip() for c in t.split(hierarchy_separator) if c.strip()):
                     return True
-                return sq in (c.strip() for c in t.split(hierarchy_separator) if c.strip())
             elif query[0] == '.':
                 if t.startswith(query[1:]):
                     ql = len(query) - 1
