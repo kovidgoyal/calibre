@@ -493,6 +493,8 @@ def check_issn(issn: str | None) -> str | None:
     if not issn:
         return None
     issn = re.sub(r'[^0-9X]', '', issn.upper())
+    if len(issn) != 8:
+        return None
     try:
         digits = tuple(map(int, issn[:7]))
         products = [(8 - i) * d for i, d in enumerate(digits)]

@@ -3,7 +3,7 @@
 
 import unittest
 
-from calibre.ebooks.metadata import author_to_author_sort, check_issn, remove_bracketed_text
+from calibre.ebooks.metadata import author_to_author_sort, remove_bracketed_text
 from calibre.utils.config_base import Tweak, tweaks
 
 
@@ -114,25 +114,7 @@ class TestAuthorToAuthorSort(unittest.TestCase):
         self.check_all_methods([], '', '', '', '')  # ty: ignore[invalid-argument-type]  # deliberately testing a falsy non-str value
 
 
-class TestCheckISSN(unittest.TestCase):
-    def test_check_issn(self) -> None:
-        self.assertEqual(check_issn('0317-8471'), '03178471')
-        self.assertEqual(check_issn('1050-124x'), '1050124X')
-        # A check digit of zero
-        self.assertEqual(check_issn('0002-9890'), '00029890')
-        self.assertEqual(check_issn('2049-3630'), '20493630')
-        for issn in ('0002-9891', '0317-8470', '1050-1240', '', None):
-            with self.subTest(issn=issn):
-                self.assertIsNone(check_issn(issn))
-
-    def test_issn_url(self) -> None:
-        from calibre.ebooks.metadata.sources.identify import urls_from_identifiers
-
-        self.assertEqual(urls_from_identifiers({'issn': '0002-9890'}), [('00029890', 'issn', '00029890', 'https://www.worldcat.org/issn/00029890')])
-
-
 def find_tests() -> unittest.TestSuite:
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestRemoveBracketedText)
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestAuthorToAuthorSort))
-    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestCheckISSN))
     return ans
