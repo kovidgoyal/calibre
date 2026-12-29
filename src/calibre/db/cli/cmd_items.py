@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, cast
 
 from calibre.db.cli.utils import args_to_action
 from calibre.db.tables import ManyToOneTable
+from calibre.db.write import split_item_name
 from calibre.srv.changes import metadata
 from calibre.utils.localization import _, ngettext
 
@@ -68,6 +69,9 @@ def implementation(
     fields = supported_fields(db)
     if field not in fields:
         return False, _('The field {0} is not supported. Supported fields are: {1}').format(field, ', '.join(sorted(fields)))
+    # A name such as " , " contains no values for fields with multiple values
+    if action == 'rename' and not split_item_name(new_name, db.fields[field].metadata['is_multiple']):
+        return False, _('The new name must not be empty')
     is_remote = notify_changes is not None
     restrict_to_book_ids = None
     if search:

@@ -46,7 +46,7 @@ from calibre.db.page_count import MaintainPageCounts
 from calibre.db.search import Search
 from calibre.db.tables import VirtualTable, is_safe_file_name
 from calibre.db.utils import current_day, type_safe_sort_key_function
-from calibre.db.write import get_series_values, sqlite_datetime, uniq
+from calibre.db.write import get_series_values, split_item_name, sqlite_datetime, uniq
 from calibre.ebooks import check_ebook_format
 from calibre.ebooks.metadata import author_to_author_sort, string_to_authors, title_sort
 from calibre.ebooks.metadata.book.base import Metadata
@@ -3342,13 +3342,21 @@ class Cache:
         :param change_index: When renaming in a series-like field, if the books are moved into an already
             existing series, change their series_index values according to the series_index_auto_increment tweak.
         :param restrict_to_book_ids: An optional set of book ids for which the rename is to be performed, defaults to all books.
+
+        Items whose new name is blank are left unchanged.
         """
         f = self.fields[field]
         affected_books = set()
-        try:
-            sv = f.metadata['is_multiple']['ui_to_list']
-        except TypeError, KeyError, AttributeError:
-            sv = None
+        separators = f.metadata.get('is_multiple')
+
+        def split_name(name: str) -> tuple[str, ...]:
+            # Use the same names as set_field below, so the first one keeps
+            # the original item's id, notes and link.
+            if separators and restrict_to_book_ids is None and separators['ui_to_list'] not in name:
+                # A single, unrestricted rename goes straight to the table.
+                name = name.strip()
+                return (name,) if name else ()
+            return split_item_name(name, separators)
 
         if restrict_to_book_ids is not None:
             # We have a VL. Only change the item name for those books
@@ -3357,7 +3365,9 @@ class Cache:
             id_map = {}
             default_process_map = {}
             for old_id, new_name in item_id_to_new_name_map.items():
-                new_names = tuple(x.strip() for x in new_name.split(sv)) if sv else (new_name,)
+                new_names = split_name(new_name)
+                if not new_names:
+                    continue
                 # Get a list of books in the VL with the item
                 books_with_id = f.books_for(old_id)
                 books_to_process = books_with_id & restrict_to_book_ids
@@ -3422,7 +3432,10 @@ class Cache:
         moved_books = set()
         id_map = {}
         for item_id, new_name in item_id_to_new_name_map.items():
-            new_names = tuple(x.strip() for x in new_name.split(sv)) if sv else (new_name,)
+            new_names = split_name(new_name)
+            if not new_names:
+                id_map[item_id] = item_id
+                continue
             books, new_id = func(item_id, new_names[0], self.backend)
             affected_books.update(books)
             id_map[item_id] = new_id

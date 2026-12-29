@@ -815,6 +815,8 @@ class ItemsTest(BaseTest):
             (('remove', '#enum', 'One'), 'not supported'),
             (('remove', 'authors', 'Writer'), 'cannot be removed'),
             (('rename', 'publisher', 'Pub', ' '), 'must not be empty'),
+            (('rename', '#tags', 'A', ' , '), 'must not be empty'),
+            (('rename', 'authors', 'Writer', ' & '), 'must not be empty'),
             (('rename', 'publisher', 'Pub'), 'must specify a field'),
             (('rename', 'publisher', 'Pub', 'X', 'Y'), 'must specify a field'),
             (('remove', 'publisher'), 'must specify a field'),

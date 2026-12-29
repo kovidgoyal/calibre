@@ -28,6 +28,7 @@ from qt.core import (
 
 from calibre import sanitize_file_name
 from calibre.constants import builtin_colors_dark
+from calibre.db.write import split_item_name
 from calibre.gui2 import choose_files, choose_save_file, error_dialog, gprefs, qapplication_or_fail, question_dialog
 from calibre.gui2.actions.show_quickview import get_quickview_action_plugin
 from calibre.gui2.complete2 import EditWithComplete
@@ -418,6 +419,7 @@ class TagListEditor(QDialog, Ui_TagListEditor):
         # Put the category name into the title bar
         self.category_name = cat_name
         self.category = category
+        self.is_multiple = fm['is_multiple'] if fm else None
         self.setWindowTitle(_('Manage {}').format(cat_name))
         # Remove help icon on title bar
         icon = self.windowIcon()
@@ -1047,7 +1049,7 @@ class TagListEditor(QDialog, Ui_TagListEditor):
             return
 
         # Item value column
-        if not edited_item.text():
+        if not split_item_name(edited_item.text(), self.is_multiple):
             error_dialog(self, _('Item is blank'), _('An item cannot be set to nothing. Delete it instead.'), show=True)
             with block_signals(table):
                 edited_item.setText(self.text_before_editing)

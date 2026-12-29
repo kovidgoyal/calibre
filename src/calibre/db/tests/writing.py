@@ -757,6 +757,46 @@ class WritingTest(BaseTest):
 
     # }}}
 
+    def test_rename_items_ignore_empty_parts(self) -> None:
+        cache = self.init_cache()
+        cache.set_field('tags', {1: ('Fiction', 'Short'), 2: ('Fiction',)})
+        tag_id = cache.get_item_id('tags', 'Fiction')
+        assert tag_id is not None
+        cache.set_notes_for('tags', tag_id, '<p>Notes</p>')
+        cache.set_link_map('tags', {'Fiction': 'https://example.org/fiction'})
+        changed, ids = cache.rename_items('tags', {tag_id: ' , Modern  Art, , New, '})
+        self.assertEqual(changed, {1, 2})
+        self.assertEqual(ids[tag_id], tag_id)
+        for db in (cache, self.init_cache()):
+            self.assertEqual(db.get_item_id('tags', 'Modern Art'), tag_id)
+            self.assertEqual(db.field_for('tags', 1), ('Modern Art', 'Short', 'New'))
+            self.assertEqual(db.notes_for('tags', tag_id), '<p>Notes</p>')
+            self.assertEqual(db.link_for('tags', tag_id), 'https://example.org/fiction')
+
+        self.assertEqual(cache.rename_items('tags', {tag_id: ' , , '}), (set(), {tag_id: tag_id}))
+        self.assertEqual(cache.rename_items('tags', {tag_id: ', '}, restrict_to_book_ids={1}), (set(), {}))
+        changed, ids = cache.rename_items('tags', {tag_id: ', Winter  Art'}, restrict_to_book_ids={1})
+        self.assertEqual(changed, {1})
+        self.assertEqual(ids[tag_id], cache.get_item_id('tags', 'Winter Art'))
+        self.assertEqual(cache.field_for('tags', 1), ('Winter Art', 'Short', 'New'))
+        self.assertEqual(cache.field_for('tags', 2), ('Modern Art', 'New'))
+
+        # Fields with a single value cannot be renamed to blank either
+        for field in ('series', 'publisher'):
+            name = cache.field_for(field, 2)
+            item_id = cache.get_item_id(field, name)
+            assert item_id is not None
+            for books in (None, {2}):
+                self.assertEqual(cache.rename_items(field, {item_id: '  '}, restrict_to_book_ids=books)[0], set())
+            self.assertEqual(cache.field_for(field, 2), name)
+
+        # An ordinary single rename must not merge two distinct spellings.
+        short_id = cache.get_item_id('tags', 'Short')
+        assert short_id is not None
+        cache.rename_items('tags', {short_id: 'Modern  Art'})
+        self.assertEqual(cache.get_item_id('tags', 'Modern  Art'), short_id)
+        self.assertEqual(cache.get_item_id('tags', 'Modern Art'), tag_id)
+
     def test_rename_items(self) -> None:  # {{{
         "Test renaming of many-(many,one) items"
         # Test renaming authors removes folders with junk in them
