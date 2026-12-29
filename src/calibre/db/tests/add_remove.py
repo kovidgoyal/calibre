@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from apsw import Cursor
 
     from calibre.db.cache import Cache
+    from calibre.ebooks.metadata.book.base import Metadata
 
 
 def import_test(replacement_data: bytes, replacement_fmt: str | None = None) -> Callable[[str, str], str]:
@@ -570,6 +571,19 @@ class AddRemoveTest(BaseTest):
             target = OPF(BytesIO(opf('2.0', definition | {'#value#': 'stored'})), populate_spine=False)
             empty = get_metadata(BytesIO(opf('2.0', definition | {'#value#': ''})), 'opf')
             target.smart_update(empty, apply_null=True)
+        self.assertNotIn('program: "ran"', evaluated)
+
+        # Nor from the metadata.calibre of a device
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.book.json_codec import JsonCodec
+
+        column = definition | {'#value#': None}
+        books: list[Metadata] = []
+        with patch.object(TemplateFormatter, 'evaluate', record):
+            raw = json.dumps([{'lpath': 'x.epub', 'title': 'T', 'user_metadata': {'#x': column, '#y': column | {'#value#': 'stored'}}}])
+            JsonCodec().decode_from_file(BytesIO(raw.encode()), books, lambda prefix, lpath: Metadata('T'), '')
+            JsonCodec().encode_booklist_metadata(books)
+        self.assertEqual((books[0].get('#x'), books[0].get('#y')), ('', 'stored'))
         self.assertNotIn('program: "ran"', evaluated)
 
     # }}}

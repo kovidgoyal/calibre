@@ -232,6 +232,8 @@ class JsonCodec:
                     # encoded by datetime_to_string(), string_to_datetime() returns None for non-strings
                     fm['#value#'] = string_to_datetime(val) if isinstance(val, str) else None
                 decode_is_multiple(fm)
+                # metadata.calibre files on devices are untrusted as well
+                disable_composite_evaluation(fm)
             return um
         elif key in self.field_metadata:
             if self.field_metadata[key]['datatype'] == 'datetime':
