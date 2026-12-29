@@ -207,6 +207,20 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(plumber.oeb.metadata.title[0].value, 'T &amp; &copy;')
             self.assertIn('H & <h>', [item.title for item in plumber.oeb.toc])
 
+        def test_lrf_set_metadata_authors(self) -> None:
+            from calibre.ebooks.lrf.meta import get_metadata, set_metadata
+            from calibre.ebooks.metadata.book.base import Metadata
+
+            with TemporaryDirectory() as tdir:
+                src, lrf = (Path(tdir) / name for name in ('input.html', 'book.lrf'))
+                src.write_text('<html><head><title>T</title></head><body><p>Text</p></body></html>', encoding='utf-8')
+                Plumber(str(src), str(lrf), DevNull()).run()
+                authors = ['John Smith', 'Jane Doe', 'A & B']
+                with lrf.open('r+b') as f:
+                    set_metadata(f, Metadata('T', authors))
+                with lrf.open('rb') as f:
+                    self.assertEqual(get_metadata(f).authors, authors)
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(LRFTest)
 
 
