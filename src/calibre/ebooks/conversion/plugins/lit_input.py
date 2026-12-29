@@ -22,30 +22,23 @@ class LITInput(InputFormatPlugin):
     commit_name = 'lit_input'
 
     def convert(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> OEBBook:
-        from shutil import copyfileobj
+        from io import BytesIO
 
-        from calibre.db import SPOOL_SIZE
         from calibre.ebooks.conversion.plumber import create_oebbook
         from calibre.ebooks.lit.reader import LitReader
-        from calibre.ptempfile import SpooledTemporaryFile
 
         self.log = log
-        # LitReader fetches resources on demand. Give the book its own stream
-        # so the input file can be closed and renamed on Windows.
-        data = SpooledTemporaryFile(SPOOL_SIZE)
+        # LitReader fetches resources on demand. Give the book its own in memory
+        # copy, so the input file can be closed and renamed on Windows. Unlike a
+        # temporary file, the copy does not need to be closed.
+        pos = stream.tell()
         try:
-            data.name = getattr(stream, 'name', None) or 'content.lit'
-            pos = stream.tell()
-            try:
-                stream.seek(0)
-                copyfileobj(stream, data)
-            finally:
-                stream.seek(pos)
-            data.seek(0)
-            return create_oebbook(log, data, options, reader=LitReader)
-        except Exception:
-            data.close()
-            raise
+            stream.seek(0)
+            data = BytesIO(stream.read())
+        finally:
+            stream.seek(pos)
+        data.name = getattr(stream, 'name', None) or 'content.lit'
+        return create_oebbook(log, data, options, reader=LitReader)
 
     def postprocess_book(self, oeb: OEBBook, opts: Values, log: Log) -> None:
         from lxml import etree
