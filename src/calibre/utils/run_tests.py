@@ -954,6 +954,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.conversion.plugins.fb2_input import find_tests
 
         a(find_tests())
+        from calibre.ebooks.conversion.plugins.lit_input import find_tests
+
+        a(find_tests())
         from calibre.ebooks.conversion.plugins.html_output import find_tests
 
         a(find_tests())
@@ -1117,6 +1120,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
 
         a(find_tests())
         from calibre.ebooks.pdf.page_images_test import find_tests
+
+        a(find_tests())
+        from calibre.ebooks.pdf.html_writer_test import find_tests
 
         a(find_tests())
         from calibre.ebooks.covers_test import find_tests

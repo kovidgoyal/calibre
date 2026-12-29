@@ -11,7 +11,7 @@ from lxml import etree
 
 from calibre import guess_type, walk
 from calibre.ebooks.docx import InvalidDOCX
-from calibre.ebooks.docx.names import KEYWORD_SEPARATORS, DOCXNamespace
+from calibre.ebooks.docx.names import KEYWORD_SEPARATORS, DOCXNamespace, property_text
 from calibre.ebooks.metadata import authors_to_sort_string, string_to_authors
 from calibre.ebooks.metadata.book.base import Metadata
 from calibre.ptempfile import PersistentTemporaryDirectory
@@ -44,27 +44,25 @@ keyword_separators_pat = re.compile(f'[{re.escape(KEYWORD_SEPARATORS)}]')
 def read_doc_props(raw: str | bytes, mi: Metadata, XPath: Callable[[str], etree.XPath]) -> None:
     root = fromstring(raw)
     titles = XPath('//dc:title')(root)
-    if titles:
-        title = titles[0].text
-        if title and title.strip():
-            mi.title = title.strip()
+    if titles and (title := property_text(titles[0])):
+        mi.title = title
     tags = []
     for subject in XPath('//dc:subject')(root):
         # The subject is a single value, not a list, so it is not split
-        if subject.text and subject.text.strip():
-            tags.append(subject.text.strip().replace(',', '_'))
+        if val := property_text(subject):
+            tags.append(val.replace(',', '_'))
     for keywords in XPath('//cp:keywords')(root):
-        if keywords.text and keywords.text.strip():
+        if val := property_text(keywords):
             # Keywords can contain spaces, so do not split on whitespace. A
             # single keyword such as "Science fiction" has no separator at all.
-            tags.extend(x.strip() for x in keyword_separators_pat.split(keywords.text) if x.strip())
+            tags.extend(x.strip() for x in keyword_separators_pat.split(val) if x.strip())
     if tags:
         mi.tags = tags
     authors = XPath('//dc:creator')(root)
     aut = []
     for author in authors:
-        if author.text and author.text.strip():
-            aut.extend(string_to_authors(author.text))
+        if val := property_text(author):
+            aut.extend(string_to_authors(val))
     if aut:
         mi.authors = aut
         mi.author_sort = authors_to_sort_string(aut)
@@ -77,8 +75,8 @@ def read_doc_props(raw: str | bytes, mi: Metadata, XPath: Callable[[str], etree.
 
     langs = []
     for lang in XPath('//dc:language')(root):
-        if lang.text and lang.text.strip():
-            l = canonicalize_lang(lang.text)
+        if val := property_text(lang):
+            l = canonicalize_lang(val)
             if l:
                 langs.append(l)
     if langs:
@@ -88,8 +86,8 @@ def read_doc_props(raw: str | bytes, mi: Metadata, XPath: Callable[[str], etree.
 def read_app_props(raw: str | bytes, mi: Metadata) -> None:
     root = fromstring(raw)
     company = root.xpath('//*[local-name()="Company"]')
-    if company and company[0].text and company[0].text.strip():
-        mi.publisher = company[0].text.strip()
+    if company and (val := property_text(company[0])):
+        mi.publisher = val
 
 
 def read_default_style_language(raw: str | bytes, mi: Metadata, XPath: Callable[[str], etree.XPath]) -> None:

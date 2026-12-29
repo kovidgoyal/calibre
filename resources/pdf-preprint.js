@@ -23,6 +23,29 @@
         root.style.writingMode = body_wm;
     }
 
+    // A body that is an inline-block or similar cannot be split over pages, so
+    // the page break before the anchors from add_anchors_markup() ends up before
+    // the end of the content, which is lost when the anchors page is deleted.
+    // Use the equivalent block level display, keeping the size and alignment.
+    // inline-flex is not changed as Chromium can add a blank page before a flex body.
+    var body = document.body, body_style = window.getComputedStyle(body);
+    var block_display = {"inline-block": "flow-root", "inline-table": "table", "inline-grid": "grid"}[body_style.display];
+    if (block_display) {
+        var root_style = window.getComputedStyle(root), align = root_style.textAlign;
+        if (align === 'end') align = root_style.direction === 'rtl' ? 'left' : 'right';
+        // The -webkit- values also align child blocks, so body must not inherit them
+        body.style.setProperty('text-align', body_style.textAlign, 'important');
+        if (align === 'left' || align === 'right' || align === 'center') {
+            root.style.setProperty('text-align', '-webkit-' + align, 'important');
+        }
+        if (block_display !== 'table' && body.computedStyleMap().get('inline-size').toString() === 'auto') {
+            body.style.setProperty('inline-size', 'fit-content', 'important');
+        }
+        body.style.setProperty('display', block_display, 'important');
+        // The anchors must not affect the size of body
+        for (const node of document.querySelectorAll('[data-calibre-pdf-anchors]')) root.appendChild(node);
+    }
+
     var break_avoid_block_styles = {
         "run-in":1, "block":1, "table-row-group":1, "table-column":1, "table-column-group":1,
         "table-header-group":1, "table-footer-group":1, "table-row":1, "table-cell":1,

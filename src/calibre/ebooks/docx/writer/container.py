@@ -10,7 +10,7 @@ from lxml.builder import ElementMaker
 
 from calibre import guess_type
 from calibre.constants import __appname__, numeric_version
-from calibre.ebooks.docx.names import KEYWORD_SEPARATORS, DOCXNamespace
+from calibre.ebooks.docx.names import KEYWORD_SEPARATORS, DOCXNamespace, property_text
 from calibre.ebooks.metadata import authors_to_string, null_remover
 from calibre.ebooks.pdf.render.common import PAPER_SIZES
 from calibre.utils.date import utcnow
@@ -134,7 +134,7 @@ def update_doc_props(root: etree._Element, mi: Metadata, namespace: DOCXNamespac
         # ['Subject', 'Alpha']. That is harmless, as tags are unordered.
         keywords = list(mi.tags)
         for subject in tuple(root.iterchildren(tag('subject'))):
-            if val := (subject.text or '').strip().replace(',', '_'):
+            if val := property_text(subject).replace(',', '_'):
                 if val in keywords:
                     keywords.remove(val)
                 else:
