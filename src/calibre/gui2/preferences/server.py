@@ -298,6 +298,21 @@ class AdvancedTab(QWidget):
                 w = Text
                 if name in ('ssl_certfile', 'ssl_keyfile'):
                     w = Path
+            if name == 'remote_user_behind_reverse_proxy':
+                warning = QLabel(
+                    _(
+                        'WARNING: only enable this if calibre is behind a properly'
+                        ' configured reverse proxy server that will set Remote-User'
+                        ' and strip any client-supplied values. Anyone who can connect'
+                        ' from a trusted proxy address can impersonate any user.'
+                    )
+                )
+                warning.setWordWrap(True)
+                warning.setMinimumWidth(0)
+                warning.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+                color = '#ff6b6b' if qapplication_or_fail().is_dark_theme else '#b00'
+                warning.setStyleSheet(f'QLabel {{ color: {color}; font-weight: bold }}')
+                l.addRow(warning)
             w = w(name, l)
             setattr(self, 'opt_' + name, w)
             self.widgets.append(w)
@@ -1479,6 +1494,19 @@ class ConfigWidget(ConfigWidgetBase):
         settings = {}
         for tab in self.tabs:
             settings.update(getattr(tab, 'settings', {}))
+        if settings.get('remote_user_behind_reverse_proxy') and not settings.get('auth'):
+            error_dialog(
+                self,
+                _('Authentication required'),
+                _(
+                    'The option to accept the Remote-User header from a reverse proxy'
+                    ' requires calibre authentication to be enabled and at least one'
+                    ' user created.'
+                ),
+                show=True,
+            )
+            self.tabs_widget.setCurrentWidget(self.advanced_tab)
+            return False
         users = self.users_tab.user_data
         if settings['auth']:
             if not users:
@@ -1517,6 +1545,13 @@ class ConfigWidget(ConfigWidgetBase):
                 tuple(parse_trusted_ips(settings['trusted_ips']))
             except Exception as e:
                 error_dialog(self, _('Invalid trusted IPs'), str(e), show=True)
+                return False
+        if settings['trusted_proxies']:
+            try:
+                tuple(parse_trusted_ips(settings['trusted_proxies']))
+            except Exception as e:
+                error_dialog(self, _('Invalid trusted proxies'), str(e), show=True)
+                self.tabs_widget.setCurrentWidget(self.advanced_tab)
                 return False
         listen_on = cast('str | None', settings['listen_on'])
         if listen_on and (err := validate_listen_on(listen_on)):

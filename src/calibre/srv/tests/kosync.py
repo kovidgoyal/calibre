@@ -21,7 +21,14 @@ def key_for(password: str) -> str:
 
 class KOSyncTest(LibraryBaseTest):
     def request(
-        self, conn: HTTPConnection, path: str, method: str = 'GET', user: str | None = None, key: str | None = None, data: dict | None = None
+        self,
+        conn: HTTPConnection,
+        path: str,
+        method: str = 'GET',
+        user: str | None = None,
+        key: str | None = None,
+        data: dict | None = None,
+        forwarded_for: str | None = None,
     ) -> tuple[int, dict]:
         # Send requests the way KOReader does
         headers = {'Accept': 'application/vnd.koreader.v1+json'}
@@ -29,6 +36,8 @@ class KOSyncTest(LibraryBaseTest):
             headers['x-auth-user'] = user
         if key is not None:
             headers['x-auth-key'] = key
+        if forwarded_for is not None:
+            headers['X-Forwarded-For'] = forwarded_for
         if data is not None:
             headers['Content-Type'] = 'application/json'
             data = json.dumps(data).encode('utf-8')
@@ -157,10 +166,40 @@ class KOSyncTest(LibraryBaseTest):
 
         from types import SimpleNamespace
 
+        from calibre.srv.auth import AuthController
         from calibre.srv.kosync import ban_key
 
         # The remote address is None when the peer address of the socket is unavailable
-        self.assertTrue(ban_key(SimpleNamespace(remote_addr=None)).startswith('kosync:'))
+        self.assertTrue(ban_key(AuthController(), SimpleNamespace(remote_addr=None, forwarded_for=None)).startswith('kosync:'))
+
+    def test_kosync_bans_are_separate_from_normal_logins(self) -> None:
+        from calibre.srv.tests.ajax import make_request
+
+        bad_client = '198.51.100.1'
+        good_client = '198.51.100.2'
+        with self.create_server(auth=True, auth_mode='basic', ban_for=1, ban_after=2, remote_user_behind_reverse_proxy=True) as server:
+            server.handler.ctx.user_manager.add_user('alice', 'secret')
+            conn = server.connect()
+            for i in range(2):
+                self.ae(self.request(conn, '/users/auth', user='alice', key=key_for(f'guess{i}'), forwarded_for=bad_client)[0], 401)
+            self.ae(self.request(conn, '/users/auth', user='alice', key=key_for('secret'), forwarded_for=bad_client)[0], 403)
+            # A KOSync ban does not lock users out of normal authentication
+            for client in (bad_client, good_client):
+                r, _ = make_request(conn, '/library-info', headers={'X-Forwarded-For': client}, username='alice', password='secret')
+                self.ae(r.status, 200)
+            # Nor does it affect KOSync clients on other forwarded addresses
+            self.ae(self.request(conn, '/users/auth', user='alice', key=key_for('secret'), forwarded_for=good_client)[0], 200)
+
+        with self.create_server(auth=True, auth_mode='basic', ban_for=1, ban_after=2, remote_user_behind_reverse_proxy=True) as server:
+            server.handler.ctx.user_manager.add_user('alice', 'secret')
+            conn = server.connect()
+            for i in range(2):
+                r, _ = make_request(conn, '/library-info', headers={'X-Forwarded-For': bad_client}, username='alice', password=f'guess{i}')
+                self.ae(r.status, 401)
+            # A normal login ban applies to KOSync for the same forwarded client
+            self.ae(self.request(conn, '/users/auth', user='alice', key=key_for('secret'), forwarded_for=bad_client)[0], 403)
+            # but not to other forwarded clients
+            self.ae(self.request(conn, '/users/auth', user='alice', key=key_for('secret'), forwarded_for=good_client)[0], 200)
 
     def test_kosync_without_auth(self) -> None:
         with self.create_server() as server:

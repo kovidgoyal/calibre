@@ -461,6 +461,185 @@ The exact technique for enabling the proxy modules will vary depending on your A
 That's all, you will now be able to access the calibre Content server under the ``/calibre`` URL in your main server. The above rules pass all requests under ``/calibre`` to the calibre server running on port 8080 and thanks to the ``--url-prefix`` option above, the calibre server handles them transparently.
 
 
+Authenticating using a reverse proxy
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+If your reverse proxy already authenticates users, you can have it pass the authenticated username to calibre in the
+``Remote-User`` HTTP header. Run the calibre server with ``--enable-auth`` and
+``--enable-remote-user-behind-reverse-proxy``::
+
+    calibre-server --listen-on 127.0.0.1 --userdb /srv/calibre/users.sqlite \
+        --enable-auth --enable-remote-user-behind-reverse-proxy
+
+The username in the ``Remote-User`` header must exactly match a user in the calibre user database, including letter
+case. Some identity providers may alter the case of usernames. If yours does, configure it or the reverse proxy to send
+the exact username stored in calibre. The password for the reverse proxy and the calibre password can be different.
+Users still need a password in the calibre user database for KOReader sync, which does not use the reverse proxy's
+authentication.
+
+calibre only accepts these headers from the addresses of trusted reverse proxies, by default ``127.0.0.1,::1``, that
+is, a reverse proxy running on the same computer. If your reverse proxy connects from elsewhere, for example from
+another computer or container, specify its address with ``--trusted-proxies``, which takes a comma separated list of
+addresses and networks, such as ``--trusted-proxies=192.168.1.5,172.18.0.0/16``. From other addresses, the
+``Remote-User`` header is ignored and users must log in with their calibre password.
+
+.. warning::
+
+    Anyone who can connect to the calibre server from a trusted address can impersonate any user by sending a
+    ``Remote-User`` header. Trust only your reverse proxy, not networks that also contain clients, and remember that
+    with the default this includes every program running on the computer with the server.
+
+    The reverse proxy must replace or remove any ``Remote-User`` header sent by the client before forwarding the
+    request to calibre. It must also set the ``X-Forwarded-For`` header, replacing it or appending the client's address
+    to it, as calibre uses it to ban clients after repeated login failures.
+
+The reverse proxy should authenticate all requests, except those for the KOReader sync service under ``/kosync``, which
+authenticates directly against the calibre user database. The web server must still remove any client-supplied
+``Remote-User`` header on ``/kosync``. If you use a :ref:`URL prefix <using-a-url-prefix>`, add it to the path in the
+configuration, for example ``/calibre/kosync``. OPDS applications log in to the reverse proxy, see
+:ref:`reverse-proxy-auth-apps` if yours cannot.
+
+The examples below use HTTP Basic authentication. You can replace it with another method supported by your web server,
+such as LDAP or another external user database, as long as it authenticates the user and supplies the username in
+``Remote-User``.
+
+You must use TLS with reverse proxy authentication to avoid sending passwords in clear text. The nginx and Apache
+examples redirect HTTP to HTTPS and use the certificate paths shown; replace those paths with your own. Free TLS
+certificates can be obtained and automatically renewed from `Let's Encrypt <https://letsencrypt.org>`_. Caddy obtains
+certificates and redirects to HTTPS automatically. Both nginx and Apache use a password file created with ``htpasswd``,
+while Caddy keeps password hashes, generated with ``caddy hash-password``, in its configuration file.
+
+If the reverse proxy is itself behind other proxies, add their addresses to ``--trusted-proxies`` as well, and have each
+proxy append to the ``X-Forwarded-For`` header rather than replace it, so that calibre can find the address of the
+client. In nginx use ``$proxy_add_x_forwarded_for``, in Apache do not unset the header and in Caddy use the
+``trusted_proxies`` option.
+
+For nginx with HTTP Basic authentication and an external password file::
+
+    http {
+        server {
+            listen 80;
+            listen [::]:80;
+            server_name myserver.example.com;
+            return 301 https://$host$request_uri;
+        }
+
+        server {
+            listen 443 ssl;
+            listen [::]:443 ssl;
+            server_name myserver.example.com;
+            ssl_certificate /etc/nginx/tls/fullchain.pem;
+            ssl_certificate_key /etc/nginx/tls/privkey.pem;
+            ssl_protocols TLSv1.2 TLSv1.3;
+            client_max_body_size 64M;  # needed to upload large books
+
+            location / {
+                auth_basic "calibre";
+                auth_basic_user_file /etc/nginx/calibre.htpasswd;
+                proxy_set_header Remote-User $remote_user;
+                proxy_set_header X-Forwarded-For $remote_addr;
+                proxy_pass http://127.0.0.1:8080;
+            }
+
+            location ~ ^/kosync(/|$) {
+                auth_basic off;
+                proxy_set_header Remote-User "";
+                proxy_set_header X-Forwarded-For $remote_addr;
+                proxy_pass http://127.0.0.1:8080;
+            }
+        }
+    }
+
+For Apache with HTTP Basic authentication and an external password file, with the proxy, headers, and SSL modules
+enabled::
+
+    LoadModule proxy_module modules/mod_proxy.so
+    LoadModule proxy_http_module modules/mod_proxy_http.so
+    LoadModule headers_module modules/mod_headers.so
+    LoadModule ssl_module modules/mod_ssl.so
+
+    <VirtualHost *:80>
+        ServerName myserver.example.com
+        Redirect permanent "/" "https://myserver.example.com/"
+    </VirtualHost>
+
+    <VirtualHost *:443>
+        ServerName myserver.example.com
+        SSLEngine on
+        SSLCertificateFile /etc/apache2/tls/fullchain.pem
+        SSLCertificateKeyFile /etc/apache2/tls/privkey.pem
+        SSLProtocol TLSv1.2 TLSv1.3
+        AllowEncodedSlashes On
+        ProxyPreserveHost On
+
+        # Remove headers sent by the client. mod_proxy adds X-Forwarded-For.
+        RequestHeader unset Remote-User early
+        RequestHeader unset X-Forwarded-For early
+
+        ProxyPass "/" "http://127.0.0.1:8080/"
+        ProxyPassReverse "/" "http://127.0.0.1:8080/"
+
+        <LocationMatch "^/(?!kosync(/|$))">
+            AuthType Basic
+            AuthName "calibre"
+            AuthBasicProvider file
+            AuthUserFile /etc/apache2/calibre.htpasswd
+            Require valid-user
+            RequestHeader set Remote-User "%{REMOTE_USER}s"
+        </LocationMatch>
+    </VirtualHost>
+
+For Caddy with HTTP Basic authentication (versions of Caddy older than 2.8 call ``basic_auth`` ``basicauth``)::
+
+    myserver.example.com {
+        @kosync path /kosync /kosync/*
+
+        handle @kosync {
+            reverse_proxy 127.0.0.1:8080 {
+                header_up -Remote-User
+            }
+        }
+
+        handle {
+            basic_auth {
+                # username and the output of: caddy hash-password
+                alice $2a$14$replace.this.with.your.password.hash
+            }
+            reverse_proxy 127.0.0.1:8080 {
+                header_up Remote-User {http.auth.user.id}
+            }
+        }
+    }
+
+
+.. _reverse-proxy-auth-apps:
+
+Applications that cannot log in to the reverse proxy
+''''''''''''''''''''''''''''''''''''''''''''''''''''''''
+
+Some methods of authentication, such as single sign-on using a login page in the browser, do not work with OPDS
+applications. In that case, give such applications a separate hostname, on which the reverse proxy does no
+authentication, so that calibre asks for the username and password from its own user database. The reverse proxy must
+remove any client-supplied ``Remote-User`` header on this hostname as well. For example, with nginx, add::
+
+    server {
+        listen 443 ssl;
+        listen [::]:443 ssl;
+        server_name apps.example.com;
+        ssl_certificate /etc/nginx/tls/fullchain.pem;
+        ssl_certificate_key /etc/nginx/tls/privkey.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+
+        location / {
+            proxy_set_header Remote-User "";
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_pass http://127.0.0.1:8080;
+        }
+    }
+
+If your application only supports Basic authentication, also run the calibre server with ``--auth-mode=basic``.
+
+
 .. note::
 
     When using a reverse proxy, you should tell the calibre Content server to

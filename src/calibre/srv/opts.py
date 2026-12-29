@@ -14,6 +14,9 @@ from calibre.constants import config_dir
 from calibre.utils.localization import _
 from calibre.utils.lock import ExclusiveFile
 
+# The addresses of a reverse proxy running on the same computer as the server
+DEFAULT_TRUSTED_PROXIES = '127.0.0.1,::1'
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from optparse import Option as OptparseOption
@@ -47,6 +50,8 @@ if TYPE_CHECKING:
         max_log_size: int
         log_not_found: bool
         auth: bool
+        remote_user_behind_reverse_proxy: bool
+        trusted_proxies: str | None
         local_write: bool
         trusted_ips: str | None
         userdb: str | None
@@ -201,6 +206,28 @@ raw_options = (
     'auth',
     False,
     _('Normally, the server is unrestricted, allowing anyone to access it. You can restrict access to predefined users with this option.'),
+    _('Accept the remote user header from a reverse proxy'),
+    'remote_user_behind_reverse_proxy',
+    False,
+    _(
+        'When enabled, the Content server accepts the username in the Remote-User'
+        ' HTTP header as an authenticated user, without requiring a password. The'
+        ' username must exist in the user database. The header is only accepted from the'
+        ' addresses in the list of trusted reverse proxies, anyone who can connect from'
+        ' those addresses can impersonate any user. Only enable this if the reverse proxy'
+        ' is properly configured to set this header, strip any client-supplied values and'
+        ' set the X-Forwarded-For header, which is used to ban clients. Users'
+        ' still need a password in the user database for features such as KOReader sync.'
+    ),
+    _('IP addresses of trusted reverse proxies'),
+    'trusted_proxies',
+    DEFAULT_TRUSTED_PROXIES,
+    _(
+        'The Remote-User and X-Forwarded-For headers are only used for connections from these'
+        ' addresses, when accepting the remote user header from a reverse proxy is enabled.'
+        ' Must be a comma separated list of address or network specifications. List only'
+        ' your reverse proxies, not networks that also contain clients.'
+    ),
     _('Allow un-authenticated local connections to make changes'),
     'local_write',
     False,
@@ -324,6 +351,8 @@ class Options:
     max_log_size: int
     log_not_found: bool
     auth: bool
+    remote_user_behind_reverse_proxy: bool
+    trusted_proxies: str | None
     local_write: bool
     trusted_ips: str | None
     userdb: str | None

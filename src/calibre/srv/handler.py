@@ -344,6 +344,8 @@ class Handler:
             self.auth_controller = AuthController(
                 user_credentials=ctx.user_manager,
                 prefer_basic_auth=prefer_basic_auth,
+                remote_user_auth=opts.remote_user_behind_reverse_proxy,
+                trusted_proxies=opts.trusted_proxies,
                 ban_time_in_minutes=opts.ban_for,
                 ban_after=opts.ban_after,
             )

@@ -14,7 +14,7 @@ from calibre.srv.bonjour import BonJour
 from calibre.srv.handler import Handler
 from calibre.srv.http_response import create_http_handler
 from calibre.srv.library_broker import load_gui_libraries
-from calibre.srv.loop import BadIPSpec, IncompleteSSLConfig, ServerLoop
+from calibre.srv.loop import BadIPSpec, IncompleteSSLConfig, ServerLoop, parse_trusted_ips
 from calibre.srv.manage_users_cli import manage_users_cli
 from calibre.srv.opts import opts_to_parser
 from calibre.srv.users import connect
@@ -215,6 +215,13 @@ def ensure_single_instance() -> None:
 
 def main(args: list[str] = sys.argv) -> None:
     opts, args = cast('tuple[CLIOptions, list[str]]', create_option_parser().parse_args(args))
+    if opts.remote_user_behind_reverse_proxy and not opts.auth:
+        raise SystemExit(_('--enable-remote-user-behind-reverse-proxy requires --enable-auth'))
+    if opts.remote_user_behind_reverse_proxy and opts.trusted_proxies:
+        try:
+            tuple(parse_trusted_ips(opts.trusted_proxies))
+        except BadIPSpec as e:
+            raise SystemExit(str(e))
     if opts.auto_reload and not opts.manage_users:
         if getattr(opts, 'daemonize', False):
             raise SystemExit('Cannot specify --auto-reload and --daemonize at the same time')

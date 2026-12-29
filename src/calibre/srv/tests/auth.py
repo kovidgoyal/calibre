@@ -8,12 +8,14 @@ import subprocess
 import time
 from collections import namedtuple
 from http.cookiejar import CookieJar
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from urllib.error import HTTPError
 from urllib.request import HTTPBasicAuthHandler, HTTPCookieProcessor, HTTPDigestAuthHandler, build_opener
 
 from calibre.constants import ismacos
 from calibre.ptempfile import TemporaryDirectory
+from calibre.srv.auth import REMOTE_USER_HEADER
 from calibre.srv.errors import HTTPForbidden
 from calibre.srv.routes import Router, endpoint
 from calibre.srv.tests.base import BaseTest, TestServer
@@ -58,7 +60,9 @@ def android_user(ctx: Context, data: RequestData) -> str:
     return f'user:{data.username}'
 
 
-def router(prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int = 5) -> Router:
+def router(
+    prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int = 5, remote_user_auth: bool = False, trusted_proxies: str | None = None
+) -> Router:
     from calibre.srv.auth import AuthController
 
     return Router(
@@ -68,6 +72,8 @@ def router(prefer_basic_auth: bool = False, ban_for: float = 0, ban_after: int =
             ban_time_in_minutes=ban_for,
             ban_after=ban_after,
             prefer_basic_auth=prefer_basic_auth,
+            remote_user_auth=remote_user_auth,
+            trusted_proxies=trusted_proxies,
             realm=REALM,
             max_age_seconds=1,
         ),
@@ -182,6 +188,166 @@ class TestAuth(BaseTest):
             self.ae((http.client.BAD_REQUEST, b'The username or password was empty'), request('testuser', ''))
             self.ae((http.client.BAD_REQUEST, b'The username or password was empty'), request(''))
             self.ae((http.client.UNAUTHORIZED, b''), request('asf', 'testpw'))
+
+    # }}}
+
+    def test_remote_user_auth(self) -> None:  # {{{
+        "Test authentication using the remote user header from a reverse proxy"
+        r = router(prefer_basic_auth=True, remote_user_auth=True)
+        with TestServer(r.dispatch) as server:
+            r.auth_controller.log = server.log
+            conn = server.connect()
+
+            def request(headers: dict[str, str | bytes]) -> tuple[int, bytes]:
+                conn.request('GET', '/closed', headers=headers)
+                res = conn.getresponse()
+                return res.status, res.read()
+
+            self.ae((http.client.OK, b'closed'), request({REMOTE_USER_HEADER: 'testuser'}))
+            self.ae(http.client.FORBIDDEN, request({REMOTE_USER_HEADER: 'nosuchuser'})[0])
+            # An unknown remote user is not allowed to fall back to password auth
+            self.ae(
+                http.client.FORBIDDEN,
+                request({
+                    REMOTE_USER_HEADER: 'nosuchuser',
+                    'Authorization': b'Basic ' + as_base64_bytes('testuser:testpw'),
+                })[0],
+            )
+            # Without the header, normal authentication is still required
+            self.ae(http.client.UNAUTHORIZED, request({})[0])
+            self.ae((http.client.OK, b'closed'), request({'Authorization': b'Basic ' + as_base64_bytes('testuser:testpw')}))
+            # The remote user takes precedence over a password
+            self.ae(
+                (http.client.OK, b'closed'),
+                request({
+                    REMOTE_USER_HEADER: 'testuser',
+                    'Authorization': b'Basic ' + as_base64_bytes('testuser:wrong'),
+                }),
+            )
+
+    # }}}
+
+    def test_unknown_remote_user_does_not_cause_bans(self) -> None:  # {{{
+        "Test that unknown remote users do not lock out valid users of the same reverse proxy"
+        r = router(prefer_basic_auth=True, remote_user_auth=True, ban_for=10, ban_after=2)
+        with TestServer(r.dispatch) as server:
+            r.auth_controller.log = server.log
+            conn = server.connect()
+
+            def request(username: str) -> tuple[int, bytes]:
+                conn.request('GET', '/closed', headers={REMOTE_USER_HEADER: username})
+                res = conn.getresponse()
+                return res.status, res.read()
+
+            for _ in range(3):
+                self.ae((http.client.FORBIDDEN, b"No user named 'nosuchuser' exists"), request('nosuchuser'))
+            self.ae((http.client.OK, b'closed'), request('testuser'))
+
+    # }}}
+
+    def test_ban_using_forwarded_for(self) -> None:  # {{{
+        "Test that X-Forwarded-For is only used for bans when behind a reverse proxy"
+        for remote_user_auth in (False, True):
+            r = router(prefer_basic_auth=True, remote_user_auth=remote_user_auth, ban_for=10, ban_after=2)
+            with TestServer(r.dispatch) as server:
+                r.auth_controller.log = server.log
+                conn = server.connect()
+
+                def request(forwarded_for: str | bytes, pw: str = 'wrong', conn: http.client.HTTPConnection = conn) -> int:
+                    headers = {'Authorization': b'Basic ' + as_base64_bytes(f'testuser:{pw}'), 'X-Forwarded-For': forwarded_for}
+                    conn.request('GET', '/closed', headers=headers)
+                    res = conn.getresponse()
+                    res.read()
+                    return res.status
+
+                # The client controls all but the last entry, which is added by the proxy
+                for i in range(2):
+                    self.ae(http.client.UNAUTHORIZED, request(f'10.0.0.{i}, 198.51.100.1' if remote_user_auth else f'10.0.0.{i}'))
+                self.ae(http.client.FORBIDDEN, request('10.0.0.9, 198.51.100.1' if remote_user_auth else '10.0.0.9', pw='testpw'))
+                # A value that is not valid UTF-8 does not cause an internal error
+                self.ae(http.client.OK if remote_user_auth else http.client.FORBIDDEN, request(b'\xff', pw='testpw'))
+
+    # }}}
+
+    def test_untrusted_proxy(self) -> None:  # {{{
+        "Test that the headers set by a reverse proxy are ignored from other addresses"
+        r = router(prefer_basic_auth=True, remote_user_auth=True, trusted_proxies='192.0.2.1', ban_for=10, ban_after=2)
+        with TestServer(r.dispatch) as server:
+            r.auth_controller.log = server.log
+            conn = server.connect()
+
+            def request(headers: dict[str, str | bytes]) -> int:
+                conn.request('GET', '/closed', headers=headers)
+                res = conn.getresponse()
+                res.read()
+                return res.status
+
+            def password(pw: str) -> dict[str, str | bytes]:
+                return {'Authorization': b'Basic ' + as_base64_bytes(f'testuser:{pw}')}
+
+            self.ae(http.client.UNAUTHORIZED, request({REMOTE_USER_HEADER: 'testuser'}))
+            self.ae(http.client.OK, request({REMOTE_USER_HEADER: 'testuser'} | password('testpw')))
+            for i in range(2):
+                self.ae(http.client.UNAUTHORIZED, request(password('wrong') | {'X-Forwarded-For': f'10.0.0.{i}'}))
+            self.ae(http.client.FORBIDDEN, request(password('testpw') | {'X-Forwarded-For': '10.0.0.9'}))
+
+    # }}}
+
+    def test_client_address_behind_proxies(self) -> None:  # {{{
+        "Test finding the address of the client from the X-Forwarded-For header"
+        from calibre.srv.auth import AuthController
+        from calibre.srv.utils import MultiDict
+
+        ac = AuthController(remote_user_auth=True, trusted_proxies='127.0.0.1,10.0.0.0/8')
+
+        def client(remote_addr: str | None, *forwarded_for: str) -> str | None:
+            inheaders: MultiDict[str] = MultiDict()
+            for value in forwarded_for:
+                inheaders['X-Forwarded-For'] = value
+            return ac.ban_key(SimpleNamespace(remote_addr=remote_addr, inheaders=inheaders))
+
+        self.ae(client('127.0.0.1'), '127.0.0.1')
+        self.ae(client('::ffff:127.0.0.1', '198.51.100.1'), '198.51.100.1')
+        # Entries to the left of the first untrusted address are set by the client
+        self.ae(client('127.0.0.1', '192.0.2.9, 198.51.100.1, 10.0.0.1'), '198.51.100.1')
+        # A proxy can add a new header instead of appending to the existing one
+        self.ae(client('127.0.0.1', '192.0.2.9', '198.51.100.1', '10.0.0.1'), '198.51.100.1')
+        self.ae(client('127.0.0.1', '10.0.0.2, 10.0.0.1'), '10.0.0.2')
+        self.ae(client('127.0.0.1', '198.51.100.1, junk, 10.0.0.1'), '10.0.0.1')
+        self.ae(client('192.0.2.1', '198.51.100.1'), '192.0.2.1')
+        self.assertIsNone(client(None, '198.51.100.1'))
+
+    # }}}
+
+    def test_ban_valid_user_does_not_lock_out_other_users(self) -> None:  # {{{
+        "Test that banning a client after failed logins for a valid user does not lock out others"
+        r = router(prefer_basic_auth=True, remote_user_auth=True, ban_for=10, ban_after=2)
+        with TestServer(r.dispatch) as server:
+            r.auth_controller.log = server.log
+            conn = server.connect()
+
+            bad_client = '198.51.100.1'
+            good_client = '198.51.100.2'
+
+            def request(headers: dict[str, str | bytes]) -> tuple[int, bytes]:
+                conn.request('GET', '/closed', headers=headers)
+                res = conn.getresponse()
+                return res.status, res.read()
+
+            bad_headers = {
+                'Authorization': b'Basic ' + as_base64_bytes('testuser:wrong'),
+                'X-Forwarded-For': bad_client,
+            }
+            for _ in range(2):
+                self.ae((http.client.UNAUTHORIZED, b''), request(bad_headers))
+            self.ae((http.client.FORBIDDEN, b'Too many login attempts'), request(bad_headers))
+            # The valid user from the banned address is blocked
+            self.ae(
+                (http.client.FORBIDDEN, b'Too many login attempts'),
+                request({REMOTE_USER_HEADER: 'testuser', 'X-Forwarded-For': bad_client}),
+            )
+            # Other users from a different forwarded address are not affected
+            self.ae((http.client.OK, b'closed'), request({REMOTE_USER_HEADER: 'unicode', 'X-Forwarded-For': good_client}))
 
     # }}}
 
