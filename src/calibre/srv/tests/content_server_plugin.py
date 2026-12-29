@@ -2,6 +2,7 @@
 # License: GPLv3 Copyright: 2026, calibre contributors
 
 from typing import TYPE_CHECKING, Never
+from unittest.mock import Mock, patch
 
 from calibre.srv.routes import endpoint
 from calibre.srv.tests.base import BaseTest, TestServer
@@ -13,6 +14,30 @@ if TYPE_CHECKING:
 
 
 class TestContentServerPlugin(BaseTest):
+    def test_default_book_details_actions(self) -> None:
+        from calibre.customize import ContentServerPlugin
+
+        self.assertEqual(ContentServerPlugin(None).book_details_actions(42), ())
+
+    def test_book_details_actions_are_aggregated(self) -> None:
+        from calibre.srv.ajax import book_actions
+
+        actions = [{'label': 'Test action', 'url': '/test/action/42'}]
+
+        class TestPlugin:
+            name = 'Test Content Plugin'
+
+            def book_details_actions(self, book_id: int) -> list[dict[str, object]]:
+                return actions
+
+        ctx, rd, db = Mock(), Mock(), Mock()
+        ctx.has_id.return_value = True
+        with (
+            patch('calibre.srv.ajax.get_db', return_value=db),
+            patch('calibre.customize.ui.content_server_plugins', return_value=(TestPlugin(),)),
+        ):
+            self.assertEqual(book_actions(ctx, rd, 42, 'library'), actions)
+
     def test_basic_endpoint_registration(self) -> None:
         from calibre.customize import ContentServerPlugin
 

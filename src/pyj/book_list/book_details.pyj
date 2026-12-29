@@ -6,7 +6,7 @@ import traceback
 from elementmaker import E
 from gettext import gettext as _
 
-from ajax import ajax, ajax_send, encode_query_component
+from ajax import absolute_path, ajax, ajax_send, encode_query_component
 from book_list.delete_book import refresh_after_delete, start_delete_book
 from book_list.globals import get_session_data
 from book_list.item_list import create_item, create_item_list, create_side_action
@@ -812,6 +812,45 @@ def download_book(book_id):
     download_format(book_id, fmt)
 
 
+def open_book_action(action):
+    url = absolute_path(action.url)
+    url += ('&' if '?' in url else '?') + 'library_id=' + encode_query_component(current_library_id())
+    create_custom_dialog(action.label, def (parent, close_modal):
+        parent.appendChild(E.iframe(
+            src=url,
+            title=action.label,
+            style='width:min(34rem, 80vw); height:20rem; max-width:100%; border:0',
+        ))
+        parent.appendChild(E.div(class_='button-box', create_button(_('Close'), 'close', close_modal)))
+    )
+
+
+def add_content_server_book_actions(actions, before_button, book_id):
+    def on_actions(end_type, xhr, ev):
+        if end_type is not 'load':
+            return
+        try:
+            data = JSON.parse(xhr.responseText)
+        except Exception:
+            return
+        if not Array.isArray(data):
+            return
+        for action in data:
+            if (not action or jstype(action) is not 'object' or Array.isArray(action)
+                    or jstype(action.label) is not 'string' or jstype(action.url) is not 'string'
+                    or not action.url.startsWith('/') or action.url.startsWith('//')):
+                continue
+            enabled = action.enabled is not False
+            button = create_button(action.label, action.icon or 'ellipsis-h',
+                open_book_action.bind(None, action) if enabled else None, action.tooltip)
+            if not enabled:
+                button.setAttribute('aria-disabled', 'true')
+                button.style.opacity = '0.6'
+            actions.insertBefore(button, before_button)
+
+    ajax('/ajax/book-actions/' + book_id + '/' + encode_query_component(current_library_id()), on_actions).send()
+
+
 def next_book(book_id, delta):
     next_book_id = book_after(book_id, delta)
     if next_book_id:
@@ -976,8 +1015,10 @@ def render_book(container_id, book_id):
     row2.appendChild(create_button(_('Convert'), 'convert', on_convert, _('Convert this book to another format [C]')))
     row2.appendChild(create_button(_('Edit'), 'edit', on_edit, _('Edit the metadata for this book [E]')))
     row2.appendChild(create_button(_('Delete'), 'trash', on_delete, _('Delete this book')))
-    row2.appendChild(create_button('', 'ellipsis-v', on_more, _('More actions')))
+    more_button = create_button('', 'ellipsis-v', on_more, _('More actions'))
+    row2.appendChild(more_button)
     actions.appendChild(row2)
+    add_content_server_book_actions(row2, more_button, book_id)
 
     # Details section (full metadata)
     details = E.div(class_='cs-bd-details')

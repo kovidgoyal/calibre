@@ -1087,6 +1087,14 @@ class ContentServerPlugin(Plugin):  # {{{
     # minimum version when support for this plugin type was added
     minimum_calibre_version = (9, 12, 0)
 
+    def book_details_actions(self, book_id: int) -> Sequence[dict[str, object]]:
+        """Return optional actions for a book's details page.
+
+        Each action is a dictionary with a label and a relative URL. Optional
+        keys are icon, tooltip, and enabled.
+        """
+        return ()
+
     def content_server_endpoints(self) -> Sequence[RouteFunction]:
         """
         Return endpoint functions decorated with @endpoint().
