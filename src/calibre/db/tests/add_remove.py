@@ -629,12 +629,15 @@ class AddRemoveTest(BaseTest):
         cache.dump_metadata()
         library_path = cache.backend.library_path
         cache.close()
-        renamed = os.path.join(self.mkdtemp(), 'Library (2)')
+        # Restore creates a temporary library next to this one, so do not nest
+        # it any deeper, to stay within the path length limit on Windows
+        renamed = library_path + ' (2)'
         shutil.move(library_path, renamed)
         restorer = Restore(renamed)
         restorer.start()
         restorer.join(60)
         self.assertFalse(restorer.is_alive())
+        self.assertIsNone(restorer.tb, restorer.tb)
         restored = self.init_cache(renamed).all_book_ids()
         self.assertNotIn(1, restored)
         self.assertIn(data_book, restored)
