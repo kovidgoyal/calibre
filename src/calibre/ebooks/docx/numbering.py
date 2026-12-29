@@ -37,6 +37,45 @@ STYLE_MAP = {
 }
 
 
+def position_label(label: HtmlElement, item: HtmlElement, lvl: Level, style: ParagraphStyle) -> None:
+    "Position the custom label of a list item the way Word does, using a hanging indent"
+    css = ['display:inline-block', 'text-indent:0']
+    text_indent = style.numbering_text_indent
+    if isinstance(text_indent, str):
+        # Indents are lengths such as -18pt or 2em, see read_indent()
+        first, unit = float(text_indent[:-2]), text_indent[-2:]
+        start, end = ('right', 'left') if item.get('dir') == 'rtl' else ('left', 'right')
+        margin = style.css.get(f'margin-{start}', '')
+        # The label is aligned at this distance from the page margin
+        position = max(0, (float(margin[:-2]) if margin.endswith(unit) else 0) + first)
+        hanging = max(0, -first)
+        tabbed = lvl.suffix == 'tab' and hanging > 0
+        width = hanging if tabbed else 0
+        offset = gap = 0.0
+        if lvl.justification in ('right', 'end') and position > 0:
+            # A box from the page margin to the alignment position
+            width = offset = position
+            gap = hanging if tabbed else 0
+            css.append(f'text-align:{end}')
+            # The separator must come after the box, to not move the label
+            text = label.text or ''
+            label.text = stripped = text.rstrip('\xa0')
+            if not tabbed:
+                label.tail = text[len(stripped) :] + (label.tail or '')
+        elif lvl.justification == 'center' and tabbed and position > 0:
+            # A box centered on the alignment position. Without a tab, the text
+            # would not follow the label, so that is not supported.
+            offset = min(hanging, position)
+            width, gap = 2 * offset, hanging - offset
+            css.append('text-align:center')
+        style.css['text-indent'] = f'{first - offset:.4g}{unit}'
+        if width:
+            css.append(f'min-width:{width:.4g}{unit}')
+        if gap:
+            css.append(f'margin-{end}:{gap:.4g}{unit}')
+    label.set('style', '; '.join(css))
+
+
 class Level:
     def __init__(self, namespace: DOCXNamespace, lvl: _Element | None = None) -> None:
         self.namespace = namespace
@@ -53,6 +92,7 @@ class Level:
         self.bullet_template: str | None = None
         self.pic_id: str | None = None
         self.suffix = 'tab'
+        self.justification = 'left'
 
         if lvl is not None:
             self.read_from_xml(lvl)
@@ -63,6 +103,7 @@ class Level:
             'restart',
             'pic_id',
             'suffix',
+            'justification',
             'start',
             'fmt',
             'num_fmt',
@@ -118,6 +159,9 @@ class Level:
 
         for lr in XPath('./w:suff[@w:val]')(lvl):
             self.suffix = get(lr, 'w:val', 'tab')
+
+        for lr in XPath('./w:lvlJc[@w:val]')(lvl):
+            self.justification = get(lr, 'w:val', 'left')
 
         lt = None
         for lr in XPath('./w:lvlText[@w:val]')(lvl):
@@ -373,20 +417,11 @@ class Numbering:
                     label = SPAN(cast('str', child.get('list-template')))  # has_template is True
                     if ccss_class:
                         label.set('class', ccss_class)
-                    # Position the label the way Word does, using a hanging indent
-                    bs = styles.para_cache[object_map[child]]
-                    label_style = 'display:inline-block; text-indent:0'
-                    indent = bs.numbering_text_indent
-                    if isinstance(indent, str):
-                        bs.css['text-indent'] = indent
-                        if indent.startswith('-') and lvl.suffix == 'tab':
-                            # The text starts where the wrapped lines do
-                            label_style += f'; min-width:{indent[1:]}'
-                    label.set('style', label_style)
+                    label.tail, child.text = child.text, None
+                    position_label(label, child, lvl, styles.para_cache[object_map[child]])
                     if child.get('dir') == 'rtl':
                         # Otherwise cleanup_markup() marks the label as left-to-right
                         label.set('dir', 'rtl')
-                    label.tail, child.text = child.text, None
                     child.insert(0, label)
                 for attr in ('list-lvl', 'list-id', 'list-template'):
                     child.attrib.pop(attr, None)

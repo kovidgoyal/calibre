@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,6 +87,7 @@ class BaseTest(unittest.TestCase):
                     zf.writestr(name, data)
             dest.mkdir()
             Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            self.output_css = (dest / 'docx.css').read_text(encoding='utf-8')
             return parse((dest / 'index.html').read_bytes(), return_root=True)
 
 
@@ -605,12 +607,14 @@ class TestStyles(BaseTest):
         style = styles.resolve_paragraph(p)
         self.assertEqual((style.margin_left, style.margin_right), ('36pt', '12pt'))
 
-    def list_to_html(self, lvl_text: str, directions: str, suffix: str = 'tab', content: str = '<w:t>item</w:t>') -> etree._Element:
+    def list_to_html(
+        self, lvl_text: str, directions: str, suffix: str = 'tab', content: str = '<w:t>item</w:t>', justification: str = 'left'
+    ) -> etree._Element:
         "Convert a list with one item per character in directions, r for right-to-left and l for left-to-right"
         w = self.namespace.namespaces['w']
         numbering = (
             f'<w:numbering xmlns:w="{w}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/>'
-            f'<w:numFmt w:val="decimal"/><w:suff w:val="{suffix}"/><w:lvlText w:val="{lvl_text}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>'
+            f'<w:numFmt w:val="decimal"/><w:suff w:val="{suffix}"/><w:lvlText w:val="{lvl_text}"/><w:lvlJc w:val="{justification}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>'
             '</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
         )
         body = ''.join(
@@ -639,6 +643,26 @@ class TestStyles(BaseTest):
         self.assertEqual(items('l', 'nothing'), [(None, style, '1)')])
         # The label must not be forced to the left of the text
         self.assertIsNone(self.list_to_html('%1)', 'r').xpath('//body/div/div/span[1]')[0].get('dir'))
+
+    def test_list_label_justification(self) -> None:
+        def item(justification: str, direction: str = 'l', suffix: str = 'tab') -> tuple[str, str, str]:
+            root = self.list_to_html('%1)', direction, suffix, justification=justification)
+            label = root.xpath('//body/div/div/span[1]')[0]
+            css = root.xpath('//body/div/div')[0].get('class')
+            text_indent = re.search(rf'\.{css} {{[^}}]*text-indent: ([^;\n]+)', self.output_css)
+            assert text_indent is not None
+            return (
+                text_indent.group(1),
+                label.get('style').partition('text-indent:0; ')[2],
+                label.text + '|' + ''.join(label.getparent().itertext())[len(label.text) :],
+            )
+
+        # The indent is 36pt and the hanging indent 18pt, so labels are aligned 18pt from the margin
+        self.assertEqual(item('left'), ('-18pt', 'min-width:18pt', '1)\xa0|item'))
+        self.assertEqual(item('right'), ('-36pt', 'text-align:right; min-width:18pt; margin-right:18pt', '1)|item'))
+        self.assertEqual(item('end', 'r'), ('-36pt', 'text-align:left; min-width:18pt; margin-left:18pt', '1)|item'))
+        self.assertEqual(item('right', suffix='space'), ('-36pt', 'text-align:right; min-width:18pt', '1)|\xa0item'))
+        self.assertEqual(item('center'), ('-36pt', 'text-align:center; min-width:36pt', '1)\xa0|item'))
 
     def test_list_item_leading_tab(self) -> None:
         root = self.list_to_html('%1)', 'l', content='<w:tab/><w:t>item</w:t>')
