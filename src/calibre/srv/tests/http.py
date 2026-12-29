@@ -17,6 +17,8 @@ from calibre.utils.monotonic import monotonic
 from calibre.utils.resources import get_path as P
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from calibre.srv.http_response import RequestData, StaticOutput
 
 
@@ -437,6 +439,36 @@ class TestHTTP(BaseTest):
             r = conn.getresponse()
             self.ae(r.status, http.client.NOT_MODIFIED)
             self.ae(r.read(), b'')
+            for val in (f'W/{etag}', f'"x", W/{etag}'):
+                conn.request('GET', '/an_etagged_path', headers={'If-None-Match': val})
+                r = conn.getresponse()
+                self.ae(r.status, http.client.NOT_MODIFIED, val)
+                self.ae(r.read(), b'')
+
+            # Test that a 304 has the headers that affect caching
+            cache_headers = {'Cache-Control': 'max-age=10', 'Content-Location': '/x', 'Expires': 'never', 'Vary': 'Accept'}
+
+            def with_cache_headers(make_output: Callable[[RequestData], object]) -> Callable[[RequestData], object]:
+                def handler(data: RequestData) -> object:
+                    for k, v in cache_headers.items():
+                        data.outheaders[k] = v
+                    return make_output(data)
+
+                return handler
+
+            for make_output in (
+                lambda data: data.generate_static_output('cached', lambda: 'cached'),
+                lambda data: data.etagged_dynamic_response('cached', lambda: 'cached'),
+            ):
+                server.change_handler(with_cache_headers(make_output))
+                conn = server.connect()
+                conn.request('GET', '/cached')
+                r = conn.getresponse()
+                self.ae(r.status, http.client.OK), r.read()
+                conn.request('GET', '/cached', headers={'If-None-Match': r.getheader('ETag')})
+                r = conn.getresponse()
+                self.ae(r.status, http.client.NOT_MODIFIED), r.read()
+                self.ae({k: r.getheader(k) for k in cache_headers}, cache_headers | {'Vary': 'Accept, Accept-Encoding'})
 
             # Test gzip
             raw = b'a' * 20000
@@ -446,6 +478,74 @@ class TestHTTP(BaseTest):
             r = conn.getresponse()
             self.ae(str(len(raw)), r.getheader('Calibre-Uncompressed-Length'))
             self.ae(r.status, http.client.OK), self.ae(zlib.decompress(r.read(), 16 + zlib.MAX_WBITS), raw)
+            # Ranges are of the uncompressed data, which is sent as is
+            server.change_handler(lambda conn: conn.generate_static_output('ranged', lambda: raw))
+            conn = server.connect()
+            conn.request('GET', '/an_etagged_path', headers={'Accept-Encoding': 'gzip', 'Range': 'bytes=0-9'})
+            r = conn.getresponse()
+            self.ae(r.status, http.client.PARTIAL_CONTENT)
+            self.assertIsNone(r.getheader('Transfer-Encoding'))
+            self.assertIsNone(r.getheader('Content-Encoding'))
+            self.ae(r.read(), raw[:10])
+            # The strong ETag of the uncompressed form can be used to resume it
+            etag = r.getheader('ETag')
+            conn.request('GET', '/an_etagged_path', headers={'Accept-Encoding': 'gzip', 'Range': 'bytes=10-19', 'If-Range': etag})
+            r = conn.getresponse()
+            self.ae(r.status, http.client.PARTIAL_CONTENT), self.ae(r.read(), raw[10:20])
+            self.ae(r.getheader('ETag'), etag)
+
+            # The compressed form of a response must not have the same strong ETag as the uncompressed form
+            for make_output in (
+                lambda data: data.generate_static_output('gzipped', lambda: raw),
+                lambda data: data.etagged_dynamic_response('gzipped', lambda: raw),
+            ):
+                server.change_handler(make_output)
+                conn = server.connect()
+                conn.request('GET', '/gzipped')
+                r = conn.getresponse()
+                etag = r.getheader('ETag')
+                self.assertFalse(etag.startswith('W/'), etag), r.read()
+                conn.request('GET', '/gzipped', headers={'Accept-Encoding': 'gzip'})
+                r = conn.getresponse()
+                self.ae(r.getheader('ETag'), f'W/{etag}'), r.read()
+                for val in (etag, f'W/{etag}'):
+                    conn.request('GET', '/gzipped', headers={'If-None-Match': val, 'Accept-Encoding': 'gzip' if val != etag else ''})
+                    r = conn.getresponse()
+                    self.ae(r.status, http.client.NOT_MODIFIED), r.read()
+                    self.ae(r.getheader('ETag'), val)
+
+            # Responses that can be compressed vary with Accept-Encoding, however they are sent
+            def with_vary(data: RequestData) -> object:
+                data.outheaders['Vary'] = 'Accept'
+                return data.generate_static_output('vary', lambda: raw)
+
+            for handler_for_vary, vary in (
+                (with_vary, 'Accept, Accept-Encoding'),
+                (lambda data: data.etagged_dynamic_response('vary', lambda: raw), 'Accept-Encoding'),
+            ):
+                server.change_handler(handler_for_vary)
+                conn = server.connect()
+                for headers in ({}, {'Accept-Encoding': 'gzip'}, {'Range': 'bytes=0-9'}):
+                    conn.request('GET', '/vary', headers=headers)
+                    r = conn.getresponse()
+                    self.ae(r.getheader('Vary'), vary, headers), r.read()
+                    conn.request('GET', '/vary', headers=headers | {'If-None-Match': r.getheader('ETag')})
+                    r = conn.getresponse()
+                    self.ae(r.status, http.client.NOT_MODIFIED), r.read()
+                    self.ae(r.getheader('Vary'), vary, headers)
+
+            # Responses that are never compressed do not
+            def image(data: RequestData) -> object:
+                data.outheaders['Content-Type'] = 'image/png'
+                return data.generate_static_output('image', lambda: raw)
+
+            server.change_handler(image)
+            conn = server.connect()
+            conn.request('GET', '/image', headers={'Accept-Encoding': 'gzip'})
+            r = conn.getresponse()
+            self.assertIsNone(r.getheader('Vary')), r.read()
+
+            server.change_handler(lambda _conn: raw)
             # HTTP/1.0 has no chunked transfer encoding, so no gzip
             conn = server.connect()
             conn.send(b'GET /an_etagged_path HTTP/1.0\r\nAccept-Encoding: gzip\r\n\r\n')

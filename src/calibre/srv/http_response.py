@@ -110,7 +110,16 @@ def parse_multipart_byterange(buf: IO[bytes], content_type: str) -> list[tuple[i
 
 
 def parse_if_none_match(val: str) -> set[str]:  # {{{
-    return {x.strip() for x in val.split(',')}
+    # RFC 9110 requires weak comparison, so W/"x" matches "x"
+    return {x.strip().removeprefix('W/') for x in val.split(',')}
+
+
+# }}}
+
+
+def is_compressible_type(content_type: str) -> bool:  # {{{
+    ct = content_type.partition(';')[0]
+    return not ct or ct.startswith(('text/', 'image/svg')) or ct in COMPRESSIBLE_TYPES
 
 
 # }}}
@@ -621,7 +630,7 @@ class HTTPConnection(HTTPRequest):
         self.log_access(status_code=http.client.REQUESTED_RANGE_NOT_SATISFIABLE, response_size=response_data.sz)
         self.response_ready(response_data)
 
-    def send_not_modified(self, etag: str | None = None) -> None:
+    def send_not_modified(self, outheaders: MultiDict[str], etag: str | None = None) -> None:
         buf = [
             f'{self.response_protocol} {http.client.NOT_MODIFIED} {http.client.responses[http.client.NOT_MODIFIED]}',
             'Content-Length: 0',
@@ -629,6 +638,9 @@ class HTTPConnection(HTTPRequest):
         ]
         if etag is not None:
             buf.append('ETag: ' + etag)
+        # RFC 9110 requires the headers that affect caching to be the same as for a 200
+        for header in ('Cache-Control', 'Content-Location', 'Expires', 'Vary'):
+            buf.extend(f'{header}: {value}' for value in outheaders.get(header, all=True))
         response_data = header_list_to_file(buf)
         self.log_access(status_code=http.client.NOT_MODIFIED, response_size=response_data.sz)
         self.response_ready(response_data)
@@ -809,7 +821,16 @@ class HTTPConnection(HTTPRequest):
             matched = '*' in none_match or (output.etag and output.etag in none_match)
             if matched:
                 if self.method in ('GET', 'HEAD'):
-                    self.send_not_modified(output.etag)
+                    # Whether the response would be compressed is not known
+                    # without generating it, so use the form of the ETag the client has
+                    etag = output.etag
+                    if f'W/{etag}' in header_as_str(request.inheaders.get('If-None-Match', '')):
+                        etag = f'W/{etag}'
+                    # For the same reason, send Vary even though the response
+                    # may be too small to be compressed, which is harmless
+                    if self.opts.compress_min_size > -1 and is_compressible_type(request.outheaders.get('Content-Type', '')):
+                        request.outheaders['Vary'] = 'Accept-Encoding'
+                    self.send_not_modified(request.outheaders, etag)
                 else:
                     self.simple_response(http.client.PRECONDITION_FAILED)
                 return
@@ -840,16 +861,17 @@ class HTTPConnection(HTTPRequest):
             output = dynamic_output(output(), outheaders, etag=output.etag)
         else:
             output = GeneratedOutput(output)  # ty: ignore[invalid-argument-type]
-        ct = outheaders.get('Content-Type', '').partition(';')[0]
-        compressible = not ct or ct.startswith(('text/', 'image/svg')) or ct.partition(';')[0] in COMPRESSIBLE_TYPES
-        compressible = (
-            compressible
+        # Whether the response is compressed for clients that accept it
+        negotiable = (
+            is_compressible_type(outheaders.get('Content-Type', ''))
             and request.status_code == http.client.OK
             # Only output of known length is compressed, generated output is sent as is
             and (opts.compress_min_size > -1 and output.content_length is not None and output.content_length >= opts.compress_min_size)
-            and acceptable_encoding(header_as_str(request.inheaders.get('Accept-Encoding', '')))
-            and not is_http1
         )
+        if negotiable:
+            # Caches must not use one form of the response for all clients
+            outheaders['Vary'] = 'Accept-Encoding'
+        compressible = negotiable and acceptable_encoding(header_as_str(request.inheaders.get('Accept-Encoding', ''))) and not is_http1
         accept_ranges = not compressible and output.accept_ranges and request.status_code == http.client.OK and not is_http1
         # output.accept_ranges is True only for ReadableOutput, which always has a content_length
         content_length = output.content_length
@@ -866,6 +888,12 @@ class HTTPConnection(HTTPRequest):
         if ranges is not None and not ranges:
             assert content_length is not None  # ranges are only computed when it is not None
             return self.send_range_not_satisfiable(content_length)
+        if ranges:
+            compressible = False  # ranges are of the uncompressed data
+
+        # The compressed and uncompressed forms of a response differ byte for
+        # byte, so they cannot share a strong ETag
+        response_etag = f'W/{output.etag}' if output.etag and compressible else output.etag
 
         for header in ('Accept-Ranges', 'Content-Encoding', 'Transfer-Encoding', 'ETag', 'Content-Length'):
             outheaders.pop(header, all=True)
@@ -873,18 +901,18 @@ class HTTPConnection(HTTPRequest):
         matched = '*' in none_match or (output.etag and output.etag in none_match)
         if matched:
             if self.method in ('GET', 'HEAD'):
-                self.send_not_modified(output.etag)
+                self.send_not_modified(request.outheaders, response_etag)
             else:
                 self.simple_response(http.client.PRECONDITION_FAILED)
             return
 
         output.ranges = None
 
-        if output.etag and self.method in ('GET', 'HEAD'):
-            outheaders.set('ETag', output.etag, replace_all=True)
+        if response_etag and self.method in ('GET', 'HEAD'):
+            outheaders.set('ETag', response_etag, replace_all=True)
         if accept_ranges:
             outheaders.set('Accept-Ranges', 'bytes', replace_all=True)
-        if compressible and not ranges:
+        if compressible:
             outheaders.set('Content-Encoding', 'gzip', replace_all=True)
             if getattr(output, 'content_length', None):
                 outheaders.set('Calibre-Uncompressed-Length', f'{output.content_length}')
