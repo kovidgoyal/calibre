@@ -584,6 +584,27 @@ class TestStyles(BaseTest):
         read_indent(ppr, style, self.namespace.XPath, self.namespace.get)
         self.assertEqual(style.margin_left, '2em')
 
+    def test_rtl_indents(self) -> None:
+        from calibre.ebooks.docx.block_styles import ParagraphStyle
+        from calibre.ebooks.docx.styles import Styles
+        from calibre.ebooks.docx.tables import Tables
+
+        w = self.namespace.namespaces['w']
+        styles = Styles(self.namespace, Tables(self.namespace))
+        for attrs in ('w:left="720" w:right="240"', 'w:start="720" w:end="240"', 'w:leftChars="200" w:rightChars="100"'):
+            p = etree.fromstring(f'<w:p xmlns:w="{w}"><w:pPr><w:bidi/><w:ind {attrs} w:hanging="360"/></w:pPr></w:p>')
+            style = styles.resolve_paragraph(p)
+            margins = ('1em', '2em') if 'Chars' in attrs else ('12pt', '36pt')
+            self.assertEqual((style.margin_left, style.margin_right), margins)
+            self.assertEqual(style.text_indent, '-18pt')
+
+        # The same indent can be inherited by paragraphs in both directions.
+        ppr = etree.fromstring(f'<w:pPr xmlns:w="{w}"><w:bidi/><w:ind w:left="720" w:right="240"/></w:pPr>')
+        styles.default_paragraph_style = ParagraphStyle(self.namespace, ppr)
+        p = etree.fromstring(f'<w:p xmlns:w="{w}"><w:pPr><w:bidi w:val="0"/></w:pPr></w:p>')
+        style = styles.resolve_paragraph(p)
+        self.assertEqual((style.margin_left, style.margin_right), ('36pt', '12pt'))
+
     def test_line_height_at_least(self) -> None:
         # atLeast line heights must scale with the font size, otherwise lines
         # overlap when the font size is changed, for example by PDF Output
