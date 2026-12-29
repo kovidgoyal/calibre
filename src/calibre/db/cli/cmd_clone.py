@@ -18,12 +18,19 @@ if TYPE_CHECKING:
     from calibre.srv.changes import ChangeEvent
     from calibre.utils.config import OptionParser
 
-readonly = True
+# Copying the whole configuration of a library is an administrative task
+readonly = False
 version = 0  # change this if you change signature of implementation()
 
 
 def implementation(db: Cache, notify_changes: Callable[[ChangeEvent], None] | None) -> tuple[dict[str, object], str]:
-    return db.backend.prefs.copy(), db.backend.library_path
+    prefs = db.backend.prefs.copy()
+    # The books viewed are not part of the new, empty, library
+    prefs.pop('gui_view_history', None)
+    # Do not reveal the folders on the server. main() only uses the path to
+    # check that a local library is not cloned into itself.
+    library_path = '' if notify_changes is not None else db.backend.library_path
+    return prefs, library_path
 
 
 def option_parser(get_parser: Callable[[str], OptionParser], args: Sequence[str]) -> OptionParser:

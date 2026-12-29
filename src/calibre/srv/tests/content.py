@@ -623,6 +623,36 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_clone_requires_write_access(self) -> None:  # {{{
+        "Test that only users who can make changes can clone a library, and that no paths or history are sent"
+        from calibre.utils.serialize import MSGPACK_MIME, msgpack_dumps, msgpack_loads
+
+        with self.create_server(auth=True, auth_mode='basic') as server:
+            um = server.handler.ctx.user_manager
+            um.add_user('writer', 'test')
+            um.add_user('reader', 'test', readonly=True)
+            db = server.handler.router.ctx.library_broker.get(None)
+            db.set_pref('gui_view_history', [(1, 'A title')])
+            conn = server.connect()
+
+            def clone(user: str) -> tuple[int, bytes]:
+                headers = {'Content-Type': MSGPACK_MIME, 'Accept': MSGPACK_MIME}
+                headers['Authorization'] = 'Basic ' + as_base64_bytes(f'{user}:test').decode()
+                conn.request('POST', '/cdb/cmd/clone/0', body=msgpack_dumps([]), headers=headers)
+                r = conn.getresponse()
+                return r.status, r.read()
+
+            self.ae(clone('reader')[0], http.client.FORBIDDEN)
+            status, raw = clone('writer')
+            self.ae(status, http.client.OK)
+            prefs, library_path = msgpack_loads(raw)['result']
+            self.ae(library_path, '')
+            self.assertNotIn('gui_view_history', prefs)
+            self.assertIn('field_metadata', prefs)
+            self.ae(len(db.pref('gui_view_history')), 1)
+
+    # }}}
+
     def test_recipes_not_run_from_books(self) -> None:  # {{{
         "Test that recipes are not run when converting or viewing books, no matter how they are disguised"
         from calibre.ebooks.conversion.archives import unarchive
