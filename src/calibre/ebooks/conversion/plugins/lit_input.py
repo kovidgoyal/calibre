@@ -7,6 +7,7 @@ from calibre.customize.conversion import InputFormatPlugin
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.oeb.base import OEBBook
@@ -21,11 +22,30 @@ class LITInput(InputFormatPlugin):
     commit_name = 'lit_input'
 
     def convert(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> OEBBook:
+        from shutil import copyfileobj
+
+        from calibre.db import SPOOL_SIZE
         from calibre.ebooks.conversion.plumber import create_oebbook
         from calibre.ebooks.lit.reader import LitReader
+        from calibre.ptempfile import SpooledTemporaryFile
 
         self.log = log
-        return create_oebbook(log, stream, options, reader=LitReader)
+        # LitReader fetches resources on demand. Give the book its own stream
+        # so the input file can be closed and renamed on Windows.
+        data = SpooledTemporaryFile(SPOOL_SIZE)
+        try:
+            data.name = getattr(stream, 'name', None) or 'content.lit'
+            pos = stream.tell()
+            try:
+                stream.seek(0)
+                copyfileobj(stream, data)
+            finally:
+                stream.seek(pos)
+            data.seek(0)
+            return create_oebbook(log, data, options, reader=LitReader)
+        except Exception:
+            data.close()
+            raise
 
     def postprocess_book(self, oeb: OEBBook, opts: Values, log: Log) -> None:
         from lxml import etree
@@ -68,3 +88,31 @@ class LITInput(InputFormatPlugin):
                     for elem in body:
                         ne = copy.deepcopy(elem)
                         pre.append(ne)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from calibre.ebooks.conversion.plumber import Plumber
+    from calibre.utils.logging import DevNull
+
+    class LITInputTest(unittest.TestCase):
+        def test_lit_input_stream_lifetime(self) -> None:
+            with TemporaryDirectory() as tdir:
+                src, lit, txt = (Path(tdir) / name for name in ('sample.html', 'book.lit', 'output.txt'))
+                src.write_text('<html><head><title>Sample</title></head><body><p>Book text.</p></body></html>', encoding='utf-8')
+                Plumber(str(src), str(lit), DevNull()).run()
+                plumber = Plumber(str(lit), str(txt), DevNull())
+                plumber.setup_options()
+                with lit.open('rb') as stream:
+                    stream.seek(5)
+                    book = LITInput(None).convert(stream, plumber.opts, 'lit', DevNull(), {})
+                    self.assertEqual(stream.tell(), 5)
+                    expected = book.container.read('book.opf')
+                lit.unlink()
+                self.assertTrue(expected)
+                self.assertEqual(book.container.read('book.opf'), expected)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(LITInputTest)
