@@ -487,7 +487,8 @@ class TableStyle(Style):
 
 
 def is_blank(p: HtmlElement) -> bool:
-    return not len(p) and not (p.text or '').strip()
+    # Runs without any text leave behind empty spans
+    return not ''.join(p.itertext()).strip() and all(x.tag == 'span' for x in p.iterdescendants())
 
 
 class Table:
@@ -846,7 +847,8 @@ class Tables:
         # Even empty paragraphs must stay attached until frames and lists have
         # been processed. Keep content, bookmarks and any generated structure.
         for p in self.placeholders:
-            if p.tag == 'p' and not p.get('id'):
+            # Headings included, so that no empty entries are added to the ToC
+            if p.tag in {'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'} and not any(x.get('id') for x in p.iter()):
                 parent = p.getparent()
                 if parent is not None and parent.tag == 'td':
                     parent.remove(p)

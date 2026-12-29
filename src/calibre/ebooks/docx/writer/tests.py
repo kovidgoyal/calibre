@@ -1600,6 +1600,22 @@ class TestInput(BaseTest):
         items = root.xpath('//*[local-name()="li"]')
         self.assertEqual([''.join(li.itertext()).strip() for li in items], ['one', 'two', 'a', 'b', 'c'])
         self.assertEqual([li.get('value') for li in items if li.get('value')], ['2', '3', '5'])
+
+        # Continuations that only look empty are removed, others are not
+        def cont(content: str) -> str:
+            return tc(vmerge='').replace('<w:p/>', content)
+
+        root = self.convert(
+            '<w:tbl><w:tblGrid><w:gridCol w:w="1200"/></w:tblGrid>'
+            + tr(tc('M', vmerge='restart'))
+            + tr(cont('<w:p><w:r><w:rPr><w:b/></w:rPr></w:r></w:p>'))
+            + tr(cont('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr></w:p>'))
+            + tr(cont('<w:p><w:r><w:br/></w:r></w:p>'))
+            + '</w:tbl>'
+        )
+        (td,) = root.xpath('//*[local-name()="td"]')
+        self.assertEqual([x.tag.rpartition('}')[-1] for x in td], ['p', 'p'])
+        self.assertEqual(len(td.xpath('.//*[local-name()="br"]')), 1)
         # The frame pass needs a parent even for an empty continuation.
         framed = tc(vmerge='').replace('<w:p/>', '<w:p><w:pPr><w:framePr/></w:pPr></w:p>')
         self.assertEqual(
