@@ -12,6 +12,8 @@ from calibre.ebooks.metadata import MetaInformation
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -37,7 +39,24 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
 
     mo = re.search(r'(?u)^[ ]*(?P<title>.+)[ ]*(\n{3}|(\r\n){3}|\r{3})[ ]*(?P<author>.+)[ ]*(\n|\r\n|\r)$', mdata)
     if mo is not None:
-        mi.title = mo.group('title')
-        mi.authors = mo.group('author').split(',')
+        mi.title = mo.group('title').strip()
+        authors = [x.strip() for x in mo.group('author').split(',') if x.strip()]
+        if authors:
+            mi.authors = authors
 
     return mi
+
+
+def find_tests() -> unittest.TestSuite:
+    import io
+    import unittest
+
+    class Test(unittest.TestCase):
+        def test_txt_metadata_authors(self) -> None:
+            for nl in ('\n', '\r\n'):
+                raw = nl.join(('My Title ', '', '', 'Jane Doe, John Roe ', '', 'Text')).encode()
+                mi = get_metadata(io.BytesIO(raw))
+                self.assertEqual(mi.title, 'My Title')
+                self.assertEqual(mi.authors, ['Jane Doe', 'John Roe'])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
