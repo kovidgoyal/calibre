@@ -5,7 +5,7 @@ import re
 from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, cast
 
-from lxml.html.builder import OL, SPAN, UL
+from lxml.html.builder import DIV, OL, SPAN, UL
 
 from calibre.ebooks.docx.block_styles import ParagraphStyle, binary_property
 from calibre.ebooks.docx.char_styles import RunStyle, inherit
@@ -37,6 +37,45 @@ STYLE_MAP = {
 }
 
 
+def position_label(label: HtmlElement, item: HtmlElement, lvl: Level, style: ParagraphStyle) -> None:
+    "Position the custom label of a list item the way Word does, using a hanging indent"
+    css = ['display:inline-block', 'text-indent:0']
+    text_indent = style.numbering_text_indent
+    if isinstance(text_indent, str):
+        # Indents are lengths such as -18pt or 2em, see read_indent()
+        first, unit = float(text_indent[:-2]), text_indent[-2:]
+        start, end = ('right', 'left') if item.get('dir') == 'rtl' else ('left', 'right')
+        margin = style.css.get(f'margin-{start}', '')
+        # The label is aligned at this distance from the page margin
+        position = max(0, (float(margin[:-2]) if margin.endswith(unit) else 0) + first)
+        hanging = max(0, -first)
+        tabbed = lvl.suffix == 'tab' and hanging > 0
+        width = hanging if tabbed else 0
+        offset = gap = 0.0
+        if lvl.justification in ('right', 'end') and position > 0:
+            # A box from the page margin to the alignment position
+            width = offset = position
+            gap = hanging if tabbed else 0
+            css.append(f'text-align:{end}')
+            # The separator must come after the box, to not move the label
+            text = label.text or ''
+            label.text = stripped = text.rstrip('\xa0')
+            if not tabbed:
+                label.tail = text[len(stripped) :] + (label.tail or '')
+        elif lvl.justification == 'center' and tabbed and position > 0:
+            # A box centered on the alignment position. Without a tab, the text
+            # would not follow the label, so that is not supported.
+            offset = min(hanging, position)
+            width, gap = 2 * offset, hanging - offset
+            css.append('text-align:center')
+        style.css['text-indent'] = f'{first - offset:.4g}{unit}'
+        if width:
+            css.append(f'min-width:{width:.4g}{unit}')
+        if gap:
+            css.append(f'margin-{end}:{gap:.4g}{unit}')
+    label.set('style', '; '.join(css))
+
+
 class Level:
     def __init__(self, namespace: DOCXNamespace, lvl: _Element | None = None) -> None:
         self.namespace = namespace
@@ -52,6 +91,8 @@ class Level:
         self.num_template: str | None = None
         self.bullet_template: str | None = None
         self.pic_id: str | None = None
+        self.suffix = 'tab'
+        self.justification = 'left'
 
         if lvl is not None:
             self.read_from_xml(lvl)
@@ -61,6 +102,8 @@ class Level:
         for x in (
             'restart',
             'pic_id',
+            'suffix',
+            'justification',
             'start',
             'fmt',
             'num_fmt',
@@ -90,7 +133,8 @@ class Level:
                 num_fmt = 'decimal'
             return format_note_number(val, num_fmt)
 
-        return re.sub(r'%(\d+)', sub, template).rstrip() + '\xa0'
+        separator = '' if self.suffix == 'nothing' else '\xa0'
+        return re.sub(r'%(\d+)', sub, template).rstrip() + separator
 
     def read_from_xml(self, lvl: _Element, override: bool = False) -> None:
         XPath, get = self.namespace.XPath, self.namespace.get
@@ -112,6 +156,12 @@ class Level:
                 self.character_style = ps
             else:
                 self.character_style.update(ps)
+
+        for lr in XPath('./w:suff[@w:val]')(lvl):
+            self.suffix = get(lr, 'w:val', 'tab')
+
+        for lr in XPath('./w:lvlJc[@w:val]')(lvl):
+            self.justification = get(lr, 'w:val', 'left')
 
         lt = None
         for lr in XPath('./w:lvlText[@w:val]')(lvl):
@@ -335,8 +385,6 @@ class Numbering:
                         p.set('list-template', val)
                     self.update_counter(counter, ilvl, d.levels)
 
-        templates: dict[str, str] = {}
-
         def commit(current_run: list[HtmlElement]) -> None:
             if not current_run:
                 return
@@ -350,40 +398,39 @@ class Numbering:
             d = self.instances[list_id]
             ilvl = int(list_lvl)
             lvl = d.levels[ilvl]
-            lvlid = list_id + list_lvl
             has_template = 'list-template' in start.attrib
-            wrap = (OL if lvl.is_numbered or has_template else UL)('\n\t')
-            if has_template:
-                wrap.set('lvlid', lvlid)
-            else:
+            # Lists with custom labels are not HTML lists, as CSS cannot create their labels
+            wrap = (DIV if has_template else OL if lvl.is_numbered else UL)('\n\t')
+            if not has_template:
                 wrap.set('class', styles.register(lvl.css(images, self.pic_map, self.rid_map), 'list'))
             ccss = lvl.char_css()
             ccss_class = styles.register(ccss, 'bullet') if ccss else ''
+            # Without this, list items are aligned according to the direction of the list, not their own
+            if start.get('dir') == 'rtl':
+                wrap.set('dir', 'rtl')
             parent.insert(idx, wrap)
             last_val = None
             for child in current_run:
                 wrap.append(child)
                 child.tail = '\n\t'
                 if has_template:
-                    span = SPAN()
-                    span.text = child.text
-                    child.text = None
-                    for gc in child:
-                        span.append(gc)
-                    child.append(span)
-                    span = SPAN(cast('str', child.get('list-template')))  # has_template is True
+                    label = SPAN(cast('str', child.get('list-template')))  # has_template is True
                     if ccss_class:
-                        span.set('class', ccss_class)
-                    last = templates.get(lvlid, '')
-                    if span.text and len(span.text) > len(last):
-                        templates[lvlid] = span.text
-                    child.insert(0, span)
+                        label.set('class', ccss_class)
+                    label.tail, child.text = child.text, None
+                    position_label(label, child, lvl, styles.para_cache[object_map[child]])
+                    if child.get('dir') == 'rtl':
+                        # Otherwise cleanup_markup() marks the label as left-to-right
+                        label.set('dir', 'rtl')
+                    child.insert(0, label)
                 for attr in ('list-lvl', 'list-id', 'list-template'):
                     child.attrib.pop(attr, None)
                 val = int(cast('str', child.get('value')))  # set on all li elements above
-                if last_val == val - 1 or wrap.tag == 'ul' or (last_val is None and val == 1):
+                if has_template or last_val == val - 1 or wrap.tag == 'ul' or (last_val is None and val == 1):
                     child.attrib.pop('value')
                 last_val = val
+                if has_template:
+                    child.tag = 'div'
             current_run[-1].tail = '\n'
             del current_run[:]
 
@@ -397,27 +444,9 @@ class Numbering:
                 if child.tag == 'li':
                     if current_run:
                         last = current_run[-1]
-                        if (last.get('list-id'), last.get('list-lvl')) != (child.get('list-id'), child.get('list-lvl')):
+                        if any(last.get(x) != child.get(x) for x in ('list-id', 'list-lvl', 'dir')):
                             commit(current_run)
                     current_run.append(child)
                 else:
                     commit(current_run)
             commit(current_run)
-
-        # Convert the list items that use custom text for bullets into tables
-        # so that they display correctly
-        for wrap in body.xpath('//ol[@lvlid]'):
-            wrap.attrib.pop('lvlid')
-            wrap.tag = 'div'
-            wrap.set('style', 'display:table')
-            for i, li in enumerate(wrap.iterchildren('li')):
-                li.tag = 'div'
-                li.attrib.pop('value', None)
-                li.set('style', 'display:table-row')
-                obj = object_map[li]
-                bs = styles.para_cache[obj]
-                if i == 0:
-                    wrap.set('style', 'display:table; padding-left:{}'.format(bs.css.get('margin-left', '0')))
-                bs.css.pop('margin-left', None)
-                for child in li:
-                    child.set('style', 'display:table-cell')

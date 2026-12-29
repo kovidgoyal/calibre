@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,6 +87,7 @@ class BaseTest(unittest.TestCase):
                     zf.writestr(name, data)
             dest.mkdir()
             Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            self.output_css = (dest / 'docx.css').read_text(encoding='utf-8')
             return parse((dest / 'index.html').read_bytes(), return_root=True)
 
 
@@ -584,6 +586,106 @@ class TestStyles(BaseTest):
         read_indent(ppr, style, self.namespace.XPath, self.namespace.get)
         self.assertEqual(style.margin_left, '2em')
 
+    def test_rtl_indents(self) -> None:
+        from calibre.ebooks.docx.block_styles import ParagraphStyle
+        from calibre.ebooks.docx.styles import Styles
+        from calibre.ebooks.docx.tables import Tables
+
+        w = self.namespace.namespaces['w']
+        styles = Styles(self.namespace, Tables(self.namespace))
+        for attrs in ('w:left="720" w:right="240"', 'w:start="720" w:end="240"', 'w:leftChars="200" w:rightChars="100"'):
+            p = etree.fromstring(f'<w:p xmlns:w="{w}"><w:pPr><w:bidi/><w:ind {attrs} w:hanging="360"/></w:pPr></w:p>')
+            style = styles.resolve_paragraph(p)
+            margins = ('1em', '2em') if 'Chars' in attrs else ('12pt', '36pt')
+            self.assertEqual((style.margin_left, style.margin_right), margins)
+            self.assertEqual(style.text_indent, '-18pt')
+
+        # The same indent can be inherited by paragraphs in both directions.
+        ppr = etree.fromstring(f'<w:pPr xmlns:w="{w}"><w:bidi/><w:ind w:left="720" w:right="240"/></w:pPr>')
+        styles.default_paragraph_style = ParagraphStyle(self.namespace, ppr)
+        p = etree.fromstring(f'<w:p xmlns:w="{w}"><w:pPr><w:bidi w:val="0"/></w:pPr></w:p>')
+        style = styles.resolve_paragraph(p)
+        self.assertEqual((style.margin_left, style.margin_right), ('36pt', '12pt'))
+
+    def list_to_html(
+        self, lvl_text: str, directions: str, suffix: str = 'tab', content: str = '<w:t>item</w:t>', justification: str = 'left'
+    ) -> etree._Element:
+        "Convert a list with one item per character in directions, r for right-to-left and l for left-to-right"
+        w = self.namespace.namespaces['w']
+        numbering = (
+            f'<w:numbering xmlns:w="{w}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/>'
+            f'<w:numFmt w:val="decimal"/><w:suff w:val="{suffix}"/><w:lvlText w:val="{lvl_text}"/><w:lvlJc w:val="{justification}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>'
+            '</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
+        )
+        body = ''.join(
+            f'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>{"<w:bidi/>" if d == "r" else ""}</w:pPr><w:r>{content}</w:r></w:p>'
+            for d in directions
+        )
+        rel = f'<Relationship Id="rId2" Type="{self.namespace.names["NUMBERING"]}" Target="numbering.xml"/>'
+        return self.docx_to_html(body, rel, {'word/numbering.xml': numbering.encode()})
+
+    def test_rtl_list_direction(self) -> None:
+        lists = self.list_to_html('%1.', 'rrlr').xpath('//ol')
+        self.assertEqual([(x.get('dir'), len(x)) for x in lists], [('rtl', 2), (None, 1), ('rtl', 1)])
+        # Splitting the list must not restart the numbering
+        self.assertEqual([x[0].get('value') for x in lists], [None, '3', '4'])
+
+    def test_custom_list_labels(self) -> None:
+        def items(directions: str, suffix: str = 'tab') -> list[tuple[str | None, str, str]]:
+            root = self.list_to_html('%1)', directions, suffix)
+            return [(x.getparent().get('dir'), x.get('style'), x.text) for x in root.xpath('//body/div/div/span[1]')]
+
+        style = 'display:inline-block; text-indent:0'
+        hanging = f'{style}; min-width:18pt'
+        self.assertEqual(items('lr'), [(None, hanging, '1)\xa0'), ('rtl', hanging, '2)\xa0')])
+        # Without a tab after the label, the text follows it directly
+        self.assertEqual(items('l', 'space'), [(None, style, '1)\xa0')])
+        self.assertEqual(items('l', 'nothing'), [(None, style, '1)')])
+        # The label must not be forced to the left of the text
+        self.assertIsNone(self.list_to_html('%1)', 'r').xpath('//body/div/div/span[1]')[0].get('dir'))
+
+    def test_list_label_justification(self) -> None:
+        def item(justification: str, direction: str = 'l', suffix: str = 'tab') -> tuple[str, str, str]:
+            root = self.list_to_html('%1)', direction, suffix, justification=justification)
+            label = root.xpath('//body/div/div/span[1]')[0]
+            css = root.xpath('//body/div/div')[0].get('class')
+            text_indent = re.search(rf'\.{css} {{[^}}]*text-indent: ([^;\n]+)', self.output_css)
+            assert text_indent is not None
+            return (
+                text_indent.group(1),
+                label.get('style').partition('text-indent:0; ')[2],
+                label.text + '|' + ''.join(label.getparent().itertext())[len(label.text) :],
+            )
+
+        # The indent is 36pt and the hanging indent 18pt, so labels are aligned 18pt from the margin
+        self.assertEqual(item('left'), ('-18pt', 'min-width:18pt', '1)\xa0|item'))
+        self.assertEqual(item('right'), ('-36pt', 'text-align:right; min-width:18pt; margin-right:18pt', '1)|item'))
+        self.assertEqual(item('end', 'r'), ('-36pt', 'text-align:left; min-width:18pt; margin-left:18pt', '1)|item'))
+        self.assertEqual(item('right', suffix='space'), ('-36pt', 'text-align:right; min-width:18pt', '1)|\xa0item'))
+        self.assertEqual(item('center'), ('-36pt', 'text-align:center; min-width:36pt', '1)\xa0|item'))
+
+    def test_list_item_leading_tab(self) -> None:
+        root = self.list_to_html('%1)', 'l', content='<w:tab/><w:t>item</w:t>')
+        self.assertEqual(len(root.xpath('//body/div/div//span[@class="tab"]')), 1)
+
+    def test_rtl_toc_levels(self) -> None:
+        from lxml.html.builder import A
+
+        from calibre.ebooks.docx.styles import Styles
+        from calibre.ebooks.docx.tables import Tables
+        from calibre.ebooks.docx.toc import from_toc
+
+        w = self.namespace.namespaces['w']
+        entries = ''.join(f'<w:p><w:pPr><w:bidi/><w:ind w:left="{start}" w:right="{end}"/></w:pPr><w:hyperlink/></w:p>' for start, end in ((0, 720), (720, 0)))
+        doc = etree.fromstring(
+            f'<w:body xmlns:w="{w}"><w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText>TOC \\h</w:instrText></w:r></w:p>{entries}</w:body>'
+        )
+        links = {x: A(text, href=f'#{text}') for x, text in zip(self.xpath('//w:hyperlink', doc), ('parent', 'child'))}
+        styles = Styles(self.namespace, Tables(self.namespace))
+        toc = from_toc(doc, links, styles, {}, DevNull(), self.namespace)
+        assert toc is not None
+        self.assertEqual([(x.text, [y.text for y in x]) for x in toc], [('parent', ['child'])])
+
     def test_line_height_at_least(self) -> None:
         # atLeast line heights must scale with the font size, otherwise lines
         # overlap when the font size is changed, for example by PDF Output
@@ -728,7 +830,9 @@ class TestStyles(BaseTest):
             body = fromstring('<body>' + '<p>x</p>' * len(items) + '</body>')
             paras = body.findall('.//p')
             # a duck-typed stand-in, with only the attributes needed for lists
-            styles = cast('Styles', SimpleNamespace(numbering_style_links={}, para_cache={p: SimpleNamespace(css={}) for p in paras}))
+            styles = cast(
+                'Styles', SimpleNamespace(numbering_style_links={}, para_cache={p: SimpleNamespace(css={}, numbering_text_indent=None) for p in paras})
+            )
             numbering(root, styles, {})
             numbering.apply_markup([(p, '1', ilvl) for p, ilvl in zip(paras, items)], body, styles, {p: p for p in paras}, cast('Images', None))
             return numbering, [(p[0].text or '').rstrip('\xa0') for p in paras]

@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
     from lxml.etree import _Element
 
+    from calibre.ebooks.docx.block_styles import Inherit
     from calibre.ebooks.docx.container import DOCX
     from calibre.ebooks.docx.fonts import Fonts
     from calibre.ebooks.docx.names import DOCXNamespace
@@ -317,6 +318,11 @@ class Styles:
             for attr in ans.all_properties:
                 if not (is_numbering and attr == 'text_indent'):  # skip text-indent for lists
                     setattr(ans, attr, self.para_val(parent_styles, direct_formatting, attr))
+            if is_numbering:
+                ans.numbering_text_indent = cast('str | Inherit', self.para_val(parent_styles, direct_formatting, 'text_indent'))
+            # Direction and indents can be inherited independently. Map start and end to physical margins only now.
+            if ans.bidi is True:
+                ans.margin_left, ans.margin_right = ans.margin_right, ans.margin_left
             ans.linked_style = direct_formatting.linked_style
         return ans
 

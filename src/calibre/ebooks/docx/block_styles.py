@@ -173,23 +173,15 @@ def border_to_css(edge: str, style: object, css: dict[str, str]) -> None:
 
 def read_indent(parent: _Element, dest: ParagraphStyle, XPath: XPathFunc, get: AttrGetter) -> None:
     padding_left = padding_right = text_indent = inherit
-    is_rtl = getattr(dest, 'bidi', False)
     for indent in XPath('./w:ind')(parent):
-        start = get(indent, 'w:start')
-        end = get(indent, 'w:end')
-        startChars = get(indent, 'w:startChars')
-        endChars = get(indent, 'w:endChars')
-        left, leftChars, right, rightChars = start, startChars, end, endChars
-        if is_rtl and is_rtl is not inherit:
-            # TODO: For inherit we should be using textDirection from sectPr
-            left, leftChars, right, rightChars = end, endChars, start, startChars
-        l, lc = left or get(indent, 'w:left'), leftChars or get(indent, 'w:leftChars')
+        # In transitional DOCX left and right are aliases for start and end (ECMA-376 Part 4, 14.3.1.2).
+        l, lc = get(indent, 'w:start') or get(indent, 'w:left'), get(indent, 'w:startChars') or get(indent, 'w:leftChars')
         lc = chars_or_none(lc, l)
         pl = simple_float(lc, 0.01) if lc is not None else simple_float(l, 0.05) if l is not None else None
         if pl is not None:
             padding_left = '{:.3g}{}'.format(pl, 'em' if lc is not None else 'pt')
 
-        r, rc = right or get(indent, 'w:right'), rightChars or get(indent, 'w:rightChars')
+        r, rc = get(indent, 'w:end') or get(indent, 'w:right'), get(indent, 'w:endChars') or get(indent, 'w:rightChars')
         rc = chars_or_none(rc, r)
         pr = simple_float(rc, 0.01) if rc is not None else simple_float(r, 0.05) if r is not None else None
         if pr is not None:
@@ -510,6 +502,8 @@ class ParagraphStyle:
 
     linked_style: str | None = None
     style_name: str | None = None
+    # The text indent of a numbered paragraph, kept apart from text_indent as it positions the label
+    numbering_text_indent: str | Inherit = inherit
 
     def __init__(self, namespace: DOCXNamespace, pPr: _Element | None = None) -> None:
         self.namespace = namespace

@@ -148,8 +148,9 @@ def from_toc(
                 p = ancestor(tag, 'w:p')
                 if txt and href and p is not None:
                     ps = styles.resolve_paragraph(p)
+                    indent = ps.margin_right if ps.bidi is True else ps.margin_left
                     try:
-                        ml = float(ps.margin_left[:-2])  # ty: ignore[not-subscriptable]  # TypeError is handled below
+                        ml = float(indent[:-2])  # ty: ignore[not-subscriptable]  # TypeError is handled below
                     except TypeError, ValueError, AttributeError:
                         ml = 0
                     if ps.text_align in {'center', 'right'}:
