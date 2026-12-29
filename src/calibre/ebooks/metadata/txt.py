@@ -35,7 +35,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
         else:
             mdata += line
 
-    mdata = mdata[:1024]
+    mdata = mdata.removeprefix('\ufeff')[:1024]
 
     mo = re.search(r'(?u)^[ ]*(?P<title>.+)[ ]*(\n{3}|(\r\n){3}|\r{3})[ ]*(?P<author>.+)[ ]*(\n|\r\n|\r)$', mdata)
     if mo is not None:
@@ -65,5 +65,9 @@ def find_tests() -> unittest.TestSuite:
             mi = get_metadata(stream)
             self.assertEqual(mi.title, 'filename')
             self.assertEqual(mi.authors, ['Unknown'])
+
+        def test_txt_metadata_bom(self) -> None:
+            mi = get_metadata(io.BytesIO('My Title\n\n\nJane Doe\n'.encode('utf-8-sig')))
+            self.assertEqual(mi.title, 'My Title')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
