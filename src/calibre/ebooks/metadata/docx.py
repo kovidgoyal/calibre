@@ -22,9 +22,7 @@ if TYPE_CHECKING:
 def get_cover(docx: DOCX) -> tuple[str | None, bytes] | None:
     doc = docx.document
     get = docx.namespace.get
-    images = docx.namespace.XPath(
-        '//*[name()="w:drawing" or name()="w:pict"]/descendant::*[(name()="a:blip" and @r:embed) or (name()="v:imagedata" and @r:id)][1]'
-    )
+    images = docx.namespace.XPath('//*[self::w:drawing or self::w:pict]/descendant::*[self::a:blip[@r:embed] or self::v:imagedata[@r:id]][1]')
     rid_map = docx.document_relationships[0]
     for image in images(doc):
         rid = get(image, 'r:embed') or get(image, 'r:id')
@@ -157,12 +155,12 @@ def find_tests() -> unittest.TestSuite:
         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>'
     )
 
-    def make_docx(rels: str = '', override: str = '', has_core: bool = False, core: str = core, app: str | None = None) -> BytesIO:
+    def make_docx(rels: str = '', override: str = '', has_core: bool = False, core: str = core, app: str | None = None, doc: str = document) -> BytesIO:
         stream = BytesIO()
         with ZipFile(stream, 'w') as zf:
             zf.writestr('[Content_Types].xml', ct_tmpl.format(override))
             zf.writestr('_rels/.rels', rels_tmpl.format(rels))
-            zf.writestr('word/document.xml', document)
+            zf.writestr('word/document.xml', doc)
             if has_core:
                 zf.writestr('docProps/core.xml', core)
             if app is not None:
@@ -192,6 +190,30 @@ def find_tests() -> unittest.TestSuite:
             c = DOCX(stream, extract=False)
             self.assertEqual(c.relationships.get(c.namespace.names['DOCPROPS']), 'docProps/core.xml')
             c.close()
+
+        def test_cover_namespace_prefixes(self) -> None:
+            from calibre.ebooks.docx.names import DOCXNamespace
+            from calibre.utils.img import create_canvas, image_to_data
+
+            ns = DOCXNamespace().namespaces
+            cover = image_to_data(create_canvas(400, 500), fmt='PNG')
+            for picture in (
+                '<x:drawing><d:graphic><d:graphicData><d:blip rel:embed="cover"/></d:graphicData></d:graphic></x:drawing>',
+                '<x:pict><shape:shape><shape:imagedata rel:id="cover"/></shape:shape></x:pict>',
+            ):
+                doc = (
+                    f'<x:document xmlns:x="{ns["w"]}" xmlns:rel="{ns["r"]}" xmlns:d="{ns["a"]}" xmlns:shape="{ns["v"]}">'
+                    f'<x:body><x:p><x:r>{picture}</x:r></x:p></x:body></x:document>'
+                )
+                stream = make_docx(override='<Default Extension="png" ContentType="image/png"/>', doc=doc)
+                with ZipFile(stream, 'a') as zf:
+                    zf.writestr('word/media/cover.png', cover)
+                    zf.writestr(
+                        'word/_rels/document.xml.rels',
+                        f'<Relationships xmlns="{ns["pr"]}"><Relationship Id="cover" Type="{ns["r"]}/image" Target="media/cover.png"/></Relationships>',
+                    )
+                stream.seek(0)
+                self.assertEqual(get_metadata(stream).cover_data, ('png', cover))
 
         def test_core_properties_present(self) -> None:
             self.check(make_docx(core_rel, core_override.format('/docProps/core.xml'), has_core=True))

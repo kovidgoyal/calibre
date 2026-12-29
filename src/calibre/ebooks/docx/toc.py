@@ -127,7 +127,7 @@ def from_toc(
     toc_level = None
     level = 0
     toc: list[TocItem] = []
-    for tag in XPath('//*[(@w:fldCharType and name()="w:fldChar") or name()="w:hyperlink" or name()="w:instrText"]')(docx):
+    for tag in XPath('//*[self::w:fldChar[@w:fldCharType] or self::w:hyperlink or self::w:instrText]')(docx):
         n = tag.tag.rpartition('}')[-1]
         if n == 'fldChar':
             t = get(tag, 'w:fldCharType')
