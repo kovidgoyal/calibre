@@ -661,13 +661,13 @@ def find_tests() -> unittest.TestSuite:
 
             self.assertEqual(md('<ol start="5"><li>a</li><li>b</li></ol>'), '5. a\n6. b')
             self.assertEqual(md('<ol start="0"><li>a</li></ol>'), '0. a')
-            self.assertEqual(md('<ol><li>a</li><li value="7">b</li><li>c</li></ol>'), '1. a\n7. b\n8. c')
+            self.assertEqual(md('<ol><li>a</li><li value="7">b</li><li>c</li></ol>'), '1. a\n<!-- -->\n7. b\n8. c')
             self.assertEqual(md('<ol start="x"><li>a</li></ol>'), '1. a')
             self.assertEqual(md('<ol start="-2"><li>a</li></ol>'), '1. a')
             for start in ('+5', ' 5.', '5abc'):
                 self.assertEqual(md(f'<ol start="{start}"><li>a</li></ol>'), '5. a')
             # Very large numbers are limited
-            self.assertEqual(md('<ol start="999999999"><li>a</li><li>b</li></ol>'), '99999. a\n99999. b')
+            self.assertEqual(md('<ol start="999999999"><li>a</li><li>b</li></ol>'), '99999. a\n<!-- -->\n99999. b')
 
         def test_markdown_nested_ordered_list_numbers(self) -> None:
             def md(html: str) -> str:
@@ -677,6 +677,10 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(md('<ul><li>a<ol start="5"><li>b</li><li>c</li></ol></li></ul>'), '+ a\n\n\t5. b\n\t6. c')
             self.assertEqual(md('<ol><li>a<ol start="0"><li>b</li></ol></li></ol>'), '1. a\n\n\t0. b')
             self.assertEqual(md('<ol><li>a<ol><li>b</li></ol></li></ol>'), '1. a\n\t1. b')
+            self.assertEqual(
+                md('<ol><li>a<ol><li>x</li><li value="7">y</li></ol></li><li>b</li></ol>'),
+                '1. a\n\t1. x\n\n\t<!-- -->\n\n\t7. y\n\n2. b',
+            )
 
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
