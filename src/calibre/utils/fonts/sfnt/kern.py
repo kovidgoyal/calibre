@@ -35,12 +35,12 @@ class KernTable(UnknownTable):
                 length, coverage = unpack_from(b'>LH', self.raw, offset)
                 table_format = coverage & 0xFF
             raw = self.raw[offset : offset + length]
+            offset += length
             if table_format == 0:
                 raw = self.restrict_format_0(raw, glyph_ids)
                 if not raw:
                     continue
             tables.append(raw)
-            offset += length
         self.raw = pack(self.headerfmt, self._version, len(tables)) + b''.join(tables)
 
     def restrict_format_0(self, raw: bytes, glyph_ids: Container[int]) -> bytes:
