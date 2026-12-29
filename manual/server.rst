@@ -472,10 +472,10 @@ If your reverse proxy already authenticates users, you can have it pass the auth
         --enable-auth --enable-remote-user-behind-reverse-proxy
 
 The username in the ``Remote-User`` header must exactly match a user in the calibre user database, including letter
-case. Some identity providers may alter the case of usernames. If your does, configure it or the reverse proxy to send
-the exact username stored in calibre. The web server password and the calibre password can be different. Users still
-need a password in the calibre user database to authenticate with OPDS and KOReader sync, which cannot use some methods
-of reverse proxy authentication.
+case. Some identity providers may alter the case of usernames. If yours does, configure it or the reverse proxy to send
+the exact username stored in calibre. The password for the reverse proxy and the calibre password can be different.
+Users still need a password in the calibre user database for KOReader sync, which does not use the reverse proxy's
+authentication.
 
 .. warning::
 
@@ -484,30 +484,28 @@ of reverse proxy authentication.
     a ``Remote-User`` header.
 
     The reverse proxy must also replace or remove any ``Remote-User`` header sent by the client before forwarding the
-    request to calibre.
+    request to calibre. It must also set the ``X-Forwarded-For`` header, replacing it or appending the client's address
+    to it, as calibre uses the last address in it to ban clients after repeated login failures.
 
-The main web interface requires authentication by the reverse proxy. The OPDS catalog under ``/opds``, OPDS book
-retrieval under ``/get``, and the KOReader sync service under ``/kosync`` must be exempt from the reverse proxy's
-authentication. These endpoints are used by non-interactive applications that cannot open a browser to log in, and they
-authenticate directly against the calibre user database. The web server must still remove any client-supplied
-``Remote-User`` header on these paths, so that calibre does not accept a spoofed username there. If you use a :ref:`URL
-prefix <using-a-url-prefix>`, add it to the paths in the configuration, for example ``/calibre/opds``, ``/calibre/get``
-and ``/calibre/kosync``.
+The reverse proxy should authenticate all requests, except those for the KOReader sync service under ``/kosync``, which
+authenticates directly against the calibre user database. The web server must still remove any client-supplied
+``Remote-User`` header on ``/kosync``. If you use a :ref:`URL prefix <using-a-url-prefix>`, add it to the path in the
+configuration, for example ``/calibre/kosync``. OPDS applications log in to the reverse proxy, see
+:ref:`reverse-proxy-auth-apps` if yours cannot.
 
-The examples below use HTTP Basic authentication. You can replace Basic authentication with another method supported by
-your web server, such as LDAP or another external user database, as long as it authenticates the user and supplies the
-username in ``Remote-User``. Caddy's built-in Basic authentication keeps credentials in the Caddyfile because Caddy has
-no external password file support; generate the password hash with ``caddy hash-password``. nginx and Apache use a
-password file created with ``htpasswd``.
+The examples below use HTTP Basic authentication. You can replace it with another method supported by your web server,
+such as LDAP or another external user database, as long as it authenticates the user and supplies the username in
+``Remote-User``.
 
-You must use TLS with reverse proxy authentication to avoid sending passwords in clear text. These nginx and Apache
+You must use TLS with reverse proxy authentication to avoid sending passwords in clear text. The nginx and Apache
 examples redirect HTTP to HTTPS and use the certificate paths shown; replace those paths with your own. Free TLS
-certificates can be obtained and automatically renewed from `Let's Encrypt <https://letsencrypt.org>`_.
+certificates can be obtained and automatically renewed from `Let's Encrypt <https://letsencrypt.org>`_. Caddy obtains
+certificates and redirects to HTTPS automatically. Both nginx and Apache use a password file created with ``htpasswd``,
+while Caddy keeps password hashes, generated with ``caddy hash-password``, in its configuration file.
 
-Both examples set or replace ``X-Forwarded-For`` so that calibre sees a trustworthy client address. The nginx example
-overwrites it with ``$remote_addr``, and the Apache example removes the client-supplied header early so that
-``mod_proxy`` adds the client address. If the reverse proxy is itself behind another trusted proxy, configure that proxy
-chain using nginx's ``ngx_http_realip_module`` or Apache's ``mod_remoteip``.
+If the reverse proxy is itself behind another trusted proxy, configure that proxy chain using nginx's
+``ngx_http_realip_module``, Apache's ``mod_remoteip`` or Caddy's ``trusted_proxies`` option, so that calibre gets the
+address of the client rather than of the other proxy.
 
 For nginx with HTTP Basic authentication and an external password file::
 
@@ -536,7 +534,7 @@ For nginx with HTTP Basic authentication and an external password file::
                 proxy_pass http://127.0.0.1:8080;
             }
 
-            location ~ ^/(opds|get|kosync)(/|$) {
+            location ~ ^/kosync(/|$) {
                 auth_basic off;
                 proxy_set_header Remote-User "";
                 proxy_set_header X-Forwarded-For $remote_addr;
@@ -574,12 +572,7 @@ enabled::
         ProxyPass "/" "http://127.0.0.1:8080/"
         ProxyPassReverse "/" "http://127.0.0.1:8080/"
 
-        <LocationMatch "^/(opds|get|kosync)(/|$)">
-            AuthType None
-            Require all granted
-        </LocationMatch>
-
-        <LocationMatch "^/(?!(opds|get|kosync)(/|$))">
+        <LocationMatch "^/(?!kosync(/|$))">
             AuthType Basic
             AuthName "calibre"
             AuthBasicProvider file
@@ -588,6 +581,56 @@ enabled::
             RequestHeader set Remote-User "%{REMOTE_USER}s"
         </LocationMatch>
     </VirtualHost>
+
+For Caddy with HTTP Basic authentication (versions of Caddy older than 2.8 call ``basic_auth`` ``basicauth``)::
+
+    myserver.example.com {
+        @kosync path /kosync /kosync/*
+
+        handle @kosync {
+            reverse_proxy 127.0.0.1:8080 {
+                header_up -Remote-User
+            }
+        }
+
+        handle {
+            basic_auth {
+                # username and the output of: caddy hash-password
+                alice $2a$14$replace.this.with.your.password.hash
+            }
+            reverse_proxy 127.0.0.1:8080 {
+                header_up Remote-User {http.auth.user.id}
+            }
+        }
+    }
+
+
+.. _reverse-proxy-auth-apps:
+
+Applications that cannot log in to the reverse proxy
+''''''''''''''''''''''''''''''''''''''''''''''''''''''''
+
+Some methods of authentication, such as single sign-on using a login page in the browser, do not work with OPDS
+applications. In that case, give such applications a separate hostname, on which the reverse proxy does no
+authentication, so that calibre asks for the username and password from its own user database. The reverse proxy must
+remove any client-supplied ``Remote-User`` header on this hostname as well. For example, with nginx, add::
+
+    server {
+        listen 443 ssl;
+        listen [::]:443 ssl;
+        server_name apps.example.com;
+        ssl_certificate /etc/nginx/tls/fullchain.pem;
+        ssl_certificate_key /etc/nginx/tls/privkey.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+
+        location / {
+            proxy_set_header Remote-User "";
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_pass http://127.0.0.1:8080;
+        }
+    }
+
+If your application only supports Basic authentication, also run the calibre server with ``--auth-mode=basic``.
 
 
 .. note::

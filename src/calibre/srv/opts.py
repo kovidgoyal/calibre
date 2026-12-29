@@ -211,7 +211,8 @@ raw_options = (
         ' username must exist in the user database. Only enable this if the server is'
         ' behind a reverse proxy that is properly configured to set this header and'
         ' strip any client-supplied values, and the server cannot be accessed directly.'
-        ' Otherwise anyone who can connect to the server can impersonate any user. Users'
+        ' The proxy must also set the X-Forwarded-For header, which is used to ban clients.'
+        ' If the server can be accessed directly, anyone can impersonate any user. Users'
         ' still need a password in the user database for features such as KOReader sync.'
     ),
     _('Allow un-authenticated local connections to make changes'),
