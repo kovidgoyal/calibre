@@ -31,6 +31,12 @@ def escape_entities(txt: str) -> str:
     return re.sub(r'&(?=#?\w+;)', '&amp;', txt)
 
 
+def list_number(value: str | None, default: int) -> int:
+    # Markdown numbers an ordered list from its first number, which has up to 9 digits
+    value = (value or '').strip()
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 9 else default
+
+
 def has_balanced_parentheses(text: str) -> bool:
     depth = 0
     for char in text:
@@ -585,7 +591,7 @@ class MarkdownMLizer(OEB2HTML):
                 self.start_block(text)
             # Add the list to our lists of lists so we can track
             # nested lists.
-            self.list.append({'name': tag, 'num': 0})
+            self.list.append({'name': tag, 'num': list_number(attribs.get('start'), 1) - 1})
         elif tag == 'li' and (self.in_inline or self.in_pre):
             text.append('\n' if self.in_pre else ' ')
         elif tag == 'li':
@@ -601,7 +607,7 @@ class MarkdownMLizer(OEB2HTML):
             # Write the proper sign for ordered and unorded lists.
             marker = '+ '
             if li['name'] == 'ol':
-                li['num'] += 1
+                li['num'] = list_number(attribs.get('value'), li['num'] + 1)
                 marker = str(li['num']) + '. '
             block_start = len(text)
             tags.append('li')
