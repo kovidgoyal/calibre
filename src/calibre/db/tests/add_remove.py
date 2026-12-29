@@ -1224,6 +1224,19 @@ class AddRemoveTest(BaseTest):
                 self.assertFalse(dest.annotations_map_for_book(book_id, 'FMT2'))
             self.assertCountEqual(dest.all_annotations_for_book(other), src.all_annotations_for_book(1))
 
+        # Annotations only follow a format into books that end up with the incoming file.
+        src.set_annotations_for_book(1, 'FMT1', [added])
+        for action, merged in (('ignore', False), ('overwrite', True)):
+            dest.add_format(1, 'FMT1', BytesIO(b'another edition'), run_hooks=False)
+            dest.set_annotations_for_book(1, 'FMT1', [kept])
+            dest.set_annotations_for_book(other, 'FMT1', [])
+            dest.remove_formats({1: ('FMT2',)})
+            dest.set_annotations_for_book(1, 'FMT2', [], user_type='web', user='Sam')
+            copy_one_book(1, src, dest, duplicate_action='add_formats_to_existing', automerge_action=action)
+            self.assertCountEqual(dest.annotations_map_for_book(1, 'FMT1')['bookmark'], [kept[0], added[0]] if merged else [kept[0]])
+            self.assertEqual(dest.annotations_map_for_book(other, 'FMT1'), {'bookmark': [added[0]]})
+            self.assertEqual(dest.annotations_map_for_book(1, 'FMT2', 'web', 'Sam'), {'bookmark': [added[0]]})
+
         # With a conflicting format, "new record" should only copy annotations into the new record.
         before = dest.all_annotations_for_book(1)
         src.set_annotations_for_book(1, 'FMT1', [a(4, type='bookmark', title='Separate copy')])
@@ -1253,7 +1266,7 @@ class AddRemoveTest(BaseTest):
                 self.assertEqual(rdata['action'], 'automerge')
                 self.assertIsNone(rdata['new_book_id'])
                 self.assertEqual(dest_db.all_book_ids(), book_ids)
-                self.assertEqual(dest_db.all_annotations_for_book(1), src_db.all_annotations_for_book(1))
+                self.assertFalse(dest_db.all_annotations_for_book(1))  # no format was moved
                 extra_files = {ef.relpath: ef.file_path for ef in dest_db.list_extra_files(1)}
                 self.assertEqual(set(extra_files), {'data/notes.txt'})
                 with open(extra_files['data/notes.txt'], 'rb') as f:
