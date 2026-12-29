@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast
 from calibre.db.cli.utils import str_width
 from calibre.ebooks.metadata import authors_to_string
 from calibre.utils.date import isoformat
+from calibre.utils.icu import sort_key
 from calibre.utils.localization import _
 from polyglot.builtins import as_bytes
 
@@ -164,7 +165,12 @@ def stringify(data: dict[str, dict[int, object]], metadata: dict[str, dict[str, 
                 data[field] = {k: isoformat(v, as_utc=for_machine) if v else 'None' for k, v in data[field].items()}  # ty: ignore[invalid-argument-type]
             elif not for_machine:
                 ism = m['is_multiple']
-                if ism:
+                if ism and dt == 'composite':
+                    # Composite columns are rendered text, which is split and sorted as in the GUI
+                    jv, sv = ism['list_to_ui'], ism['cache_to_list']  # ty: ignore[not-subscriptable]
+                    if '&' not in jv:
+                        data[field] = {k: jv.join(sorted((x.strip() for x in v.split(sv)), key=sort_key)) for k, v in data[field].items()}  # ty: ignore[missing-attribute]
+                elif ism:
                     if field == 'identifiers':
                         data[field] = {k: ism['list_to_ui'].join(f'{key}:{val}' for key, val in v.items()) for k, v in data[field].items()}  # ty: ignore[not-subscriptable, missing-attribute]
                     else:

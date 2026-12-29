@@ -177,6 +177,24 @@ class ListCategoriesRatingTest(BaseTest):
 
 
 class ListTest(BaseTest):
+    def test_list_multiple_composite(self) -> None:
+        from calibre.db.cli.cmd_list import implementation, stringify
+
+        cache = self.init_cache()
+        cache.create_custom_column('grouped', 'Grouping', 'composite', True, display={'composite_template': '{tags}'})
+        cache.create_custom_column('unsorted', 'Unsorted', 'composite', True, display={'composite_template': 'Zulu,Alpha'})
+        cache.close()
+        cache = self.init_cache()
+        self.addCleanup(cache.close)
+        cache.set_field('tags', {1: ('Alpha', 'Beta')})
+        for machine in (False, True):
+            ans = implementation(cache, None, ['*grouped', '*unsorted', 'tags'], None, True, 'id:1', -1)
+            assert not isinstance(ans, str), ans
+            stringify(ans['data'], ans['metadata'], machine)
+            self.assertEqual(ans['data']['#grouped'][1], 'Alpha, Beta')
+            self.assertEqual(ans['data']['#unsorted'][1], 'Zulu,Alpha' if machine else 'Alpha, Zulu')
+            self.assertEqual(ans['data']['tags'][1], ('Alpha', 'Beta') if machine else 'Alpha, Beta')
+
     def test_list_title_sort(self) -> None:
         from calibre.db.cli.cmd_list import implementation
 
