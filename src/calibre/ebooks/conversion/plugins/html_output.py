@@ -73,29 +73,27 @@ class HTMLOutput(OutputFormatPlugin):
         from calibre.ebooks.oeb.base import element
         from calibre.utils.cleantext import clean_xml_chars
 
-        with CurrentDir(output_dir):
+        def build_node(current_node: TOC, parent: _Element | None = None) -> _Element:
+            if parent is None:
+                parent = etree.Element('ul')
+            elif len(current_node.nodes):
+                parent = element(parent, ('ul'))
+            for node in current_node.nodes:
+                point = element(parent, 'li')
+                href = content_href(node.href, output_dir, dirname(ref_url)) if node.href else ''
+                link = element(point, 'a', href=clean_xml_chars(href))
+                title = node.title
+                if isinstance(title, bytes):
+                    title = title.decode('utf-8')
+                if title:
+                    title = re.sub(r'\s+', ' ', title)
+                link.text = clean_xml_chars(title)  # ty: ignore[invalid-argument-type] non-root TOC nodes always have a title
+                build_node(node, point)
+            return parent
 
-            def build_node(current_node: TOC, parent: _Element | None = None) -> _Element:
-                if parent is None:
-                    parent = etree.Element('ul')
-                elif len(current_node.nodes):
-                    parent = element(parent, ('ul'))
-                for node in current_node.nodes:
-                    point = element(parent, 'li')
-                    href = content_href(node.href, output_dir, dirname(ref_url)) if node.href else ''
-                    link = element(point, 'a', href=clean_xml_chars(href))
-                    title = node.title
-                    if isinstance(title, bytes):
-                        title = title.decode('utf-8')
-                    if title:
-                        title = re.sub(r'\s+', ' ', title)
-                    link.text = clean_xml_chars(title)  # ty: ignore[invalid-argument-type] non-root TOC nodes always have a title
-                    build_node(node, point)
-                return parent
-
-            wrap = etree.Element('div')
-            wrap.append(build_node(oeb_book.toc))
-            return wrap
+        wrap = etree.Element('div')
+        wrap.append(build_node(oeb_book.toc))
+        return wrap
 
     def generate_html_toc(self, oeb_book: OEBBook, ref_url: str, output_dir: str) -> str:
         from lxml import etree
