@@ -469,6 +469,18 @@ class TestOPF3(unittest.TestCase):
         self.ae(5, rt(root))
         self.ae(1, st(root, 1))
 
+        for rating in (None, 0):
+            root = self.get_opf('<meta name="calibre:rating" content="3"/><meta property="calibre:rating">5</meta>')
+            mi = read_metadata(root)
+            mi.rating = rating
+            apply_metadata(root, mi, null_fields=('tags',))
+            self.ae(5, rt(root))
+            apply_metadata(root, mi, null_fields=('rating',))
+            self.assertIsNone(rt(root))
+            self.ae(7, st(root, 7))
+            apply_metadata(root, mi, apply_null=True)
+            self.assertIsNone(rt(root))
+
     # }}}
 
     def test_series(self) -> None:  # {{{
