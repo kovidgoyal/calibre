@@ -184,6 +184,7 @@ def find_tests() -> unittest.TestSuite:
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
+    from calibre.customize.conversion import OptionRecommendation
     from calibre.ebooks.conversion.plumber import Plumber
     from calibre.utils.logging import DevNull
 
@@ -206,6 +207,18 @@ def find_tests() -> unittest.TestSuite:
                 self.assertIn(expected, text)
             self.assertEqual(plumber.oeb.metadata.title[0].value, 'T &amp; &copy;')
             self.assertIn('H & <h>', [item.title for item in plumber.oeb.toc])
+
+        def test_lrf_output_tags(self) -> None:
+            from calibre.ebooks.lrf.meta import get_metadata
+
+            with TemporaryDirectory() as tdir:
+                src, lrf = (Path(tdir) / name for name in ('input.html', 'book.lrf'))
+                src.write_text('<html><head><title>T</title></head><body><p>Text</p></body></html>', encoding='utf-8')
+                plumber = Plumber(str(src), str(lrf), DevNull())
+                plumber.merge_ui_recommendations([('tags', 'tag one,ü tag', OptionRecommendation.HIGH)])
+                plumber.run()
+                with lrf.open('rb') as f:
+                    self.assertEqual(get_metadata(f).tags, ['tag one', 'ü tag'])
 
         def test_lrf_set_metadata_tags(self) -> None:
             from calibre.ebooks.lrf.meta import LRFMetaFile, get_metadata, set_metadata
