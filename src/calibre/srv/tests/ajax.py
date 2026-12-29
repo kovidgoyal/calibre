@@ -307,19 +307,24 @@ class ContentTest(LibraryBaseTest):
                 self.ae(f.read(), b'outside')
             self.assertNotIn('data/' + bad_name, data['data_files'])
 
-            r, data = make_request(
-                conn,
-                url_for('/data-files/remove', book_id=1),
-                prefix='',
-                method='POST',
-                username='12',
-                password='test',
-                headers={'Content-Type': 'application/json'},
-                data=json.dumps(['data/' + bad_name]).encode('utf-8'),
-            )
-            self.ae(r.status, OK)
+            def remove(relpath: str) -> int:
+                return make_request(
+                    conn,
+                    url_for('/data-files/remove', book_id=1),
+                    prefix='',
+                    method='POST',
+                    username='12',
+                    password='test',
+                    headers={'Content-Type': 'application/json'},
+                    data=json.dumps([relpath]).encode('utf-8'),
+                )[0].status
+
+            self.ae(remove('data/' + bad_name), OK)
             with open(victim, 'rb') as f:
                 self.ae(f.read(), b'outside')
+            # Only data files can be removed, not the other files of a book
+            self.ae(remove(os.path.basename(db.format_abspath(1, 'FMT1'))), BAD_REQUEST)
+            self.assertTrue(os.path.exists(db.format_abspath(1, 'FMT1')))
 
     # }}}
 

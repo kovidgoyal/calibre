@@ -816,6 +816,9 @@ def remove_data_files(ctx: Context, rd: RequestData, book_id: int, library_id: s
         relpaths = load_json_file(rd.request_body_file)
         if not isinstance(relpaths, list):
             raise TypeError('files to remove must be a list')
+        # The other files in the book folder cannot be removed with this
+        if not all(isinstance(x, str) and x.startswith(DATA_DIR_NAME + '/') for x in relpaths):
+            raise ValueError('only data files can be removed')
     except Exception as err:
         raise HTTPBadRequest(f'Invalid query: {err}')
 

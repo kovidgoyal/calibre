@@ -5,8 +5,11 @@ import os
 from io import BytesIO
 from typing import TYPE_CHECKING
 
+from calibre.db.cli.cmd_data_files import data_root, resolves_inside
+from calibre.db.constants import DATA_DIR_NAME
 from calibre.srv.changes import formats_added
 from calibre.srv.utils import is_recipe_fmt
+from calibre.utils.filenames import path_from_root
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
@@ -22,6 +25,18 @@ readonly = False
 version = 0  # change this if you change signature of implementation()
 
 
+def check_is_data_file(db: Cache, book_id: int, relpath: str) -> None:
+    # Other files in the book folder, such as metadata.opf, which database
+    # restore trusts, must not be writable by content server clients
+    prefix, sep, name = relpath.partition('/')
+    if prefix != DATA_DIR_NAME or not db.has_id(book_id):
+        raise ValueError(_('Only data files of existing books can be added'))
+    with db.safe_read_lock:
+        root = data_root(db, book_id)
+    if not resolves_inside(root, path_from_root(root, name, case_sensitive=db.backend.is_case_sensitive)):
+        raise ValueError(_('Only data files of existing books can be added'))
+
+
 def implementation(
     db: Cache, notify_changes: Callable[[ChangeEvent], None] | None, book_id: int, data: str | tuple[str, bytes], fmt: str, replace: bool
 ) -> bool:
@@ -33,6 +48,8 @@ def implementation(
     relpath = ''
     if fmt.startswith('.EXTRA_DATA_FILE:'):
         relpath = fmt[len('.EXTRA_DATA_FILE:') :]
+        if is_remote:
+            check_is_data_file(db, book_id, relpath)
     if relpath:
         added = db.add_extra_files(book_id, {relpath: data}, replace=replace)[relpath]  # ty: ignore[invalid-argument-type]
     else:

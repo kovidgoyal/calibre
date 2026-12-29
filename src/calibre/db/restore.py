@@ -16,7 +16,7 @@ from calibre import force_unicode
 from calibre.constants import filesystem_encoding, iswindows
 from calibre.db.backend import DB, DBPrefs
 from calibre.db.cache import Cache
-from calibre.db.constants import METADATA_FILE_NAME, NOTES_DB_NAME, NOTES_DIR_NAME, TRASH_DIR_NAME
+from calibre.db.constants import DATA_DIR_NAME, METADATA_FILE_NAME, NOTES_DB_NAME, NOTES_DIR_NAME, TRASH_DIR_NAME
 from calibre.ebooks.metadata.opf2 import OPF
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.date import utcfromtimestamp
@@ -204,7 +204,13 @@ class Restore(Thread):
                 dirnames.remove(TRASH_DIR_NAME)
             leaf = os.path.basename(dirpath)
             m = self.db_id_regexp.search(leaf)
-            if m is None or METADATA_FILE_NAME not in filenames:
+            if m is None:
+                continue
+            if METADATA_FILE_NAME not in filenames:
+                # Never look for books among the data files of a book, which
+                # content server users can upload
+                with suppress(ValueError):
+                    dirnames.remove(DATA_DIR_NAME)
                 continue
             self.dirs.append((dirpath, list(dirnames), filenames, m.group(1)))
             del dirnames[:]

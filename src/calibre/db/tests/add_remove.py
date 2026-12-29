@@ -574,6 +574,36 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_clients_cannot_write_outside_data(self) -> None:  # {{{
+        "Test that content server clients cannot put files such as metadata.opf in book folders, for restore to use"
+        from calibre.db.cli.cmd_add_format import implementation as add_format
+        from calibre.db.restore import Restore
+
+        cache = self.init_cache(self.cloned_library)
+        bookdir = os.path.dirname(cache.format_abspath(1, 'FMT1'))
+
+        def add(relpath: str, notify: object = lambda *a: None) -> bool:
+            return add_format(cache, notify, 1, ('x', b'data'), '.EXTRA_DATA_FILE:' + relpath, True)
+
+        for relpath in ('metadata.opf', 'x (9)/metadata.opf', 'data/../metadata.opf', 'data\\..\\metadata.opf', 'data', 'data/', '/data/x'):
+            with self.assertRaises(ValueError, msg=relpath):
+                add(relpath)
+        self.assertTrue(add('data/sub/notes: a.txt'))
+
+        # Restore does not look for books among the data files of a book that has no metadata.opf
+        cache.dump_metadata()
+        os.mkdir(os.path.join(bookdir, 'data', 'x (999)'))
+        os.replace(os.path.join(bookdir, 'metadata.opf'), os.path.join(bookdir, 'data', 'x (999)', 'metadata.opf'))
+        library_path = cache.backend.library_path
+        cache.close()
+        restorer = Restore(library_path)
+        restorer.start()
+        restorer.join(60)
+        self.assertFalse(restorer.is_alive())
+        self.assertNotIn(999, self.init_cache(library_path).all_book_ids())
+
+    # }}}
+
     def test_add_actions(self) -> None:  # {{{
         "Test that content server clients cannot call arbitrary functions with the add command"
         from calibre.db.cli.cmd_add import implementation as add
