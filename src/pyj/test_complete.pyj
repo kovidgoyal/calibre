@@ -4,26 +4,27 @@ from __python__ import hash_literals
 
 from elementmaker import E
 
-from complete import EditWithComplete
+from complete import EditWithComplete, create_search_bar
 from dom import get_widget_css
 from popups import filter_clicks, hide_popup, shown_popups
+from session import local_storage
 from testing import assert_equal, assert_false, assert_true, test
 
 
-def keydown(inpt, key):
-    event = new window.KeyboardEvent('keydown', {'key': key, 'bubbles': True, 'cancelable': True})
+def keydown(inpt, key, shift=False):
+    event = new window.KeyboardEvent('keydown', {'key': key, 'shiftKey': shift, 'bubbles': True, 'cancelable': True})
     inpt.dispatchEvent(event)
     return event
 
 
-def with_complete(proceed):
+def with_complete(proceed, onremove=None):
     parent = E.div(style='display: flex; width: 320px')
     submitted = []
 
     def submit():
         submitted.push(editor.text_input.value)
 
-    editor = EditWithComplete('test-completion', parent=parent, placeholder='Search', input_type='search', onenterkey=submit)
+    editor = EditWithComplete('test-completion', parent=parent, placeholder='Search', input_type='search', onenterkey=submit, onremove=onremove)
     # History is loaded while the search bar is still detached
     editor.set_all_items(['Alpha', 'Alpine', 'Beta'])
     style = E.style(get_widget_css())
@@ -248,3 +249,136 @@ def completion_outside_click_after_keyboard_close_is_not_swallowed():
         assert_false(outside_click().defaultPrevented)
 
     with_complete(run)
+
+
+def option_texts(editor):
+    return [x.textContent for x in options(editor)]
+
+
+@test
+def completion_items_cannot_be_removed_without_a_remove_callback():
+    def run(editor):
+        inpt = editor.text_input
+        inpt.focus()
+        keydown(inpt, 'ArrowDown')
+        keydown(inpt, 'ArrowDown')
+        assert_false(editor.completion_popup.container.querySelector('.' + editor.completion_popup.REMOVE_CLASS))
+        assert_false(keydown(inpt, 'Delete', True).defaultPrevented)
+        assert_equal(option_texts(editor), ['Alpha', 'Alpine', 'Beta'])
+
+    with_complete(run)
+
+
+@test
+def completion_shift_delete_removes_the_current_item():
+    removed = []
+
+    def run(editor):
+        inpt = editor.text_input
+        inpt.focus()
+        keydown(inpt, 'ArrowDown')
+        # Without a current item, or without Shift, Delete edits the input
+        assert_false(keydown(inpt, 'Delete', True).defaultPrevented)
+        keydown(inpt, 'ArrowDown')
+        assert_false(keydown(inpt, 'Delete').defaultPrevented)
+        assert_equal(removed, [])
+        assert_equal(editor.completion_popup.current_text, 'Alpha')
+        assert_true(keydown(inpt, 'Delete', True).defaultPrevented)
+        assert_equal(removed, ['Alpha'])
+        assert_equal(option_texts(editor), ['Alpine', 'Beta'])
+        # The item that took the place of the removed one is current
+        assert_current(editor, options(editor)[0])
+        keydown(inpt, 'ArrowDown')
+        keydown(inpt, 'Delete', True)
+        assert_equal(removed, ['Alpha', 'Beta'])
+        # Removing the last item highlights the new last item
+        assert_current(editor, options(editor)[0])
+        assert_equal(editor.completion_popup.current_text, 'Alpine')
+        keydown(inpt, 'Delete', True)
+        assert_equal(removed, ['Alpha', 'Beta', 'Alpine'])
+        assert_closed(editor)
+        assert_equal(inpt.value, '')
+        keydown(inpt, 'ArrowDown')
+        assert_false(editor.completion_popup.is_visible)
+
+    with_complete(run, def (text): removed.push(text);)
+
+
+@test
+def completion_removal_keeps_the_query_and_upwards_order():
+    removed = []
+
+    def run(editor):
+        popup = editor.completion_popup
+        inpt = editor.text_input
+        inpt.focus()
+        inpt.value = 'Al'
+        inpt.dispatchEvent(new Event('input', {'bubbles': True}))
+        popup._show_at(0, 500, 300, True)
+        popup._render_matches()
+        assert_equal(option_texts(editor), ['Alpine', 'Alpha'])
+        popup.set_current_item(options(editor)[1])
+        keydown(inpt, 'Delete', True)
+        assert_equal(removed, ['Alpha'])
+        assert_equal(option_texts(editor), ['Alpine'])
+        assert_current(editor, options(editor)[0])
+        # Items that do not match the query are kept
+        assert_equal(popup.items, ['Alpine', 'Beta'])
+
+    with_complete(run, def (text): removed.push(text);)
+
+
+@test
+def completion_remove_button_removes_its_item_without_selecting_it():
+    removed = []
+
+    def run(editor, submitted):
+        inpt = editor.text_input
+        inpt.focus()
+        keydown(inpt, 'ArrowDown')
+        option = options(editor)[1]
+        option.dispatchEvent(new window.MouseEvent('mouseenter'))
+        button = option.querySelector('.' + editor.completion_popup.REMOVE_CLASS)
+        assert_equal(button.getAttribute('aria-hidden'), 'true')
+        # The button does not take the focus away from the input
+        assert_false(button.dispatchEvent(new window.MouseEvent('mousedown', {'bubbles': True, 'cancelable': True})))
+        button.click()
+        assert_equal(removed, ['Alpine'])
+        assert_equal(option_texts(editor), ['Alpha', 'Beta'])
+        assert_equal(inpt.value, '')
+        assert_equal(submitted, [])
+        assert_current(editor, options(editor)[1])
+
+    with_complete(run, def (text): removed.push(text);)
+
+
+@test
+def search_bar_history_removal_is_persisted():
+    name = 'test-remove-history'
+    history_name = 'search-bar-history-' + name
+    local_storage().set(history_name, ['one', 'two', 'three'])
+    bar = create_search_bar(def (text): pass;, name)
+    document.body.appendChild(bar)
+    try:
+        inpt = bar.querySelector('input')
+        inpt.focus()
+        keydown(inpt, 'ArrowDown')
+        keydown(inpt, 'ArrowDown')
+        keydown(inpt, 'ArrowDown')
+        keydown(inpt, 'Delete', True)
+        assert_equal(local_storage().get(history_name), ['one', 'three'])
+        keydown(inpt, 'Escape')
+        # A rebuilt search bar does not bring the removed item back
+        bar2 = create_search_bar(def (text): pass;, name)
+        document.body.appendChild(bar2)
+        try:
+            inpt2 = bar2.querySelector('input')
+            inpt2.focus()
+            keydown(inpt2, 'ArrowDown')
+            assert_equal([x.textContent for x in bar2.querySelectorAll('[role=option]')], ['one', 'three'])
+            keydown(inpt2, 'Escape')
+        finally:
+            bar2.remove()
+    finally:
+        bar.remove()
+        local_storage().set(history_name, None)
