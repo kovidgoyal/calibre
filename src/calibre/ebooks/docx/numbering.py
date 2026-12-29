@@ -359,6 +359,9 @@ class Numbering:
                 wrap.set('class', styles.register(lvl.css(images, self.pic_map, self.rid_map), 'list'))
             ccss = lvl.char_css()
             ccss_class = styles.register(ccss, 'bullet') if ccss else ''
+            # Without this, list items are aligned according to the direction of the list, not their own
+            if start.get('dir') == 'rtl':
+                wrap.set('dir', 'rtl')
             parent.insert(idx, wrap)
             last_val = None
             for child in current_run:
@@ -397,7 +400,7 @@ class Numbering:
                 if child.tag == 'li':
                     if current_run:
                         last = current_run[-1]
-                        if (last.get('list-id'), last.get('list-lvl')) != (child.get('list-id'), child.get('list-lvl')):
+                        if any(last.get(x) != child.get(x) for x in ('list-id', 'list-lvl', 'dir')):
                             commit(current_run)
                     current_run.append(child)
                 else:

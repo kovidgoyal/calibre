@@ -605,6 +605,27 @@ class TestStyles(BaseTest):
         style = styles.resolve_paragraph(p)
         self.assertEqual((style.margin_left, style.margin_right), ('36pt', '12pt'))
 
+    def list_to_html(self, lvl_text: str, directions: str) -> etree._Element:
+        "Convert a list with one item per character in directions, r for right-to-left and l for left-to-right"
+        w = self.namespace.namespaces['w']
+        numbering = (
+            f'<w:numbering xmlns:w="{w}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/>'
+            f'<w:numFmt w:val="decimal"/><w:lvlText w:val="{lvl_text}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>'
+            '</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
+        )
+        body = ''.join(
+            f'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>{"<w:bidi/>" if d == "r" else ""}</w:pPr><w:r><w:t>item</w:t></w:r></w:p>'
+            for d in directions
+        )
+        rel = f'<Relationship Id="rId2" Type="{self.namespace.names["NUMBERING"]}" Target="numbering.xml"/>'
+        return self.docx_to_html(body, rel, {'word/numbering.xml': numbering.encode()})
+
+    def test_rtl_list_direction(self) -> None:
+        lists = self.list_to_html('%1.', 'rrlr').xpath('//ol')
+        self.assertEqual([(x.get('dir'), len(x)) for x in lists], [('rtl', 2), (None, 1), ('rtl', 1)])
+        # Splitting the list must not restart the numbering
+        self.assertEqual([x[0].get('value') for x in lists], [None, '3', '4'])
+
     def test_line_height_at_least(self) -> None:
         # atLeast line heights must scale with the font size, otherwise lines
         # overlap when the font size is changed, for example by PDF Output
