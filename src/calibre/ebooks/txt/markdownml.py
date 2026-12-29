@@ -601,14 +601,22 @@ class MarkdownMLizer(OEB2HTML):
                 li = self.list[-1]
             else:
                 li = {'name': 'ul', 'num': 0}
-            # Add a new line to start the item
-            self.emit_break(text, '\n')
-            self.after_block = False
             # Write the proper sign for ordered and unorded lists.
             marker = '+ '
+            first = False
             if li['name'] == 'ol':
+                first = li.get('first', True)
+                li['first'] = False
                 li['num'] = list_number(attribs.get('value'), li['num'] + 1)
                 marker = str(li['num']) + '. '
+            # Add a new line to start the item
+            if first and len(self.list) > 1 and li['num'] != 1:
+                # Only a list numbered from 1 can start right after the text of
+                # the item containing it, otherwise it is read as part of that text
+                self.start_block(text)
+            else:
+                self.emit_break(text, '\n')
+            self.after_block = False
             block_start = len(text)
             tags.append('li')
             self.remove_space_after_newline = True

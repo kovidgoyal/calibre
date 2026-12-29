@@ -665,6 +665,15 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(md('<ol start="x"><li>a</li></ol>'), '1. a')
             self.assertEqual(md('<ol start="-2"><li>a</li></ol>'), '1. a')
 
+        def test_markdown_nested_ordered_list_numbers(self) -> None:
+            def md(html: str) -> str:
+                text = convert(f'<html><body>{html}</body></html>', ('txt_output_formatting', 'markdown', 3))
+                return re.sub(r'\n{3,}', '\n\n', text).strip()
+
+            self.assertEqual(md('<ul><li>a<ol start="5"><li>b</li><li>c</li></ol></li></ul>'), '+ a\n\n\t5. b\n\t6. c')
+            self.assertEqual(md('<ol><li>a<ol start="0"><li>b</li></ol></li></ol>'), '1. a\n\n\t0. b')
+            self.assertEqual(md('<ol><li>a<ol><li>b</li></ol></li></ol>'), '1. a\n\t1. b')
+
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3))
