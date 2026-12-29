@@ -57,6 +57,19 @@ class TestKernTable(unittest.TestCase):
                     table.restrict_to_glyphs(glyphs)
                     self.assertEqual(read_kern_table(table()), expected)
 
+    def test_kern_other_formats_are_preserved(self) -> None:
+        # The format is in the high byte of coverage for version 0 and the low byte for version 1
+        for version, header, subtable in (
+            (0, pack('>HH', 0, 2), pack('>3H', 0, 20, 0x0201) + bytes(14)),
+            (1, pack('>LL', 0x10000, 2), pack('>L2H', 22, 2, 0) + bytes(14)),
+        ):
+            with self.subTest(version=version):
+                # Append a format 0 subtable, which must still be restricted
+                format_0 = kern_table(version, {(1, 2): -10})[len(header) :]
+                table = KernTable(header + subtable + format_0)
+                table.restrict_to_glyphs({7, 8})
+                self.assertEqual(table(), pack('>HH' if version == 0 else '>LL', version << 16, 1) + subtable)
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestKernTable)

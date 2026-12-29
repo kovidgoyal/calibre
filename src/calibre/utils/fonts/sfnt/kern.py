@@ -30,7 +30,7 @@ class KernTable(UnknownTable):
         for i in range(self.num_tables):
             if self._version == 0:
                 version, length, coverage = unpack_from(b'>3H', self.raw, offset)
-                table_format = version
+                table_format = coverage >> 8
             else:
                 length, coverage = unpack_from(b'>LH', self.raw, offset)
                 table_format = coverage & 0xFF
