@@ -3,6 +3,7 @@
 
 from collections import deque
 from typing import TYPE_CHECKING, Protocol
+from unicodedata import normalize
 
 from calibre.utils.icu import capitalize as icu_capitalize
 from calibre.utils.icu import lower as icu_lower
@@ -31,35 +32,34 @@ def compile_pat(pat: str) -> RegexPattern:
     return regex.compile(pat, flags=REGEX_FLAGS)
 
 
+def nfc(x: str | bytes | None) -> str:
+    return normalize('NFC', as_unicode(x or '', errors='replace'))
+
+
 def matcher(rule: Rule, separator: str = ',') -> Matcher:
-    import unicodedata
-
-    def n(x: str | bytes | None) -> str:
-        return unicodedata.normalize('NFC', as_unicode(x or '', errors='replace'))
-
     mt = rule['match_type']
     if mt == 'one_of':
         if separator:
-            tags = {icu_lower(n(x.strip())) for x in rule['query'].split(separator)}
+            tags = {icu_lower(nfc(x.strip())) for x in rule['query'].split(separator)}
             return tags.__contains__
-        return icu_lower(n(rule['query'].strip())).__eq__
+        return icu_lower(nfc(rule['query'].strip())).__eq__
 
     if mt == 'not_one_of':
         if separator:
-            tags = {icu_lower(n(x.strip())) for x in rule['query'].split(separator)}
+            tags = {icu_lower(nfc(x.strip())) for x in rule['query'].split(separator)}
             return lambda x: x not in tags
-        return icu_lower(n(rule['query'].strip())).__ne__
+        return icu_lower(nfc(rule['query'].strip())).__ne__
 
     if mt == 'matches':
-        pat = compile_pat(n(rule['query']))
+        pat = compile_pat(nfc(rule['query']))
         return lambda x: pat.match(x) is not None
 
     if mt == 'not_matches':
-        pat = compile_pat(n(rule['query']))
+        pat = compile_pat(nfc(rule['query']))
         return lambda x: pat.match(x) is None
 
     if mt == 'has':
-        s = icu_lower(n(rule['query']))
+        s = icu_lower(nfc(rule['query']))
         return lambda x: s in x
 
     return lambda x: False
@@ -79,10 +79,13 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
         if depth >= max_depth:
             ans.append(tag)
             continue
-        ltag = icu_lower(tag)
+        # Match the normalized query without changing the spelling of a tag we keep.
+        normalized = nfc(tag)
+        ltag = icu_lower(normalized)
         maxiter -= 1
         for rule, matches in rules:
-            if matches(ltag):
+            # Regexes already ignore case. Match the same text used for substitution.
+            if matches(normalized if rule['match_type'] in ('matches', 'not_matches') else ltag):
                 ac = rule['action']
                 if ac == 'remove':
                     break
@@ -91,14 +94,14 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                     break
                 if ac == 'replace':
                     if rule['match_type'] == 'matches':
-                        tag = compile_pat(rule['query']).sub(rule['replace'], tag)
+                        tag = compile_pat(nfc(rule['query'])).sub(rule['replace'], normalized)
                     else:
                         tag = rule['replace']
                     if separator and separator in tag:
                         replacement_tags: list[str] = []
                         self_added = False
                         for rtag in (x.strip() for x in tag.split(separator)):
-                            if icu_lower(rtag) == ltag:
+                            if icu_lower(nfc(rtag)) == ltag:
                                 if not self_added:
                                     ans.append(rtag)
                                     self_added = True
@@ -106,7 +109,7 @@ def apply_rules(tag: str, rules: Iterable[tuple[Rule, Matcher]], separator: str 
                                 replacement_tags.append(rtag)
                         tags.extendleft((x, depth + 1) for x in reversed(replacement_tags))
                     else:
-                        if icu_lower(tag) == ltag:
+                        if icu_lower(nfc(tag)) == ltag:
                             # Case change or self replacement
                             ans.append(tag)
                             break
@@ -167,6 +170,25 @@ def find_tests() -> unittest.TestSuite:
     import unittest
 
     class TestTagMapper(unittest.TestCase):
+        def test_tag_mapper_normalization(self) -> None:
+            decomposed = 'Cafe\u0301'
+            for kind in ('one_of', 'has', 'matches'):
+                with self.subTest(kind=kind):
+                    rule = {'action': 'replace', 'match_type': kind, 'query': 'Café', 'replace': 'Coffee'}
+                    self.assertEqual(map_tags([decomposed], [rule]), ['Coffee'])
+            for kind in ('not_one_of', 'not_matches'):
+                with self.subTest(kind=kind):
+                    rule = {'action': 'remove', 'match_type': kind, 'query': 'Café'}
+                    self.assertEqual(map_tags([decomposed, 'Tea'], [rule]), [decomposed])
+            # Matching and substitution must use the same spelling of the pattern.
+            rule = {'action': 'replace', 'match_type': 'matches', 'query': '^' + decomposed + ' (.+)', 'replace': r'Bar \1'}
+            self.assertEqual(map_tags(['Café Noir'], [rule], separator=''), ['Bar Noir'])
+            # Lowercasing a dotted capital I can turn it into two code points.
+            city = 'I\u0307stanbul'
+            self.assertEqual(map_tags([city], [{'action': 'remove', 'match_type': 'not_matches', 'query': '^İstanbul$'}]), [city])
+            rule = {'action': 'replace', 'match_type': 'matches', 'query': '^İstanbul$', 'replace': 'City'}
+            self.assertEqual(map_tags([city], [rule]), ['City'])
+
         def test_tag_mapper(self) -> None:
 
             def rule(action: str, query: str, replace: str | None = None, match_type: str = 'one_of') -> dict[str, str]:
