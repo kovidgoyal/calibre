@@ -22,12 +22,12 @@ from shutil import copyfileobj
 from typing import IO, TYPE_CHECKING, TypedDict, cast
 
 from calibre.ebooks.chardet import xml_to_unicode
-from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
+from calibre.ebooks.metadata import MetaInformation, authors_to_string, null_remover, string_to_authors
 from calibre.utils.cleantext import clean_xml_chars
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Collection, Iterator
 
     from calibre.ebooks.lrf.objects import Image, ImageStream
     from calibre.ebooks.metadata.book.base import Metadata
@@ -275,12 +275,11 @@ def get_metadata(stream: IO[bytes] | LRFMetaFile) -> Metadata:
     mi = MetaInformation(lrf.title.strip(), authors)
     mi.author = lrf.author.strip()
     mi.comments = lrf.free_text.strip()
-    mi.category = lrf.category.strip() + ', ' + lrf.classification.strip()
-    tags = [x.strip() for x in mi.category.split(',') if x.strip()]
+    # mi.category is not set, as set_metadata() would write it in preference to mi.tags
+    category = lrf.category + ',' + lrf.classification
+    tags = list(dict.fromkeys(x.strip() for x in category.split(',') if x.strip()))
     if tags:
         mi.tags = tags
-    if mi.category.strip() == ',':
-        mi.category = None
     mi.publisher = lrf.publisher.strip()
     mi.set('cover_data', lrf.get_cover())  # None is stored as (None, None)
     try:
@@ -301,8 +300,6 @@ def get_metadata(stream: IO[bytes] | LRFMetaFile) -> Metadata:
         mi.set('authors', None)  # stored as [_('Unknown')]
     if not mi.author or 'unknown' in mi.author.lower():
         mi.author = None
-    if not mi.category or 'unknown' in mi.category.lower():
-        mi.category = None
     if not mi.publisher or 'unknown' in mi.publisher.lower() or 'some publisher' in mi.publisher.lower():
         mi.publisher = None
 
@@ -709,23 +706,25 @@ Show/edit the metadata in an LRF file.\n\n'''),
     return parser
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
+    remove_null = null_remover(apply_null, null_fields)
     lrf = LRFMetaFile(stream)
     if mi.title:
         lrf.title = mi.title
     if mi.authors:
         lrf.author = authors_to_string(mi.authors)
-    if mi.tags:
-        lrf.category = mi.tags[0]
+    if mi.tags or remove_null('tags'):
+        lrf.category = ', '.join(mi.tags)
+        lrf.classification = ''  # get_metadata() reads it as tags, so it is now in category
     if getattr(mi, 'category', False):
         category = mi.category
-        assert isinstance(category, (str, bytes))  # an arbitrary attribute, set to a string by get_metadata()
+        assert isinstance(category, (str, bytes))  # an arbitrary attribute, set to a string by ebook-meta --category
         lrf.category = category
-    if mi.comments:
+    if mi.comments or remove_null('comments'):
         lrf.free_text = mi.comments
     if mi.author_sort:
         lrf.author_reading = mi.author_sort
-    if mi.publisher:
+    if mi.publisher or remove_null('publisher'):
         lrf.publisher = mi.publisher
 
 

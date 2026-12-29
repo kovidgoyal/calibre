@@ -535,7 +535,7 @@ class LRFMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.lrf.meta import set_metadata
 
-        set_metadata(stream, mi)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
 
 
 class MOBIMetadataWriter(MetadataWriterPlugin):
