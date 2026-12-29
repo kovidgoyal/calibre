@@ -486,6 +486,10 @@ class TableStyle(Style):
         return self._css
 
 
+def is_blank(p: HtmlElement) -> bool:
+    return not len(p) and not (p.text or '').strip()
+
+
 class Table:
     def __init__(self, namespace: DOCXNamespace, tbl: _Element, styles: Styles, para_map: dict[_Element, Table], is_sub_table: bool = False) -> None:
         self.namespace = namespace
@@ -747,9 +751,14 @@ class Table:
         for t in self.sub_tables.values():
             yield from t
 
-    def apply_markup(
-        self, rmap: dict[_Element, HtmlElement], page: PageProperties, continuations: list[HtmlElement], parent: HtmlElement | None = None
-    ) -> None:
+    def continuation_paragraphs(self) -> Iterator[_Element]:
+        "The paragraphs from cells that are merged into other cells"
+        for tc in self.merged_into:
+            yield from self.namespace.XPath('./w:p')(tc)
+        for t in self.sub_tables.values():
+            yield from t.continuation_paragraphs()
+
+    def apply_markup(self, rmap: dict[_Element, HtmlElement], page: PageProperties, parent: HtmlElement | None = None) -> None:
         table = TABLE('\n\t\t')
         if self.bidi:
             table.set('dir', 'rtl')
@@ -792,12 +801,9 @@ class Table:
                 html_cells[tc] = td
                 for x in self.namespace.XPath('./w:p|./w:tbl')(tc):
                     if x.tag.endswith('}p'):
-                        p = rmap[x]
-                        td.append(p)
-                        if origin is not None:
-                            continuations.append(p)
+                        td.append(rmap[x])
                     else:
-                        self.sub_tables[x].apply_markup(rmap, page, continuations, parent=td)
+                        self.sub_tables[x].apply_markup(rmap, page, parent=td)
             if len(tr):
                 tr[-1].tail = '\n\t\t'
         if len(table):
@@ -819,7 +825,7 @@ class Tables:
         self.tables: list[Table] = []
         self.para_map: dict[_Element, Table] = {}
         self.sub_tables: set[_Element] = set()
-        self.continuations: list[HtmlElement] = []
+        self.placeholders: set[HtmlElement] = set()
         self.namespace = namespace
 
     def register(self, tbl: _Element, styles: Styles) -> None:
@@ -831,17 +837,19 @@ class Tables:
     def apply_markup(self, object_map: dict[HtmlElement, _Element], page_map: dict[_Element, PageProperties]) -> None:
         rmap = {v: k for k, v in object_map.items()}
         for table in self.tables:
-            table.apply_markup(rmap, page_map[table.tbl], self.continuations)
+            table.apply_markup(rmap, page_map[table.tbl])
+        # Word ignores the empty paragraphs of merged away cells, in particular,
+        # they do not use up list numbers
+        self.placeholders = {p for table in self.tables for p in map(rmap.__getitem__, table.continuation_paragraphs()) if is_blank(p)}
 
     def remove_merge_placeholders(self) -> None:
         # Even empty paragraphs must stay attached until frames and lists have
         # been processed. Keep content, bookmarks and any generated structure.
-        for p in self.continuations:
-            if p.tag == 'p' and not len(p) and not (p.text or '').strip() and not p.get('id'):
+        for p in self.placeholders:
+            if p.tag == 'p' and not p.get('id'):
                 parent = p.getparent()
                 if parent is not None and parent.tag == 'td':
                     parent.remove(p)
-        self.continuations.clear()
 
     def para_style(self, p: _Element | None) -> ParagraphStyle | None:
         table = self.para_map.get(p, None)

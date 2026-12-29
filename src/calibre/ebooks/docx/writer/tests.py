@@ -1415,7 +1415,7 @@ class TestConversion(BaseTest):
 
 
 class TestInput(BaseTest):
-    def convert(self, body: str) -> etree._Element:
+    def convert(self, body: str, numbering: str = '') -> etree._Element:
         from calibre.ebooks.docx.to_html import Convert
 
         w, r = self.namespace.namespaces['w'], self.namespace.namespaces['r']
@@ -1426,6 +1426,7 @@ class TestInput(BaseTest):
                 f'<Relationship Id="rId1" Type="{r}/officeDocument" Target="word/document.xml"/></Relationships>'
             ),
             'word/document.xml': f'<w:document xmlns:w="{w}" xmlns:r="{r}"><w:body>{body}</w:body></w:document>',
+            'word/numbering.xml': f'<w:numbering xmlns:w="{w}">{numbering}</w:numbering>',
         }
         with TemporaryDirectory() as tdir:
             path = Path(tdir) / 'input.docx'
@@ -1583,6 +1584,22 @@ class TestInput(BaseTest):
             ),
             [[('A', 1, 1), ('X Y', 1, 2)], [('B', 1, 1)], [('C', 1, 1), ('D', 1, 1)], [('E', 1, 1), ('Z', 1, 1)]],
         )
+
+        # As in Word, empty continuations do not use up list numbers, while
+        # those with text do
+        def item(text: str, vmerge: str | None = None) -> str:
+            numbered = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+            return tc(text, vmerge=vmerge).replace('<w:p>', numbered).replace('<w:p/>', f'{numbered}</w:p>')
+
+        numbering = (
+            '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>'
+            '<w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+        )
+        rows = (tr(item('one', 'restart')), tr(item('', '')), tr(item('two')), tr(item('a', 'restart')), tr(item('b', '')), tr(item('c')))
+        root = self.convert(f'<w:tbl><w:tblGrid><w:gridCol w:w="1200"/></w:tblGrid>{"".join(rows)}</w:tbl>', numbering)
+        items = root.xpath('//*[local-name()="li"]')
+        self.assertEqual([''.join(li.itertext()).strip() for li in items], ['one', 'two', 'a', 'b', 'c'])
+        self.assertEqual([li.get('value') for li in items if li.get('value')], ['2', '3', '5'])
         # The frame pass needs a parent even for an empty continuation.
         framed = tc(vmerge='').replace('<w:p/>', '<w:p><w:pPr><w:framePr/></w:pPr></w:p>')
         self.assertEqual(

@@ -242,7 +242,7 @@ class Convert:
         numbered: list[tuple[HtmlElement, str, int]] = []
         for html_obj, obj in self.object_map.items():
             raw = obj.get('calibre_num_id', None)
-            if raw is not None:
+            if raw is not None and html_obj not in self.tables.placeholders:
                 lvl, num_id = raw.partition(':')[0::2]
                 try:
                     lvl = int(lvl)
