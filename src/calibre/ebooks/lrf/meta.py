@@ -22,7 +22,7 @@ from shutil import copyfileobj
 from typing import IO, TYPE_CHECKING, TypedDict, cast
 
 from calibre.ebooks.chardet import xml_to_unicode
-from calibre.ebooks.metadata import MetaInformation, string_to_authors
+from calibre.ebooks.metadata import MetaInformation, authors_to_string, string_to_authors
 from calibre.utils.cleantext import clean_xml_chars
 from calibre.utils.localization import _
 
@@ -714,7 +714,7 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
     if mi.title:
         lrf.title = mi.title
     if mi.authors:
-        lrf.author = ', '.join(mi.authors)
+        lrf.author = authors_to_string(mi.authors)
     if mi.tags:
         lrf.category = mi.tags[0]
     if getattr(mi, 'category', False):

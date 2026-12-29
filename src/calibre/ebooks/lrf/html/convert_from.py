@@ -1945,7 +1945,7 @@ def process_file(path: str, options: LRFOptions, logger: Log) -> str:
         if not fheader:
             fheader = '%t by %a'
         fheader = re.sub(r'(?<!%)%t', options.title, fheader)
-        fheader = re.sub(r'(?<!%)%a', options.author, fheader)
+        fheader = re.sub(r'(?<!%)%a', options.author.replace('&&', '&'), fheader)  # undo authors_to_string() escaping
         fheader = fheader.replace('%%a', '%a')
         fheader = fheader.replace('%%t', '%t')
         header.append(fheader + '  ')
@@ -2000,6 +2000,7 @@ def try_opf(path: str, options: LRFOptions, logger: Log) -> None:
         return
 
     dirpath = os.path.dirname(os.path.abspath(opf))
+    from calibre.ebooks.metadata import authors_to_string
     from calibre.ebooks.metadata.opf2 import OPF as OPF2
 
     with open(opf, 'rb') as f:
@@ -2010,7 +2011,7 @@ def try_opf(path: str, options: LRFOptions, logger: Log) -> None:
             options.title = title
         if getattr(options, 'author', 'Unknown') == 'Unknown':
             if opf.authors:
-                options.author = ', '.join(opf.authors)
+                options.author = authors_to_string(opf.authors)
             if opf.author_sort:
                 options.author_sort = opf.author_sort
         if options.publisher == 'Unknown':
