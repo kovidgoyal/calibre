@@ -5,11 +5,13 @@ from __python__ import hash_literals
 from elementmaker import E
 from gettext import gettext as _, ngettext
 
+from book_list.constants import book_list_container_id
 from book_list.fts import (
     apply_search_panel_state, component, init, restore_result_focus, set_search_status, show_index_panel, update_sort_controls
 )
 from book_list.globals import get_current_query, get_session_data
 from book_list.library_data import library_data
+from book_list.router import set_default_mode_handler
 from modals import close_all_modals, create_modal_container, is_modal_visible, show_modal
 from test_book_list_helpers import with_empty_session
 from testing import assert_equal, assert_false, assert_true, test
@@ -61,9 +63,14 @@ def with_search_panel(proceed):
             get_current_query(q)
             document.body.appendChild(E.div(id='test-fts'))
             init('test-fts')
+            # push_state() needs the container of the book list, whose siblings
+            # it shows and hides, and a handler to apply the new state
+            set_default_mode_handler(def (query): pass;)
+            document.body.appendChild(E.div(E.div(id=book_list_container_id)))
 
             proceed(search, finish, requests, fail)
         finally:
+            set_default_mode_handler(None)
             window.XMLHttpRequest = previous_xhr
             window.history.replaceState(None, '', previous_url)
             parse_url_params.cache = {}
