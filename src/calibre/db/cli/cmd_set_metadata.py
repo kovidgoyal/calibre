@@ -5,6 +5,7 @@ import os
 from typing import TYPE_CHECKING, cast
 
 from calibre import prints
+from calibre.ebooks.metadata.book import TOP_LEVEL_IDENTIFIERS
 from calibre.ebooks.metadata.book.base import field_from_string
 from calibre.ebooks.metadata.book.serialize import metadata_from_client, read_cover
 from calibre.ebooks.metadata.meta import opf_cover_path
@@ -48,8 +49,9 @@ def implementation(db: Cache, notify_changes: Callable[[ChangeEvent], None] | No
             if not db.has_id(book_id):
                 return
             # mi.set() can set any attribute, including the internal ones, so
-            # only allow actual fields. title_sort is the alias main() sends.
-            allowed = {key for key, m in settable_fields(db.field_metadata)} | {'title_sort'}
+            # only allow actual fields. title_sort is the alias main() sends,
+            # isbn and language are aliases other clients can use.
+            allowed = {key for key, m in settable_fields(db.field_metadata)} | {'title_sort', 'language'} | TOP_LEVEL_IDENTIFIERS
             if not all(isinstance(field, str) and field in allowed for field, val in fvals):
                 raise ValueError('Cannot set unknown fields')
             mi = db.get_metadata(book_id)

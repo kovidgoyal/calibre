@@ -609,6 +609,9 @@ class AddRemoveTest(BaseTest):
         self.assertEqual(cache.field_for('title', 1), 'changed')
         self.assertEqual(cache.field_for('sort', 1), 'sorted')
         self.assertEqual(cache.field_for('#tags', 1), ('a',))
+        set_metadata(cache, lambda *a: None, 'fields', 1, [('isbn', '123'), ('language', 'fra')])
+        self.assertEqual(cache.field_for('identifiers', 1)['isbn'], '123')
+        self.assertEqual(cache.field_for('languages', 1), ('fra',))
 
     # }}}
 
