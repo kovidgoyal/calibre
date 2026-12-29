@@ -566,6 +566,10 @@ class ContentTest(LibraryBaseTest):
             body = json.dumps({'query': 'rating:abc', 'offset': 0, 'sort': 'title', 'sort_order': 'asc', 'vl': ''})
             r, data = request('/interface-data/more-books', prefix='', method='POST', data=body)
             self.ae(r.status, BAD_REQUEST)
+            r, data = request('/mobile?' + urlencode({'search': 'rating:abc'}), prefix='')
+            self.ae(r.status, BAD_REQUEST)
+            self.ae(r.getheader('Content-Type'), 'text/html; charset=UTF-8')
+            self.assertIn(b'Invalid search expression', data)
 
     # }}}
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
 
+import http.client
 from functools import partial
 from typing import TYPE_CHECKING, Never
 from urllib.parse import urlencode
@@ -8,7 +9,7 @@ from urllib.parse import urlencode
 from lxml.html import tostring
 from lxml.html.builder import E as E_
 
-from calibre import strftime
+from calibre import as_unicode, strftime
 from calibre.constants import __appname__
 from calibre.db.view import sanitize_sort_field_name
 from calibre.ebooks.metadata import authors_to_string
@@ -20,6 +21,7 @@ from calibre.srv.utils import get_library_data, header_as_str, http_date
 from calibre.utils.cleantext import clean_xml_chars
 from calibre.utils.date import dt_as_local, is_date_undefined, timestampfromdt
 from calibre.utils.localization import _
+from calibre.utils.search_query_parser import ParseException
 from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
@@ -162,6 +164,36 @@ def build_choose_library(ctx: Context, library_map: dict[str, str]) -> HtmlEleme
     )
 
 
+def build_logo(ctx: Context) -> HtmlElement:
+    return E.div(E.img(src=ctx.url_for('/static', what='calibre.png'), alt=__appname__), id='logo')
+
+
+def build_page(ctx: Context, body: HtmlElement) -> HtmlElement:
+    return E.html(
+        E.head(
+            E.title(__appname__ + ' Library'),
+            E.link(rel='icon', href=ctx.url_for('/favicon.png'), type='image/png'),
+            E.link(rel='stylesheet', type='text/css', href=ctx.url_for('/static', what='mobile.css')),
+            E.link(rel='apple-touch-icon', href=ctx.url_for('/static', what='calibre.png')),
+            E.meta(name='robots', content='noindex'),
+        ),
+        body,
+    )
+
+
+def build_search_error(num: int, search: str, sort: str, order: str, error: str, ctx: Context, field_metadata: FieldMetadata, library_id: str) -> HtmlElement:
+    body = E.body(
+        build_logo(ctx),
+        build_search_box(num, search, sort, order, ctx, field_metadata, library_id),
+        E.div(
+            E.p(_('Invalid search expression: {}').format(error)),
+            E.a(_('Show all books'), href=ctx.url_for('/mobile') + '?' + urlencode({'library_id': library_id})),
+            class_='search-error',
+        ),
+    )
+    return build_page(ctx, body)
+
+
 def build_index(
     rd: RequestData,
     books: list[Metadata],
@@ -177,7 +209,7 @@ def build_index(
     library_map: dict[str, str],
     library_id: str | None,
 ) -> HtmlElement:  # {{{
-    logo = E.div(E.img(src=ctx.url_for('/static', what='calibre.png'), alt=__appname__), id='logo')
+    logo = build_logo(ctx)
     search_box = build_search_box(num, search, sort, order, ctx, field_metadata, library_id)
     navigation = build_navigation(start, num, total, url_base)
     navigation2 = build_navigation(start, num, total, url_base)
@@ -262,16 +294,7 @@ def build_index(
         )
     )
 
-    return E.html(
-        E.head(
-            E.title(__appname__ + ' Library'),
-            E.link(rel='icon', href=ctx.url_for('/favicon.png'), type='image/png'),
-            E.link(rel='stylesheet', type='text/css', href=ctx.url_for('/static', what='mobile.css')),
-            E.link(rel='apple-touch-icon', href=ctx.url_for('/static', what='calibre.png')),
-            E.meta(name='robots', content='noindex'),
-        ),
-        body,
-    )
+    return build_page(ctx, body)
 
 
 # }}}
@@ -289,11 +312,16 @@ def mobile(ctx: Context, rd: RequestData) -> HtmlElement:
     except ValueError:
         raise HTTPBadRequest('num is not an integer')
     search = rd.query.get('search') or ''
+    ascending = rd.query.get('order', '').lower().strip() == 'ascending'
+    order = 'ascending' if ascending else 'descending'
     with db.safe_read_lock:
-        book_ids = ctx.search(rd, db, search)
-        total = len(book_ids)
-        ascending = rd.query.get('order', '').lower().strip() == 'ascending'
         sort_by = sanitize_sort_field_name(db.field_metadata, rd.query.get('sort') or 'date')
+        try:
+            book_ids = ctx.search(rd, db, search)
+        except ParseException as err:
+            rd.status_code = http.client.BAD_REQUEST
+            return build_search_error(num, search, sort_by, order, as_unicode(err), ctx, db.field_metadata, library_id)
+        total = len(book_ids)
         try:
             book_ids = db.multisort([(sort_by, ascending)], book_ids)
         except Exception:
@@ -301,7 +329,6 @@ def mobile(ctx: Context, rd: RequestData) -> HtmlElement:
             book_ids = db.multisort([(sort_by, ascending)], book_ids)
         books = [db.get_metadata(book_id) for book_id in book_ids[(start - 1) : (start - 1) + num]]
     rd.outheaders['Last-Modified'] = http_date(timestampfromdt(db.last_modified()))
-    order = 'ascending' if ascending else 'descending'
     q = {
         b'search': search.encode('utf-8'),
         b'order': order.encode('ascii'),

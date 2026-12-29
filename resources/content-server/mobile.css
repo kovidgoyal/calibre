@@ -96,6 +96,11 @@ div.navigation {
     clear: both;
 }
 
+.search-error {
+    clear: both;
+    padding-top: 1em;
+}
+
 .data-container {
     display: inline-block;
     vertical-align: middle;
