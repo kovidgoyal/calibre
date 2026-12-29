@@ -524,6 +524,23 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_set_metadata_field_names(self) -> None:  # {{{
+        "Test that content server clients can set only real fields, not arbitrary attributes of the metadata object"
+        from calibre.db.cli.cmd_set_metadata import implementation as set_metadata
+
+        cache = self.init_cache()
+        title = cache.field_for('title', 1)
+        for name in ('_data', '__class__', '__dict__', 'formatter', 'template_cache', 'cover_data', 'user_metadata', '_data_index', 1):
+            with self.assertRaises(ValueError, msg=repr(name)):
+                set_metadata(cache, lambda *a: None, 'fields', 1, [('title', 'changed'), (name, {})])
+        self.assertEqual(cache.field_for('title', 1), title)
+        set_metadata(cache, lambda *a: None, 'fields', 1, [('title', 'changed'), ('title_sort', 'sorted'), ('#tags', ['a']), ('series_index', 3.0)])
+        self.assertEqual(cache.field_for('title', 1), 'changed')
+        self.assertEqual(cache.field_for('sort', 1), 'sorted')
+        self.assertEqual(cache.field_for('#tags', 1), ('a',))
+
+    # }}}
+
     def test_untrusted_paths(self) -> None:  # {{{
         "Test that paths from books, clients and metadata.db cannot escape the library"
         from calibre.db.cli.cmd_set_metadata import implementation as set_metadata
