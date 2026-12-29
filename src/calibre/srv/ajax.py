@@ -21,7 +21,7 @@ from calibre.utils.config import prefs, tweaks
 from calibre.utils.date import isoformat, timestampfromdt
 from calibre.utils.icu import numeric_sort_key as sort_key
 from calibre.utils.localization import _
-from calibre.utils.search_query_parser import ParseException
+from calibre.utils.search_query_parser import ParseException, escape_search_value
 
 if TYPE_CHECKING:
     import datetime
@@ -537,7 +537,7 @@ def books_in(ctx: Context, rd: RequestData, encoded_category: str, encoded_item:
             ids = ctx.allowed_book_ids(rd, db)
         elif dname == 'search':
             try:
-                ids = ctx.search(rd, db, f'search:"{ditem}"')
+                ids = ctx.search(rd, db, f'search:"={escape_search_value(ditem)}"')
             except Exception:
                 raise HTTPNotFound(f'Search: {ditem!r} not understood')
         else:
