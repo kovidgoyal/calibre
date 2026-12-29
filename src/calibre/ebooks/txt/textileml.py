@@ -39,6 +39,11 @@ LINK_END, LITERAL_LINK_END = '\x07\x08'
 # Stand-ins for the start and end of super/sub-scripts, which may need brackets around them
 SCRIPT_START, SCRIPT_END = '\x0e\x0f'
 
+# Elements whose markup starts with a prefix that the markers of a style must follow
+PREFIXED_TAGS = ('blockquote', 'li', 'td', 'th', 'dt', 'dd')
+# Elements that cannot be styled as a whole, their children inherit the style
+CONTAINER_TAGS = ('table', 'thead', 'tbody', 'tfoot', 'tr', 'ul', 'ol')
+
 
 def protect(text: str) -> str:
     return text.translate(PROTECTED_CHARS)
@@ -211,7 +216,7 @@ class TextileMLizer(OEB2HTML):
         # blank paragraph
         text = re.sub(r'\n(p.*\.)\n', r'\n\1 \n\n', text)
         # blank paragraph
-        text = text.replace('\n\xa0', '\np. ')
+        text = text.replace('\n\n\xa0', '\n\np. ')
         # blank paragraph
         text = re.sub(r'\np[<>=]{1,2}?\. \xa0', r'\np. ', text)
         text = re.sub(r'(^|\n)(p.*\. ?\n)(p.*\.)', r'\1\3', text)
@@ -366,20 +371,80 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r'(?m)^([ \t]*)$', r'\1</notextile>  <notextile>', escape_html(text))
         return f'\n\n<pre><notextile>{protect(text)}</notextile></pre>\n\n'
 
-    def split_styled(self, text: str, num_styles: int) -> tuple[str, str, str]:
-        # Textile does not allow white space next to the markers of a style. Return what to put
-        # in front of the opening markers, between the markers, and behind the closing ones.
-        def line_break(styles: list[str]) -> str:
-            return ''.join(reversed(styles)) + '\n' + ''.join(styles)
+    def open_styles(self, tag: str, style: Style, text: list[str], tags: list[str]) -> None:
+        # Textile does not read markup in pre. blocks
+        if self.in_pre or tag == 'pre' or tag in CONTAINER_TAGS:
+            return
+        if style['font-style'] == 'italic' or tag in ('i', 'em'):
+            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'cite'):
+                if not self.style_italic:
+                    if self.in_a_link:
+                        text.append('_')
+                        tags.append('_')
+                    else:
+                        text.append('[_')
+                        tags.append('_]')
+                    self.style_embed.append('_')
+                    self.style_italic = True
+        if style['font-weight'] in ('bold', 'bolder') or tag in ('b', 'strong'):
+            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th'):
+                if not self.style_bold:
+                    if self.in_a_link:
+                        text.append('*')
+                        tags.append('*')
+                    else:
+                        text.append('[*')
+                        tags.append('*]')
+                    self.style_embed.append('*')
+                    self.style_bold = True
+        if style['text-decoration'] == 'underline' or tag in ('u', 'ins'):
+            if tag != 'a':
+                if not self.style_under:
+                    text.append('[+')
+                    tags.append('+]')
+                    self.style_embed.append('+')
+                    self.style_under = True
+        if style['text-decoration'] == 'line-through' or tag in ('strike', 'del', 's'):
+            if not self.style_strike:
+                text.append('[-')
+                tags.append('-]')
+                self.style_embed.append('-')
+                self.style_strike = True
 
-        inside, outside = line_break(self.style_embed), line_break(self.style_embed[:-num_styles])
-        space = r'[^\S\n]'
-        text = re.sub(f'{space}*{re.escape(inside)}{space}*', lambda m: inside, text)
-        edge = f'(?:{space}|{re.escape(inside)})*'
-        match = re.fullmatch(f'({edge})(.*?)({edge})', text, flags=re.DOTALL)
-        assert match is not None  # the pattern matches any text
-        leading, content, trailing = match.groups()
-        return leading.replace(inside, outside), content, trailing.replace(inside, outside)
+    def split_styled(self, text: str, num_styles: int) -> tuple[str, str, str]:
+        """
+        Textile does not allow white space next to the markers of a style. Split the text of an
+        element that opened num_styles styles into the parts that go in front of the opening
+        markers, between the markers and behind the closing ones. White space around line breaks
+        is moved outside of the markers and lines with only white space get none.
+        """
+        # A <br> closes all open styles before the newline and opens them again after it
+        opening = ''.join(self.style_embed)
+        closing = opening[::-1]
+        # The same for the styles of the ancestors only, which are open outside of this element
+        outer = ''.join(self.style_embed[:-num_styles])
+        outer_break = f'{outer[::-1]}\n{outer}'
+
+        parts: list[tuple[str, str, str]] = []
+        for line in text.split(f'{closing}\n{opening}'):
+            match = re.fullmatch(r'(\s*)(.*?)(\s*)', line, flags=re.DOTALL)
+            assert match is not None  # the pattern matches any text
+            parts.append((match.group(1), match.group(2), match.group(3)))
+        filled = [i for i, (before, core, after) in enumerate(parts) if core]
+        if not filled:
+            return outer_break.join(''.join(p) for p in parts), '', ''
+        first, last = filled[0], filled[-1]
+
+        leading = ''.join(''.join(p) + outer_break for p in parts[:first]) + parts[first][0]
+        trailing = parts[last][2] + ''.join(outer_break + ''.join(p) for p in parts[last + 1 :])
+        content, pending = parts[first][1], parts[first][2]
+        for before, core, after in parts[first + 1 : last + 1]:
+            if core:
+                content += f'{closing}{pending}\n{before}{opening}{core}'
+                pending = after
+            else:
+                pending += f'\n{before}'
+        return leading, content, trailing
 
     def close_styles(self, tags: list[str]) -> None:
         for t in tags:
@@ -434,47 +499,18 @@ class TextileMLizer(OEB2HTML):
             text.append('. ')
             tags.append('\n')
 
-        style_tags, style_start = len(tags), len(text)
-        if style['font-style'] == 'italic' or tag in ('i', 'em'):
-            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'cite'):
-                if self.style_italic == False:  # ruff: ignore[true-false-comparison]
-                    if self.in_a_link:
-                        text.append('_')
-                        tags.append('_')
-                    else:
-                        text.append('[_')
-                        tags.append('_]')
-                    self.style_embed.append('_')
-                    self.style_italic = True
-        if style['font-weight'] in ('bold', 'bolder') or tag in ('b', 'strong'):
-            if tag not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th'):
-                if self.style_bold == False:  # ruff: ignore[true-false-comparison]
-                    if self.in_a_link:
-                        text.append('*')
-                        tags.append('*')
-                    else:
-                        text.append('[*')
-                        tags.append('*]')
-                    self.style_embed.append('*')
-                    self.style_bold = True
-        if style['text-decoration'] == 'underline' or tag in ('u', 'ins'):
-            if tag != 'a':
-                if self.style_under == False:  # ruff: ignore[true-false-comparison]
-                    text.append('[+')
-                    tags.append('+]')
-                    self.style_embed.append('+')
-                    self.style_under = True
-        if style['text-decoration'] == 'line-through' or tag in ('strike', 'del', 's'):
-            if self.style_strike == False:  # ruff: ignore[true-false-comparison]
-                text.append('[-')
-                tags.append('-]')
-                self.style_embed.append('-')
-                self.style_strike = True
-        num_styles = len(tags) - style_tags
+        style_tags, style_start, num_styles = 0, 0, 0
+        if tag not in PREFIXED_TAGS:
+            style_tags, style_start = len(tags), len(text)
+            self.open_styles(tag, style, text, tags)
+            num_styles = len(tags) - style_tags
         if tag == 'br':
-            text.extend(reversed(self.style_embed))
-            text.append('\n')
-            text.extend(self.style_embed)
+            if self.in_pre:
+                text.append('\n')
+            else:
+                text.extend(reversed(self.style_embed))
+                text.append('\n')
+                text.extend(self.style_embed)
             tags.append('')
             self.remove_space_after_newline = True
         if tag == 'blockquote':
@@ -620,6 +656,11 @@ class TextileMLizer(OEB2HTML):
                     text.append(txt)
                     tags.append('%')
 
+        if tag in PREFIXED_TAGS:
+            style_tags, style_start = len(tags), len(text)
+            self.open_styles(tag, style, text, tags)
+            num_styles = len(tags) - style_tags
+
         if self.opts.keep_links and 'id' in attribs:
             if tag not in ('body', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'table'):
                 text.append(self.check_id_tag(attribs))
@@ -658,7 +699,9 @@ class TextileMLizer(OEB2HTML):
         for item in elem:
             text += self.dump_text(item, stylizer)
 
-        # Close all open tags.
+        # Close all open tags. The markers of the styles opened by this element are at
+        # text[style_start:style_start + num_styles], their closing markers are at
+        # tags[style_tags:style_tags + num_styles] and its content starts at content_start.
         trailing = ''
         if num_styles:
             leading, content, trailing = self.split_styled(''.join(text[content_start:]), num_styles)
@@ -670,6 +713,7 @@ class TextileMLizer(OEB2HTML):
                 self.close_styles(tags[style_tags:])
                 del tags[style_tags:]
         tags.reverse()
+        # The position of the last closing marker of a style, after reversing
         last_style = len(tags) - style_tags - 1
         for i, t in enumerate(tags):
             if t in ('pre', 'ul', 'ol', 'li', 'table'):

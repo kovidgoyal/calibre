@@ -859,6 +859,31 @@ def find_tests() -> unittest.TestSuite:
                 with self.subTest(body=body):
                     self.assertIn(expected, re.sub(r' {2,}', ' ', Textile().textile(textile(f'<p>{body}</p>'))))
 
+        def test_textile_styled_lines(self) -> None:
+            from calibre.ebooks.textile import Textile
+
+            def html(body: str) -> str:
+                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3))
+                return re.sub(r'>[ \t\n]+<', '><', Textile().textile(txt))
+
+            for body, expected in (
+                # Indentation after a line break is kept
+                ('<p><i>a<br/>&#160;&#160;b</i></p>', '<em>a</em><br />\xa0\xa0<em>b</em>'),
+                ('<p><i>a&#160;<br/>&#8195;b</i></p>', '<em>a</em>\xa0<br />\u2003<em>b</em>'),
+                ('<p>a<br/>&#160;&#160;b</p>', 'a<br />\xa0\xa0b'),
+                ('<pre><b>a<br/>    <i>b</i></b></pre>', '<pre>a\n    b\n</pre>'),
+                # Lines with no text get no markers
+                ('<p><i>a<br/><br/>b</i></p>', '<p><em>a</em></p><p><em>b</em></p>'),
+                ('<p><b><i>a <br/> </i> <br/> c</b></p>', '<p><strong><em>a</em></strong></p><p><strong>c</strong></p>'),
+                # The markers follow the prefix of the block
+                ('<ul><li style="font-weight:bold"> a </li></ul>', '<li><strong>a</strong></li>'),
+                ('<blockquote style="font-style:italic">a</blockquote>', '<em>a</em></p></blockquote>'),
+                ('<table><tr><td style="font-weight:bold"> a </td></tr></table>', '<td><strong>a</strong></td>'),
+                ('<table><tr style="font-weight:bold"><td>a</td><td>b</td></tr></table>', '<td><strong>a</strong></td><td><strong>b</strong></td>'),
+            ):
+                with self.subTest(body=body):
+                    self.assertIn(expected, html(f'{body}'))
+
         def test_textile_images_and_line_breaks_in_scripts(self) -> None:
             from calibre.ebooks.textile import Textile
 

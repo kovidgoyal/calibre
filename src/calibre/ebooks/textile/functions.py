@@ -489,10 +489,11 @@ class Textile:
         return re.compile(r'<(p)([^>]*?)>(.*)(</\1>)', re.DOTALL).sub(self.doBr, in_)
 
     def doBr(self, match: re.Match[str]) -> str:
+        # Only ASCII white space, a line indented with other spaces is still a new line
         if self.html_type == 'html':
-            content = re.sub(r'(.+)(?:(?<!<br>)|(?<!<br />))\n(?![#*\s|])', '\\1<br>', match.group(3))
+            content = re.sub(r'(.+)(?:(?<!<br>)|(?<!<br />))\n(?![#* \t\n\r\f\v|])', '\\1<br>', match.group(3))
         else:
-            content = re.sub(r'(.+)(?:(?<!<br>)|(?<!<br />))\n(?![#*\s|])', '\\1<br />', match.group(3))
+            content = re.sub(r'(.+)(?:(?<!<br>)|(?<!<br />))\n(?![#* \t\n\r\f\v|])', '\\1<br />', match.group(3))
         return f'<{match.group(1)}{match.group(2)}>{content}{match.group(4)}'
 
     def block(self, text: str, head_offset: int = 0) -> str:
