@@ -131,7 +131,7 @@ def _get_metadata(
 ) -> Metadata:
     if stream_type:
         stream_type = stream_type.lower()
-    if stream_type in ('html', 'html', 'xhtml', 'xhtm', 'xml'):
+    if stream_type in ('html', 'htm', 'xhtml', 'xhtm', 'xml'):
         stream_type = 'html'
     if stream_type in ('mobi', 'prc', 'azw'):
         stream_type = 'mobi'
