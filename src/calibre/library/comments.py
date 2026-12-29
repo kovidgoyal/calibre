@@ -139,13 +139,64 @@ def merge_comments(one: str | bytes | None, two: str | bytes | None) -> str:
     return comments_to_html(one) + '\n\n' + comments_to_html(two)
 
 
+# The elements and attributes that are allowed to remain in sanitized comments
+safe_tags = {
+    'a': ('href', 'title'),
+    'img': ('src', 'alt', 'title'),
+    'ol': ('start',),
+    **dict.fromkeys(('b', 'blockquote', 'br', 'code', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'li', 'p'), ()),
+    **dict.fromkeys(('pre', 's', 'span', 'strong', 'sub', 'sup', 'u', 'ul'), ()),
+}
+# The elements that are removed along with their contents. All other unknown
+# elements are replaced by their contents.
+unsafe_content_tags = frozenset('embed iframe math noembed noframes noscript object script style svg template textarea title xmp'.split())
+safe_url_schemes = frozenset(('calibre', 'data', 'ftp', 'http', 'https', 'mailto'))
+
+
+def is_safe_url(url: str, is_link: bool = True) -> bool:
+    # Browsers ignore whitespace and control characters in URL schemes
+    match = re.match(r'([a-z][a-z0-9+.-]*):', re.sub(r'[\x00-\x20]+', '', url), flags=re.IGNORECASE)
+    if match is None:
+        return True  # relative URL
+    scheme = match.group(1).lower()
+    # data: URLs are only safe as image sources, not as link targets
+    return scheme in safe_url_schemes and not (is_link and scheme == 'data')
+
+
+def remove_active_content(html: str) -> str:
+    "Remove everything except a small set of inert elements and attributes from the HTML fragment"
+    from html5_parser import parse
+    from lxml.html import tostring
+
+    root = parse(f'<body>{html}', treebuilder='lxml_html', namespace_elements=False, sanitize_names=True)
+    body = root.find('body')
+    assert body is not None  # the HTML5 parsing algorithm always creates a <body>
+    # Process descendants before their ancestors
+    for elem in reversed(tuple(body.iterdescendants())):
+        # The tag of comments and processing instructions is not a string
+        if not isinstance(elem.tag, str) or elem.tag in unsafe_content_tags:
+            elem.drop_tree()
+            continue
+        allowed_attributes = safe_tags.get(elem.tag)
+        if allowed_attributes is None:
+            elem.drop_tag()
+            continue
+        for name, value in elem.items():
+            if name not in allowed_attributes or (name in ('href', 'src') and not is_safe_url(value, name == 'href')):
+                del elem.attrib[name]
+    # Serialize only the contents of <body>, not the <body> tag itself
+    ans = prepare_string_for_xml(body.text or '') + ''.join(tostring(child, encoding='unicode') for child in body)
+    return ans.strip()
+
+
 def sanitize_comments_html(html: str) -> str:
     from markdown import Markdown
 
     text = html2text(html, single_line_break=False)
     md = Markdown()
-    html = md.convert(text)
-    return html
+    # html2text decodes entities and Markdown passes through raw HTML, so the
+    # output of Markdown must be sanitized
+    return remove_active_content(md.convert(text))
 
 
 def comments_as_markdown(x: str | None) -> str:
@@ -168,5 +219,20 @@ def find_tests() -> unittest.TestSuite:
                     pass  # new lxml + old Beautiful soup == deprecation warning
                 else:
                     self.assertEqual(cval, val)
+
+        def test_sanitize_comments_html(self) -> None:
+            for src, expected in {
+                '&lt;script&gt;alert(1)&lt;/script&gt;a': '<p>a</p>',
+                '<p>&lt;img src=x onerror=alert(1)&gt;</p>': '<p><img src="x"></p>',
+                '<p>&lt;x onclick=alert(1)&gt;a&lt;/x&gt;</p>': '<p>a</p>',
+                '<p>&lt;svg onload=alert(1)&gt;&lt;/svg&gt;&lt;!--b--&gt;a</p>': '<p>a</p>',
+                '<p>&lt;body onload=alert(1)&gt;a</p>': 'a',
+                '<a href="javascript:alert(1)">a</a>': '<p><a>a</a></p>',
+                '[a](JavaScript:alert(1))': '<p><a>a</a></p>',
+                '&lt;a href="java&amp;#9;script:alert(1)"&gt;a&lt;/a&gt;': '<p><a>a</a></p>',
+                '<a href="data:text/html,x">a</a>': '<p><a>a</a></p>',
+                '<p><b>a</b> &amp; <a href="https://a.com/?b=1&amp;c=2">d</a></p>': '<p><strong>a</strong> &amp; <a href="https://a.com/?b=1&amp;c=2">d</a></p>',
+            }.items():
+                self.assertEqual(sanitize_comments_html(src), expected, src)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
