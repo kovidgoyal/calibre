@@ -164,7 +164,7 @@ def stringify(data: dict[str, dict[int, object]], metadata: dict[str, dict[str, 
                 data[field] = {k: isoformat(v, as_utc=for_machine) if v else 'None' for k, v in data[field].items()}  # ty: ignore[invalid-argument-type]
             elif not for_machine:
                 ism = m['is_multiple']
-                if ism:
+                if ism and dt != 'composite':  # Composite columns already contain the rendered text.
                     if field == 'identifiers':
                         data[field] = {k: ism['list_to_ui'].join(f'{key}:{val}' for key, val in v.items()) for k, v in data[field].items()}  # ty: ignore[not-subscriptable, missing-attribute]
                     else:
