@@ -245,6 +245,9 @@ def implementation(
     db: Cache, notify_changes: Callable[[ChangeEvent], None] | None, action: str, *args: object
 ) -> tuple[list[int], bool] | tuple[set[int], set[int], bool, str] | tuple[str | None, set[int], set[int], bool]:
     is_remote = notify_changes is not None
+    # action can come from an untrusted content server client
+    if action not in ('book', 'empty', 'format_group'):
+        raise KeyError(f'Unknown action: {action!r}')
     func = globals()[action]
     return func(db, notify_changes, is_remote, args)
 

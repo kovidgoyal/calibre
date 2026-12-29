@@ -574,6 +574,17 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_add_actions(self) -> None:  # {{{
+        "Test that content server clients cannot call arbitrary functions with the add command"
+        from calibre.db.cli.cmd_add import implementation as add
+
+        cache = self.init_cache()
+        for action in ('prints', 'do_adding', 'implementation', '__builtins__'):
+            with self.assertRaises(KeyError, msg=action):
+                add(cache, lambda *a: None, action)
+
+    # }}}
+
     def test_records_from_clients(self) -> None:  # {{{
         "Test that only the values of custom columns are taken from records sent by clients"
         from calibre.ebooks.metadata.book.serialize import metadata_from_client
