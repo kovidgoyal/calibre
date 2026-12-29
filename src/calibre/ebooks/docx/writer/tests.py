@@ -1435,7 +1435,30 @@ class TestInput(BaseTest):
             dest = Path(tdir) / 'output'
             dest.mkdir()
             Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
+            toc = dest / 'toc.ncx'
+            self.toc = toc.read_bytes() if toc.exists() else b''
             return parse((dest / 'index.html').read_bytes(), return_root=True)
+
+    def test_field_namespace_prefixes(self) -> None:
+        w = self.namespace.namespaces['w']
+        root = self.convert(
+            f'<x:p xmlns:x="{w}"><x:fldSimple x:instr=\'HYPERLINK "https://example.com/simple"\'><x:r><x:t>Simple</x:t></x:r></x:fldSimple></x:p>'
+            f'<x:p xmlns:x="{w}"><x:r><x:fldChar x:fldCharType="begin"/></x:r><x:r><x:instrText>HYPERLINK "https://example.com/complex"</x:instrText></x:r>'
+            '<x:r><x:fldChar x:fldCharType="separate"/></x:r><x:r><x:t>Complex</x:t></x:r><x:r><x:fldChar x:fldCharType="end"/></x:r></x:p>'
+        )
+        links = {''.join(a.itertext()): a.get('href') for a in root.iter('{*}a')}
+        self.assertEqual(links, {'Simple': 'https://example.com/simple', 'Complex': 'https://example.com/complex'})
+
+    def test_toc_namespace_prefixes(self) -> None:
+        w = self.namespace.namespaces['w']
+        self.convert(
+            f'<x:p xmlns:x="{w}"><x:r><x:fldChar x:fldCharType="begin"/><x:instrText>TOC \\h</x:instrText><x:fldChar x:fldCharType="separate"/></x:r></x:p>'
+            f'<x:p xmlns:x="{w}"><x:hyperlink x:anchor="chapter"><x:r><x:t>Contents entry</x:t></x:r></x:hyperlink></x:p>'
+            f'<x:p xmlns:x="{w}"><x:r><x:fldChar x:fldCharType="end"/></x:r></x:p>'
+            '<w:p><w:bookmarkStart w:id="1" w:name="chapter"/><w:r><w:t>Chapter</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>'
+        )
+        self.assertIn(b'Contents entry', self.toc)
+        self.assertIn(b'index.html#id_chapter', self.toc)
 
     def test_ruby(self) -> None:
         def ruby(base: str, text: str | None) -> str:

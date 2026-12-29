@@ -146,10 +146,7 @@ class Fields:
             self.index_bookmark_prefix = self.index_bookmark_prefix.replace('-', f'{c}-')
         stack: list[Field] = []
         for elem in self.namespace.XPath(
-            '//*[name()="w:p" or name()="w:r" or'
-            ' name()="w:instrText" or'
-            ' (name()="w:fldChar" and (@w:fldCharType="begin" or @w:fldCharType="end") or'
-            ' name()="w:fldSimple")]'
+            '//*[self::w:p or self::w:r or self::w:instrText or self::w:fldSimple or self::w:fldChar[@w:fldCharType="begin" or @w:fldCharType="end"]]'
         )(doc):
             if elem.tag.endswith('}fldChar'):
                 typ = self.namespace.get(elem, 'w:fldCharType')
