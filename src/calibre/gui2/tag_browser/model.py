@@ -14,6 +14,7 @@ from qt.core import QAbstractItemModel, QFont, QIcon, QMimeData, QModelIndex, QO
 from calibre.constants import config_dir
 from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR, Tag, category_display_order, hierarchy_components, sort_authors_by_name_in_category
 from calibre.db.constants import TEMPLATE_ICON_INDICATOR
+from calibre.db.write import split_item_name
 from calibre.ebooks.metadata import rating_to_stars
 from calibre.gui2 import config, error_dialog, file_icon_provider, gprefs, question_dialog, themed_icon_from_path
 from calibre.gui2.dialogs.confirm_delete import confirm
@@ -1906,8 +1907,12 @@ class TagsModel(QAbstractItemModel):  # {{{
         # working with the last item and that item is deleted, in which case
         # we position at the parent label
         val = str(value or '').strip()
-        if not val:
+
+        def blank_error() -> bool:
             return self.show_error_after_event_loop_tick(_('Item is blank'), _('An item cannot be set to nothing. Delete it instead.'))
+
+        if not val:
+            return blank_error()
         item = self.get_node(index)
         sd_db = self.db
         assert sd_db is not None
@@ -1954,6 +1959,8 @@ class TagsModel(QAbstractItemModel):  # {{{
         if key not in sd_db.field_metadata:
             return False
         assert key is not None
+        if key != 'search' and not split_item_name(val, sd_db.field_metadata[key]['is_multiple']):
+            return blank_error()
         if key == 'authors':
             if val.find('&') >= 0:
                 return self.show_error_after_event_loop_tick(_('Invalid author name'), _('Author names cannot contain & characters.'))
