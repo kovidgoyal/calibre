@@ -681,6 +681,7 @@ class EditMetadataAction(InterfaceActionWithLibraryDrop):
                 if d.replace_cover:
                     covers_replaced = True
             if d.delete_books:
+                self.merge_annotations(dest_id, src_ids)
                 self.delete_books_after_merge(src_ids)
             # leave the selection highlight on the target book
             row = self.gui.library_view.ids_to_rows([dest_id])[dest_id]
@@ -754,6 +755,7 @@ class EditMetadataAction(InterfaceActionWithLibraryDrop):
             )[0]:
                 return
             self.add_formats(dest_id, self.formats_for_books(rows))
+            self.merge_annotations(dest_id, src_ids)
             self.delete_books_after_merge(src_ids)
         else:
             confirmed, save_alternate_cover = confirm_merge(
@@ -780,6 +782,7 @@ class EditMetadataAction(InterfaceActionWithLibraryDrop):
             self.add_formats(dest_id, self.formats_for_books(rows))
             self.merge_metadata(dest_id, src_ids, save_alternate_cover=save_alternate_cover)
             self.merge_data_files(dest_id, src_ids)
+            self.merge_annotations(dest_id, src_ids)
             self.delete_books_after_merge(src_ids)
             # leave the selection highlight on first selected book
             dest_row = rows[0]
@@ -793,6 +796,11 @@ class EditMetadataAction(InterfaceActionWithLibraryDrop):
 
     def merge_data_files(self, dest_id: int, src_ids: Iterable[int]) -> None:
         self.gui.current_db.new_api.merge_extra_files(dest_id, src_ids)
+
+    def merge_annotations(self, dest_id: int, src_ids: Iterable[int]) -> None:
+        from calibre.db.copy_to_library import merge_annotations_within_library
+
+        merge_annotations_within_library(self.gui.current_db.new_api, dest_id, src_ids)
 
     def add_formats(self, dest_id: int, src_books: Iterable[str | None], replace: bool = False) -> None:
         for src_book in src_books:
