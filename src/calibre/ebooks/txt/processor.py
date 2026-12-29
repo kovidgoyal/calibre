@@ -171,6 +171,8 @@ def create_markdown_object(extensions: Iterable[str] = DEFAULT_MD_EXTENSIONS) ->
     extensions = [x.lower() for x in extensions]
     extensions = [x for x in extensions if x in MD_EXTENSIONS]
     md = NotBrainDeadMarkdown(extensions=extensions)
+    # Number ordered lists from their first number, instead of from 1
+    md.parser.blockprocessors['olist'].LAZY_OL = False  # ty: ignore[missing-attribute]
     if 'toc' in extensions:
         # Run after the toc treeprocessor (priority 5) has assigned the ids
         md.treeprocessors.register(MakeHeadingIdsValid(md), 'calibre_valid_heading_ids', 4)

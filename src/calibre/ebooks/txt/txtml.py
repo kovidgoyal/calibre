@@ -691,6 +691,17 @@ def find_tests() -> unittest.TestSuite:
                 '1. a\n\t1. x\n\n\t<!-- -->\n\n\t7. y\n\n2. b',
             )
 
+        def test_markdown_ordered_list_numbers_round_trip(self) -> None:
+            from calibre.ebooks.txt.processor import convert_markdown
+
+            text = convert(
+                '<html><body><ol start="5"><li>a<ol start="3"><li>b</li></ol></li><li value="9">c</li></ol></body></html>',
+                ('txt_output_formatting', 'markdown', 3),
+            )
+            for extensions in ((), ('sane_lists',)):
+                html = convert_markdown(text, extensions=extensions)
+                self.assertEqual(re.findall(r'<ol start="(\d+)">', html), ['5', '3', '9'])
+
         def test_textile_text_after_comment(self) -> None:
             html = '<html><body><p>a<!-- c --> *b* c</p></body></html>'
             text = convert(html, ('txt_output_formatting', 'textile', 3))
