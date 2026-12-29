@@ -27,29 +27,31 @@ BM_LEGACY_ESC = 'esc-text-%&*#%(){}ads19-end-esc'
 def parse_bookmarks(raw: str | bytes) -> Iterator[Bookmark]:
     raw = as_unicode(raw)
     for line in raw.splitlines():
-        if '^' in line:
-            tokens = line.rpartition('^')
-            title, ref = tokens[0], tokens[2]
+        # CFI records escape carets in positions, but not in titles. Read
+        # their fields from the right so punctuation in the title is harmless.
+        fields = line.strip().rsplit(BM_FIELD_SEP, 2)
+        if len(fields) == 3 and '^' not in fields[2]:
+            title, spine_text, pos = fields
             try:
-                spine, _, pos = ref.partition('#')
-                spine = int(spine.strip())
-            except Exception:
+                spine = int(spine_text)
+            except ValueError:
+                pass  # A legacy position can contain the field separator.
+            else:
+                pos = pos.replace(BM_LEGACY_ESC, '^')
+                try:
+                    pos = float(pos)  # scroll fraction
+                except ValueError:
+                    pass
+                yield {'type': 'cfi', 'title': title, 'pos': pos, 'spine': spine}
+                continue
+        if '^' in line:
+            title, _, ref = line.rpartition('^')
+            spine_text, _, pos = ref.partition('#')
+            try:
+                spine = int(spine_text)
+            except ValueError:
                 continue
             yield {'type': 'legacy', 'title': title, 'spine': spine, 'pos': pos}
-        elif BM_FIELD_SEP in line:
-            try:
-                title, spine, pos = line.strip().split(BM_FIELD_SEP)
-                spine = int(spine)
-            except Exception:
-                continue
-            # Unescape from serialization
-            pos = pos.replace(BM_LEGACY_ESC, '^')
-            # Check for pos being a scroll fraction
-            try:
-                pos = float(pos)
-            except Exception:
-                pass
-            yield {'type': 'cfi', 'title': title, 'pos': pos, 'spine': spine}
 
 
 class BookmarksMixin:
