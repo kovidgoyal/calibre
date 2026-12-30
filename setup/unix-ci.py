@@ -254,6 +254,7 @@ IGNORED_DEPENDENCY_CVES = [
     'CVE-2017-1000376',  # false match in the database
     # espeak
     'CVE-2023-4990',  # false match because we currently build with a specific commit pending release of espeak 1.53
+    'CVE-2026-120664',  # fixed in as yet unreleased version of openssl
 ]
 IGNORED_DEPENDENCY_PACKAGES = [
     'nodejs',  # only used at build time
