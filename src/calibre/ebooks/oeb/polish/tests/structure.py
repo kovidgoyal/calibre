@@ -144,6 +144,25 @@ class Structure(BaseTest):
                 self.assertEqual(manifest['version'], RENDER_VERSION)
                 self.assertEqual(manifest['accessibility_metadata'], metadata)
 
+    def test_non_linear_spine_toc(self) -> None:
+        from calibre.ebooks.conversion.plumber import Plumber, create_oebbook
+
+        page = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{0}</title></head><body><h1>{1}</h1></body></html>'
+        chapters = ['First', 'Second', 'Last']
+        for pos, same_title in ((1, False), (0, True)):
+            names = chapters.copy()
+            names.insert(pos, 'Notes')
+            c = self.create_epub([cmi(name + '.html', page.format('Book' if same_title else name, name)) for name in names], ver=2)
+            c.opf_xpath('//opf:spine/opf:itemref')[pos].set('linear', 'no')
+            c.dirty(c.opf_name)
+            c.commit_item(c.opf_name)
+
+            src = c.name_to_abspath(c.opf_name)
+            plumber = Plumber(src, os.path.join(self.tdir, 'out.epub'), c.log)
+            plumber.setup_options()
+            book = create_oebbook(c.log, src, plumber.opts)
+            self.assertEqual([(x.title, x.href) for x in book.toc], [(name, name + '.html') for name in chapters])
+
     def test_non_html_spine_items(self) -> None:
         # EPUB 3 allows images in the spine, with a fallback chain ending in
         # an HTML document, see https://bugs.launchpad.net/calibre/+bug/2193463
