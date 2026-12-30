@@ -15,6 +15,8 @@ from calibre.utils.date import local_tz
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -42,7 +44,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
     adv = 0
     title = None
     author = None
-    pubdate = 0
+    pubdate: int | None = None
     for i in range(record_count):
         try:
             type, length = struct.unpack_from('>HH', section_data, 2 + adv)
@@ -70,6 +72,40 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
         mi.title = title.replace(b'\0', b'').decode(default_encoding, 'replace')
     if author:
         mi.authors = author.replace(b'\0', b'').decode(default_encoding, 'replace').split(',')
-    mi.pubdate = datetime.fromtimestamp(pubdate, tz=local_tz)
+    if pubdate is not None:
+        mi.pubdate = datetime.fromtimestamp(pubdate, tz=local_tz)
 
     return mi
+
+
+def find_tests() -> unittest.TestSuite:
+    import io
+    import unittest
+
+    from calibre.ebooks.pdb.header import PdbHeaderBuilder
+    from calibre.utils.date import is_date_undefined
+
+    def plucker_book(*records: tuple[int, bytes]) -> io.BytesIO:
+        meta = b''
+        for rtype, data in records:
+            padded = data + b'\0' * (len(data) % 2)
+            meta += struct.pack('>HH', rtype, len(padded) // 2) + padded
+        meta = struct.pack('>HHHBBH', 2, 0, 0, DATATYPE_METADATA, 0, len(records)) + meta
+        index = struct.pack('>HHH', 1, 0, 0)
+        ans = io.BytesIO()
+        PdbHeaderBuilder('DataPlkr', 'Book').build_header((len(index), len(meta)), ans)
+        ans.write(index + meta)
+        return ans
+
+    class Test(unittest.TestCase):
+        def test_plucker_metadata(self) -> None:
+            mi = get_metadata(plucker_book((1, struct.pack('>H', 106)), (5, 'Café'.encode()), (4, b'A B,C D')))
+            self.assertEqual(mi.title, 'Café')
+            self.assertEqual(mi.authors, ['A B', 'C D'])
+            # No publication date record
+            self.assertTrue(is_date_undefined(mi.pubdate), mi.pubdate)
+            mi = get_metadata(plucker_book((5, b'Title'), (6, struct.pack('>I', 1000000000))))
+            self.assertEqual(mi.title, 'Title')
+            self.assertEqual(mi.pubdate, datetime.fromtimestamp(1000000000, tz=local_tz))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
