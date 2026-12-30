@@ -97,7 +97,8 @@ def meta_info_to_oeb_metadata(mi: Metadata, m: OEBMetadata, log: Log, override_i
     if not mi.is_null('tags'):
         m.clear('subject')
         for t in mi.tags:
-            m.add('subject', t)
+            if t:
+                m.add('subject', t)
     elif override_input_metadata:
         m.clear('subject')
     if not mi.is_null('pubdate'):
@@ -297,6 +298,19 @@ def find_tests() -> unittest.TestSuite:
 
             self.assertEqual(file_as('B, A'), ['B, A'])
             self.assertEqual(file_as(None), [None])
+
+        def test_empty_tags(self) -> None:
+            def tags(val: list[str]) -> list[str]:
+                m = OEBBook(default_log).metadata
+                m.add('subject', 'x')
+                mi = Metadata('t')
+                mi.tags = val
+                meta_info_to_oeb_metadata(mi, m, default_log)
+                return [str(x) for x in m.subject]
+
+            self.assertEqual(tags(['a', '', 'b']), ['a', 'b'])
+            self.assertEqual(tags(['']), [])
+            self.assertEqual(tags([]), ['x'])
 
         def test_cover_type(self) -> None:
             from qt.core import QImage
