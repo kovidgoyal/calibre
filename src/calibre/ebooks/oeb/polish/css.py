@@ -190,7 +190,8 @@ def merge_identical_properties(sheet: Stylesheet) -> int:
     "Merge rules having identical properties, in the same list of rules, when that does not change the cascade"
 
     def declaration_key(rule: StyleRule) -> tuple[tuple[str, str, str], ...]:
-        return tuple(sorted((prop.name, prop.value_to_css(), prop.priority) for prop in rule.style))
+        # A shorthand can override an earlier longhand, so declaration order matters.
+        return tuple((prop.name, prop.value_to_css(), prop.priority) for prop in rule.style)
 
     def merge(first: StyleRule, second: StyleRule) -> None:
         selectors = first.selectors
