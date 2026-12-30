@@ -126,8 +126,11 @@ class PolishCSS(BaseTest):
             func(sheet)
             return self.style_rules(sheet)
 
-        # A conflicting rule in between prevents merging
         ms, mp = merge_identical_selectors, merge_identical_properties
+        # Reversing a shorthand and a longhand changes which value wins.
+        self.assertEqual(selectors('.a { margin: 1em; margin-top: 2em } .b { margin-top: 2em; margin: 1em }', mp), ['.a', '.b'])
+        self.assertEqual(selectors('.a { margin: 1em; margin-top: 2em } .b { margin: 1em; margin-top: 2em }', mp), ['.a, .b'])
+        # A conflicting rule in between prevents merging
         self.assertEqual(selectors('.a { font-style: italic } .b { font-weight: normal } .a { font-weight: bold }', ms), ['.a', '.b', '.a'])
         self.assertEqual(selectors('.a { font-style: italic } .b { font: 1em serif } .a { font-weight: bold }', merge_identical_selectors), ['.a', '.b', '.a'])
         self.assertEqual(selectors('.a { font-weight: bold } .b { font-weight: normal } .c { font-weight: bold }', mp), ['.a', '.b', '.c'])
