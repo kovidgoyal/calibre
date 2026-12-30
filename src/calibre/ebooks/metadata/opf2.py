@@ -597,6 +597,16 @@ XPATH_NS = {
 XPath = functools.partial(etree.XPath, namespaces=XPATH_NS)
 
 
+def schemeless_isbn(val: str) -> str | None:
+    """The ISBN in the text of an identifier element that has no scheme, if any"""
+    if val.lower().startswith('urn:isbn:'):
+        return check_isbn(val.rsplit(':', maxsplit=1)[-1])
+    # if the simple sanitized value is a valid ISBN, so is the fully sanitized one
+    if check_isbn(val, simple_sanitize=True) is not None:
+        return check_isbn(val)
+    return None
+
+
 class OPF:  # {{{
     MIMETYPE = 'application/oebps-package+xml'
     NAMESPACES = {
@@ -1081,17 +1091,17 @@ class OPF:  # {{{
             if not found_scheme:
                 val = etree.tostring(x, with_tail=False, encoding='unicode', method='text').strip()
                 if val.lower().startswith('urn:isbn:'):
-                    val = check_isbn(val.split(':')[-1])
-                    if val is not None:
-                        identifiers['isbn'] = val
+                    isbn = schemeless_isbn(val)
+                    if isbn is not None:
+                        identifiers['isbn'] = isbn
                 else:
                     schemeless.append(val)
 
         if schemeless and 'isbn' not in identifiers:
             for val in schemeless:
-                if check_isbn(val, simple_sanitize=True) is not None:
-                    # if the simple sanitized value is a valid ISBN, so is the fully sanitized one
-                    identifiers['isbn'] = check_isbn(val)  # ty: ignore[invalid-assignment]
+                isbn = schemeless_isbn(val)
+                if isbn is not None:
+                    identifiers['isbn'] = isbn
                     break
 
         return identifiers
@@ -1113,7 +1123,12 @@ class OPF:  # {{{
                 if typ and typ[0] in identifiers:
                     self.set_text(x, identifiers.pop(typ[0]))
                 continue
-            if typ and not (typ & {'calibre', 'uuid'}):
+            if typ:
+                remove = not (typ & {'calibre', 'uuid'})
+            else:
+                # get_identifiers() reads these as the ISBN
+                remove = schemeless_isbn(etree.tostring(x, with_tail=False, encoding='unicode', method='text').strip()) is not None
+            if remove:
                 x.getparent().remove(x)
 
         for typ, val in identifiers.items():

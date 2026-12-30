@@ -170,6 +170,17 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(self.roundtrip(mi, apply_null=True).get_identifiers(), mi.get_identifiers())
             self.assertEqual(self.roundtrip(mi, force_identifiers=True).get_identifiers(), mi.get_identifiers())
 
+        def test_extz_schemeless_isbn(self) -> None:
+            stream = io.BytesIO()
+            with ZipFile(stream, 'w') as zf:
+                ids = '<dc:identifier>urn:isbn:9780261102217</dc:identifier><dc:identifier>9780306406157</dc:identifier><dc:identifier>other</dc:identifier>'
+                zf.writestr('metadata.opf', opf.replace('<meta ', ids + '<meta '))
+            set_metadata(stream, Metadata('New title', ['A B']), force_identifiers=True, null_fields={'isbn'})
+            self.assertEqual(get_metadata(stream, extract_cover=False).get_identifiers(), {})
+            with ZipFile(stream) as zf:
+                # identifiers that are not ISBNs are left alone
+                self.assertIn(b'>other<', zf.read('metadata.opf'))
+
         def test_extz_identifiers_in_opf1(self) -> None:
             # TXTZ Output writes OPF 1, where element names are capitalized
             stream = io.BytesIO()
