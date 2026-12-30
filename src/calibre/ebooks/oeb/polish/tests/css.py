@@ -126,8 +126,15 @@ class PolishCSS(BaseTest):
             func(sheet)
             return self.style_rules(sheet)
 
-        # A conflicting rule in between prevents merging
         ms, mp = merge_identical_selectors, merge_identical_properties
+        # Reversing a shorthand and a longhand changes which value wins.
+        self.assertEqual(selectors('.a { margin: 1em; margin-top: 2em } .b { margin-top: 2em; margin: 1em }', mp), ['.a', '.b'])
+        self.assertEqual(selectors('.a { margin: 1em; margin-top: 2em } .b { margin: 1em; margin-top: 2em }', mp), ['.a, .b'])
+        # Overridden declarations are fallbacks, so they must be identical too
+        fallback = 'display: -webkit-box; display: flex'
+        self.assertEqual(selectors(f'.a {{ display: flex }} .b {{ {fallback} }}', mp), ['.a', '.b'])
+        self.assertEqual(selectors(f'.a {{ {fallback} }} .b {{ {fallback} }}', mp), ['.a, .b'])
+        # A conflicting rule in between prevents merging
         self.assertEqual(selectors('.a { font-style: italic } .b { font-weight: normal } .a { font-weight: bold }', ms), ['.a', '.b', '.a'])
         self.assertEqual(selectors('.a { font-style: italic } .b { font: 1em serif } .a { font-weight: bold }', merge_identical_selectors), ['.a', '.b', '.a'])
         self.assertEqual(selectors('.a { font-weight: bold } .b { font-weight: normal } .c { font-weight: bold }', mp), ['.a', '.b', '.c'])
@@ -135,6 +142,23 @@ class PolishCSS(BaseTest):
         # Rules in between that do not conflict do not prevent merging
         self.assertEqual(selectors('.a { font-style: italic } .b { color: red } .a { font-weight: bold }', merge_identical_selectors), ['.a', '.b'])
         self.assertEqual(selectors('.a { font-weight: bold } .b { color: red } .c { font-weight: bold }', merge_identical_properties), ['.a, .c', '.b'])
+        # Shorthands conflict with their longhands even when the names differ
+        for first, between in (
+            ('line-height: 2', 'font: 1em serif'),
+            ('top: 0', 'inset: 1px'),
+            ('row-gap: 0', 'gap: 1px'),
+            ('row-gap: 0', 'grid-gap: 1px'),
+            ('column-width: 1em', 'columns: 2'),
+            ('align-self: end', 'place-self: center'),
+            ('text-wrap: nowrap', 'white-space: pre'),
+            ('break-before: page', 'page-break-before: auto'),
+            ('overflow-wrap: normal', 'word-wrap: break-word'),
+            ('width: 1em', 'inline-size: 2em'),
+            ('max-height: 1em', 'max-block-size: 2em'),
+            ('color: red', 'all: unset'),
+        ):
+            for a, b in ((first, between), (between, first)):
+                self.assertEqual(selectors(f'.a {{ {a} }} .b {{ {b} }} .c {{ {a} }}', mp), ['.a', '.b', '.c'], f'{a} across {b}')
         # A merged rule can no longer be merged across the conflicting rule, but
         # the later rules can still be merged with each other
         self.assertEqual(selectors('.a { x: 1 } .b { x: 2 } .a { x: 3 } .a { y: 4 }', merge_identical_selectors), ['.a', '.b', '.a'])
@@ -143,6 +167,10 @@ class PolishCSS(BaseTest):
         merge_identical_selectors(sheet)
         style = next(iter(sheet.rules)).style
         self.assertEqual([p.name for p in style], ['font', 'font-weight'])
+        # Fallbacks are preserved when merging
+        sheet = c.parse_stylesheet(f'.a {{ display: block; color: red }} .a {{ {fallback} }}')
+        merge_identical_selectors(sheet)
+        self.assertEqual(sheet.css_text, '.a {\n  color: red;\n  display: -webkit-box;\n  display: flex;\n}')
         # An earlier !important declaration is not overridden by a later normal one
         for first, second, expected in (
             ('x', 'y', 'y'),

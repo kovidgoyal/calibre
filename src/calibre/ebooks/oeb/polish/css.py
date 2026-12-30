@@ -111,32 +111,64 @@ def get_imported_sheets(
     return ans
 
 
+def all_declarations(style: DeclarationBlock) -> list[Property]:
+    """All the declarations in style, in source order. Unlike iterating over style,
+    includes overridden ones, which are used as fallbacks by renderers that do
+    not support the overriding value."""
+    return [x for x in style.items if isinstance(x, Property)]
+
+
 def merge_declarations(first: DeclarationBlock, second: DeclarationBlock) -> None:
-    for prop in second:
-        existing = first.get_property(prop.name)
-        if existing is not None and existing.priority and not prop.priority:
-            # An earlier !important declaration wins over a later normal one
-            continue
-        # Remove first so that the property is placed after any shorthand
-        # properties in first that it would otherwise be overridden by
-        first.remove(prop.name)
-        first.set_property(prop)
+    replaced: set[str] = set()
+    for winner in second:
+        existing = first.get_property(winner.name)
+        # An earlier !important declaration wins over a later normal one
+        if existing is None or not existing.priority or winner.priority:
+            replaced.add(winner.name)
+    for name in replaced:
+        first.remove(name)
+    # Appended so that they are placed after any shorthand properties in first
+    # that they would otherwise be overridden by
+    for prop in all_declarations(second):
+        if prop.name in replaced:
+            first.items.append(prop.copy())
 
 
 #: Rules that do not contain style declarations, and so cannot change the cascade
 NON_CASCADING_RULE_TYPES = frozenset((RuleType.FONT_FACE, RuleType.PAGE, RuleType.CHARSET, RuleType.NAMESPACE, RuleType.IMPORT, RuleType.COMMENT))
 VENDOR_PREFIX_PAT = re.compile(r'^-[a-z]+-')
+#: Properties that can set the same values as properties whose names start
+#: differently, mapped to all the families they belong to. Other properties
+#: belong to the family named by the first part of their name.
+PROPERTY_FAMILIES: dict[str, tuple[str, ...]] = {
+    'font': ('font', 'line'),  # sets line-height
+    **dict.fromkeys(('top', 'right', 'bottom', 'left'), ('inset',)),
+    **dict.fromkeys(('gap', 'row-gap', 'column-gap', 'grid-gap', 'grid-row-gap', 'grid-column-gap'), ('gap',)),
+    'grid': ('grid', 'gap'),
+    'columns': ('column',),
+    **dict.fromkeys(('place-content', 'place-items', 'place-self'), ('align', 'justify')),
+    'white-space': ('white', 'text'),  # sets text-wrap
+    # Legacy names
+    **dict.fromkeys(('page-break-before', 'page-break-after', 'page-break-inside'), ('break',)),
+    'word-wrap': ('overflow',),  # overflow-wrap
+    # Physical and logical sizes
+    **{f'{p}{d}': ('size',) for p in ('', 'min-', 'max-') for d in ('width', 'height', 'inline-size', 'block-size')},
+}
+
+
+def families_of_property(name: str) -> tuple[str, ...]:
+    name = name.lower()
+    if name.startswith('--'):
+        return (name,)
+    name = VENDOR_PREFIX_PAT.sub('', name)
+    return PROPERTY_FAMILIES.get(name) or (name.partition('-')[0],)
 
 
 def property_families(style: DeclarationBlock) -> set[str]:
     """The families of the properties in style, used to check if two
     declarations could conflict. Shorthand and longhand properties, such as
     font and font-weight, and vendor prefixed properties are in the same family."""
-    ans = set()
-    for prop in style:
-        name = prop.name.lower()
-        ans.add(name if name.startswith('--') else VENDOR_PREFIX_PAT.sub('', name).partition('-')[0])
-    return ans
+    return {family for prop in style for family in families_of_property(prop.name)}
 
 
 def can_move_across(rules: Iterable[Rule], families: set[str]) -> bool:
@@ -144,7 +176,9 @@ def can_move_across(rules: Iterable[Rule], families: set[str]) -> bool:
     across rules, without changing the result of the cascade"""
     for rule in rules:
         if isinstance(rule, StyleRule) and not rule.rules:
-            if families & property_families(rule.style):
+            others = property_families(rule.style)
+            # The all shorthand conflicts with every other property
+            if families & others or (families and others and 'all' in families | others):
                 return False
         elif rule.type not in NON_CASCADING_RULE_TYPES:
             return False
@@ -190,7 +224,8 @@ def merge_identical_properties(sheet: Stylesheet) -> int:
     "Merge rules having identical properties, in the same list of rules, when that does not change the cascade"
 
     def declaration_key(rule: StyleRule) -> tuple[tuple[str, str, str], ...]:
-        return tuple(sorted((prop.name, prop.value_to_css(), prop.priority) for prop in rule.style))
+        # A shorthand can override an earlier longhand, so declaration order matters.
+        return tuple((prop.name, prop.value_to_css(), prop.priority) for prop in all_declarations(rule.style))
 
     def merge(first: StyleRule, second: StyleRule) -> None:
         selectors = first.selectors
