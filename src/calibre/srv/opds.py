@@ -955,12 +955,12 @@ def opds_category(ctx: Context, rd: RequestData, category: str, which: str) -> e
         raise HTTPNotFound('Not found')
     rc = RequestContext(ctx, rd)
     page_url = rc.url_for('/opds/category', which=which, category=category)
-    up_url = rc.url_for('/opds/navcatalog', which=category)
 
     try:
         which, category = from_hex_unicode(which), from_hex_unicode(category)
     except ValueError:
         raise HTTPNotFound('Not found')
+    up_url = navcatalog_url(rc.url_for, 'N' + category)
     type_ = which[0]
     which = which[1:]
     if type_ == 'I':

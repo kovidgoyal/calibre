@@ -139,7 +139,8 @@ class OPDSTest(LibraryBaseTest):
             authors, _ = feed(group['href'])
             author = authors['navigation'][0]
             self.assertGreater(author['properties']['numberOfItems'], 0)
-            by_author, _ = feed(author['href'])
+            by_author, author_links = feed(author['href'])
+            self.ae(author_links['up']['href'], nav['By Authors'])
             self.assertIn(author['title'], by_author['publications'][0]['metadata']['author'])
 
             # Search, using the URL template
