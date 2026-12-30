@@ -1690,8 +1690,13 @@ def safe_replace(
             ZipFile(zipstream_or_path, 'r') as z,
             tempfile.NamedTemporaryFile(prefix=prefix, dir=parent_dir, delete=False) as temp,
         ):
-            clone_file_metadata(z.fp.fileno(), temp.fileno(), temp.name)  # ty: ignore[missing-union-attribute]
-            do_replace(z, temp, name, datastream, extra_replacements, add_missing)
+            try:
+                clone_file_metadata(z.fp.fileno(), temp.fileno(), temp.name)  # ty: ignore[missing-union-attribute]
+                do_replace(z, temp, name, datastream, extra_replacements, add_missing)
+            except BaseException:
+                temp.close()
+                os.remove(temp.name)
+                raise
         try:
             os.replace(temp.name, path)
         except OSError:

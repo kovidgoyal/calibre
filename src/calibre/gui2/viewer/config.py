@@ -10,6 +10,7 @@ from calibre.constants import cache_dir, config_dir
 from calibre.utils.config import JSONConfig
 from calibre.utils.date import isoformat, utcnow
 from calibre.utils.filenames import atomic_rename
+from calibre.utils.lock import ExclusiveFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -97,19 +98,28 @@ def get_existing_reading_rates() -> dict[str, object]:
     return existing
 
 
+def write_atomically(path: str, data: bytes) -> None:
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(path), delete=False) as f:
+        f.write(data)
+    try:
+        atomic_rename(f.name, path)
+    except OSError:
+        os.remove(f.name)
+        raise
+
+
 def save_reading_rates(key: str, rates: object) -> None:
-    existing = get_existing_reading_rates()
-    existing.pop(key, None)
-    existing[key] = rates
-    while len(existing) > 50:
-        expired = next(iter(existing))
-        del existing[expired]
-    ddata = json.dumps(existing, indent=2).encode('utf-8')
     path = reading_rates_path()
     try:
-        with tempfile.NamedTemporaryFile(dir=os.path.dirname(path), delete=False) as f:
-            f.write(ddata)
-        atomic_rename(f.name, path)
+        # Other viewer processes could be updating the rates for other books
+        with ExclusiveFile(path + '.lock'):
+            existing = get_existing_reading_rates()
+            existing.pop(key, None)
+            existing[key] = rates
+            while len(existing) > 50:
+                expired = next(iter(existing))
+                del existing[expired]
+            write_atomically(path, json.dumps(existing, indent=2).encode('utf-8'))
     except Exception:
         import traceback
 
@@ -186,5 +196,4 @@ def save_viewer_profile(profile_name: str, profile: str | bytes | Mapping[str, o
             raw.setdefault(name, {})[profile_name] = profile
         elif name in raw:
             raw[name].pop(profile_name, None)
-    with open(os.path.join(viewer_config_dir, 'profiles.json'), 'wb') as f:
-        f.write(json.dumps(raw, indent=2, sort_keys=True).encode())
+    write_atomically(os.path.join(viewer_config_dir, 'profiles.json'), json.dumps(raw, indent=2, sort_keys=True).encode())

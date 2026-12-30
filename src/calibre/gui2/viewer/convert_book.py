@@ -9,12 +9,13 @@ import tempfile
 import time
 from hashlib import sha1
 from itertools import count
+from threading import Lock
 from typing import TYPE_CHECKING, TypedDict
 
 from calibre import walk
 from calibre.constants import cache_dir, iswindows
 from calibre.srv.render_book import RENDER_VERSION
-from calibre.utils.filenames import rmtree
+from calibre.utils.filenames import atomic_rename, rmtree
 from calibre.utils.ipc.simple_worker import start_pipe_worker
 from calibre.utils.lock import ExclusiveFile
 from calibre.utils.serialize import msgpack_dumps
@@ -204,6 +205,8 @@ class ConversionFailure(ValueError):
 
 preloaded_worker: PipeWorker | None = None
 running_workers: list[PipeWorker] = []
+# Books can be loaded in multiple threads at once
+preloaded_worker_lock = Lock()
 
 
 def create_worker() -> PipeWorker:
@@ -227,16 +230,24 @@ def clean_running_workers() -> None:
 
 def initialize_worker() -> None:
     global preloaded_worker
-    if preloaded_worker is None:
+    with preloaded_worker_lock:
+        if preloaded_worker is None:
+            preloaded_worker = create_worker()
+            atexit.register(clean_running_workers)
+
+
+def take_worker() -> PipeWorker:
+    "Return the preloaded worker, creating a replacement for it"
+    global preloaded_worker
+    with preloaded_worker_lock:
+        p = preloaded_worker or create_worker()
         preloaded_worker = create_worker()
-        atexit.register(clean_running_workers)
+    return p
 
 
 def do_convert(path: str, temp_path: str, key: str, instance: CacheInstance) -> None:
-    global preloaded_worker
     tdir = os.path.join(temp_path, instance['path'])
-    p = preloaded_worker or create_worker()
-    preloaded_worker = create_worker()
+    p = take_worker()
     running_workers.append(p)
     data = msgpack_dumps((
         path,
@@ -355,8 +366,10 @@ def update_book(path: str, old_stat: os.stat_result, name_data_map: dict[str, by
                 instance['file_size'] = st.st_size
                 if name_data_map:
                     for name, data in name_data_map.items():
-                        with open(os.path.join(finished_path, instance['path'], name), 'wb') as f2:
+                        dest = os.path.join(finished_path, instance['path'], name)
+                        with open(dest + '.tmp', 'wb') as f2:
                             f2.write(data)
+                        atomic_rename(dest + '.tmp', dest)
                 save_metadata(metadata4, f)
                 return
 
