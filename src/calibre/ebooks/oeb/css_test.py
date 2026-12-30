@@ -19,7 +19,7 @@ from calibre.utils.logging import DevNull
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from calibre.ebooks.oeb.stylizer import Stylizer
+    from calibre.ebooks.oeb.stylizer import FlatStylesheet, Stylizer
 
 HTML = '<html xmlns="http://www.w3.org/1999/xhtml"><head>{head}</head><body>{body}</body></html>'
 
@@ -166,6 +166,43 @@ class StylizerTest(unittest.TestCase):
         style = s.style(self.elem(s, 'a'))._style
         self.assertEqual(style.get('color'), 'red')
         self.assertNotIn('font-weight', style)
+
+    def test_reuse_of_flat_rules(self) -> None:
+        # Files sharing a stylesheet do not flatten it again, unless its rules
+        # are at another place in the cascade
+        from calibre.customize.ui import output_profiles
+        from calibre.ebooks.oeb.stylizer import Stylizer, StylizerRules
+
+        profile = next(x for x in output_profiles() if x.short_name == 'default')
+        opts = cast('OptionValues', SimpleNamespace(change_justification='original', output_profile=profile))
+        link = '<link rel="stylesheet" href="s.css"/>'
+        heads = {
+            'a.html': link + '<style>p { color: red } @page { margin: 1px }</style>',
+            'b.html': link + '<style>p { color: blue }</style>',
+            'c.html': '<style>p { color: green }</style>' + link,
+        }
+        files = {href: HTML.format(head=head, body='<p>x</p>') for href, head in heads.items()}
+        oeb = make_book({**files, 's.css': 'p { color: black; margin: 1em } @font-face { font-family: X; src: url(x.ttf) }'})
+        shared = oeb.manifest.hrefs['s.css'].data
+        flattened: list[Stylesheet] = []
+        original = StylizerRules.flatten_stylesheet
+
+        def flatten_stylesheet(self: StylizerRules, stylesheet: Stylesheet, start: int, is_user_agent_sheet: bool = False) -> FlatStylesheet:
+            flattened.append(stylesheet)
+            return original(self, stylesheet, start, is_user_agent_sheet)
+
+        for href, color, page_margin, count in (('a.html', 'red', '1px', 1), ('b.html', 'blue', None, 1), ('c.html', 'black', None, 2)):
+            root = oeb.manifest.hrefs[href].data
+            assert isinstance(root, etree._Element)
+            with patch.object(StylizerRules, 'flatten_stylesheet', flatten_stylesheet):
+                s = Stylizer(root, href, oeb, opts, profile)
+            self.assertEqual(sum(x is shared for x in flattened), count)
+            self.assertEqual(s.style(next(root.iter('{*}p')))._style.get('color'), color)
+            fresh = StylizerRules(opts, profile, oeb.stylizer_rules.stylesheets)
+            self.assertEqual([(x[0], x[2], x[3], x[4]) for x in s.rules], [(x[0], x[2], x[3], x[4]) for x in fresh.rules])
+            self.assertEqual((s.page_rule, s.font_face_rules), (fresh.page_rule, fresh.font_face_rules))
+            self.assertEqual(s.page_rule.get('margin-top'), page_margin)
+            self.assertEqual(len(s.font_face_rules), 1)
 
     def test_style_tag_and_attribute(self) -> None:
         s = self.stylizer(
