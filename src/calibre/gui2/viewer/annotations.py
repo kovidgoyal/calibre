@@ -2,17 +2,19 @@
 # License: GPL v3 Copyright: 2019, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
+from collections import Counter
 from functools import lru_cache
 from io import BytesIO
 from operator import itemgetter
 from queue import Empty, Queue, ShutDown
-from threading import Thread
+from threading import Condition, Thread
 from typing import TYPE_CHECKING, TypedDict
 
 from calibre.db.annotations import annotations_as_copied_list, merge_annot_lists
 from calibre.gui2.viewer.convert_book import update_book
 from calibre.gui2.viewer.integration import save_annotations_list_to_library
 from calibre.srv.render_book import EPUB_FILE_TYPE_MAGIC
+from calibre.utils.filenames import atomic_rename
 from calibre.utils.serialize import json_dumps, json_loads
 from calibre.utils.zipfile import safe_replace
 from polyglot.binary import as_base64_bytes
@@ -74,8 +76,12 @@ def save_annotations(
     last_read_data: LastReadData | None = None,
 ) -> None:
     annots = annot_list_as_bytes(annotations_list)
-    with open(os.path.join(annotations_dir(), annotations_path_key), 'wb') as f:
+    path = os.path.join(annotations_dir(), annotations_path_key)
+    # Write atomically so that the file is never read partially written
+    tmp = f'{path}.{os.getpid()}.tmp'
+    with open(tmp, 'wb') as f:
         f.write(annots)
+    atomic_rename(tmp, path)
     if in_book_file and os.access(pathtoebook, os.W_OK):
         before_stat = os.stat(pathtoebook)
         save_annots_to_epub(pathtoebook, annots)
@@ -89,14 +95,23 @@ class AnnotationsSaveWorker(Thread):
         Thread.__init__(self, name='AnnotSaveWorker')
         self.daemon = True
         self.queue: Queue[AnnotationsSaveRequest] = Queue()
+        # Number of requests not yet written, per annotations_path_key
+        self.unsaved: Counter[str] = Counter()
+        self.unsaved_changed = Condition()
 
     def shutdown(self) -> None:
         self.queue.shutdown(immediate=False)
         self.join()
 
+    def wait_until_saved(self, annotations_path_key: str) -> None:
+        """Block until all queued saves for the specified book have been written"""
+        with self.unsaved_changed:
+            self.unsaved_changed.wait_for(lambda: not self.unsaved[annotations_path_key])
+
     def run(self) -> None:
         while True:
             pending: dict[str, AnnotationsSaveRequest] = {}
+            num_requests: Counter[str] = Counter()
             try:
                 req = self.queue.get()
             except ShutDown:
@@ -104,6 +119,7 @@ class AnnotationsSaveWorker(Thread):
             while True:
                 # The viewer reuses this worker when switching books.
                 key = req['annotations_path_key']
+                num_requests[key] += 1
                 # pop() so that books are written in the order of their latest save
                 if previous := pending.pop(key, None):
                     # A later save must not cancel a pending write into the book file
@@ -113,7 +129,7 @@ class AnnotationsSaveWorker(Thread):
                     req = self.queue.get_nowait()
                 except Empty, ShutDown:
                     break
-            for req in pending.values():
+            for key, req in pending.items():
                 try:
                     save_annotations(
                         req['annotations_list'],
@@ -129,6 +145,9 @@ class AnnotationsSaveWorker(Thread):
                     import traceback
 
                     traceback.print_exc()
+                with self.unsaved_changed:
+                    self.unsaved[key] -= num_requests[key]
+                    self.unsaved_changed.notify_all()
 
     def save_annotations(self, current_book_data: CurrentBookData, in_book_file: bool = True, sync_annots_user: str = '') -> None:
         amap = current_book_data['annotations_map']
@@ -141,6 +160,8 @@ class AnnotationsSaveWorker(Thread):
         ebp = current_book_data['pathtoebook']
         ext = ebp.rpartition('.')[-1].lower()
         can_save_in_book_file = ext in ('epub', 'kepub')
+        with self.unsaved_changed:
+            self.unsaved[current_book_data['annotations_path_key']] += 1
         self.queue.put({
             'annotations_list': alist,
             'annotations_path_key': current_book_data['annotations_path_key'],
@@ -218,6 +239,25 @@ def find_tests() -> TestSuite:
                 for book, bookmark_id in (('one', 3), ('two', 2)):
                     with open(os.path.join(d, book + '.json'), 'rb') as f:
                         self.assertEqual(parse_annotations(f.read()), [dict(bm(book, bookmark_id), type='bookmark')])
+
+        def test_wait_until_saved(self) -> None:
+            from threading import Event
+            from unittest.mock import patch
+
+            worker = AnnotationsSaveWorker()
+            gate = Event()
+            with patch(f'{__name__}.save_annotations', side_effect=lambda *a: gate.wait()):
+                worker.start()
+                worker.save_annotations({'annotations_map': {}, 'annotations_path_key': 'one.json', 'book_library_details': None, 'pathtoebook': 'one.epub'})
+                waiter = Thread(target=worker.wait_until_saved, args=('one.json',), daemon=True)
+                waiter.start()
+                worker.wait_until_saved('two.json')  # other books are not waited for
+                waiter.join(0.01)
+                self.assertTrue(waiter.is_alive())
+                gate.set()
+                waiter.join(10)
+                self.assertFalse(waiter.is_alive())
+                worker.shutdown()
 
         def test_merge_annotations(self) -> None:
             for atype in 'bookmark highlight'.split():
