@@ -524,7 +524,7 @@ class HTMLZMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.extz import set_metadata
 
-        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields, force_identifiers=self.force_identifiers)
 
 
 class LRFMetadataWriter(MetadataWriterPlugin):
@@ -609,7 +609,7 @@ class TXTZMetadataWriter(MetadataWriterPlugin):
     def set_metadata(self, stream: IO[bytes], mi: Metadata, type: str) -> None:
         from calibre.ebooks.metadata.extz import set_metadata
 
-        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields)
+        set_metadata(stream, mi, apply_null=self.apply_null, null_fields=self.null_fields, force_identifiers=self.force_identifiers)
 
 
 class ODTMetadataWriter(MetadataWriterPlugin):

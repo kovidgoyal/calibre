@@ -1066,7 +1066,7 @@ class OPF:  # {{{
     def get_identifiers(self) -> dict[str, str]:
         identifiers: dict[str, str] = {}
         schemeless: list[str] = []
-        for x in XPath('descendant::*[local-name() = "identifier" and text()]')(self.metadata):
+        for x in XPath('descendant::*[re:match(local-name(), "^identifier$", "i") and text()]')(self.metadata):
             found_scheme = False
             for attr, val in x.attrib.items():
                 if attr.endswith('scheme'):
@@ -1104,7 +1104,7 @@ class OPF:  # {{{
                 uuid_id = self.root.attrib[attr]
                 break
 
-        for x in XPath('descendant::*[local-name() = "identifier"]')(self.metadata):
+        for x in XPath('descendant::*[re:match(local-name(), "^identifier$", "i")]')(self.metadata):
             xid = x.get('id', None)
             is_package_identifier = uuid_id is not None and uuid_id == xid
             typ = {val.lower() for attr, val in x.attrib.items() if attr.endswith('scheme')}
