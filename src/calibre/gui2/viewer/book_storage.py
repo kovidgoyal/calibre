@@ -9,12 +9,14 @@
 import json
 import os
 import sys
+import traceback
 from functools import lru_cache
 from typing import TYPE_CHECKING, TypedDict
 
 from calibre.db.book_storage import BookStorageEntry, InvalidBookStorage, new_book_storage_entry, newest_book_storage, validate_book_storage
 from calibre.gui2.viewer.save_worker import SaveWorker
 from calibre.utils.filenames import atomic_rename
+from calibre.utils.lock import ExclusiveFile
 
 if TYPE_CHECKING:
     from unittest import TestSuite
@@ -63,11 +65,17 @@ def load_book_storage_from_file(path_key: str, base: str | None = None) -> BookS
 
 def save_book_storage_to_file(path_key: str, entry: BookStorageEntry, base: str | None = None) -> None:
     path = book_storage_path(path_key, base)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + '.tmp'
-    with open(tmp, 'wb') as f:
-        f.write(json.dumps(entry, ensure_ascii=False).encode('utf-8'))
-    atomic_rename(tmp, path)
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    # Other viewer processes could be saving the storage for this book
+    with ExclusiveFile(directory + '.lock'):
+        existing = load_book_storage_from_file(path_key, base)
+        if existing is not None and existing['timestamp'] > entry['timestamp']:
+            return
+        tmp = f'{path}.{os.getpid()}.tmp'
+        with open(tmp, 'wb') as f:
+            f.write(json.dumps(entry, ensure_ascii=False).encode('utf-8'))
+        atomic_rename(tmp, path)
 
 
 def load_book_storage(
@@ -102,7 +110,11 @@ def load_book_storage(
 def save_book_storage(req: SaveRequest) -> None:
     from calibre.gui2.viewer.integration import save_book_storage_to_library
 
-    save_book_storage_to_file(req['path_key'], req['entry'])
+    try:
+        save_book_storage_to_file(req['path_key'], req['entry'])
+    except Exception:
+        # Still save to the library
+        traceback.print_exc()
     if (bld := req['book_library_details']) is not None:
         save_book_storage_to_library(bld, req['entry'], req['sync_annots_user'], calibre_data=req['calibre_data'])
 
@@ -172,6 +184,9 @@ def find_tests() -> TestSuite:
             save_book_storage_to_file('key', e)
             self.assertEqual(load_book_storage_from_file('key'), e)
             self.assertEqual(os.listdir(self.storage_dir), ['key.json'])
+            # An older entry, say from another process, does not replace a newer one
+            save_book_storage_to_file('key', new_book_storage_entry({'a': 'old'}, 2))
+            self.assertEqual(load_book_storage_from_file('key'), e)
             with open(book_storage_path('bad'), 'w') as f:
                 f.write('{"timestamp": 1, "data": {"a": 1}}')
             self.assertIsNone(load_book_storage_from_file('bad'))

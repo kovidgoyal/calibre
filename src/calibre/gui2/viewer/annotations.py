@@ -2,6 +2,7 @@
 # License: GPL v3 Copyright: 2019, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
+import time
 import traceback
 from functools import lru_cache
 from io import BytesIO
@@ -9,12 +10,13 @@ from operator import itemgetter
 from threading import Thread
 from typing import TYPE_CHECKING, TypedDict
 
-from calibre.db.annotations import annotations_as_copied_list, merge_annot_lists
+from calibre.db.annotations import annotations_as_copied_list, merge_annot_lists, merge_annotations
 from calibre.gui2.viewer.convert_book import update_book
 from calibre.gui2.viewer.integration import save_annotations_list_to_library
 from calibre.gui2.viewer.save_worker import SaveWorker
 from calibre.srv.render_book import EPUB_FILE_TYPE_MAGIC
 from calibre.utils.filenames import atomic_rename
+from calibre.utils.lock import ExclusiveFile
 from calibre.utils.serialize import json_dumps, json_loads
 from calibre.utils.zipfile import ZipFile, safe_replace
 from polyglot.binary import as_base64_bytes
@@ -40,6 +42,56 @@ if TYPE_CHECKING:
 
 
 parse_annotations = json_loads
+
+
+class DamagedAnnotationsFile(ValueError):
+    pass
+
+
+def merge_annotations_file(path: str, annots_map: dict[str, list[dict]]) -> None:
+    """
+    Merge the annotations from the file at path, if it exists, into annots_map.
+    A file that cannot be parsed is renamed, so that it is not overwritten, and
+    DamagedAnnotationsFile is raised.
+    """
+    try:
+        with open(path, 'rb') as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return
+    try:
+        merged = {k: list(v) for k, v in annots_map.items()}
+        merge_annotations(parse_annotations(raw), merged)
+        tuple(annotations_as_copied_list(merged))  # check the timestamps are valid
+    except (ValueError, TypeError, KeyError, AttributeError) as err:
+        backup = f'{path}.damaged-{time.time_ns()}'
+        os.replace(path, backup)
+        raise DamagedAnnotationsFile(f'The annotations file {path} is damaged, it has been renamed to: {backup}') from err
+    annots_map.update(merged)
+
+
+def save_annotations_to_file(annotations_path_key: str, annotations_list: AnnotationsList) -> AnnotationsList:
+    """
+    Merge annotations_list with the annotations already in the file, which could
+    have been written by another viewer process, and return the result.
+    """
+    base = annotations_dir()
+    path = os.path.join(base, annotations_path_key)
+    with ExclusiveFile(base + '.lock'):
+        annots_map: dict[str, list[dict]] = {}
+        # Merged first so that it wins over the file when timestamps are equal
+        merge_annotations((annot for annot, seconds in annotations_list), annots_map)
+        try:
+            merge_annotations_file(path, annots_map)
+        except DamagedAnnotationsFile:
+            traceback.print_exc()
+        merged = tuple(annotations_as_copied_list(annots_map))
+        # Write atomically so that the file is never read partially written
+        tmp = f'{path}.{os.getpid()}.tmp'
+        with open(tmp, 'wb') as f:
+            f.write(annot_list_as_bytes(merged))
+        atomic_rename(tmp, path)
+    return merged
 
 
 @lru_cache(maxsize=2)
@@ -75,17 +127,12 @@ def save_annotations(
     calibre_data: CalibreData,
     last_read_data: LastReadData | None = None,
 ) -> None:
-    annots = annot_list_as_bytes(annotations_list)
     # A failure to write to one destination must not prevent writing to the others
     try:
-        path = os.path.join(annotations_dir(), annotations_path_key)
-        # Write atomically so that the file is never read partially written
-        tmp = f'{path}.{os.getpid()}.tmp'
-        with open(tmp, 'wb') as f:
-            f.write(annots)
-        atomic_rename(tmp, path)
+        annotations_list = save_annotations_to_file(annotations_path_key, annotations_list)
     except Exception:
         traceback.print_exc()
+    annots = annot_list_as_bytes(annotations_list)
     if in_book_file and os.access(pathtoebook, os.W_OK):
         try:
             before_stat = os.stat(pathtoebook)
@@ -257,6 +304,30 @@ def find_tests() -> TestSuite:
                     self.assertTrue(os.path.islink(link))
                     with ZipFile(book) as zf:
                         self.assertIn('META-INF/calibre_bookmarks.txt', zf.namelist())
+
+        def test_saving_merges_with_the_file(self) -> None:
+            from tempfile import TemporaryDirectory
+            from unittest.mock import patch
+
+            def alist(*annots: dict[str, object]) -> AnnotationsList:
+                return tuple(annotations_as_copied_list({'bookmark': list(annots)}))
+
+            def titles(annots: AnnotationsList) -> dict[str, object]:
+                return {a['title']: a.get('removed', False) for a, seconds in annots}
+
+            with TemporaryDirectory() as d, patch(f'{__name__}.annotations_dir', return_value=os.path.join(d, 'a')):
+                os.mkdir(annotations_dir())
+                save_annotations_to_file('k.json', alist(bm('mine', 1), bm('other', 2)))
+                # Another process that does not know about 'other' and has removed 'mine'
+                merged = save_annotations_to_file('k.json', alist(dict(bm('mine', 1, 30), removed=True)))
+                self.assertEqual(titles(merged), {'mine': True, 'other': False})
+                path = os.path.join(annotations_dir(), 'k.json')
+                with open(path, 'wb') as f:
+                    f.write(b'[{"type": "bookmark"')
+                with self.assertRaises(DamagedAnnotationsFile):
+                    merge_annotations_file(path, {})
+                backups = [x for x in os.listdir(annotations_dir()) if x.startswith('k.json.damaged-')]
+                self.assertEqual((len(backups), os.path.exists(path)), (1, False))
 
         def test_merge_annotations(self) -> None:
             for atype in 'bookmark highlight'.split():

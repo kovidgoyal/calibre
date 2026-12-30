@@ -112,6 +112,18 @@ class BookmarksList(QListWidget):
         self.activate_related_bookmark(-1)
 
 
+def add_imported_bookmark(bookmarks: list[dict], bm: dict) -> None:
+    if bm in bookmarks:
+        return
+    for i, existing in enumerate(bookmarks):
+        if existing.get('removed') and existing['title'] == bm['title'] and not bm.get('removed'):
+            # The newest entry for a title wins when merging, so the import has
+            # to be newer than the removal
+            bookmarks[i] = dict(bm, timestamp=utcnow().isoformat())
+            return
+    bookmarks.append(bm)
+
+
 class BookmarkManager(QWidget):
     edited = pyqtSignal(object)
     activated = pyqtSignal(object)
@@ -285,9 +297,17 @@ class BookmarkManager(QWidget):
         item.setData(Qt.ItemDataRole.DisplayRole, title)
         item.setData(Qt.ItemDataRole.ToolTipRole, title)
         bm = item.data(Qt.ItemDataRole.UserRole)
+        old_title = bm['title']
         bm['title'] = title
         bm['timestamp'] = utcnow().isoformat()
         item.setData(Qt.ItemDataRole.UserRole, bm)
+        if old_title != title:
+            # Bookmarks are merged by title when saving, so a rename must also
+            # record the removal of the old title
+            removed = QListWidgetItem(old_title)
+            removed.setData(Qt.ItemDataRole.UserRole, dict(bm, title=old_title, removed=True))
+            self.bookmarks_list.addItem(removed)
+            removed.setHidden(True)
         self.bookmarks_list.blockSignals(False)
         self.edited.emit(self.get_bookmarks())
 
@@ -371,8 +391,7 @@ class BookmarkManager(QWidget):
                     continue
                 epubcfi = 'epubcfi(/{}/{})'.format((bm['spine'] + 1) * 2, bm['pos'].lstrip('/'))
                 q = {'pos_type': 'epubcfi', 'pos': epubcfi, 'timestamp': EPOCH.isoformat(), 'title': bm['title']}
-                if q not in bookmarks:
-                    bookmarks.append(q)
+                add_imported_bookmark(bookmarks, q)
             self.set_bookmarks(bookmarks)
             self.edited.emit(self.get_bookmarks())
 
@@ -381,8 +400,7 @@ class BookmarkManager(QWidget):
                 return
             bookmarks = self.get_bookmarks()
             for bm in imported['entries']:
-                if bm not in bookmarks:
-                    bookmarks.append(bm)
+                add_imported_bookmark(bookmarks, bm)
             self.set_bookmarks(bookmarks)
             self.edited.emit(self.get_bookmarks())
 
