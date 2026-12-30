@@ -578,6 +578,11 @@ class WebView(QWebEngineView):
         self.callback_map: dict[str, Callable[[dict[str, object]], None]] = {}
         self.current_cfi = self.current_content_file = None
         super().__init__(parent)
+        self.scale_check_timer = t = QTimer(self)
+        t.setSingleShot(True)
+        # Give WebEngine time to pick up any change in scale by itself
+        t.setInterval(500)
+        t.timeout.connect(self.check_render_scale)
         self.tts = TTS(self)
         self.tts.settings_changed.connect(self.tts_settings_changed)
         self.tts.event_received.connect(self.tts_event_received)
@@ -601,6 +606,7 @@ class WebView(QWebEngineView):
         self.bridge.set_local_storage.connect(self.set_local_storage)
         self.bridge.reload_book.connect(self.reload_book)
         self.bridge.book_displayed.connect(self.book_displayed)
+        self.bridge.book_displayed.connect(self.schedule_render_scale_check)
         self.bridge.toggle_toc.connect(self.toggle_toc)
         self.bridge.show_search.connect(self.show_search)
         self.bridge.search_result_not_found.connect(self.search_result_not_found)
@@ -666,6 +672,40 @@ class WebView(QWebEngineView):
         assert focus_proxy is not None
         focus_proxy.installEventFilter(self)
         self.select_popup_fixer = SelectPopupFixer(self)
+
+    def event(self, a0: QEvent | None) -> bool:
+        if a0 is not None and a0.type() in (QEvent.Type.Show, QEvent.Type.DevicePixelRatioChange):
+            self.schedule_render_scale_check()
+        return super().event(a0)
+
+    # Sometimes WebEngine misses a change in the device pixel ratio and keeps
+    # rendering at the old one. Qt then rescales every frame using nearest
+    # neighbor sampling, dropping rows and columns of pixels, which damages the
+    # text, until something causes WebEngine to re-read the ratio. See
+    # https://www.mobileread.com/forums/showthread.php?t=376971
+    def schedule_render_scale_check(self, *args: object) -> None:
+        self.scale_check_timer.start()
+
+    def check_render_scale(self) -> None:
+        if self.isVisible():
+            self._page.runjs('window.devicePixelRatio', self.on_render_scale)
+
+    def on_render_scale(self, val: object) -> None:
+        if not isinstance(val, (int, float)) or not val:
+            return  # page is being destroyed or is not ready
+        actual, expected = val / self.zoomFactor(), self.devicePixelRatioF()
+        if DEBUG:
+            prints(f'WebEngine device pixel ratio: {actual:.4f} widget device pixel ratio: {expected:.4f}')
+        if abs(actual - expected) <= 0.005:
+            return
+        prints(f'WebEngine is rendering at a device pixel ratio of {actual:.4f} instead of {expected:.4f}, forcing it to update', file=sys.stderr)
+        w = self.focusProxy()
+        if w is not None and w.height() > 1:
+            # Changing the size makes WebEngine re-read the ratio, the size is
+            # restored immediately so there is no visible change
+            g = w.geometry()
+            w.resize(g.width(), g.height() - 1)
+            w.setGeometry(g)
 
     def eventFilter(self, a0: QObject | None, a1: QEvent | None) -> bool:
         match a1:
