@@ -193,12 +193,18 @@ class TXTInput(InputFormatPlugin):
         length = 0
         base_dir = self.output_dir = os.getcwd()
         cover_path = None
+        archive_mi = None
 
         # Extract content from zip archive.
         if file_ext == 'txtz':
             options.input_encoding = 'utf-8'
             zf = ZipFile(stream)
             zf.extractall('.')
+            # Read this now as file_ext is changed to that of the text below
+            if any(x.lower().endswith('.opf') for x in os.listdir('.')):
+                from calibre.customize.ui import get_file_type_metadata
+
+                archive_mi = get_file_type_metadata(stream, 'txtz')
 
             for x in walk('.'):
                 ext = txtz_file_ext(x)
@@ -365,7 +371,13 @@ class TXTInput(InputFormatPlugin):
                 os.remove(x)
 
         # Set metadata from file.
-        if input_mi is None:
+        if archive_mi is not None:
+            # The OPF in the archive takes precedence over metadata in the text
+            if input_mi is None:
+                input_mi = archive_mi
+            else:
+                input_mi.smart_update(archive_mi)
+        elif input_mi is None:
             from calibre.customize.ui import get_file_type_metadata
 
             input_mi = get_file_type_metadata(stream, file_ext)
@@ -423,6 +435,28 @@ def find_tests() -> unittest.TestSuite:
                     zf.writestr('metadata.OPF', opf)
                 Plumber(str(src), str(dest), DevNull()).run()
                 self.assertEqual(dest.read_text(encoding='utf-8').strip(), 'Heading')
+
+        def test_txtz_metadata(self) -> None:
+            from pathlib import Path
+
+            from calibre.ebooks.conversion.plumber import Plumber
+            from calibre.ebooks.metadata.extz import get_metadata
+            from calibre.ptempfile import TemporaryDirectory
+            from calibre.utils.logging import DevNull
+            from calibre.utils.zipfile import ZipFile
+
+            opf = '''<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:Title>OPF title</dc:Title><dc:Identifier scheme="GOODREADS">5907</dc:Identifier></metadata></package>'''
+            with TemporaryDirectory() as tdir:
+                src, dest = Path(tdir) / 'input.txtz', Path(tdir) / 'output.txtz'
+                # Markdown can have its own metadata, the OPF takes precedence
+                with ZipFile(str(src), 'w') as zf:
+                    zf.writestr('index.md', 'title: Text title\nauthors: Text Author\n\nBody')
+                    zf.writestr('metadata.opf', opf)
+                Plumber(str(src), str(dest), DevNull()).run()
+                with dest.open('rb') as f:
+                    mi = get_metadata(f)
+                self.assertEqual((mi.title, mi.authors, mi.get_identifiers()), ('OPF title', ['Text Author'], {'goodreads': '5907'}))
 
         def test_txt_unwrap_lines(self) -> None:
             from calibre.ebooks.conversion.utils import HeuristicProcessor
