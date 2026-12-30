@@ -252,6 +252,12 @@ def epub_metadata_settings(allow_rendered_cover: bool = epub_allow_rendered_cove
         epub_allow_rendered_cover = oarc
 
 
+def archive_path(base: str, href: str) -> str:
+    """Resolve href, which is relative to the directory base, to the name of a
+    file in the archive. As with URLs, .. cannot climb above the root."""
+    return posixpath.normpath(posixpath.join('/', base, href)).lstrip('/')
+
+
 def get_cover(raster_cover: str | None, first_spine_item: str | None, reader: OCFZipReader) -> bytes | None:
     zf = reader.archive
 
@@ -276,7 +282,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True, ftype: str = 'ep
     if extract_cover:
         base = posixpath.dirname(reader.opf_path)
         if raster_cover:
-            raster_cover = posixpath.normpath(posixpath.join(base, raster_cover))
+            raster_cover = archive_path(base, raster_cover)
         if first_spine_item:
             first_spine_item = posixpath.normpath(posixpath.join(base, first_spine_item))
         try:
@@ -342,7 +348,7 @@ def set_metadata(
     replacements: dict[str, bytes | IO[bytes]] = {}
     if new_cdata and raster_cover:
         try:
-            cpath = posixpath.normpath(posixpath.join(posixpath.dirname(reader.opf_path), raster_cover))
+            cpath = archive_path(posixpath.dirname(reader.opf_path), raster_cover)
             cover_replacable = not reader.encryption_meta.is_encrypted(cpath) and os.path.splitext(cpath)[1].lower() in ('.png', '.jpg', '.jpeg')
             if cover_replacable:
                 replacements[cpath] = serialize_cover_data(new_cdata, cpath)
@@ -503,7 +509,12 @@ def find_tests() -> unittest.TestSuite:
             old = image_to_data(create_canvas(16, 16, 'red'), fmt='JPEG')
             new = image_to_data(create_canvas(16, 16, 'green'), fmt='JPEG')
             path = 'OPS/content.opf'
-            for href, cover in (('../images/cover.jpg', 'images/cover.jpg'), ('./cover.jpg', 'OPS/cover.jpg')):
+            for href, cover in (
+                ('../images/cover.jpg', 'images/cover.jpg'),
+                ('./cover.jpg', 'OPS/cover.jpg'),
+                ('../../images/cover.jpg', 'images/cover.jpg'),
+                ('/images/cover.jpg', 'images/cover.jpg'),
+            ):
                 item = f'<item id="c" href="{href}" media-type="image/jpeg"/>'
                 package = opf.replace(b'</metadata><manifest/>', f'<meta name="cover" content="c"/></metadata><manifest>{item}</manifest>'.encode())
                 files = {OCF.CONTAINER_PATH: container_xml(path), path: package, cover: old, 'other.jpg': old}
