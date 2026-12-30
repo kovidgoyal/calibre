@@ -60,6 +60,24 @@ def exact_match_search(location: str, val: str) -> str:
     return f'{location}:"={escape_search_value(val)}"'
 
 
+def saved_search_query(name: str) -> str:
+    "Return a search expression that runs the saved search called name"
+    # Not exact_match_search() as saved search names are not hierarchical, so a
+    # leading period needs no special handling
+    return f'search:"={escape_search_value(name)}"'
+
+
+def saved_search_name_from_query(query: str) -> str | None:
+    "Return the name of the saved search if query does nothing but run a saved search, otherwise None"
+    try:
+        tree = Parser().parse(query, ('search',))
+    except ParseException:
+        return None
+    if tree[:2] == ['token', 'search']:
+        return tree[2].removeprefix('=') or None
+    return None
+
+
 '''
 This class manages access to the preference holding the saved search queries.
 It exists to ensure that unicode is used throughout, and also to permit

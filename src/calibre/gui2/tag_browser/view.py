@@ -919,7 +919,7 @@ class TagsView(QTreeView):  # {{{
                 return
             if action == 'raw_search':
                 assert key is not None
-                get_gui(fail_if_absent=True).get_saved_search_text(search_name='search:' + key)
+                get_gui(fail_if_absent=True).get_saved_search_text(search_name=key)
                 return
             if action == 'add_to_category':
                 assert isinstance(index, TagTreeItem)

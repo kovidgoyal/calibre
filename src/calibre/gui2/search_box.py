@@ -15,6 +15,7 @@ from calibre.gui2.removable_history import HistoryItemRemover, remove_item_from_
 from calibre.gui2.widgets import stylesheet_for_lineedit
 from calibre.utils.icu import primary_sort_key
 from calibre.utils.localization import _, pgettext
+from calibre.utils.search_query_parser import saved_search_name_from_query, saved_search_query
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -562,14 +563,14 @@ class SavedSearchBoxMixin:  # {{{
                     current_menu,
                     display_name,
                     last.replace('&', '&&'),
-                    partial(self.search.set_search_string, 'search:"=' + name + '"'),
+                    partial(self.search.set_search_string, saved_search_query(name)),
                 )
             else:
                 ac = add_action(
                     current_menu,
                     display_name,
                     display_name,
-                    partial(self.search.set_search_string, 'search:"=' + name + '"'),
+                    partial(self.search.set_search_string, saved_search_query(name)),
                 )
             if ac.icon().isNull():
                 ac.setIcon(search_icon)
@@ -608,19 +609,11 @@ class SavedSearchBoxMixin:  # {{{
             self.do_rebuild_saved_searches()
 
     def get_saved_search_text(self: Main, search_name: str | None = None) -> None:
-        db = self.current_db
-        try:
-            current_search = search_name or self.search.currentText()
-            if not current_search.startswith('search:'):
-                raise ValueError()
-            # This strange expression accounts for the four ways a search can be written:
-            # search:fff, search:"fff", search:"=fff". and search:="fff"
-            current_search = current_search[7:].lstrip('=').strip('"').lstrip('=')
-            current_search = db.saved_search_lookup(current_search)
-            if not current_search:
-                raise ValueError()
-            self.search.set_search_string(current_search)
-        except Exception:
+        name = search_name or saved_search_name_from_query(self.search.current_text)
+        expression = self.current_db.saved_search_lookup(name) if name else None
+        if expression:
+            self.search.set_search_string(expression)
+        else:
             from calibre.gui2.ui import get_gui
 
             get_gui(fail_if_absent=True).status_bar.show_message(_('Current search is not a saved search'), 3000)

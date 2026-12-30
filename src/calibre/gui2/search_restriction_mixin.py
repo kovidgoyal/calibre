@@ -33,7 +33,7 @@ from calibre.gui2.dialogs.confirm_delete import confirm
 from calibre.gui2.widgets import ComboBoxWithHelp
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, localize_user_manual_link, ngettext
-from calibre.utils.search_query_parser import ParseException, exact_match_search
+from calibre.utils.search_query_parser import ParseException, exact_match_search, saved_search_query
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator
@@ -741,7 +741,7 @@ class SearchRestrictionMixin:
         else:
             r = str(self.search_restriction.currentText()).replace('&&', '&')
             if r is not None and r != '':
-                restriction = f'search:"{r}"'
+                restriction = saved_search_query(r)
             else:
                 restriction = ''
             self._apply_search_restriction(restriction, r)

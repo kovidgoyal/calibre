@@ -5,7 +5,7 @@ import operator
 import unittest
 from typing import TYPE_CHECKING
 
-from calibre.utils.search_query_parser import Parser, SearchQueryParser
+from calibre.utils.search_query_parser import Parser, SearchQueryParser, saved_search_name_from_query, saved_search_query
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -284,6 +284,17 @@ class TestSQP(unittest.TestCase):
         t('template:="""a\nb"""', 'W', 'template:=a\nb')
         t(r'template:"""=a\1b"""', 'W', r'template:=a\1b')
         t(r'template:"""program: return ("\"1\"")#@#n:1"""', 'W', r'template:program: return ("\"1\"")#@#n:1')
+
+    def test_saved_search_query(self) -> None:
+        for name in ('x', 'a b', '=x', '==x', '.x', 'a"b', 'end\\', 'a\\"b', 'a(b', r'a\(b', '"""x"""'):
+            with self.subTest(name=name):
+                self.assertEqual(saved_search_name_from_query(saved_search_query(name)), name)
+        for query in ('search:x', 'search:"x"', 'search:"=x"', 'search:="x"'):
+            with self.subTest(query=query):
+                self.assertEqual(saved_search_name_from_query(query), 'x')
+        for query in ('', 'x', 'title:x', 'search:x or search:y', 'not search:x', 'search:"x'):
+            with self.subTest(query=query):
+                self.assertIsNone(saved_search_name_from_query(query))
 
 
 def find_tests() -> unittest.TestSuite:

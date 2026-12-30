@@ -30,7 +30,7 @@ from calibre.utils.config import prefs
 from calibre.utils.date import as_utc, is_date_undefined, timestampfromdt
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, lang_as_iso639_1, ngettext
-from calibre.utils.search_query_parser import ParseException, escape_search_value
+from calibre.utils.search_query_parser import ParseException, saved_search_query
 from calibre.utils.xml_parse import safe_xml_fromstring
 from polyglot.binary import as_hex_unicode, from_hex_unicode
 from polyglot.builtins import as_bytes
@@ -981,7 +981,7 @@ def opds_category(ctx: Context, rd: RequestData, category: str, which: str) -> e
 
     if category == 'search':
         try:
-            ids = rc.search(f'search:"={escape_search_value(which)}"')
+            ids = rc.search(saved_search_query(which))
         except Exception:
             raise HTTPNotFound(f'Search: {which!r} not understood')
         return get_acquisition_feed(rc, ids, offset, page_url, up_url, 'calibre-search:' + which)

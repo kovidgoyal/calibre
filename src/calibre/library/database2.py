@@ -54,7 +54,7 @@ from calibre.utils.img import save_cover_data_to
 from calibre.utils.localization import _, calibre_langcode_to_name, canonicalize_lang
 from calibre.utils.recycle_bin import delete_file, delete_tree
 from calibre.utils.resources import get_path as P
-from calibre.utils.search_query_parser import saved_searches, set_saved_searches
+from calibre.utils.search_query_parser import saved_search_query, saved_searches, set_saved_searches
 
 if TYPE_CHECKING:
     import builtins
@@ -356,7 +356,7 @@ class LibraryDatabase2(LibraryDatabase, SchemaUpgrade, CustomColumns):
         gr_pref = self.prefs.get('gui_restriction', None)
         if gr_pref:
             virt_libs = self.prefs.get('virtual_libraries', {})
-            virt_libs[gr_pref] = 'search:"' + gr_pref + '"'
+            virt_libs[gr_pref] = saved_search_query(gr_pref)
             self.prefs['virtual_libraries'] = virt_libs
             self.prefs['gui_restriction'] = ''
             self.prefs['virtual_lib_on_startup'] = gr_pref
@@ -365,7 +365,7 @@ class LibraryDatabase2(LibraryDatabase, SchemaUpgrade, CustomColumns):
         gr_pref = self.prefs.get('cs_restriction', None)
         if gr_pref:
             virt_libs = self.prefs.get('virtual_libraries', {})
-            virt_libs[gr_pref] = 'search:"' + gr_pref + '"'
+            virt_libs[gr_pref] = saved_search_query(gr_pref)
             self.prefs['virtual_libraries'] = virt_libs
             self.prefs['cs_restriction'] = ''
             self.prefs['cs_virtual_lib_on_startup'] = gr_pref

@@ -77,6 +77,7 @@ from calibre.utils.icu import lower as icu_lower
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _
 from calibre.utils.resources import get_path as P
+from calibre.utils.search_query_parser import saved_search_query
 from calibre.utils.stop_gc import stop_gc
 from polyglot.builtins import cmp, reraise
 
@@ -973,7 +974,7 @@ class DB:
         gr_pref = self.prefs.get('gui_restriction', None)
         if gr_pref:
             virt_libs = self.prefs.get('virtual_libraries', {})
-            virt_libs[gr_pref] = 'search:"' + gr_pref + '"'
+            virt_libs[gr_pref] = saved_search_query(gr_pref)
             self.prefs['virtual_libraries'] = virt_libs
             self.prefs['gui_restriction'] = ''
             self.prefs['virtual_lib_on_startup'] = gr_pref
@@ -982,7 +983,7 @@ class DB:
         gr_pref = self.prefs.get('cs_restriction', None)
         if gr_pref:
             virt_libs = self.prefs.get('virtual_libraries', {})
-            virt_libs[gr_pref] = 'search:"' + gr_pref + '"'
+            virt_libs[gr_pref] = saved_search_query(gr_pref)
             self.prefs['virtual_libraries'] = virt_libs
             self.prefs['cs_restriction'] = ''
             self.prefs['cs_virtual_lib_on_startup'] = gr_pref
