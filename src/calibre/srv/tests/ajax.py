@@ -531,6 +531,41 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_nested_user_categories(self) -> None:  # {{{
+        with self.create_server() as server:
+            ctx = server.handler.router.ctx
+            assert ctx is not None
+            db = ctx.library_broker.get(None)
+            assert db is not None
+            db.set_pref(
+                'user_categories',
+                {
+                    'Shelf.Fiction': [['Tag One', 'tags', 0]],
+                    'Shelf.Fiction.Mystery': [['Tag Two', 'tags', 0]],
+                },
+            )
+            conn = server.connect()
+            r, categories = make_request(conn, '/categories')
+            self.ae(r.status, OK)
+            assert isinstance(categories, list)
+            url = next(x['url'] for x in categories if x['name'] == 'Shelf')
+            for path, tags in (('Shelf', []), ('Shelf.Fiction', ['Tag One']), ('Shelf.Fiction.Mystery', ['Tag Two'])):
+                r, data = make_request(conn, url, prefix='')
+                self.ae(r.status, OK, path)
+                assert isinstance(data, dict)
+                self.ae(data['category_name'], path.split('.'))
+                self.ae([x['name'] for x in data['items']], tags)
+                if path == 'Shelf.Fiction.Mystery':
+                    self.ae(data['subcategories'], [])
+                else:
+                    (child,) = data['subcategories']
+                    self.ae(child['name'], 'Fiction' if path == 'Shelf' else 'Mystery')
+                    url = child['url']
+            r, data = make_request(conn, '/category/' + encode_name('@Shelf.Missing'))
+            self.ae(r.status, NOT_FOUND)
+
+    # }}}
+
     def test_ajax_categories(self) -> None:  # {{{
         "Test /ajax/categories and /ajax/search"
         with self.create_server() as server:
