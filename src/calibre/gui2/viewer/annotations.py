@@ -103,7 +103,9 @@ class AnnotationsSaveWorker(Thread):
                 break
             while True:
                 # The viewer reuses this worker when switching books.
-                pending[req['annotations_path_key']] = req
+                key = req['annotations_path_key']
+                pending.pop(key, None)  # so that books are written in the order of their latest save
+                pending[key] = req
                 try:
                     req = self.queue.get_nowait()
                 except Empty, ShutDown:
@@ -207,7 +209,8 @@ def find_tests() -> TestSuite:
             ):
                 worker.start()
                 worker.shutdown()
-                self.assertEqual(save.call_count, 2)
+                # Books are written in the order of their latest save
+                self.assertEqual([c.args[1] for c in save.call_args_list], ['two.json', 'one.json'])
                 for book, bookmark_id in (('one', 3), ('two', 2)):
                     with open(os.path.join(d, book + '.json'), 'rb') as f:
                         self.assertEqual(parse_annotations(f.read()), [dict(bm(book, bookmark_id), type='bookmark')])
