@@ -964,15 +964,16 @@ def opds_category(ctx: Context, rd: RequestData, category: str, which: str) -> e
     type_ = which[0]
     which = which[1:]
     if type_ == 'I':
-        try:
-            p = which.rindex(':')
-            category = which[p + 1 :]
-            which = which[:p]
-            # This line will toss an exception for composite columns
-            which = str(int(which[:p]))
-        except Exception:
-            # Might be a composite column, where we have the lookup key
-            if not (category in rc.db.field_metadata and rc.db.field_metadata[category]['datatype'] == 'composite'):
+        value, sep, field = which.rpartition(':')
+        if sep:
+            category = field
+        if category in rc.db.field_metadata and rc.db.field_metadata[category]['datatype'] == 'composite':
+            # Values such as 007 and 7 can refer to different books.
+            which = value if sep else which
+        else:
+            try:
+                which = str(int(value))
+            except ValueError:
                 raise HTTPNotFound(f'Tag {which!r} not found')
 
     categories = rc.get_categories()

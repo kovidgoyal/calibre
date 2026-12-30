@@ -49,6 +49,32 @@ class OPDSTest(LibraryBaseTest):
         }.items():
             self.ae(accepts_opds2(RequestData(*accept)), expected, f'Accept: {accept}')
 
+    def test_opds_composite_category(self) -> None:
+        from calibre.utils.resources import get_path as P
+        from polyglot.binary import as_hex_unicode
+
+        with self.create_server() as server:
+            ctx = server.handler.router.ctx
+            assert ctx is not None
+            db = ctx.library_broker.get(None)
+            assert db is not None
+            with open(P('quick_start/eng.epub'), 'rb') as f:
+                db.add_format(2, 'EPUB', f, run_hooks=False)
+            db.set_field('tags', {1: ['007', 'A:B'], 2: ['7']})
+            conn = server.connect()
+
+            def feed(url: str) -> dict:
+                conn.request('GET', url, headers={'Accept': OPDS2})
+                r = conn.getresponse()
+                data = r.read()
+                self.ae(r.status, OK)
+                return json.loads(data)
+
+            category = feed('/opds/navcatalog/' + as_hex_unicode('N#comp_tags'))
+            links = {item['title']: item['href'] for item in category['navigation']}
+            for name, book in (('007', 'Title Two'), ('7', 'Title One'), ('A:B', 'Title Two')):
+                self.ae([x['metadata']['title'] for x in feed(links[name])['publications']], [book], name)
+
     def test_opds2(self) -> None:
         from calibre.db.cache import Cache
         from calibre.db.legacy import create_backend
