@@ -144,11 +144,14 @@ class ImagesManager:
                 pstyle = stylizer.style(parent)
                 display = pstyle['display']
                 assert isinstance(display, str)  # display values are keywords, a number would fail the in test
-                if 'block' in display:
+                float_val = pstyle['float']
+                parent_float = float_val if isinstance(float_val, str) and float_val in {'left', 'right'} else None
+                # A floated image keeps its own float, unless its parent is also
+                # floated, in which case the parent determines the position
+                if 'block' in display and (floating is None or parent_float is not None):
                     # We have an inline image alone inside a block
                     as_block = True
-                    float_val = pstyle['float']
-                    floating = float_val if isinstance(float_val, str) and float_val in {'left', 'right'} else None
+                    floating = parent_float
                     if floating is None:
                         text_align = pstyle['text-align']
                         if isinstance(text_align, str) and text_align in ('center', 'right'):

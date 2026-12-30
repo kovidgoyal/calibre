@@ -1267,6 +1267,16 @@ class TestConversion(BaseTest):
             </body></html>''')
         self.assertEqual(self.xpath('//wp:positionH/wp:align/text()', root), ['left', 'right', 'center'])
 
+    def test_docx_floated_image_alone_in_block(self) -> None:
+        # The float of the image is used, unless its parent is also floated
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Floats</title></head><body>
+            <div><img src="image.png" style="float: right"/></div>
+            <div style="float: right"><img src="image.png" style="float: left"/></div>
+            </body></html>''')
+        self.assertEqual(self.xpath('//wp:positionH/wp:align/text()', root), ['right', 'right'])
+        self.assertEqual([len(self.xpath('//wp:' + x, root)) for x in ('wrapSquare', 'wrapTopAndBottom')], [1, 1])
+
     def test_docx_float_auto_margins(self) -> None:
         root = self.convert('''
             <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Floats</title></head><body>
