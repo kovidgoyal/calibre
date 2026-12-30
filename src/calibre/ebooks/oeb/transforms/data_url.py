@@ -63,21 +63,17 @@ class DataURL:
 def find_tests() -> unittest.TestSuite:
     import unittest
     from base64 import standard_b64encode
-    from io import BytesIO
     from optparse import Values
     from urllib.parse import quote_from_bytes
 
-    from PIL import Image
-
     from calibre.ebooks.oeb.base import XHTML_MIME, OEBBook
+    from calibre.utils.img import create_canvas, image_to_data
     from calibre.utils.logging import DevNull
 
     class DataURLTest(unittest.TestCase):
         def test_data_url_images(self) -> None:
             for fmt in ('png', 'jpeg'):
-                buf = BytesIO()
-                Image.new('RGB', (2, 2), (10, 20, 30)).save(buf, fmt)
-                raw = buf.getvalue()
+                raw = image_to_data(create_canvas(2, 2, '#0a141e'), fmt=fmt.upper())
                 for param, data in (('', quote_from_bytes(raw)), (';base64', standard_b64encode(raw).decode('ascii'))):
                     with self.subTest(fmt=fmt, param=param):
                         oeb = OEBBook(DevNull())
