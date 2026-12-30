@@ -342,7 +342,7 @@ def set_metadata(
     replacements: dict[str, bytes | IO[bytes]] = {}
     if new_cdata and raster_cover:
         try:
-            cpath = posixpath.join(posixpath.dirname(reader.opf_path), raster_cover)
+            cpath = posixpath.normpath(posixpath.join(posixpath.dirname(reader.opf_path), raster_cover))
             cover_replacable = not reader.encryption_meta.is_encrypted(cpath) and os.path.splitext(cpath)[1].lower() in ('.png', '.jpg', '.jpeg')
             if cover_replacable:
                 replacements[cpath] = serialize_cover_data(new_cdata, cpath)
@@ -495,5 +495,26 @@ def find_tests() -> unittest.TestSuite:
                 self.assertIsNone(render_cover(secret, zf))
                 self.assertIsNone(render_cover('../' * 64 + secret.lstrip('/'), zf))
                 self.assertIsNone(render_cover('OPS/missing.jpg', zf))
+
+        def test_set_metadata_replaces_relative_cover_path(self) -> None:
+            from calibre.ebooks.metadata.book.base import Metadata
+            from calibre.utils.img import create_canvas, image_to_data
+
+            old = image_to_data(create_canvas(16, 16, 'red'), fmt='JPEG')
+            new = image_to_data(create_canvas(16, 16, 'green'), fmt='JPEG')
+            path = 'OPS/content.opf'
+            for href, cover in (('../images/cover.jpg', 'images/cover.jpg'), ('./cover.jpg', 'OPS/cover.jpg')):
+                item = f'<item id="c" href="{href}" media-type="image/jpeg"/>'
+                package = opf.replace(b'</metadata><manifest/>', f'<meta name="cover" content="c"/></metadata><manifest>{item}</manifest>'.encode())
+                files = {OCF.CONTAINER_PATH: container_xml(path), path: package, cover: old, 'other.jpg': old}
+                for damaged, stream in make_epubs(files, ZIP_DEFLATED):
+                    with self.subTest(href=href, damaged=damaged):
+                        mi = Metadata('Cover test', ['Test Author'])
+                        mi.cover_data = ('jpg', new)
+                        set_metadata(stream, mi)
+                        self.assertEqual(get_metadata(stream).cover_data, ('jpg', new))
+                        with ZipFile(stream, 'r') as zf:
+                            self.assertCountEqual(zf.namelist(), ['mimetype', *files])
+                            self.assertEqual(zf.read('other.jpg'), old)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestEPUBMetadata)
