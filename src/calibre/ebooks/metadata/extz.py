@@ -194,6 +194,36 @@ def find_tests() -> unittest.TestSuite:
             with ZipFile(stream) as zf:
                 self.assertEqual(zf.read('metadata.opf').lower().count(b'<dc:identifier'), 2)
 
+        def test_extz_opf1_fields(self) -> None:
+            # The layout of the OPF created by TXTZ Output
+            ns = '{http://calibre.kovidgoyal.net/2009/metadata}'
+            opf1 = f'''<metadata><dc-metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:Title>T</dc:Title><dc:Language>fr</dc:Language>EXTRA</dc-metadata><x-metadata>
+            <meta name="{ns}series" content="S"/><meta name="{ns}series_index" content="3"/>
+            <meta name="{ns}rating" content="8.00"/></x-metadata></metadata>'''
+
+            def archive(extra: str = '') -> io.BytesIO:
+                stream = io.BytesIO()
+                with ZipFile(stream, 'w') as zf:
+                    zf.writestr('metadata.opf', opf1.replace('EXTRA', extra))
+                return stream
+
+            def fields(stream: io.BytesIO) -> tuple[object, ...]:
+                mi = get_metadata(stream, extract_cover=False)
+                return mi.languages, mi.series, mi.series_index, mi.rating
+
+            stream = archive()
+            self.assertEqual(fields(stream), (['fra'], 'S', 3, 8))
+            mi = Metadata('T', ['A B'])
+            mi.languages, mi.series, mi.series_index, mi.rating = ['deu'], 'New', 2, 6
+            set_metadata(stream, mi)
+            self.assertEqual(fields(stream), (['deu'], 'New', 2, 6))
+
+            # Files edited before these fields could be read have them twice,
+            # the values added by the edit are the current ones
+            extra = '<dc:language>de</dc:language><meta name="calibre:series" content="New"/>'
+            self.assertEqual(fields(archive(extra))[:2], (['deu'], 'New'))
+
         def test_extz_opf_extension_case(self) -> None:
             for name in ('metadata.OPF', 'Metadata.OpF'):
                 with self.subTest(name=name):
