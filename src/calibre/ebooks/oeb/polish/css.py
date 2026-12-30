@@ -126,17 +126,33 @@ def merge_declarations(first: DeclarationBlock, second: DeclarationBlock) -> Non
 #: Rules that do not contain style declarations, and so cannot change the cascade
 NON_CASCADING_RULE_TYPES = frozenset((RuleType.FONT_FACE, RuleType.PAGE, RuleType.CHARSET, RuleType.NAMESPACE, RuleType.IMPORT, RuleType.COMMENT))
 VENDOR_PREFIX_PAT = re.compile(r'^-[a-z]+-')
+#: Properties that can set the same values as properties whose names start
+#: differently, mapped to all the families they belong to. Other properties
+#: belong to the family named by the first part of their name.
+PROPERTY_FAMILIES: dict[str, tuple[str, ...]] = {
+    'font': ('font', 'line'),  # sets line-height
+    **dict.fromkeys(('top', 'right', 'bottom', 'left'), ('inset',)),
+    **dict.fromkeys(('gap', 'row-gap', 'column-gap', 'grid-gap', 'grid-row-gap', 'grid-column-gap'), ('gap',)),
+    'grid': ('grid', 'gap'),
+    'columns': ('column',),
+    **dict.fromkeys(('place-content', 'place-items', 'place-self'), ('align', 'justify')),
+    'white-space': ('white', 'text'),  # sets text-wrap
+}
+
+
+def families_of_property(name: str) -> tuple[str, ...]:
+    name = name.lower()
+    if name.startswith('--'):
+        return (name,)
+    name = VENDOR_PREFIX_PAT.sub('', name)
+    return PROPERTY_FAMILIES.get(name) or (name.partition('-')[0],)
 
 
 def property_families(style: DeclarationBlock) -> set[str]:
     """The families of the properties in style, used to check if two
     declarations could conflict. Shorthand and longhand properties, such as
     font and font-weight, and vendor prefixed properties are in the same family."""
-    ans = set()
-    for prop in style:
-        name = prop.name.lower()
-        ans.add(name if name.startswith('--') else VENDOR_PREFIX_PAT.sub('', name).partition('-')[0])
-    return ans
+    return {family for prop in style for family in families_of_property(prop.name)}
 
 
 def can_move_across(rules: Iterable[Rule], families: set[str]) -> bool:

@@ -138,6 +138,18 @@ class PolishCSS(BaseTest):
         # Rules in between that do not conflict do not prevent merging
         self.assertEqual(selectors('.a { font-style: italic } .b { color: red } .a { font-weight: bold }', merge_identical_selectors), ['.a', '.b'])
         self.assertEqual(selectors('.a { font-weight: bold } .b { color: red } .c { font-weight: bold }', merge_identical_properties), ['.a, .c', '.b'])
+        # Shorthands conflict with their longhands even when the names differ
+        for first, between in (
+            ('line-height: 2', 'font: 1em serif'),
+            ('top: 0', 'inset: 1px'),
+            ('row-gap: 0', 'gap: 1px'),
+            ('row-gap: 0', 'grid-gap: 1px'),
+            ('column-width: 1em', 'columns: 2'),
+            ('align-self: end', 'place-self: center'),
+            ('text-wrap: nowrap', 'white-space: pre'),
+        ):
+            for a, b in ((first, between), (between, first)):
+                self.assertEqual(selectors(f'.a {{ {a} }} .b {{ {b} }} .c {{ {a} }}', mp), ['.a', '.b', '.c'], f'{a} across {b}')
         # A merged rule can no longer be merged across the conflicting rule, but
         # the later rules can still be merged with each other
         self.assertEqual(selectors('.a { x: 1 } .b { x: 2 } .a { x: 3 } .a { y: 4 }', merge_identical_selectors), ['.a', '.b', '.a'])
