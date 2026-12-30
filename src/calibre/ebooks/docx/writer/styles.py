@@ -141,8 +141,8 @@ class FloatSpec:
                 else:
                     self.h_rule, h = 'exact', css_number(tag_style, 'height')
                 self.h = int(20 * h)
-            self.h_space = int(20 * max(css_number(tag_style, 'margin-right'), css_number(tag_style, 'margin-left')))
-            self.v_space = int(20 * max(css_number(tag_style, 'margin-top'), css_number(tag_style, 'margin-bottom')))
+            self.h_space = int(20 * max(css_float_margin(tag_style, 'right'), css_float_margin(tag_style, 'left')))
+            self.v_space = int(20 * max(css_float_margin(tag_style, 'top'), css_float_margin(tag_style, 'bottom')))
 
         read_css_block_borders(self, tag_style)
 
@@ -556,6 +556,13 @@ class DescendantTextStyle:
             rpr.append(makeelement(style, name, **dict(attrs)))
         styles.append(style)
         return style
+
+
+def css_float_margin(css: Style, edge: str) -> float:
+    # CSS computes auto margins of floats to zero. Values that could not be
+    # converted to a number are also treated as zero.
+    ans = css_value(css, 'margin-' + edge)
+    return 0 if isinstance(ans, str) else ans
 
 
 def read_css_block_borders(self: object, css: Style | None, store_css_style: bool = False) -> None:

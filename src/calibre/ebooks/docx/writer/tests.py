@@ -1267,6 +1267,17 @@ class TestConversion(BaseTest):
             </body></html>''')
         self.assertEqual(self.xpath('//wp:positionH/wp:align/text()', root), ['left', 'right', 'center'])
 
+    def test_docx_float_auto_margins(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Floats</title></head><body>
+            <p>Text</p>
+            <div style="float: left; margin: auto">Floated left</div>
+            <div style="float: right; margin: 5pt auto">Floated right</div>
+            </body></html>''')
+        attrs = tuple(self.namespace.expand('w:' + x) for x in ('xAlign', 'hSpace', 'vSpace'))
+        frames = [tuple(x.get(a) for a in attrs) for x in self.xpath('//w:framePr', root)]
+        self.assertEqual(frames, [('left', '0', '0'), ('right', '0', '100')])
+
     def test_document_without_blocks(self) -> None:
         # A body with only a comment has no text blocks, the same as an empty
         # body, so a single conversion covers both cases.
