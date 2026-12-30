@@ -266,6 +266,37 @@ class Structure(BaseTest):
         tfx('32123', '321[2[3]]')
         tfx('123123', '1[2[3]]1[2[3]]')
 
+    def test_nav_type_tokens(self) -> None:
+        from lxml import etree
+
+        c = self.create_epub([
+            cmi('a.html', '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="top">Text</p></body></html>'),
+            cmi(
+                'nav.html',
+                '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" epub:prefix="ex: https://example.com/"><body>'
+                '<nav epub:type="ex:toc"><ol><li><a href="a.html">Other</a></li></ol></nav>'
+                '<nav epub:type="ex:main toc"><h2 id="head">Contents</h2><ol><li><a id="ch" href="a.html">Chapter</a></li></ol></nav>'
+                '<nav epub:type="page-list ex:print"><h2 id="pages">Pages</h2><ol><li><a href="a.html#top">1</a></li></ol></nav>'
+                '<nav epub:type=" landmarks "><h2 id="places">Places</h2><ol><li><a epub:type="bodymatter" href="a.html">Start</a></li></ol></nav>'
+                '</body></html>',
+                'nav',
+            ),
+        ])
+        toc = get_toc(c)
+        self.assertEqual([x.title for x in toc], ['Chapter'])
+        self.assertEqual([p['pagenum'] for p in toc.page_list], ['1'])
+        landmarks = get_landmarks(c)
+        self.assertEqual([x['title'] for x in landmarks], ['Start'])
+        toc.children[0].title = 'Renamed'
+        commit_nav_toc(c, toc, landmarks=landmarks)
+        root = c.parsed('nav.html')
+        assert isinstance(root, etree._Element)
+        self.assertEqual([n.get(EPUB('type')) for n in root.iterdescendants(XHTML('nav'))], ['ex:toc', 'ex:main toc', 'page-list ex:print', ' landmarks '])
+        self.assertEqual(root.xpath('//*[@id="ch"]/text()'), ['Renamed'])
+        self.assertEqual(root.xpath('//*[@id="head"]/text()'), ['Contents'])
+        self.assertEqual(root.xpath('//*[@id="pages"]/text()'), ['Pages'])
+        self.assertEqual(root.xpath('//*[@id="places"]/text()'), ['Places'])
+
     def test_nav_ids_preserved(self) -> None:
         # Other files can link to ids in the nav, they must survive
         # re-generation of the nav, see https://bugs.launchpad.net/bugs/2169441
@@ -353,9 +384,9 @@ class Structure(BaseTest):
 
         body = '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1 id="h">{}</h1><p>x</p></body></html>'
         nav = (
-            b'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>'
-            b'<nav epub:type="toc" id="toc"><ol><li><a href="a.html">A</a></li><li><a href="b.html">B</a></li></ol></nav>'
-            b'<nav epub:type="landmarks"><ol>'
+            b'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" epub:prefix="ex: https://example.com/"><body>'
+            b'<nav epub:type="ex:main toc" id="toc"><ol><li><a href="a.html">A</a></li><li><a href="b.html">B</a></li></ol></nav>'
+            b'<nav epub:type=" landmarks "><ol>'
             b'<li><a epub:type="toc" href="#toc">Contents</a></li>'
             b'<li><a epub:type="seriespage" href="b.html">Series</a></li>'
             b'<li><a epub:type="bodymatter" href="c.html#h">Start</a></li>'
@@ -396,6 +427,7 @@ class Structure(BaseTest):
         plumber.merge_ui_recommendations([('epub_version', '3', 3), ('no_default_epub_cover', True, 3)])
         plumber.run()
         c = get_container(out, tdir=os.path.join(self.tdir, 'landmarks-out'))
+        self.assertEqual([(x.title, x.dest) for x in get_toc(c)], [('A', 'a.html'), ('B', 'b.html')])
         landmarks = [(e['type'], e['dest'], e['frag'], e['title']) for e in get_landmarks(c)]
         self.assertEqual(
             [

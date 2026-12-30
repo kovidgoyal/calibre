@@ -315,15 +315,25 @@ def process_nav_node(container: Container, node: _Element, toc_parent: TOC, nav_
             process_nav_node(container, ol, child, nav_name)
 
 
+def nav_type(nav: _Element) -> str:
+    # epub:type can include other semantics. Match whole tokens and never
+    # regenerate a single nav as two different navigation aids.
+    raw = nav.get(f'{{{EPUB_NS}}}type') or ''
+    tokens = raw.split()
+    for kind in ('toc', 'page-list', 'landmarks'):
+        if kind in tokens:
+            return kind
+    return raw
+
+
 def parse_nav(container: Container, nav_name: str) -> TOC:
     root = container.parsed(nav_name)
     assert isinstance(root, etree._Element)
     toc_root = TOC()
     toc_root.lang = toc_root.uid = None
     seen_toc = seen_pagelist = False
-    et = f'{{{EPUB_NS}}}type'
     for nav in XPath('descendant::h:nav[@epub:type]')(root):
-        nt = nav.get(et)
+        nt = nav_type(nav)
         if nt == 'toc' and not seen_toc:
             ol = first_child(nav, XHTML('ol'))
             if ol is not None:
@@ -449,7 +459,7 @@ def get_nav_landmarks(container: Container) -> Iterator[NavEntry]:
         assert isinstance(root, etree._Element)
         et = f'{{{EPUB_NS}}}type'
         for elem in root.iterdescendants(XHTML('nav')):
-            if elem.get(et) == 'landmarks':
+            if nav_type(elem) == 'landmarks':
                 for li in elem.iterdescendants(XHTML('li')):
                     for a in li.iterdescendants(XHTML('a')):
                         href, rtype = a.get('href'), a.get(et)
@@ -802,22 +812,25 @@ def commit_ncx_toc(container: Container, toc: TOC, lang: str | None = None, uid:
 
 
 def ensure_single_nav_of_type(root: _Element, ntype: str = 'toc') -> _Element:
-    et = f'{{{EPUB_NS}}}type'
-    navs = [n for n in root.iterdescendants(XHTML('nav')) if n.get(et) == ntype]
+    navs = [n for n in root.iterdescendants(XHTML('nav')) if nav_type(n) == ntype]
     for x in navs[1:]:
         extract(x)
     if navs:
         nav = navs[0]
+        # The ToC supplies its own heading. Keep the book's heading on other lists.
+        heading = nav_heading(root, ntype) if ntype != 'toc' else None
         tail = nav.tail
         attrib = dict(nav.attrib)
         nav.clear()
         nav.attrib.update(attrib)
         nav.tail = tail
+        if heading is not None:
+            nav.append(heading)
     else:
         nav = root.makeelement(XHTML('nav'))
         # parsed HTML documents always have a <body>
         cast('_Element', first_child(root, XHTML('body'))).append(nav)
-    nav.set(f'{{{EPUB_NS}}}type', ntype)
+        nav.set(f'{{{EPUB_NS}}}type', ntype)
     return nav
 
 
@@ -867,10 +880,9 @@ def save_nav_ids(container: Container, root: _Element, tocname: str, ntype: str)
     # The nav of the specified type is about to be re-generated, remember the
     # ids inside it so that they can be restored, as other parts of the book
     # may link to them, see https://bugs.launchpad.net/bugs/2169441
-    et = f'{{{EPUB_NS}}}type'
     ans: list[SavedNavId] = []
     for nav in root.iterdescendants(XHTML('nav')):
-        if nav.get(et) == ntype:
+        if nav_type(nav) == ntype:
             for elem in nav.iterdescendants(etree.Element):
                 if eid := elem.get('id'):
                     dest, text = nav_link_key(container, tocname, nav_link_of(elem))
@@ -881,9 +893,8 @@ def save_nav_ids(container: Container, root: _Element, tocname: str, ntype: str)
 
 
 def nav_heading(root: _Element, ntype: str) -> _Element | None:
-    et = f'{{{EPUB_NS}}}type'
     for nav in root.iterdescendants(XHTML('nav')):
-        if nav.get(et) == ntype:
+        if nav_type(nav) == ntype:
             for h in nav.iterchildren(*NAV_HEADINGS):
                 if xml2text(h).strip():
                     ans = deepcopy(h)

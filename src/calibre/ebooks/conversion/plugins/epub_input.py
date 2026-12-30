@@ -483,6 +483,7 @@ class EPUBInput(InputFormatPlugin):
         from lxml import etree
 
         from calibre.ebooks.oeb.base import EPUB_NS, XHTML, urlquote, urlunquote
+        from calibre.ebooks.oeb.polish.toc import nav_type
         from calibre.ebooks.oeb.polish.upgrade import guide_type_for_epubtype
 
         et = f'{{{EPUB_NS}}}type'
@@ -490,7 +491,7 @@ class EPUBInput(InputFormatPlugin):
         nav_href = urlquote(os.path.basename(nav_path))
         seen: dict[str, int] = {}
         for nav in root.iterdescendants(XHTML('nav')):
-            if nav.get(et) != 'landmarks':
+            if nav_type(nav) != 'landmarks':
                 continue
             for a in nav.iterdescendants(XHTML('a')):
                 href, epubtypes = a.get('href'), (a.get(et) or '').split()
@@ -521,9 +522,9 @@ class EPUBInput(InputFormatPlugin):
         from lxml import etree
 
         from calibre.ebooks.chardet import xml_to_unicode
-        from calibre.ebooks.oeb.base import EPUB_NS, NCX, NCX_MIME, XHTML, serialize, urlnormalize, urlunquote
+        from calibre.ebooks.oeb.base import NCX, NCX_MIME, XHTML, serialize, urlnormalize, urlunquote
         from calibre.ebooks.oeb.polish.parsing import parse
-        from calibre.ebooks.oeb.polish.toc import first_child
+        from calibre.ebooks.oeb.polish.toc import first_child, nav_type
         from calibre.utils.filenames import is_existing_subpath
         from calibre.utils.xml_parse import safe_xml_fromstring
 
@@ -537,7 +538,6 @@ class EPUBInput(InputFormatPlugin):
         self.landmarks_to_guide(root, nav_path, opf, log)
         ncx = safe_xml_fromstring('<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="eng"><navMap/></ncx>')
         navmap = ncx[0]
-        et = f'{{{EPUB_NS}}}type'
         bn = os.path.basename(nav_path)
 
         def add_from_li(li: _Element, parent: _Element) -> _Element:
@@ -568,7 +568,7 @@ class EPUBInput(InputFormatPlugin):
                     process_nav_node(ol, child)
 
         for nav in root.iterdescendants(XHTML('nav')):
-            if nav.get(et) == 'toc':
+            if nav_type(nav) == 'toc':
                 ol = first_child(nav, XHTML('ol'))
                 if ol is not None:
                     process_nav_node(ol, navmap)
