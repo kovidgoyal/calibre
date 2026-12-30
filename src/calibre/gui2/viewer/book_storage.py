@@ -10,11 +10,10 @@ import json
 import os
 import sys
 from functools import lru_cache
-from queue import Queue, ShutDown
-from threading import Thread
 from typing import TYPE_CHECKING, TypedDict
 
 from calibre.db.book_storage import BookStorageEntry, InvalidBookStorage, new_book_storage_entry, newest_book_storage, validate_book_storage
+from calibre.gui2.viewer.save_worker import SaveWorker
 from calibre.utils.filenames import atomic_rename
 
 if TYPE_CHECKING:
@@ -108,40 +107,15 @@ def save_book_storage(req: SaveRequest) -> None:
         save_book_storage_to_library(bld, req['entry'], req['sync_annots_user'], calibre_data=req['calibre_data'])
 
 
-class BookStorageSaveWorker(Thread):
-    """
-    Save book storage in a background thread. When multiple save requests for
-    the same book are queued, only the most recent one is saved.
-    """
-
+class BookStorageSaveWorker(SaveWorker['SaveRequest']):
     def __init__(self) -> None:
-        Thread.__init__(self, name='BookStorageSaveWorker')
-        self.daemon = True
-        self.queue: Queue[SaveRequest] = Queue()
+        SaveWorker.__init__(self, 'BookStorageSaveWorker')
 
-    def shutdown(self) -> None:
-        self.queue.shutdown(immediate=False)
-        self.join()
+    def key_for(self, req: SaveRequest) -> str:
+        return req['path_key']
 
-    def run(self) -> None:
-        while True:
-            try:
-                pending = {}
-                req = self.queue.get()
-                pending[req['path_key']] = req
-                while not self.queue.empty():
-                    req = self.queue.get_nowait()
-                    pending[req['path_key']] = req
-            except ShutDown:
-                if not pending:
-                    break
-            for req in pending.values():
-                try:
-                    save_book_storage(req)
-                except Exception:
-                    import traceback
-
-                    traceback.print_exc()
+    def write(self, req: SaveRequest) -> None:
+        save_book_storage(req)
 
     def save(
         self,
@@ -151,7 +125,7 @@ class BookStorageSaveWorker(Thread):
         sync_annots_user: str = '',
         calibre_data: CalibreData | None = None,
     ) -> None:
-        self.queue.put({
+        self.put({
             'entry': entry,
             'path_key': path_key,
             'book_library_details': book_library_details,

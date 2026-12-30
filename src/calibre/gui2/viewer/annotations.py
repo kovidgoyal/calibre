@@ -2,21 +2,21 @@
 # License: GPL v3 Copyright: 2019, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
-from collections import Counter
+import traceback
 from functools import lru_cache
 from io import BytesIO
 from operator import itemgetter
-from queue import Empty, Queue, ShutDown
-from threading import Condition, Thread
+from threading import Thread
 from typing import TYPE_CHECKING, TypedDict
 
 from calibre.db.annotations import annotations_as_copied_list, merge_annot_lists
 from calibre.gui2.viewer.convert_book import update_book
 from calibre.gui2.viewer.integration import save_annotations_list_to_library
+from calibre.gui2.viewer.save_worker import SaveWorker
 from calibre.srv.render_book import EPUB_FILE_TYPE_MAGIC
 from calibre.utils.filenames import atomic_rename
 from calibre.utils.serialize import json_dumps, json_loads
-from calibre.utils.zipfile import safe_replace
+from calibre.utils.zipfile import ZipFile, safe_replace
 from polyglot.binary import as_base64_bytes
 
 if TYPE_CHECKING:
@@ -76,78 +76,52 @@ def save_annotations(
     last_read_data: LastReadData | None = None,
 ) -> None:
     annots = annot_list_as_bytes(annotations_list)
-    path = os.path.join(annotations_dir(), annotations_path_key)
-    # Write atomically so that the file is never read partially written
-    tmp = f'{path}.{os.getpid()}.tmp'
-    with open(tmp, 'wb') as f:
-        f.write(annots)
-    atomic_rename(tmp, path)
+    # A failure to write to one destination must not prevent writing to the others
+    try:
+        path = os.path.join(annotations_dir(), annotations_path_key)
+        # Write atomically so that the file is never read partially written
+        tmp = f'{path}.{os.getpid()}.tmp'
+        with open(tmp, 'wb') as f:
+            f.write(annots)
+        atomic_rename(tmp, path)
+    except Exception:
+        traceback.print_exc()
     if in_book_file and os.access(pathtoebook, os.W_OK):
-        before_stat = os.stat(pathtoebook)
-        save_annots_to_epub(pathtoebook, annots)
-        update_book(pathtoebook, before_stat, {'calibre-book-annotations.json': annots})
+        try:
+            before_stat = os.stat(pathtoebook)
+            # Write to the target of symlinks, rather than replacing them
+            save_annots_to_epub(os.path.realpath(pathtoebook), annots)
+            update_book(pathtoebook, before_stat, {'calibre-book-annotations.json': annots})
+        except Exception:
+            traceback.print_exc()
     if bld:
         save_annotations_list_to_library(bld, annotations_list, sync_annots_user, calibre_data=calibre_data, last_read_data=last_read_data)
 
 
-class AnnotationsSaveWorker(Thread):
+class AnnotationsSaveWorker(SaveWorker['AnnotationsSaveRequest']):
     def __init__(self) -> None:
-        Thread.__init__(self, name='AnnotSaveWorker')
-        self.daemon = True
-        self.queue: Queue[AnnotationsSaveRequest] = Queue()
-        # Number of requests not yet written, per annotations_path_key
-        self.unsaved: Counter[str] = Counter()
-        self.unsaved_changed = Condition()
+        SaveWorker.__init__(self, 'AnnotSaveWorker')
 
-    def shutdown(self) -> None:
-        self.queue.shutdown(immediate=False)
-        self.join()
+    def key_for(self, req: AnnotationsSaveRequest) -> str:
+        # The viewer reuses this worker when switching books.
+        return req['annotations_path_key']
 
-    def wait_until_saved(self, annotations_path_key: str) -> None:
-        """Block until all queued saves for the specified book have been written"""
-        with self.unsaved_changed:
-            self.unsaved_changed.wait_for(lambda: not self.unsaved[annotations_path_key])
+    def combine(self, previous: AnnotationsSaveRequest, req: AnnotationsSaveRequest) -> AnnotationsSaveRequest:
+        # A later save must not cancel a pending write into the book file
+        req['in_book_file'] = req['in_book_file'] or previous['in_book_file']
+        return req
 
-    def run(self) -> None:
-        while True:
-            pending: dict[str, AnnotationsSaveRequest] = {}
-            num_requests: Counter[str] = Counter()
-            try:
-                req = self.queue.get()
-            except ShutDown:
-                break
-            while True:
-                # The viewer reuses this worker when switching books.
-                key = req['annotations_path_key']
-                num_requests[key] += 1
-                # pop() so that books are written in the order of their latest save
-                if previous := pending.pop(key, None):
-                    # A later save must not cancel a pending write into the book file
-                    req['in_book_file'] = req['in_book_file'] or previous['in_book_file']
-                pending[key] = req
-                try:
-                    req = self.queue.get_nowait()
-                except Empty, ShutDown:
-                    break
-            for key, req in pending.items():
-                try:
-                    save_annotations(
-                        req['annotations_list'],
-                        req['annotations_path_key'],
-                        req['book_library_details'],
-                        req['pathtoebook'],
-                        req['in_book_file'],
-                        req['sync_annots_user'],
-                        req['calibre_data'],
-                        req['last_read_data'],
-                    )
-                except Exception:
-                    import traceback
-
-                    traceback.print_exc()
-                with self.unsaved_changed:
-                    self.unsaved[key] -= num_requests[key]
-                    self.unsaved_changed.notify_all()
+    def write(self, req: AnnotationsSaveRequest) -> None:
+        save_annotations(
+            req['annotations_list'],
+            req['annotations_path_key'],
+            req['book_library_details'],
+            req['pathtoebook'],
+            req['in_book_file'],
+            req['sync_annots_user'],
+            req['calibre_data'],
+            req['last_read_data'],
+        )
 
     def save_annotations(self, current_book_data: CurrentBookData, in_book_file: bool = True, sync_annots_user: str = '') -> None:
         amap = current_book_data['annotations_map']
@@ -160,9 +134,7 @@ class AnnotationsSaveWorker(Thread):
         ebp = current_book_data['pathtoebook']
         ext = ebp.rpartition('.')[-1].lower()
         can_save_in_book_file = ext in ('epub', 'kepub')
-        with self.unsaved_changed:
-            self.unsaved[current_book_data['annotations_path_key']] += 1
-        self.queue.put({
+        self.put({
             'annotations_list': alist,
             'annotations_path_key': current_book_data['annotations_path_key'],
             'book_library_details': current_book_data['book_library_details'],
@@ -258,6 +230,33 @@ def find_tests() -> TestSuite:
                 waiter.join(10)
                 self.assertFalse(waiter.is_alive())
                 worker.shutdown()
+
+        def test_save_destinations_are_independent(self) -> None:
+            from tempfile import TemporaryDirectory
+            from unittest.mock import patch
+
+            with (
+                TemporaryDirectory() as d,
+                patch(f'{__name__}.annotations_dir', return_value=os.path.join(d, 'missing')),
+                patch(f'{__name__}.save_annotations_list_to_library') as to_library,
+                patch(f'{__name__}.update_book'),
+                patch('traceback.print_exc') as errors,
+            ):
+                book, link = os.path.join(d, 'book.epub'), os.path.join(d, 'link.epub')
+                with open(book, 'wb') as f:
+                    f.write(b'not a zip file')
+                bld: BookLibraryDetails = {'dbpath': '', 'book_id': 1, 'fmt': 'EPUB', 'library_id': ''}
+                save_annotations((), 'k.json', bld, book, True, '', {})
+                self.assertEqual((errors.call_count, to_library.call_count), (2, 1))
+                if hasattr(os, 'symlink') and os.name != 'nt':
+                    os.remove(book)
+                    with ZipFile(book, 'w') as zf:
+                        zf.writestr('mimetype', 'application/epub+zip')
+                    os.symlink(book, link)
+                    save_annotations((), 'k.json', None, link, True, '', {})
+                    self.assertTrue(os.path.islink(link))
+                    with ZipFile(book) as zf:
+                        self.assertIn('META-INF/calibre_bookmarks.txt', zf.namelist())
 
         def test_merge_annotations(self) -> None:
             for atype in 'bookmark highlight'.split():

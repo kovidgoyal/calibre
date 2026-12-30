@@ -679,9 +679,12 @@ class EbookViewer(MainWindow):
 
     def _load_ebook_worker(self, pathtoebook: str, open_at: str | None, reload_book: bool) -> None:
         try:
-            if self.annotations_saver is not None:
-                # Do not read the book or its annotations while they are still being written
-                self.annotations_saver.wait_until_saved(path_key(pathtoebook) + '.json')
+            # Do not read the book or its data while they are still being written
+            key = path_key(pathtoebook)
+            if (annotations_saver := self.annotations_saver) is not None:
+                annotations_saver.wait_until_saved(key + '.json')
+            if (book_storage_saver := self.book_storage_saver) is not None:
+                book_storage_saver.wait_until_saved(key)
             ans = prepare_book(pathtoebook, force=reload_book, prepare_notify=self.prepare_notify)
         except WorkerError as e:
             if not sip.isdeleted(self):
