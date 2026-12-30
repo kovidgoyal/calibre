@@ -104,7 +104,10 @@ class AnnotationsSaveWorker(Thread):
             while True:
                 # The viewer reuses this worker when switching books.
                 key = req['annotations_path_key']
-                pending.pop(key, None)  # so that books are written in the order of their latest save
+                # pop() so that books are written in the order of their latest save
+                if previous := pending.pop(key, None):
+                    # A later save must not cancel a pending write into the book file
+                    req['in_book_file'] = req['in_book_file'] or previous['in_book_file']
                 pending[key] = req
                 try:
                     req = self.queue.get_nowait()
@@ -192,7 +195,7 @@ def find_tests() -> TestSuite:
 
             worker = AnnotationsSaveWorker()
             # Queue all three before starting the worker so they are drained together.
-            for book, bookmark_id in (('one', 1), ('two', 2), ('one', 3)):
+            for book, bookmark_id, in_book_file in (('one', 1, True), ('two', 2, False), ('one', 3, False)):
                 worker.save_annotations(
                     {
                         'annotations_map': {'bookmark': [bm(book, bookmark_id)]},
@@ -200,7 +203,7 @@ def find_tests() -> TestSuite:
                         'book_library_details': None,
                         'pathtoebook': book + '.epub',
                     },
-                    in_book_file=False,
+                    in_book_file=in_book_file,
                 )
             with (
                 TemporaryDirectory() as d,
@@ -210,7 +213,8 @@ def find_tests() -> TestSuite:
                 worker.start()
                 worker.shutdown()
                 # Books are written in the order of their latest save
-                self.assertEqual([c.args[1] for c in save.call_args_list], ['two.json', 'one.json'])
+                # and a pending write into the book file is not lost
+                self.assertEqual([(c.args[1], c.args[4]) for c in save.call_args_list], [('two.json', False), ('one.json', True)])
                 for book, bookmark_id in (('one', 3), ('two', 2)):
                     with open(os.path.join(d, book + '.json'), 'rb') as f:
                         self.assertEqual(parse_annotations(f.read()), [dict(bm(book, bookmark_id), type='bookmark')])
