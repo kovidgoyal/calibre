@@ -912,7 +912,12 @@ class EbookViewer(MainWindow):
             cbd['path_key'],
             cbd['book_library_details'],
             get_session_pref('sync_annots_user', default=''),
-            {'library_id': cbd.get('calibre_library_id'), 'book_id': cbd.get('calibre_book_id'), 'book_fmt': cbd.get('calibre_book_fmt')},
+            {
+                'library_id': cbd.get('calibre_library_id'),
+                'book_id': cbd.get('calibre_book_id'),
+                'book_fmt': cbd.get('calibre_book_fmt'),
+                'book_uuid': cbd.get('calibre_book_uuid'),
+            },
         )
 
     def update_reading_rates(self, rates: object) -> None:

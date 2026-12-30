@@ -28,6 +28,7 @@ class CalibreData(TypedDict, total=False):
     library_id: str | None
     book_id: int | None
     book_fmt: str | None
+    book_uuid: str | None
 
 
 class SaveRequest(TypedDict):
@@ -177,6 +178,19 @@ def find_tests() -> TestSuite:
                 'sync_annots_user': sync_annots_user,
                 'calibre_data': {'library_id': None, 'book_id': None, 'book_fmt': None},
             }
+
+        def test_library_write_waits_for_lock(self) -> None:
+            from threading import Timer
+
+            other = apsw.Connection(os.path.join(self.library_path, 'metadata.db'))
+            self.addCleanup(other.close)
+            other.execute('BEGIN IMMEDIATE')
+            t = Timer(0.05, other.execute, ('ROLLBACK',))
+            t.start()
+            e = new_book_storage_entry({'a': 'b'}, 3)
+            save_book_storage_to_library(self.bld(), e)
+            t.join()
+            self.assertEqual(load_book_storage_from_library(self.bld()), e)
 
         def test_book_storage_file(self) -> None:
             self.assertIsNone(load_book_storage_from_file('missing'))

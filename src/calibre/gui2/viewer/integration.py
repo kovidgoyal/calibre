@@ -4,17 +4,19 @@
 import os
 import re
 import sys
+from contextlib import contextmanager
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from calibre.db.constants import EBOOK_VIEWER_DEVICE, EBOOK_VIEWER_USER
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Generator, Iterable
 
     import apsw
 
     from calibre.db.book_storage import BookStorageEntry
+    from calibre.db.cache import Cache
     from calibre.gui2.viewer import BookLibraryDetails, LastReadData
     from calibre.gui2.viewer.book_storage import CalibreData
     from calibre.srv.library_broker import LibraryBroker
@@ -48,6 +50,26 @@ def database_has_annotations_support(cursor: apsw.Cursor) -> bool:
     return next(cursor.execute('pragma user_version;'))[0] > 23
 
 
+@contextmanager
+def write_transaction(conn: apsw.Connection) -> Generator[None]:
+    # The write lock must be taken at the start of the transaction. Taking it
+    # after reading fails immediately if another process holds it, without
+    # waiting for the busy timeout.
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        yield
+        conn.execute('COMMIT')
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute('ROLLBACK')
+        raise
+
+
+def is_expected_book(db: Cache, book_id: int, uuid: str | None) -> bool:
+    # Different libraries can have the same library_id and book ids
+    return not uuid or db._field_for('uuid', book_id) == uuid
+
+
 def load_annotations_map_from_library(book_library_details: BookLibraryDetails, user_type: str = 'local', user: str = 'viewer') -> dict[str, list[dict]]:
     import apsw
 
@@ -72,7 +94,13 @@ def load_annotations_map_from_library(book_library_details: BookLibraryDetails, 
 
 
 def send_msg_to_calibre(
-    alist: Iterable[tuple[dict, float]], sync_annots_user: str, library_id: str, book_id: int, book_fmt: str | None, last_read_data: LastReadData | None
+    alist: Iterable[tuple[dict, float]],
+    sync_annots_user: str,
+    library_id: str,
+    book_id: int,
+    book_fmt: str | None,
+    last_read_data: LastReadData | None,
+    book_uuid: str | None = None,
 ) -> bool:
     import json
 
@@ -85,6 +113,7 @@ def send_msg_to_calibre(
         'book_id': book_id,
         'book_fmt': book_fmt,
         'last_read_data': last_read_data,
+        'book_uuid': book_uuid,
     })
     msg = 'save-annotations:' + packet
     try:
@@ -104,7 +133,7 @@ def save_annotations_in_gui(library_broker: LibraryBroker, msg: str) -> tuple[st
         db = db.new_api
         book_id, fmt = int(data['book_id']), data['book_fmt'].upper()
         with db.write_lock:
-            if db._has_format(book_id, fmt):
+            if db._has_format(book_id, fmt) and is_expected_book(db, book_id, data.get('book_uuid')):
                 lid = db.library_id
                 db._save_annotations_list(book_id, fmt, data['sync_annots_user'], data['alist'])
                 if lrd := data.get('last_read_data'):
@@ -132,7 +161,7 @@ def save_annotations_list_to_library(
     if (
         (lid := calibre_data.get('library_id'))
         and (bid := calibre_data.get('book_id'))
-        and send_msg_to_calibre(alist, sync_annots_user, lid, bid, calibre_data['book_fmt'], last_read_data)
+        and send_msg_to_calibre(alist, sync_annots_user, lid, bid, calibre_data['book_fmt'], last_read_data, calibre_data.get('book_uuid'))
     ):
         return
 
@@ -149,7 +178,7 @@ def save_annotations_list_to_library(
         conn.setbusytimeout(Connection.BUSY_TIMEOUT)
         if not database_has_annotations_support(conn.cursor()):
             return
-        with conn:
+        with write_transaction(conn):
             save_annotations_list_to_cursor(conn.cursor(), alist, sync_annots_user, book_library_details['book_id'], book_library_details['fmt'])
             if last_read_data:
                 epoch = datetime.fromisoformat(last_read_data['timestamp']).timestamp()
@@ -188,7 +217,9 @@ def load_book_storage_from_library(book_library_details: BookLibraryDetails, use
         conn.close()
 
 
-def send_book_storage_msg_to_calibre(entry: BookStorageEntry, sync_annots_user: str, library_id: str, book_id: int, book_fmt: str | None) -> bool:
+def send_book_storage_msg_to_calibre(
+    entry: BookStorageEntry, sync_annots_user: str, library_id: str, book_id: int, book_fmt: str | None, book_uuid: str | None = None
+) -> bool:
     import json
 
     from calibre.gui2.listener import send_message_in_process
@@ -199,6 +230,7 @@ def send_book_storage_msg_to_calibre(entry: BookStorageEntry, sync_annots_user: 
         'library_id': library_id,
         'book_id': book_id,
         'book_fmt': book_fmt,
+        'book_uuid': book_uuid,
     })
     try:
         send_message_in_process('save-book-storage:' + packet)
@@ -220,7 +252,7 @@ def save_book_storage_in_gui(library_broker: LibraryBroker, msg: str) -> bool:
     db = db.new_api
     book_id, fmt = int(data['book_id']), data['book_fmt'].upper()
     with db.write_lock:
-        if not db._has_format(book_id, fmt):
+        if not db._has_format(book_id, fmt) or not is_expected_book(db, book_id, data.get('book_uuid')):
             return False
         db._save_book_storage(book_id, fmt, data['sync_annots_user'], entry)
     return True
@@ -233,7 +265,7 @@ def save_book_storage_to_library(
     if (
         (lid := calibre_data.get('library_id'))
         and (bid := calibre_data.get('book_id'))
-        and send_book_storage_msg_to_calibre(entry, sync_annots_user, lid, bid, calibre_data['book_fmt'])
+        and send_book_storage_msg_to_calibre(entry, sync_annots_user, lid, bid, calibre_data['book_fmt'], calibre_data.get('book_uuid'))
     ):
         return
 
@@ -252,7 +284,7 @@ def save_book_storage_to_library(
         if not database_has_book_storage_support(conn.cursor()):
             print(f'Not saving book storage to {dbpath} as it was last opened by an older version of calibre', file=sys.stderr)
             return
-        with conn:
+        with write_transaction(conn):
             save_book_storage_to_cursor(conn.cursor(), entry, sync_annots_user, book_library_details['book_id'], book_library_details['fmt'])
     finally:
         conn.close()

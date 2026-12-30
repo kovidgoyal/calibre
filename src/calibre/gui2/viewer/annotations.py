@@ -192,6 +192,7 @@ class AnnotationsSaveWorker(SaveWorker['AnnotationsSaveRequest']):
                 'library_id': current_book_data.get('calibre_library_id'),
                 'book_id': current_book_data.get('calibre_book_id'),
                 'book_fmt': current_book_data.get('calibre_book_fmt'),
+                'book_uuid': current_book_data.get('calibre_book_uuid'),
             },
             'last_read_data': last_read_data,
         })
