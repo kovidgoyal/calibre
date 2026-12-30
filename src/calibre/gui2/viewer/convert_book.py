@@ -24,7 +24,6 @@ from polyglot.builtins import as_bytes, as_unicode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
-    from io import BufferedRandom
     from unittest import TestSuite
 
     from calibre.utils.ipc.simple_worker import PipeWorker
@@ -56,7 +55,21 @@ def book_cache_dir() -> str:
 
 
 def cache_lock() -> ExclusiveFile:
-    return ExclusiveFile(os.path.join(book_cache_dir(), 'metadata.json'), timeout=600)
+    # A separate file is locked as the index itself is replaced when written
+    return ExclusiveFile(os.path.join(book_cache_dir(), 'metadata.lock'), timeout=600)
+
+
+def metadata_path() -> str:
+    return os.path.join(book_cache_dir(), 'metadata.json')
+
+
+def read_metadata() -> dict:
+    "Read the cache index, must be called with cache_lock() held"
+    try:
+        with open(metadata_path(), 'rb') as f:
+            return json.loads(f.read())
+    except FileNotFoundError, ValueError:
+        return {'entries': {}, 'last_clear_at': 0}
 
 
 def book_hash(path: str, size: int, mtime: float) -> str:
@@ -269,8 +282,12 @@ def do_convert(path: str, temp_path: str, key: str, instance: CacheInstance) -> 
     instance['cache_size'] = size
 
 
-def save_metadata(metadata: dict, f: BufferedRandom) -> None:
-    f.seek(0), f.truncate(), f.write(as_bytes(json.dumps(metadata, indent=2)))
+def save_metadata(metadata: dict) -> None:
+    "Write the cache index, must be called with cache_lock() held"
+    path = metadata_path()
+    with open(path + '.tmp', 'wb') as f:
+        f.write(as_bytes(json.dumps(metadata, indent=2)))
+    atomic_rename(path + '.tmp', path)
 
 
 def prepare_book(
@@ -286,12 +303,8 @@ def prepare_book(
     finished_path = safe_makedirs(os.path.join(book_cache_dir(), 'f'))
     temp_path = safe_makedirs(os.path.join(book_cache_dir(), 't'))
 
-    with cache_lock() as f:
-        metadata: dict
-        try:
-            metadata = json.loads(f.read())
-        except ValueError:
-            metadata = {'entries': {}, 'last_clear_at': 0}
+    with cache_lock():
+        metadata = read_metadata()
         entries: dict = metadata['entries']
         instances = entries.setdefault(key, [])
         for instance in tuple(instances):
@@ -301,25 +314,20 @@ def prepare_book(
                     instances.remove(instance)
                 else:
                     instance['atime'] = time.time()
-                    save_metadata(metadata, f)
+                    save_metadata(metadata)
                     return os.path.join(finished_path, instance['path'])
         if prepare_notify:
             prepare_notify()
         instance = prepare_convert(temp_path, key, st, path)
         instances.append(instance)
-        save_metadata(metadata, f)
+        save_metadata(metadata)
     convert_func(path, temp_path, key, instance)
     src_path = os.path.join(temp_path, instance['path'])
-    with cache_lock() as f:
+    with cache_lock():
         ans = tempfile.mkdtemp(dir=finished_path, prefix=f'c{next(td_counter)}-')
         instance['path'] = os.path.basename(ans)
-        metadata3: dict
-        try:
-            metadata3 = json.loads(f.read())
-        except ValueError:
-            metadata3 = {'entries': {}, 'last_clear_at': 0}
-        entries2: dict = metadata3['entries']
-        metadata = metadata3
+        metadata = read_metadata()
+        entries2: dict = metadata['entries']
         instances = entries2.setdefault(key, [])
         os.rmdir(ans)
         if (err := robust_rename(src_path, ans)) is not None:
@@ -334,7 +342,7 @@ def prepare_book(
                 q.update(instance)
                 break
         expire_cache_and_temp(temp_path, finished_path, metadata, max_age, force_expire)
-        save_metadata(metadata, f)
+        save_metadata(metadata)
     return ans
 
 
@@ -342,16 +350,12 @@ def update_book(path: str, old_stat: os.stat_result, name_data_map: dict[str, by
     old_key = book_hash(path, old_stat.st_size, old_stat.st_mtime)
     finished_path = safe_makedirs(os.path.join(book_cache_dir(), 'f'))
 
-    with cache_lock() as f:
+    with cache_lock():
         st = os.stat(path)
         new_key = book_hash(path, st.st_size, st.st_mtime)
         if old_key == new_key:
             return
-        metadata4: dict
-        try:
-            metadata4 = json.loads(f.read())
-        except ValueError:
-            metadata4 = {'entries': {}, 'last_clear_at': 0}
+        metadata4 = read_metadata()
         entries3: dict = metadata4['entries']
         instances = entries3.get(old_key)
         if not instances:
@@ -370,12 +374,13 @@ def update_book(path: str, old_stat: os.stat_result, name_data_map: dict[str, by
                         with open(dest + '.tmp', 'wb') as f2:
                             f2.write(data)
                         atomic_rename(dest + '.tmp', dest)
-                save_metadata(metadata4, f)
+                save_metadata(metadata4)
                 return
 
 
 def find_tests() -> TestSuite:
     import unittest
+    from unittest.mock import patch
 
     class TestViewerCache(unittest.TestCase):
         ae = unittest.TestCase.assertEqual
@@ -445,8 +450,8 @@ def find_tests() -> TestSuite:
             set_data('bcdef')
             prepare_book(book_src, convert_func=convert_mock, max_age=-1000, force_expire=True)
             self.ae([], os.listdir(os.path.join(book_cache_dir(), 'f')))
-            with cache_lock() as f:
-                metadata = json.loads(f.read())
+            with cache_lock():
+                metadata = read_metadata()
                 self.assertEqual(metadata['entries'], {})
 
             # Test updating cached book
@@ -459,8 +464,8 @@ def find_tests() -> TestSuite:
             update_book(book_src, bs, name_data_map={'sentinel': b'updated'})
             self.ae(read(os.path.join(path, 'sentinel'), 'rb'), b'updated')
             self.ae(1, len(os.listdir(os.path.join(book_cache_dir(), 'f'))))
-            with cache_lock() as f:
-                metadata = json.loads(f.read())
+            with cache_lock():
+                metadata = read_metadata()
             self.ae(len(metadata['entries']), 1)
             entry = list(metadata['entries'].values())[0]
             self.ae(len(entry), 1)
@@ -468,5 +473,14 @@ def find_tests() -> TestSuite:
             st = os.stat(book_src)
             self.ae(entry['file_size'], st.st_size)
             self.ae(entry['file_mtime'], st.st_mtime)
+
+        def test_interrupted_cache_index_write(self) -> None:
+            os.makedirs(book_cache_dir())
+            old = {'entries': {'a': []}, 'last_clear_at': 0}
+            with cache_lock():
+                save_metadata(old)
+                with patch(f'{__name__}.atomic_rename', side_effect=OSError), self.assertRaises(OSError):
+                    save_metadata({'entries': {}, 'last_clear_at': 1})
+                self.ae(read_metadata(), old)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestViewerCache)
