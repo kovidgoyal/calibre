@@ -147,6 +147,11 @@ class PolishCSS(BaseTest):
             ('column-width: 1em', 'columns: 2'),
             ('align-self: end', 'place-self: center'),
             ('text-wrap: nowrap', 'white-space: pre'),
+            ('break-before: page', 'page-break-before: auto'),
+            ('overflow-wrap: normal', 'word-wrap: break-word'),
+            ('width: 1em', 'inline-size: 2em'),
+            ('max-height: 1em', 'max-block-size: 2em'),
+            ('color: red', 'all: unset'),
         ):
             for a, b in ((first, between), (between, first)):
                 self.assertEqual(selectors(f'.a {{ {a} }} .b {{ {b} }} .c {{ {a} }}', mp), ['.a', '.b', '.c'], f'{a} across {b}')

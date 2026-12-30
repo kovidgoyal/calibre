@@ -137,6 +137,11 @@ PROPERTY_FAMILIES: dict[str, tuple[str, ...]] = {
     'columns': ('column',),
     **dict.fromkeys(('place-content', 'place-items', 'place-self'), ('align', 'justify')),
     'white-space': ('white', 'text'),  # sets text-wrap
+    # Legacy names
+    **dict.fromkeys(('page-break-before', 'page-break-after', 'page-break-inside'), ('break',)),
+    'word-wrap': ('overflow',),  # overflow-wrap
+    # Physical and logical sizes
+    **{f'{p}{d}': ('size',) for p in ('', 'min-', 'max-') for d in ('width', 'height', 'inline-size', 'block-size')},
 }
 
 
@@ -160,7 +165,9 @@ def can_move_across(rules: Iterable[Rule], families: set[str]) -> bool:
     across rules, without changing the result of the cascade"""
     for rule in rules:
         if isinstance(rule, StyleRule) and not rule.rules:
-            if families & property_families(rule.style):
+            others = property_families(rule.style)
+            # The all shorthand conflicts with every other property
+            if families & others or (families and others and 'all' in families | others):
                 return False
         elif rule.type not in NON_CASCADING_RULE_TYPES:
             return False
