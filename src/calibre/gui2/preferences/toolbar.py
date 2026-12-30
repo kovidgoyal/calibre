@@ -183,15 +183,49 @@ class AllModel(BaseModel):
         self.endResetModel()
 
 
+def disabled_plugin_action_names() -> frozenset[str]:
+    from calibre.customize import InterfaceActionBase
+    from calibre.customize.ui import initialized_plugins, is_disabled
+
+    saved = gprefs.get('disabled-plugin-action-names', {}) or {}
+    ans: set[str] = set()
+    for plugin in initialized_plugins():
+        if isinstance(plugin, InterfaceActionBase) and is_disabled(plugin):
+            ans.add(plugin.name)
+            ac = getattr(plugin, 'actual_plugin_', None)
+            ac_name = getattr(ac, 'name', None) if ac is not None else None
+            if ac_name:
+                ans.add(ac_name)
+            mapped = saved.get(plugin.name)
+            if isinstance(mapped, str) and mapped:
+                ans.add(mapped)
+    return frozenset(ans)
+
+
 class CurrentModel(BaseModel):
-    def __init__(self, key: str, gui: Main) -> None:
+    def __init__(self, key: str, gui: Main, disabled_actions: frozenset[str] | None = None) -> None:
         BaseModel.__init__(self)
         self.gprefs_name = 'action-layout-' + key
         current = gprefs[self.gprefs_name]
-        actions = [self.name_to_action(x, gui) for x in current]
+        if disabled_actions is None:
+            disabled_actions = disabled_plugin_action_names()
+        self._disabled_actions = disabled_actions
+        actions = [self._resolve_current_action(x, gui) for x in current]
         self._data = [x for x in actions if x is not None]
+        self._modified = False
         self.key = key
         self.gui = gui
+
+    def _resolve_current_action(self, name: str | None, gui: Main) -> ToolbarAction | None:
+        ac = self.name_to_action(name, gui)
+        if ac is None and isinstance(name, str) and name in self._disabled_actions:
+            return FakeAction(
+                name,
+                f'{name} ({_("disabled")})',
+                'plugins.png',
+                tooltip=_('This plugin is currently disabled. Its position will be preserved until it is re-enabled or removed.'),
+            )
+        return ac
 
     def move_single(self, idx: QModelIndex, delta: int) -> None:
         row = idx.row()
@@ -212,6 +246,7 @@ class CurrentModel(BaseModel):
         indices = sorted(indices, key=lambda i: i.row(), reverse=delta > 0)
         for item in items:
             self.move_single(self.index(self._data.index(item)), delta)
+        self._modified = True
         self.endResetModel()
         ans = {}
         for item, row in zip(items, rows):
@@ -230,9 +265,11 @@ class CurrentModel(BaseModel):
             else:
                 actions.append(ac)
 
-        self.beginResetModel()
-        self._data.extend(actions)
-        self.endResetModel()
+        if actions:
+            self.beginResetModel()
+            self._data.extend(actions)
+            self._modified = True
+            self.endResetModel()
         return reject
 
     def remove(self, indices: Iterable[QModelIndex]) -> set[ToolbarAction]:
@@ -248,12 +285,16 @@ class CurrentModel(BaseModel):
         for i, ac in enumerate(self._data):
             if i not in remove:
                 ndata.append(ac)
-        self.beginResetModel()
-        self._data = ndata
-        self.endResetModel()
+        if remove:
+            self.beginResetModel()
+            self._data = ndata
+            self._modified = True
+            self.endResetModel()
         return rejected
 
     def commit(self) -> None:
+        if not self._modified:
+            return
         old = gprefs[self.gprefs_name]
         new = []
         for x in self._data:
@@ -274,6 +315,7 @@ class CurrentModel(BaseModel):
         self.beginResetModel()
         actions = [self.name_to_action(x, self.gui) for x in current]
         self._data = [x for x in actions if x is not None]
+        self._modified = True
         self.endResetModel()
 
 
@@ -296,10 +338,11 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         self.current_actions.doubleClicked.connect(self.remove_single_action)
         self.models = {}
         self.what.addItem(_('Click to choose toolbar or menu to customize'), 'blank')
+        disabled_actions = disabled_plugin_action_names()
         for key, text in self.LOCATIONS:
             self.what.addItem(text, key)
             all_model = AllModel(key, gui)
-            current_model = CurrentModel(key, gui)
+            current_model = CurrentModel(key, gui, disabled_actions=disabled_actions)
             self.models[key] = (all_model, current_model)
         self.what.setCurrentIndex(0)
         self.what.currentIndexChanged.connect(self.what_changed)

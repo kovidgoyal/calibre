@@ -423,9 +423,11 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
                 msg = _('Plugin <b>{0}</b> successfully removed. You will have to restart calibre for it to be completely removed.').format(plugin.name)
                 if is_disabled(plugin):
                     enable_plugin(plugin)
+                    self._update_disabled_plugin_action_name(plugin, disabled=False)
                     msg = _('Plugin <b>{0}</b> successfully enabled. You will have to restart calibre for it to be fully active.').format(plugin.name)
                 else:
                     disable_plugin(plugin)
+                    self._update_disabled_plugin_action_name(plugin, disabled=True)
                     msg = _('Plugin <b>{0}</b> successfully disabled. You will have to restart calibre for it to be fully inactive.').format(plugin.name)
                 self._plugin_model.refresh_plugin(plugin)
                 self.changed_signal.emit()
@@ -457,6 +459,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
 
                 msg = _('Plugin <b>{0}</b> successfully removed. You will have to restart calibre for it to be completely removed.').format(plugin.name)
                 if remove_plugin(plugin):
+                    self._update_disabled_plugin_action_name(plugin, disabled=False)
                     self._plugin_model.beginResetModel()
                     self._plugin_model.populate()
                     self._plugin_model.endResetModel()
@@ -468,6 +471,24 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
                         _('Cannot remove builtin plugin'),
                         plugin.name + _(' cannot be removed. It is a builtin plugin. Try disabling it instead.'),
                     ).exec()
+
+    def _update_disabled_plugin_action_name(self, plugin: Plugin, *, disabled: bool) -> None:
+        from calibre.customize import InterfaceActionBase
+
+        saved = dict(gprefs.get('disabled-plugin-action-names', {}) or {})
+        if disabled:
+            if isinstance(plugin, InterfaceActionBase):
+                ac = getattr(plugin, 'actual_plugin_', None)
+                ac_name = getattr(ac, 'name', None) if ac is not None else None
+                if ac_name and ac_name != plugin.name:
+                    saved[plugin.name] = ac_name
+                    gprefs['disabled-plugin-action-names'] = saved
+        elif plugin.name in saved:
+            saved.pop(plugin.name, None)
+            if saved:
+                gprefs['disabled-plugin-action-names'] = saved
+            else:
+                gprefs.pop('disabled-plugin-action-names', None)
 
     def get_plugins(self) -> None:
         self.update_plugins(not_installed=True)
