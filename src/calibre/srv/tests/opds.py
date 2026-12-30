@@ -60,6 +60,7 @@ class OPDSTest(LibraryBaseTest):
         with open(P('quick_start/eng.epub'), 'rb') as src:
             db.add_format(2, 'EPUB', src, run_hooks=False)
         db.set_cover({2: None})
+        db.saved_search_set_all({'=pick': 'id:1'})
         db.close()
 
         with self.create_server(max_opds_items=1, max_opds_ungrouped_items=1) as server:
@@ -100,6 +101,10 @@ class OPDSTest(LibraryBaseTest):
             self.assertIn('By Title', nav)
             self.assertIn('By Authors', nav)
             self.ae(len([x for x in nav if x.startswith('Library: ')]), 1)
+
+            searches, _ = feed(nav['By Saved searches'])
+            saved, _ = feed(searches['navigation'][0]['href'])
+            self.ae([x['metadata']['title'] for x in saved['publications']], ['Title Two'])
 
             # All books, one per page
             books, links = feed(nav['By Title'])

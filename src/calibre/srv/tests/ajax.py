@@ -535,7 +535,10 @@ class ContentTest(LibraryBaseTest):
         "Test /ajax/categories and /ajax/search"
         with self.create_server() as server:
             db = server.handler.router.ctx.library_broker.get(None)
+            assert db is not None
             db.set_pref('virtual_libraries', {'1': 'title:"=Title One"'})
+            searches = {'pick': 1, '=pick': 2, r'a(b': 1, r'a\(b': 2}
+            db.saved_search_set_all({name: f'id:{book_id}' for name, book_id in searches.items()})
             conn = server.connect()
             request = partial(make_request, conn)
 
@@ -547,6 +550,15 @@ class ContentTest(LibraryBaseTest):
             names = {x['name']: x['url'] for x in data}
             for q in (_('Newest'), _('All books'), _('Tags'), _('Authors'), _('Enum'), _('Composite Tags')):
                 self.assertIn(q, names)
+            r, data = request(names[_('Saved searches')], prefix='')
+            self.ae(r.status, OK)
+            assert isinstance(data, dict)
+            search_urls = {x['name']: x['url'] for x in data['items']}
+            for name, book_id in searches.items():
+                r, data = request(search_urls[name], prefix='')
+                self.ae(r.status, OK)
+                assert isinstance(data, dict)
+                self.ae(data['book_ids'], [book_id], name)
             r, data = request(names[_('Tags')], prefix='')
             self.ae(r.status, OK)
             names = {x['name']: x['url'] for x in data['items']}
