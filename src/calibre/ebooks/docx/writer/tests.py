@@ -1450,6 +1450,20 @@ class TestInput(BaseTest):
         links = {''.join(a.itertext()): a.get('href') for a in root.iter('{*}a')}
         self.assertEqual(links, {'Simple': 'https://example.com/simple', 'Complex': 'https://example.com/complex'})
 
+    def test_docx_trailing_bookmark(self) -> None:
+        root = self.convert(
+            '<w:p><w:bookmarkStart w:id="1" w:name="start"/><w:r><w:t>First</w:t></w:r><w:bookmarkEnd w:id="1"/>'
+            '<w:bookmarkStart w:id="2" w:name="last"/><w:r><w:t>Last</w:t></w:r><w:bookmarkEnd w:id="2"/>'
+            '<w:bookmarkStart w:id="3" w:name="tail"/><w:bookmarkEnd w:id="3"/>'
+            '<w:bookmarkStart w:id="4" w:name="end"/><w:bookmarkEnd w:id="4"/></w:p>'
+            '<w:p><w:bookmarkStart w:id="5" w:name="id_end"/><w:r><w:t>Next</w:t></w:r><w:bookmarkEnd w:id="5"/></w:p>'
+            '<w:p><w:hyperlink w:anchor="tail"><w:r><w:t>Tail link</w:t></w:r></w:hyperlink></w:p>'
+            '<w:p><w:hyperlink w:anchor="end"><w:r><w:t>End link</w:t></w:r></w:hyperlink></w:p>'
+            '<w:p><w:hyperlink w:anchor="id_end"><w:r><w:t>Next link</w:t></w:r></w:hyperlink></w:p>'
+        )
+        targets = {'#' + x.attrib['id']: ''.join(x.itertext()) for x in root.xpath('//*[@id]')}
+        self.assertEqual([targets.get(a.get('href')) for a in root.iter('{*}a')], ['Last', 'Last', 'Next'])
+
     def test_toc_namespace_prefixes(self) -> None:
         w = self.namespace.namespaces['w']
         self.convert(
