@@ -66,7 +66,7 @@ def get_metadata(stream: IO[bytes], extract_cover: bool = True) -> Metadata:
     return mi
 
 
-def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> None:
+def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = (), force_identifiers: bool = False) -> None:
     replacements = {}
 
     # Get the OPF in the archive.
@@ -98,6 +98,11 @@ def set_metadata(stream: IO[bytes], mi: Metadata, apply_null: bool = False, null
 
     # Update the metadata.
     opf.smart_update(mi, replace_metadata=True, apply_null=apply_null, null_fields=null_fields)
+    # smart_update() only updates the ISBN
+    if apply_null or force_identifiers:
+        opf.set_identifiers(mi.get_identifiers())
+    else:
+        opf.set_identifiers(opf.get_identifiers() | mi.get_identifiers())
     newopf = io.BytesIO(opf.render())
     safe_replace(stream, opf_path, newopf, extra_replacements=replacements, add_missing=True)
 
@@ -143,17 +148,81 @@ def find_tests() -> unittest.TestSuite:
 <dc:title>Old title</dc:title><dc:creator opf:role="aut">A B</dc:creator>
 <dc:subject>Alpha</dc:subject><dc:subject>Beta</dc:subject><dc:publisher>Old publisher</dc:publisher>
 <dc:description>Old comments</dc:description><dc:language>fr</dc:language>
-<dc:identifier opf:scheme="ISBN">9780261102217</dc:identifier><meta name="calibre:series" content="Old series"/>
+<dc:identifier opf:scheme="ISBN">9780261102217</dc:identifier><dc:identifier opf:scheme="GOODREADS">1</dc:identifier>
+<meta name="calibre:series" content="Old series"/>
 </metadata><manifest/><spine/></package>'''
 
     class Test(unittest.TestCase):
-        def roundtrip(self, mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = ()) -> Metadata:
+        def roundtrip(self, mi: Metadata, apply_null: bool = False, null_fields: Collection[str] = (), force_identifiers: bool = False) -> Metadata:
             stream = io.BytesIO()
             with ZipFile(stream, 'w') as zf:
                 zf.writestr('index.txt', 'text')
                 zf.writestr('metadata.opf', opf)
-            set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields)
+            set_metadata(stream, mi, apply_null=apply_null, null_fields=null_fields, force_identifiers=force_identifiers)
             return get_metadata(stream, extract_cover=False)
+
+        def test_extz_identifiers(self) -> None:
+            mi = Metadata('New title', ['A B'])
+            mi.set_identifiers({'goodreads': '5907', 'amazon': 'B0ABC'})
+            # Identifiers that are only in the book are kept
+            self.assertEqual(self.roundtrip(mi).get_identifiers(), {'isbn': '9780261102217', 'goodreads': '5907', 'amazon': 'B0ABC'})
+            # and are removed with apply_null or force_identifiers
+            self.assertEqual(self.roundtrip(mi, apply_null=True).get_identifiers(), mi.get_identifiers())
+            self.assertEqual(self.roundtrip(mi, force_identifiers=True).get_identifiers(), mi.get_identifiers())
+
+        def test_extz_schemeless_isbn(self) -> None:
+            stream = io.BytesIO()
+            with ZipFile(stream, 'w') as zf:
+                ids = '<dc:identifier>urn:isbn:9780261102217</dc:identifier><dc:identifier>9780306406157</dc:identifier><dc:identifier>other</dc:identifier>'
+                zf.writestr('metadata.opf', opf.replace('<meta ', ids + '<meta '))
+            set_metadata(stream, Metadata('New title', ['A B']), force_identifiers=True, null_fields={'isbn'})
+            self.assertEqual(get_metadata(stream, extract_cover=False).get_identifiers(), {})
+            with ZipFile(stream) as zf:
+                # identifiers that are not ISBNs are left alone
+                self.assertIn(b'>other<', zf.read('metadata.opf'))
+
+        def test_extz_identifiers_in_opf1(self) -> None:
+            # TXTZ Output writes OPF 1, where element names are capitalized
+            stream = io.BytesIO()
+            with ZipFile(stream, 'w') as zf:
+                zf.writestr('metadata.opf', opf.replace('dc:identifier', 'dc:Identifier').replace('opf:scheme', 'scheme'))
+            mi = get_metadata(stream, extract_cover=False)
+            self.assertEqual(mi.get_identifiers(), {'isbn': '9780261102217', 'goodreads': '1'})
+            mi.set_identifier('goodreads', '5907')
+            set_metadata(stream, mi)
+            self.assertEqual(get_metadata(stream, extract_cover=False).get_identifiers(), mi.get_identifiers())
+            with ZipFile(stream) as zf:
+                self.assertEqual(zf.read('metadata.opf').lower().count(b'<dc:identifier'), 2)
+
+        def test_extz_opf1_fields(self) -> None:
+            # The layout of the OPF created by TXTZ Output
+            ns = '{http://calibre.kovidgoyal.net/2009/metadata}'
+            opf1 = f'''<metadata><dc-metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:Title>T</dc:Title><dc:Language>fr</dc:Language>EXTRA</dc-metadata><x-metadata>
+            <meta name="{ns}series" content="S"/><meta name="{ns}series_index" content="3"/>
+            <meta name="{ns}rating" content="8.00"/></x-metadata></metadata>'''
+
+            def archive(extra: str = '') -> io.BytesIO:
+                stream = io.BytesIO()
+                with ZipFile(stream, 'w') as zf:
+                    zf.writestr('metadata.opf', opf1.replace('EXTRA', extra))
+                return stream
+
+            def fields(stream: io.BytesIO) -> tuple[object, ...]:
+                mi = get_metadata(stream, extract_cover=False)
+                return mi.languages, mi.series, mi.series_index, mi.rating
+
+            stream = archive()
+            self.assertEqual(fields(stream), (['fra'], 'S', 3, 8))
+            mi = Metadata('T', ['A B'])
+            mi.languages, mi.series, mi.series_index, mi.rating = ['deu'], 'New', 2, 6
+            set_metadata(stream, mi)
+            self.assertEqual(fields(stream), (['deu'], 'New', 2, 6))
+
+            # Files edited before these fields could be read have them twice,
+            # the values added by the edit are the current ones
+            extra = '<dc:language>de</dc:language><meta name="calibre:series" content="New"/>'
+            self.assertEqual(fields(archive(extra))[:2], (['deu'], 'New'))
 
         def test_extz_opf_extension_case(self) -> None:
             for name in ('metadata.OPF', 'Metadata.OpF'):

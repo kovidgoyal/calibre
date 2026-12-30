@@ -597,6 +597,16 @@ XPATH_NS = {
 XPath = functools.partial(etree.XPath, namespaces=XPATH_NS)
 
 
+def schemeless_isbn(val: str) -> str | None:
+    """The ISBN in the text of an identifier element that has no scheme, if any"""
+    if val.lower().startswith('urn:isbn:'):
+        return check_isbn(val.rsplit(':', maxsplit=1)[-1])
+    # if the simple sanitized value is a valid ISBN, so is the fully sanitized one
+    if check_isbn(val, simple_sanitize=True) is not None:
+        return check_isbn(val)
+    return None
+
+
 class OPF:  # {{{
     MIMETYPE = 'application/oebps-package+xml'
     NAMESPACES = {
@@ -627,7 +637,7 @@ class OPF:  # {{{
         '(re:match(@opf:scheme, "calibre|libprs500", "i") or re:match(@scheme, "calibre|libprs500", "i"))]'
     )
     uuid_id_path = XPath('descendant::*[re:match(name(), "identifier", "i") and (re:match(@opf:scheme, "uuid", "i") or re:match(@scheme, "uuid", "i"))]')
-    languages_path = XPath('descendant::*[local-name()="language"]')
+    languages_path = XPath('descendant::*[re:match(local-name(), "^language$", "i")]')
 
     manifest_path = XPath('descendant::*[re:match(name(), "manifest", "i")]/*[re:match(name(), "item", "i")]')
     manifest_ppath = XPath('descendant::*[re:match(name(), "manifest", "i")]')
@@ -682,7 +692,9 @@ class OPF:  # {{{
             self.package_version = float(self.root.get('version', None))  # ty: ignore[invalid-argument-type]
         except AttributeError, TypeError, ValueError:
             self.package_version = 0
-        _metadata_list = self.metadata_path(self.root)
+        # TXTZ Output creates files whose root is the metadata element
+        is_metadata_root = etree.QName(self.root).localname.lower() == 'metadata'
+        _metadata_list = [self.root] if is_metadata_root else self.metadata_path(self.root)
         if not _metadata_list:
             _metadata_elem = self.root.makeelement('{http://www.idpf.org/2007/opf}metadata')
             self.root.insert(0, _metadata_elem)
@@ -690,6 +702,7 @@ class OPF:  # {{{
             self.metadata = _metadata_elem
         else:
             self.metadata = _metadata_list[0]
+        self._normalize_calibre_meta_names()
         if unquote_urls:
             self.unquote_urls()
         self.manifest = Manifest()
@@ -811,8 +824,23 @@ class OPF:  # {{{
     def get_text(self, elem: _Element) -> str:
         return ''.join(self.CONTENT(elem) or self.TEXT(elem))
 
+    def _normalize_calibre_meta_names(self) -> None:
+        # The OPF 1 files calibre creates use names of the form {namespace}series
+        prefix = '{http://calibre.kovidgoyal.net/2009/metadata}'
+        metas = self.metadata.xpath('descendant::*[local-name()="meta" and @name]')
+        names = {x.get('name') for x in metas}
+        for x in metas:
+            name = x.get('name')
+            if name.startswith(prefix):
+                name = 'calibre:' + name[len(prefix) :]
+                if name in names:
+                    # Added by a later edit of the file, so it is the current value
+                    x.getparent().remove(x)
+                else:
+                    x.set('name', name)
+
     def set_text(self, elem: _Element, content: str) -> None:
-        if elem.tag == self.META:
+        if elem.tag == self.META or self.CONTENT(elem):
             elem.attrib['content'] = content
         else:
             elem.text = content
@@ -1066,7 +1094,7 @@ class OPF:  # {{{
     def get_identifiers(self) -> dict[str, str]:
         identifiers: dict[str, str] = {}
         schemeless: list[str] = []
-        for x in XPath('descendant::*[local-name() = "identifier" and text()]')(self.metadata):
+        for x in XPath('descendant::*[re:match(local-name(), "^identifier$", "i") and text()]')(self.metadata):
             found_scheme = False
             for attr, val in x.attrib.items():
                 if attr.endswith('scheme'):
@@ -1081,17 +1109,17 @@ class OPF:  # {{{
             if not found_scheme:
                 val = etree.tostring(x, with_tail=False, encoding='unicode', method='text').strip()
                 if val.lower().startswith('urn:isbn:'):
-                    val = check_isbn(val.split(':')[-1])
-                    if val is not None:
-                        identifiers['isbn'] = val
+                    isbn = schemeless_isbn(val)
+                    if isbn is not None:
+                        identifiers['isbn'] = isbn
                 else:
                     schemeless.append(val)
 
         if schemeless and 'isbn' not in identifiers:
             for val in schemeless:
-                if check_isbn(val, simple_sanitize=True) is not None:
-                    # if the simple sanitized value is a valid ISBN, so is the fully sanitized one
-                    identifiers['isbn'] = check_isbn(val)  # ty: ignore[invalid-assignment]
+                isbn = schemeless_isbn(val)
+                if isbn is not None:
+                    identifiers['isbn'] = isbn
                     break
 
         return identifiers
@@ -1104,7 +1132,7 @@ class OPF:  # {{{
                 uuid_id = self.root.attrib[attr]
                 break
 
-        for x in XPath('descendant::*[local-name() = "identifier"]')(self.metadata):
+        for x in XPath('descendant::*[re:match(local-name(), "^identifier$", "i")]')(self.metadata):
             xid = x.get('id', None)
             is_package_identifier = uuid_id is not None and uuid_id == xid
             typ = {val.lower() for attr, val in x.attrib.items() if attr.endswith('scheme')}
@@ -1113,7 +1141,12 @@ class OPF:  # {{{
                 if typ and typ[0] in identifiers:
                     self.set_text(x, identifiers.pop(typ[0]))
                 continue
-            if typ and not (typ & {'calibre', 'uuid'}):
+            if typ:
+                remove = not (typ & {'calibre', 'uuid'})
+            else:
+                # get_identifiers() reads these as the ISBN
+                remove = schemeless_isbn(etree.tostring(x, with_tail=False, encoding='unicode', method='text').strip()) is not None
+            if remove:
                 x.getparent().remove(x)
 
         for typ, val in identifiers.items():
@@ -1165,10 +1198,16 @@ class OPF:  # {{{
     def language(self, val: str) -> None:
         self.languages = [val]
 
+    def _language_elements(self) -> list[_Element]:
+        matches = self.languages_path(self.metadata)
+        # OPF 1 files use dc:Language. Editing such a file used to add
+        # dc:language alongside it, which then has the current value.
+        return [x for x in matches if etree.QName(x).localname == 'language'] or matches
+
     @property
     def languages(self) -> list[str]:
         ans: list[str] = []
-        for match in self.languages_path(self.metadata):
+        for match in self._language_elements():
             t = self.get_text(match)
             if t and t.strip():
                 l = canonicalize_lang(t.strip())
@@ -1200,7 +1239,7 @@ class OPF:  # {{{
 
     @property
     def raw_languages(self) -> Iterator[str]:
-        for match in self.languages_path(self.metadata):
+        for match in self._language_elements():
             t = self.get_text(match)
             if t and t.strip():
                 yield t.strip()
