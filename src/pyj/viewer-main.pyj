@@ -142,7 +142,7 @@ def show_error(title, msg, details):
     to_python.show_error(title, msg, details)
 
 
-def manifest_received(key, initial_position, pathtoebook, highlights, book_url, reading_rates, book_in_library_url, book_storage, end_type, xhr, ev):
+def manifest_received(key, initial_position, pathtoebook, highlights, book_url, reading_rates, book_in_library_url, book_storage, load_id, end_type, xhr, ev):
     nonlocal book
     end_type = workaround_qt_bug(xhr, end_type)
     if end_type is 'load':
@@ -161,6 +161,8 @@ def manifest_received(key, initial_position, pathtoebook, highlights, book_url, 
         book.is_complete = True
         v'delete book.manifest["metadata"]'
         v'delete book.manifest["last_read_positions"]'
+        # Everything sent by the page from now on is about this book
+        to_python.book_displayed(load_id)
         view.display_book(book, initial_position)
     else:
         show_error(_('Could not open book'), _(
@@ -315,10 +317,10 @@ def redraw_tts_bar(pos):
 
 @from_python
 @no_prune
-def start_book_load(key, initial_position, pathtoebook, highlights, book_url, reading_rates, book_in_library_url, book_storage):
+def start_book_load(key, initial_position, pathtoebook, highlights, book_url, reading_rates, book_in_library_url, book_storage, load_id):
     xhr = ajax(
         'manifest',
-        manifest_received.bind(None, key, initial_position, pathtoebook, highlights, book_url, reading_rates, book_in_library_url, book_storage),
+        manifest_received.bind(None, key, initial_position, pathtoebook, highlights, book_url, reading_rates, book_in_library_url, book_storage, load_id),
         ok_code=0
     )
     xhr.responseType = 'json'

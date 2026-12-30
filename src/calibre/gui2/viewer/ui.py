@@ -39,13 +39,13 @@ from calibre import prints
 from calibre.constants import ismacos, iswindows
 from calibre.customize.ui import available_input_formats
 from calibre.db.annotations import merge_annotations
-from calibre.db.book_storage import InvalidBookStorage, validate_book_storage
+from calibre.db.book_storage import InvalidBookStorage, new_book_storage_entry, validate_book_storage
 from calibre.gui2 import add_to_recent_docs, choose_files, error_dialog, qapplication_or_fail, sanitize_env_vars
 from calibre.gui2.dialogs.drm_error import DRMErrorMessage
 from calibre.gui2.image_popup import ImagePopup
 from calibre.gui2.main_window import MainWindow
 from calibre.gui2.viewer import get_boss, get_current_book_data, performance_monitor
-from calibre.gui2.viewer.annotations import AnnotationsSaveWorker, annotations_dir, parse_annotations
+from calibre.gui2.viewer.annotations import AnnotationsSaveWorker, annotations_dir, merge_annotations_file
 from calibre.gui2.viewer.book_storage import BookStorageSaveWorker, load_book_storage
 from calibre.gui2.viewer.bookmarks import BookmarkManager
 from calibre.gui2.viewer.config import delete_all_reading_rates, get_session_pref, load_reading_rates, save_reading_rates, vprefs
@@ -67,9 +67,11 @@ from calibre.utils.localization import _
 from polyglot.builtins import as_bytes, as_unicode
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from qt.core import QCloseEvent, QObject, QResizeEvent
 
-    from calibre.gui2.viewer import CalibreBookData, CurrentBookData
+    from calibre.gui2.viewer import BookLibraryDetails, CalibreBookData, CurrentBookData
     from calibre.gui2.viewer.search import Search
 
     class PendingSearch(TypedDict):
@@ -123,6 +125,13 @@ def dock_defs() -> dict[str, DockDef]:
     return ans
 
 
+class LoadRequest(TypedDict):
+    load_id: int
+    pathtoebook: str
+    open_at: str | None
+    calibre_book_data: CalibreBookData | None
+
+
 def path_key(path: str) -> str:
     return sha256(as_bytes(path)).hexdigest()
 
@@ -148,8 +157,11 @@ class EbookViewer(MainWindow):
 
         self.annotations_saver: AnnotationsSaveWorker | None = None
         self.book_storage_saver: BookStorageSaveWorker | None = None
-        self.last_read_pos_saver = None
         self.calibre_book_data_for_first_book = calibre_book_data
+        self.calibre_ids_for_paths: dict[str, CalibreBookData] = {}
+        self.load_id = 0
+        # True once the page is displaying the book in current_book_data
+        self.page_has_book = False
         self.shutting_down = self.close_forced = self.shutdown_done = False
         self.force_reload = force_reload
         connect_lambda(
@@ -248,7 +260,8 @@ class EbookViewer(MainWindow):
         self.web_view.search_result_discovered.connect(self.search_widget.search_result_discovered)
         self.web_view.toggle_bookmarks.connect(self.toggle_bookmarks)
         self.web_view.toggle_highlights.connect(self.toggle_highlights)
-        self.web_view.new_bookmark.connect(self.bookmarks_widget.create_new_bookmark)
+        self.web_view.new_bookmark.connect(self.create_new_bookmark)
+        self.web_view.book_displayed.connect(self.book_displayed)
         self.web_view.toggle_inspector.connect(self.toggle_inspector)
         self.web_view.toggle_lookup.connect(self.toggle_lookup)
         self.web_view.quit.connect(self.quit)
@@ -348,11 +361,12 @@ class EbookViewer(MainWindow):
             # Messages from older versions do not have the force_reload field
             path, open_at = msg[:2]
             reload_book = bool(msg[2]) if len(msg) > 2 else False
+            calibre_book_data = msg[3] if len(msg) > 3 else None
         except Exception as err:
             print('Invalid message from other instance', file=sys.stderr)
             print(err, file=sys.stderr)
             return
-        self.load_ebook(path, open_at=open_at, reload_book=reload_book)
+        self.load_ebook(path, open_at=open_at, reload_book=reload_book, calibre_book_data=calibre_book_data)
         self.raise_and_focus()
         self.activateWindow()
 
@@ -499,7 +513,22 @@ class EbookViewer(MainWindow):
         assert isinstance(item, TOCItem)
         self.web_view.goto_toc_node(item.node_id)
 
+    def book_displayed(self, load_id: int) -> None:
+        if load_id == self.load_id:
+            self.page_has_book = True
+
+    @property
+    def page_state_is_current(self) -> bool:
+        # Until the page displays the new book, it reports the state of the old one
+        return self.page_has_book and bool(self.current_book_data)
+
+    def create_new_bookmark(self, pos_data: dict) -> None:
+        if self.page_state_is_current:
+            self.bookmarks_widget.create_new_bookmark(pos_data)
+
     def bookmarks_edited(self, bookmarks: list[dict]) -> None:
+        if not self.current_book_data:
+            return
         self.current_book_data['annotations_map']['bookmark'] = bookmarks
         self.save_annotations(in_book_file=False)
 
@@ -650,25 +679,45 @@ class EbookViewer(MainWindow):
             entry = rl[0]
             self.load_ebook(entry['pathtoebook'])
 
-    def load_ebook(self, pathtoebook: str, open_at: str | None = None, reload_book: bool = False) -> None:
+    def load_ebook(self, pathtoebook: str, open_at: str | None = None, reload_book: bool = False, calibre_book_data: CalibreBookData | None = None) -> None:
         if '.' not in os.path.basename(pathtoebook):
             pathtoebook = os.path.abspath(os.path.realpath(pathtoebook))
         performance_monitor('Load of book started', reset=True)
         self.actions_toolbar.update_action_state(False)
         self.web_view.show_home_page_on_ready = False
-        if open_at:
-            self.pending_open_at = open_at
+        # Data for the initial book is used only for the first load
+        open_at, self.pending_open_at = open_at or self.pending_open_at, None
+        calibre_book_data = calibre_book_data or self.calibre_book_data_for_first_book
+        self.calibre_book_data_for_first_book = None
+        if calibre_book_data is not None:
+            # Remember which library book this is, for when it is loaded again
+            self.calibre_ids_for_paths[pathtoebook] = {
+                'book_id': calibre_book_data['book_id'],
+                'uuid': calibre_book_data['uuid'],
+                'fmt': calibre_book_data['fmt'],
+                'library_id': calibre_book_data['library_id'],
+            }
         self.setWindowTitle(_('Loading book') + f'… — {self.base_window_title}')
         self.loading_overlay(_('Loading book, please wait'))
         self.save_annotations()
         self.save_reading_rates()
         self.current_book_data = {}
         get_current_book_data(self.current_book_data)
+        self.page_has_book = False
+        self.bookmarks_widget.set_bookmarks(())
+        self.highlights_widget.load([])
         self.search_widget.clear_searches()
+        self.load_id += 1
+        request: LoadRequest = {
+            'load_id': self.load_id,
+            'pathtoebook': pathtoebook,
+            'open_at': open_at,
+            'calibre_book_data': calibre_book_data,
+        }
         t = Thread(
             name='LoadBook',
             target=self._load_ebook_worker,
-            args=(pathtoebook, open_at, reload_book or self.force_reload),
+            args=(request, reload_book or self.force_reload),
         )
         t.daemon = True
         t.start()
@@ -677,7 +726,8 @@ class EbookViewer(MainWindow):
         if self.current_book_data:
             self.load_ebook(self.current_book_data['pathtoebook'], reload_book=True)
 
-    def _load_ebook_worker(self, pathtoebook: str, open_at: str | None, reload_book: bool) -> None:
+    def _load_ebook_worker(self, request: LoadRequest, reload_book: bool) -> None:
+        pathtoebook = request['pathtoebook']
         try:
             # Do not read the book or its data while they are still being written
             key = path_key(pathtoebook)
@@ -688,54 +738,37 @@ class EbookViewer(MainWindow):
             ans = prepare_book(pathtoebook, force=reload_book, prepare_notify=self.prepare_notify)
         except WorkerError as e:
             if not sip.isdeleted(self):
-                self.book_prepared.emit(False, {'exception': e, 'tb': e.orig_tb, 'pathtoebook': pathtoebook})
+                self.book_prepared.emit(False, {**request, 'exception': e, 'tb': e.orig_tb})
         except Exception as e:
             import traceback
 
             if not sip.isdeleted(self):
-                self.book_prepared.emit(False, {'exception': e, 'tb': traceback.format_exc(), 'pathtoebook': pathtoebook})
+                self.book_prepared.emit(False, {**request, 'exception': e, 'tb': traceback.format_exc()})
         else:
             performance_monitor('prepared emitted')
             if not sip.isdeleted(self):
-                self.book_prepared.emit(True, {'base': ans, 'pathtoebook': pathtoebook, 'open_at': open_at, 'reloaded': reload_book})
+                self.book_prepared.emit(True, {**request, 'base': ans, 'reloaded': reload_book})
 
     def prepare_notify(self) -> None:
         performance_monitor('preparation started')
         self.book_preparation_started.emit()
 
     def load_finished(self, ok: bool, data: CurrentBookData) -> None:
-        cbd = self.calibre_book_data_for_first_book
-        self.calibre_book_data_for_first_book = None
-        if self.shutting_down:
+        if self.shutting_down or data['load_id'] != self.load_id:
+            # Another book was requested while this one was being prepared
             return
-        open_at, self.pending_open_at = self.pending_open_at, None
+        open_at, cbd = data['open_at'], data['calibre_book_data']
         self.pending_search = None
         self.web_view.clear_caches()
         if not ok:
-            self.actions_toolbar.update_action_state(False)
-            self.setWindowTitle(self.base_window_title)
-            tb = as_unicode(data['tb'].strip(), errors='replace')
-            tb = re.split(r'^calibre\.gui2\.viewer\.convert_book\.ConversionFailure:\s*', tb, maxsplit=1, flags=re.MULTILINE)[-1]
-            last_line = tuple(tb.strip().splitlines())[-1]
-            if last_line.startswith('calibre.ebooks.DRMError'):
-                DRMErrorMessage(self).exec()
-            else:
-                error_dialog(
-                    self,
-                    _('Loading book failed'),
-                    _('Failed to open the book at {0}. Click "Show details" for more info.').format(data['pathtoebook']),
-                    det_msg=tb,
-                    show=True,
-                )
-            self.loading_overlay.hide()
-            self.web_view.show_home_page()
+            self.load_failed(data['pathtoebook'], data['tb'])
             return
         try:
             set_book_path(data['base'], data['pathtoebook'])
         except Exception:
             if data['reloaded']:
                 raise
-            self.load_ebook(data['pathtoebook'], open_at=data['open_at'], reload_book=True)
+            self.load_ebook(data['pathtoebook'], open_at=open_at, reload_book=True, calibre_book_data=cbd)
             return
         if iswindows:
             try:
@@ -749,7 +782,15 @@ class EbookViewer(MainWindow):
         self.current_book_data['annotations_map'] = defaultdict(list)
         self.current_book_data['path_key'] = path_key(data['pathtoebook'])
         self.current_book_data['annotations_path_key'] = self.current_book_data['path_key'] + '.json'
-        self.load_book_data(cbd)
+        try:
+            problems = self.load_book_data(cbd)
+        except Exception:
+            import traceback
+
+            self.current_book_data = {}
+            get_current_book_data(self.current_book_data)
+            self.load_failed(data['pathtoebook'], traceback.format_exc())
+            return
         self.update_window_title()
         initial_cfi = self.initial_cfi_for_current_book()
         initial_position = {'type': 'cfi', 'data': initial_cfi} if initial_cfi else None
@@ -784,25 +825,61 @@ class EbookViewer(MainWindow):
             current_book_data=self.current_book_data,
             reading_rates=rates,
             book_storage=self.current_book_data['book_storage'],
+            load_id=self.load_id,
         )
         performance_monitor('webview loading requested')
 
         self.lookup_widget.book_loaded(self.current_book_data)
+        if problems:
+            error_dialog(
+                self,
+                _('Failed to read saved data'),
+                _('Some of the saved data, such as annotations, for this book could not be read. Click "Show details" for more info.'),
+                det_msg='\n\n'.join(problems),
+                show=True,
+            )
 
-    def load_book_data(self, calibre_book_data: CalibreBookData | None = None) -> None:
+    def load_failed(self, pathtoebook: str, traceback_text: str) -> None:
+        self.actions_toolbar.update_action_state(False)
+        self.setWindowTitle(self.base_window_title)
+        tb = as_unicode(traceback_text.strip(), errors='replace')
+        tb = re.split(r'^calibre\.gui2\.viewer\.convert_book\.ConversionFailure:\s*', tb, maxsplit=1, flags=re.MULTILINE)[-1]
+        last_line = tuple(tb.strip().splitlines())[-1]
+        if last_line.startswith('calibre.ebooks.DRMError'):
+            DRMErrorMessage(self).exec()
+        else:
+            error_dialog(
+                self,
+                _('Loading book failed'),
+                _('Failed to open the book at {0}. Click "Show details" for more info.').format(pathtoebook),
+                det_msg=tb,
+                show=True,
+            )
+        self.loading_overlay.hide()
+        self.web_view.show_home_page()
+
+    def load_book_data(self, calibre_book_data: CalibreBookData | None = None) -> list[str]:
+        "Load the data for the current book, returning descriptions of any saved data that could not be read"
         self.current_book_data['book_library_details'] = get_book_library_details(self.current_book_data['pathtoebook'])
-        if calibre_book_data is not None:
-            self.current_book_data['calibre_book_id'] = calibre_book_data['book_id']
-            self.current_book_data['calibre_book_uuid'] = calibre_book_data['uuid']
-            self.current_book_data['calibre_book_fmt'] = calibre_book_data['fmt']
-            self.current_book_data['calibre_library_id'] = calibre_book_data['library_id']
-        self.load_book_annotations(calibre_book_data)
-        self.current_book_data['book_storage'] = load_book_storage(
-            self.current_book_data['path_key'],
-            self.current_book_data['book_library_details'],
-            get_session_pref('sync_annots_user', default=''),
-            calibre_book_data,
-        )
+        if ids := calibre_book_data or self.calibre_ids_for_paths.get(self.current_book_data['pathtoebook']):
+            self.current_book_data['calibre_book_id'] = ids['book_id']
+            self.current_book_data['calibre_book_uuid'] = ids['uuid']
+            self.current_book_data['calibre_book_fmt'] = ids['fmt']
+            self.current_book_data['calibre_library_id'] = ids['library_id']
+        problems = self.load_book_annotations(calibre_book_data)
+        try:
+            self.current_book_data['book_storage'] = load_book_storage(
+                self.current_book_data['path_key'],
+                self.current_book_data['book_library_details'],
+                get_session_pref('sync_annots_user', default=''),
+                calibre_book_data,
+            )
+        except Exception as err:
+            import traceback
+
+            traceback.print_exc()
+            problems.append(str(err))
+            self.current_book_data['book_storage'] = new_book_storage_entry(timestamp=0)
         path = os.path.join(self.current_book_data['base'], 'calibre-book-manifest.json')
         with open(path, 'rb') as f:
             raw = f.read()
@@ -815,34 +892,43 @@ class EbookViewer(MainWindow):
         assert metadata is not None and manifest is not None  # set by set_book_path()
         self.current_book_data['metadata'] = metadata
         self.current_book_data['manifest'] = manifest
+        return problems
 
-    def load_book_annotations(self, calibre_book_data: CalibreBookData | None = None) -> None:
+    def load_book_annotations(self, calibre_book_data: CalibreBookData | None = None) -> list[str]:
         amap = self.current_book_data['annotations_map']
-        path = os.path.join(self.current_book_data['base'], 'calibre-book-annotations.json')
-        if os.path.exists(path):
-            with open(path, 'rb') as f:
-                raw = f.read()
-            merge_annotations(parse_annotations(raw), amap)
-        path = os.path.join(annotations_dir(), self.current_book_data['annotations_path_key'])
-        if os.path.exists(path):
-            with open(path, 'rb') as f:
-                raw = f.read()
-            merge_annotations(parse_annotations(raw), amap)
+        problems: list[str] = []
+
+        def load_from(source: Callable[[], None]) -> None:
+            # Failing to read one source must not prevent reading the others
+            try:
+                source()
+            except Exception as err:
+                import traceback
+
+                traceback.print_exc()
+                problems.append(str(err))
+
+        def load_from_library(bld: BookLibraryDetails) -> None:
+            lib_amap = load_annotations_map_from_library(bld)
+            sau = get_session_pref('sync_annots_user', default='')
+            if sau:
+                other_amap = load_annotations_map_from_library(bld, user_type='web', user=sau)
+                if other_amap:
+                    merge_annotations(other_amap, lib_amap)
+            if lib_amap:
+                for annot_type, annots in lib_amap.items():
+                    merge_annotations(annots, amap)
+
+        load_from(lambda: merge_annotations_file(os.path.join(self.current_book_data['base'], 'calibre-book-annotations.json'), amap))
+        load_from(lambda: merge_annotations_file(os.path.join(annotations_dir(), self.current_book_data['annotations_path_key']), amap))
         if calibre_book_data is None:
             bld = self.current_book_data['book_library_details']
             if bld is not None:
-                lib_amap = load_annotations_map_from_library(bld)
-                sau = get_session_pref('sync_annots_user', default='')
-                if sau:
-                    other_amap = load_annotations_map_from_library(bld, user_type='web', user=sau)
-                    if other_amap:
-                        merge_annotations(other_amap, lib_amap)
-                if lib_amap:
-                    for annot_type, annots in lib_amap.items():
-                        merge_annotations(annots, amap)
+                load_from(lambda: load_from_library(bld))
         else:
             for annot_type, annots in calibre_book_data['annotations_map'].items():
                 merge_annotations(annots, amap)
+        return problems
 
     def update_window_title(self) -> None:
         try:
@@ -864,7 +950,7 @@ class EbookViewer(MainWindow):
                 return lrp['pos']
 
     def cfi_changed(self, cfi: str) -> None:
-        if not self.current_book_data:
+        if not self.page_state_is_current:
             return
         self.current_book_data['annotations_map']['last-read'] = [{'pos': cfi, 'pos_type': 'epubcfi', 'timestamp': utcnow().isoformat()}]
         self.save_pos_timer.start()
@@ -873,7 +959,7 @@ class EbookViewer(MainWindow):
         self.save_annotations(in_book_file=False)
 
     def _on_last_read_pos_data(self, cfi: str, pos_frac: float | None) -> None:
-        if not self.current_book_data:
+        if not self.page_state_is_current:
             return
         self.current_book_data['pos_frac'] = pos_frac or 0.0
         self.save_pos_timer.start()
@@ -894,7 +980,7 @@ class EbookViewer(MainWindow):
         )
 
     def book_storage_changed(self, pathtoebook: str, entry: object) -> None:
-        if not self.current_book_data or pathtoebook != self.current_book_data.get('pathtoebook'):
+        if not self.page_state_is_current or pathtoebook != self.current_book_data.get('pathtoebook'):
             # A change made just before a different book was opened
             return
         try:
@@ -921,7 +1007,7 @@ class EbookViewer(MainWindow):
         )
 
     def update_reading_rates(self, rates: object) -> None:
-        if not self.current_book_data:
+        if not self.page_state_is_current:
             return
         self.current_book_data['reading_rates'] = rates
         self.save_reading_rates()
@@ -1004,6 +1090,14 @@ class EbookViewer(MainWindow):
     def request_close(self) -> None:
         self.close()
 
+    def shutdown_savers(self) -> None:
+        if self.annotations_saver is not None:
+            self.annotations_saver.shutdown()
+            self.annotations_saver = None
+        if self.book_storage_saver is not None:
+            self.book_storage_saver.shutdown()
+            self.book_storage_saver = None
+
     def closeEvent(self, a0: QCloseEvent | None) -> None:
         assert a0 is not None
         if self.shutdown_done:
@@ -1019,23 +1113,13 @@ class EbookViewer(MainWindow):
         wait_for_worker = async_stop_worker()
         self.search_widget.shutdown()
         self.web_view.shutdown()
-        try:
-            self.save_state()
-            self.save_annotations()
-            self.save_reading_rates()
-            if self.annotations_saver is not None:
-                self.annotations_saver.shutdown()
-                self.annotations_saver = None
-            if self.book_storage_saver is not None:
-                self.book_storage_saver.shutdown()
-                self.book_storage_saver = None
-            if self.last_read_pos_saver is not None:
-                self.last_read_pos_saver.shutdown()
-                self.last_read_pos_saver = None
-        except Exception:
-            import traceback
+        for step in (self.save_state, self.save_annotations, self.save_reading_rates, self.shutdown_savers):
+            try:
+                step()
+            except Exception:
+                import traceback
 
-            traceback.print_exc()
+                traceback.print_exc()
         wait_for_worker()
         self.shutdown_done = True
         return MainWindow.closeEvent(self, a0)
@@ -1072,8 +1156,10 @@ class EbookViewer(MainWindow):
     # }}}
 
     def highlights_changed(self, changed_annotations: list) -> None:
+        if not self.page_state_is_current:
+            return
         try:
-            master_map = self.current_book_data.setdefault('annotations_map', {})
+            master_map = self.current_book_data['annotations_map']
             master_map['highlight'] = changed_annotations
             self.highlights_widget.load(changed_annotations)
             self.save_annotations()
@@ -1083,6 +1169,8 @@ class EbookViewer(MainWindow):
             traceback.print_exc()
 
     def notes_edited(self, uuid: str, notes: str) -> None:
+        if not self.current_book_data:
+            return
         for h in self.current_book_data['annotations_map']['highlight']:
             if h.get('uuid') == uuid:
                 h['notes'] = notes

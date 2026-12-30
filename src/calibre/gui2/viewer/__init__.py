@@ -59,6 +59,8 @@ if TYPE_CHECKING:
 
     class CurrentBookData(TypedDict, total=False):
         # Set by EbookViewer._load_ebook_worker()
+        load_id: int
+        calibre_book_data: CalibreBookData | None
         base: str
         pathtoebook: str
         open_at: str | None

@@ -284,6 +284,7 @@ class ViewerBridge(Bridge):
     set_session_data = from_js(object, object)
     set_local_storage = from_js(object, object)
     reload_book = from_js()
+    book_displayed = from_js(object)
     toggle_toc = from_js()
     toggle_bookmarks = from_js()
     toggle_highlights = from_js()
@@ -528,6 +529,7 @@ def system_colors() -> dict[str, str]:
 class WebView(QWebEngineView):
     cfi_changed = pyqtSignal(object)
     reload_book = pyqtSignal()
+    book_displayed = pyqtSignal(object)
     toggle_toc = pyqtSignal()
     show_search = pyqtSignal(object, object)
     search_result_not_found = pyqtSignal(object)
@@ -598,6 +600,7 @@ class WebView(QWebEngineView):
         self.bridge.set_session_data.connect(self.set_session_data)
         self.bridge.set_local_storage.connect(self.set_local_storage)
         self.bridge.reload_book.connect(self.reload_book)
+        self.bridge.book_displayed.connect(self.book_displayed)
         self.bridge.toggle_toc.connect(self.toggle_toc)
         self.bridge.show_search.connect(self.show_search)
         self.bridge.search_result_not_found.connect(self.search_result_not_found)
@@ -803,6 +806,7 @@ class WebView(QWebEngineView):
         current_book_data: CurrentBookData | None = None,
         reading_rates: object = None,
         book_storage: BookStorageEntry | None = None,
+        load_id: int = 0,
     ) -> None:
         key = (_book_path,)
         book_url = link_prefix_for_location_links(add_open_at=False)
@@ -817,6 +821,7 @@ class WebView(QWebEngineView):
             reading_rates,
             book_in_library_url,
             book_storage,
+            load_id,
         )
 
     def execute_when_ready(self, action: str, *args: object) -> None:

@@ -102,9 +102,9 @@ class EventAccumulator(QObject):
             self.events = []
 
 
-def send_message_to_viewer_instance(args: list[str], open_at: str | None, force_reload: bool = False) -> None:
+def send_message_to_viewer_instance(args: list[str], open_at: str | None, force_reload: bool = False, calibre_book_data: CalibreBookData | None = None) -> None:
     if len(args) > 1:
-        msg = json.dumps((os.path.abspath(args[1]), open_at, force_reload))
+        msg = json.dumps((os.path.abspath(args[1]), open_at, force_reload, calibre_book_data))
         try:
             send_message_in_process(msg, address=viewer_socket_address())
         except Exception as err:
@@ -276,7 +276,7 @@ def main(args: list[str] = sys.argv) -> None:
                     with closing(listener):
                         run_gui(app, opts, args, internal_book_data, listener=listener)
             else:
-                send_message_to_viewer_instance(args, opts.open_at, opts.force_reload)
+                send_message_to_viewer_instance(args, opts.open_at, opts.force_reload, internal_book_data)
     else:
         run_gui(app, opts, args, internal_book_data)
 
