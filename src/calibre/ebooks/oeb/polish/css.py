@@ -111,16 +111,27 @@ def get_imported_sheets(
     return ans
 
 
+def all_declarations(style: DeclarationBlock) -> list[Property]:
+    """All the declarations in style, in source order. Unlike iterating over style,
+    includes overridden ones, which are used as fallbacks by renderers that do
+    not support the overriding value."""
+    return [x for x in style.items if isinstance(x, Property)]
+
+
 def merge_declarations(first: DeclarationBlock, second: DeclarationBlock) -> None:
-    for prop in second:
-        existing = first.get_property(prop.name)
-        if existing is not None and existing.priority and not prop.priority:
-            # An earlier !important declaration wins over a later normal one
-            continue
-        # Remove first so that the property is placed after any shorthand
-        # properties in first that it would otherwise be overridden by
-        first.remove(prop.name)
-        first.set_property(prop)
+    replaced: set[str] = set()
+    for winner in second:
+        existing = first.get_property(winner.name)
+        # An earlier !important declaration wins over a later normal one
+        if existing is None or not existing.priority or winner.priority:
+            replaced.add(winner.name)
+    for name in replaced:
+        first.remove(name)
+    # Appended so that they are placed after any shorthand properties in first
+    # that they would otherwise be overridden by
+    for prop in all_declarations(second):
+        if prop.name in replaced:
+            first.items.append(prop.copy())
 
 
 #: Rules that do not contain style declarations, and so cannot change the cascade
@@ -214,7 +225,7 @@ def merge_identical_properties(sheet: Stylesheet) -> int:
 
     def declaration_key(rule: StyleRule) -> tuple[tuple[str, str, str], ...]:
         # A shorthand can override an earlier longhand, so declaration order matters.
-        return tuple((prop.name, prop.value_to_css(), prop.priority) for prop in rule.style)
+        return tuple((prop.name, prop.value_to_css(), prop.priority) for prop in all_declarations(rule.style))
 
     def merge(first: StyleRule, second: StyleRule) -> None:
         selectors = first.selectors

@@ -130,6 +130,10 @@ class PolishCSS(BaseTest):
         # Reversing a shorthand and a longhand changes which value wins.
         self.assertEqual(selectors('.a { margin: 1em; margin-top: 2em } .b { margin-top: 2em; margin: 1em }', mp), ['.a', '.b'])
         self.assertEqual(selectors('.a { margin: 1em; margin-top: 2em } .b { margin: 1em; margin-top: 2em }', mp), ['.a, .b'])
+        # Overridden declarations are fallbacks, so they must be identical too
+        fallback = 'display: -webkit-box; display: flex'
+        self.assertEqual(selectors(f'.a {{ display: flex }} .b {{ {fallback} }}', mp), ['.a', '.b'])
+        self.assertEqual(selectors(f'.a {{ {fallback} }} .b {{ {fallback} }}', mp), ['.a, .b'])
         # A conflicting rule in between prevents merging
         self.assertEqual(selectors('.a { font-style: italic } .b { font-weight: normal } .a { font-weight: bold }', ms), ['.a', '.b', '.a'])
         self.assertEqual(selectors('.a { font-style: italic } .b { font: 1em serif } .a { font-weight: bold }', merge_identical_selectors), ['.a', '.b', '.a'])
@@ -163,6 +167,10 @@ class PolishCSS(BaseTest):
         merge_identical_selectors(sheet)
         style = next(iter(sheet.rules)).style
         self.assertEqual([p.name for p in style], ['font', 'font-weight'])
+        # Fallbacks are preserved when merging
+        sheet = c.parse_stylesheet(f'.a {{ display: block; color: red }} .a {{ {fallback} }}')
+        merge_identical_selectors(sheet)
+        self.assertEqual(sheet.css_text, '.a {\n  color: red;\n  display: -webkit-box;\n  display: flex;\n}')
         # An earlier !important declaration is not overridden by a later normal one
         for first, second, expected in (
             ('x', 'y', 'y'),
