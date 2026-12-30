@@ -135,8 +135,8 @@ class ImagesManager:
             ml, mr = style._get('margin-left'), style._get('margin-right')
             if ml == 'auto':
                 floating = 'center' if mr == 'auto' else 'right'
-            if mr == 'auto':
-                floating = 'center' if ml == 'auto' else 'right'
+            elif mr == 'auto':
+                floating = 'left'
         else:
             parent = html_img.getparent()
             assert parent is not None  # images are always inside the body
