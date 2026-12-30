@@ -96,36 +96,34 @@ class AnnotationsSaveWorker(Thread):
 
     def run(self) -> None:
         while True:
+            pending: dict[str, AnnotationsSaveRequest] = {}
             try:
-                x = self.queue.get()
+                req = self.queue.get()
             except ShutDown:
                 break
             while True:
+                # The viewer reuses this worker when switching books.
+                pending[req['annotations_path_key']] = req
                 try:
-                    x = self.queue.get_nowait()
+                    req = self.queue.get_nowait()
                 except Empty, ShutDown:
                     break
-            annotations_list = x['annotations_list']
-            annotations_path_key = x['annotations_path_key']
-            bld = x['book_library_details']
-            pathtoebook = x['pathtoebook']
-            in_book_file = x['in_book_file']
-            sync_annots_user = x['sync_annots_user']
-            try:
-                save_annotations(
-                    annotations_list,
-                    annotations_path_key,
-                    bld,
-                    pathtoebook,
-                    in_book_file,
-                    sync_annots_user,
-                    x['calibre_data'],
-                    x['last_read_data'],
-                )
-            except Exception:
-                import traceback
+            for req in pending.values():
+                try:
+                    save_annotations(
+                        req['annotations_list'],
+                        req['annotations_path_key'],
+                        req['book_library_details'],
+                        req['pathtoebook'],
+                        req['in_book_file'],
+                        req['sync_annots_user'],
+                        req['calibre_data'],
+                        req['last_read_data'],
+                    )
+                except Exception:
+                    import traceback
 
-                traceback.print_exc()
+                    traceback.print_exc()
 
     def save_annotations(self, current_book_data: CurrentBookData, in_book_file: bool = True, sync_annots_user: str = '') -> None:
         amap = current_book_data['annotations_map']
@@ -185,6 +183,34 @@ def find_tests() -> TestSuite:
             self.assertEqual(list(parse_bookmarks('x^2^3#start')), [{'type': 'legacy', 'title': 'x^2', 'spine': 3, 'pos': 'start'}])
             pos = BM_FIELD_SEP.join(('start', 'word', 'end'))
             self.assertEqual(list(parse_bookmarks('A^3#' + pos)), [{'type': 'legacy', 'title': 'A', 'spine': 3, 'pos': pos}])
+
+        def test_pending_annotation_saves(self) -> None:
+            from tempfile import TemporaryDirectory
+            from unittest.mock import patch
+
+            worker = AnnotationsSaveWorker()
+            # Queue all three before starting the worker so they are drained together.
+            for book, bookmark_id in (('one', 1), ('two', 2), ('one', 3)):
+                worker.save_annotations(
+                    {
+                        'annotations_map': {'bookmark': [bm(book, bookmark_id)]},
+                        'annotations_path_key': book + '.json',
+                        'book_library_details': None,
+                        'pathtoebook': book + '.epub',
+                    },
+                    in_book_file=False,
+                )
+            with (
+                TemporaryDirectory() as d,
+                patch(f'{__name__}.annotations_dir', return_value=d),
+                patch(f'{__name__}.save_annotations', wraps=save_annotations) as save,
+            ):
+                worker.start()
+                worker.shutdown()
+                self.assertEqual(save.call_count, 2)
+                for book, bookmark_id in (('one', 3), ('two', 2)):
+                    with open(os.path.join(d, book + '.json'), 'rb') as f:
+                        self.assertEqual(parse_annotations(f.read()), [dict(bm(book, bookmark_id), type='bookmark')])
 
         def test_merge_annotations(self) -> None:
             for atype in 'bookmark highlight'.split():
