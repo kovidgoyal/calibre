@@ -6,7 +6,7 @@ import unicodedata
 import weakref
 from collections import OrderedDict, deque
 from datetime import datetime, timedelta
-from functools import partial
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING, cast
 
 import regex
@@ -71,6 +71,22 @@ def _matchkind(query: str, case_sensitive: bool = False) -> tuple[int, str]:
     return matchkind, query
 
 
+_REGEX_FLAGS = regex.UNICODE | regex.VERSION1 | regex.FULLCASE
+# Regular expressions are matched with IGNORECASE instead of lower casing the
+# values, so that inline groups such as (?-i:...) can still see the original case
+_REGEX_FLAGS_NOCASE = _REGEX_FLAGS | regex.IGNORECASE
+
+
+# Compiled once per pattern: computing the flags and looking the pattern up in
+# regex's cache for every value dominated the cost of regex searches
+@lru_cache(maxsize=256)
+def _compile_regex(query: str, case_sensitive: bool) -> regex.Pattern[str]:
+    try:
+        return regex.compile(query, _REGEX_FLAGS if case_sensitive else _REGEX_FLAGS_NOCASE)
+    except regex.error as e:
+        raise ParseException(_('Invalid regular expression: {!r} with error: {}').format(query, str(e)))
+
+
 def _match(
     query: str,
     value: Iterable[str],
@@ -99,10 +115,11 @@ def _match(
             if ascii_matcher(t) if t.isascii() else primary_no_punc_contains(query, icu_lower(t)):
                 return True
         return False
+    if matchkind == REGEXP_MATCH:
+        pat = _compile_regex(query, case_sensitive)
+        return any(pat.search(t) is not None for t in value)
     for t in value:
-        # Regular expressions are matched with IGNORECASE instead, so that
-        # inline groups such as (?-i:...) can still see the original case
-        if not case_sensitive and matchkind != REGEXP_MATCH:
+        if not case_sensitive:
             t = icu_lower(t)
         if matchkind == EQUALS_MATCH:
             if internal_match_ok:
@@ -115,13 +132,6 @@ def _match(
                         return True
             elif query == t:
                 return True
-        elif matchkind == REGEXP_MATCH:
-            flags = regex.UNICODE | regex.VERSION1 | regex.FULLCASE | (0 if case_sensitive else regex.IGNORECASE)
-            try:
-                if regex.search(query, t, flags) is not None:
-                    return True
-            except regex.error as e:
-                raise ParseException(_('Invalid regular expression: {!r} with error: {}').format(query, str(e)))
         elif matchkind == ACCENT_MATCH:
             if primary_contains(query, t):
                 return True
