@@ -1258,6 +1258,15 @@ class TestConversion(BaseTest):
                 self.styles = etree.fromstring(zf.read('word/styles.xml'))
                 return etree.fromstring(zf.read('word/document.xml'))
 
+    def test_docx_block_image_auto_margins(self) -> None:
+        root = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Images</title></head><body>
+            <img src="image.png" style="display: block; margin-right: auto"/>
+            <img src="image.png" style="display: block; margin-left: auto"/>
+            <img src="image.png" style="display: block; margin: 0 auto"/>
+            </body></html>''')
+        self.assertEqual(self.xpath('//wp:positionH/wp:align/text()', root), ['left', 'right', 'center'])
+
     def test_document_without_blocks(self) -> None:
         # A body with only a comment has no text blocks, the same as an empty
         # body, so a single conversion covers both cases.
