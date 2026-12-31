@@ -901,7 +901,7 @@ class TestStyles(BaseTest):
             numbering(etree.fromstring(f'<w:numbering xmlns:w="{w}">{definitions}</w:numbering>'), styles, {})
             numbered = [(p, num_id, int(ilvl)) for p, (num_id, _, ilvl) in zip(paras, (x.partition(':') for x in items.split()), strict=True)]
             numbering.apply_markup(numbered, body, styles, {p: p for p in paras}, cast('Images', None))
-            self.assertEqual(' '.join((p[0].text or '').strip() for p in paras), expected)
+            self.assertEqual(' '.join((p[0].text or '').strip() if len(p) else '-' for p in paras), expected)
 
         with self.subTest('restart after any higher level'):
             check(abstract() + num(1), '1:0 1:1 1:2 1:0 1:2 1:1', '1 1.1 1.1.1 2 2.1.1 2.2')
@@ -932,6 +932,11 @@ class TestStyles(BaseTest):
             # A definition linked to a list style is numbered separately from the style
             link = ''.join(f'<w:abstractNum w:abstractNumId="{i}"><w:numStyleLink w:val="MyList"/></w:abstractNum>' for i in (1, 2))
             check(abstract() + link + num(1) + num(2, 1) + num(3, 2), '2:0 2:0 3:0 1:0 2:0', '1 2 1 1 3')
+        with self.subTest('missing list style'):
+            # Paragraphs are not numbered if the style or the list of the style is missing
+            for style in ('Nope', 'MyList'):
+                link = f'<w:abstractNum w:abstractNumId="1"><w:numStyleLink w:val="{style}"/></w:abstractNum>'
+                check(abstract() + link + num(2) + num(3, 1), '2:0 3:0 2:0', '1 - 2')
 
 
 NOTES_SOURCE = '''<?xml version="1.0" encoding="utf-8"?>

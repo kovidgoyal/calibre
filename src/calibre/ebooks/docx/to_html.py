@@ -362,7 +362,7 @@ class Convert:
         tname = get_name(self.namespace.names['THEMES'], 'theme1.xml')
         foname = get_name(self.namespace.names['FOOTNOTES'], 'footnotes.xml')
         enname = get_name(self.namespace.names['ENDNOTES'], 'endnotes.xml')
-        numbering = self.numbering = Numbering(self.namespace)
+        numbering = self.numbering = Numbering(self.namespace, self.log)
         footnotes = self.footnotes = Footnotes(self.namespace)
         fonts = self.fonts = Fonts(self.namespace)
 

@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from calibre.ebooks.docx.images import Images
     from calibre.ebooks.docx.names import DOCXNamespace
     from calibre.ebooks.docx.styles import Styles
+    from calibre.utils.logging import Log
 
 STYLE_MAP = {
     'aiueo': 'hiragana',
@@ -292,8 +293,9 @@ class ListState:
 
 
 class Numbering:
-    def __init__(self, namespace: DOCXNamespace) -> None:
+    def __init__(self, namespace: DOCXNamespace, log: Log | None = None) -> None:
         self.namespace = namespace
+        self.log = log
         self.definitions: dict[str | None, NumberingDefinition] = {}
         self.instances: dict[str | None, NumberingDefinition] = {}
         self.lists: defaultdict[str | None, ListState] = defaultdict(ListState)
@@ -369,8 +371,13 @@ class Numbering:
 
         numbering_links = styles.numbering_style_links
         for an_id, style_link in lazy_load.items():
-            num_id = numbering_links[style_link]
-            nd = self.definitions[an_id] = self.instances[num_id].copy()
+            linked = self.instances.get(numbering_links.get(style_link))
+            if linked is None:
+                # Like Word, leave paragraphs using such a list unnumbered
+                if self.log is not None:
+                    self.log.warn(f'Ignoring list linked to missing list style: {style_link}')
+                continue
+            nd = self.definitions[an_id] = linked.copy()
             # Word numbers a list linked to a list style separately from the style
             nd.abstract_numbering_definition_id = an_id
 
