@@ -144,7 +144,7 @@ def set_metadata_implementation(
         if current_xmp_packet:
             from calibre.ebooks.metadata.xmp import merge_xmp_packet
 
-            xmp_packet = merge_xmp_packet(current_xmp_packet, xmp_packet)
+            xmp_packet = merge_xmp_packet(current_xmp_packet, xmp_packet, clear_creator='book_producer' in null_fields)
         pdf_doc.set_xmp_metadata(xmp_packet)
         touched = True
     except Exception:
@@ -568,7 +568,7 @@ def find_tests() -> unittest.TestSuite:
 
         def test_podofo_set_metadata_clear_fields(self) -> None:
             from calibre.ebooks.metadata.book.base import Metadata
-            from calibre.ebooks.metadata.xmp import metadata_to_xmp_packet
+            from calibre.ebooks.metadata.xmp import metadata_from_xmp_packet, metadata_to_xmp_packet
 
             def doc(producer: str = 'BP') -> PDFDoc:
                 p = load(sample_pdf_data())
@@ -581,15 +581,45 @@ def find_tests() -> unittest.TestSuite:
             set_metadata_implementation(q, 'T', ['A'], None, (), xmp)
             self.assertEqual((q.subject, q.creator, q.producer), ('Subj', 'BP', 'BP'))
             # unless they are in null_fields
-            set_metadata_implementation(q := doc(), 'T', ['A'], None, (), xmp, ('tags', 'book_producer'))
+            mi = Metadata('T', ['A'])
+            mi.book_producer = 'BP'
+            q = doc()
+            q.set_xmp_metadata(metadata_to_xmp_packet(mi))
+            set_metadata_implementation(q, 'T', ['A'], None, (), xmp, ('tags', 'book_producer'))
             q = roundtrip(q)
             self.assertEqual((q.subject, q.keywords, q.creator, q.producer), ('', '', '', ''))
+            packet = q.get_xmp_metadata()
+            assert packet is not None
+            self.assertIsNone(metadata_from_xmp_packet(packet).book_producer)
             # A producer that is not the book producer is kept
             set_metadata_implementation(q := doc('PDF library'), 'T', ['A'], None, (), xmp, ('book_producer',))
             self.assertEqual((q.creator, q.producer), ('', 'PDF library'))
             # Fields that are not null are written
             set_metadata_implementation(q := doc(), 'T', ['A'], 'New BP', ['Beta'], xmp, ('tags', 'book_producer'))
             self.assertEqual((q.subject, q.keywords, q.creator), ('Subj', 'Beta', 'New BP'))
+
+        def test_pdf_title_edit_preserves_creator(self) -> None:
+            from io import BytesIO
+
+            from calibre.ebooks.metadata.book.base import Metadata
+            from calibre.ebooks.metadata.cli import do_set_metadata, option_parser
+            from calibre.ebooks.metadata.xmp import metadata_from_xmp_packet, metadata_to_xmp_packet
+
+            doc = load(sample_pdf_data())
+            doc.creator, doc.producer = 'Info creator', 'PDF library'
+            mi = Metadata('Title', ['Author'])
+            mi.book_producer = 'XMP creator'
+            doc.set_xmp_metadata(metadata_to_xmp_packet(mi))
+            stream = BytesIO(doc.write())
+            # A reader falling back to the Info dictionary can return a different creator.
+            mi.book_producer = doc.creator
+            opts, _ = option_parser().parse_args(['--title', 'Changed'])
+            do_set_metadata(opts, mi, stream, 'pdf')
+            doc = load(stream.getvalue())
+            self.assertEqual((doc.title, doc.creator, doc.producer), ('Changed', 'Info creator', 'PDF library'))
+            packet = doc.get_xmp_metadata()
+            assert packet is not None
+            self.assertEqual(metadata_from_xmp_packet(packet).book_producer, 'XMP creator')
 
         def test_podofo_set_metadata_custom_doi(self) -> None:
             def doc(info: bytes) -> PDFDoc:

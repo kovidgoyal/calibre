@@ -162,6 +162,10 @@ def do_set_metadata(opts: Values, mi: Metadata, stream: IO[bytes], stream_type: 
     mi = MetaInformation(mi)
     for x in ('guide', 'toc', 'manifest', 'spine'):
         setattr(mi, x, None)
+    if stream_type == 'pdf':
+        # The Info creator and XMP CreatorTool can differ. Leave each in place
+        # unless a new book producer is supplied by the OPF or command line.
+        mi.book_producer = None
 
     from_opf = getattr(opts, 'from_opf', None)
     if from_opf is not None:
