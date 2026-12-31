@@ -503,6 +503,14 @@ class Convert:
         current_hyperlink = None
         hl_xpath = self.namespace.XPath('ancestor::w:hyperlink[1]')
 
+        def replace_anchor(old: str, new: str) -> None:
+            # Several Word bookmarks can point to the same HTML element.
+            for name, target in self.anchor_map.items():
+                if target == old:
+                    self.anchor_map[name] = new
+            if self.toc_anchor == old:
+                self.toc_anchor = new
+
         def p_parent(x: _Element | None) -> _Element | None:
             # Ensure that nested <w:p> tags are handled. These can occur if a
             # textbox is present inside a paragraph.
@@ -543,10 +551,7 @@ class Convert:
                     old_anchor = current_anchor
                     self.anchor_map[anchor] = current_anchor = generate_anchor(anchor, frozenset(self.anchor_map.values()))
                     if old_anchor is not None:
-                        # The previous anchor was not applied to any element
-                        for a, t in tuple(self.anchor_map.items()):
-                            if t == old_anchor:
-                                self.anchor_map[a] = current_anchor
+                        replace_anchor(old_anchor, current_anchor)
             elif tag.endswith('}hyperlink'):
                 current_hyperlink = x
             elif tag.endswith('}ruby'):
@@ -557,24 +562,14 @@ class Convert:
                 self.anchor_map[anchor] = current_anchor = generate_anchor('toc', frozenset(self.anchor_map.values()))
                 self.toc_anchor = current_anchor
                 if old_anchor is not None:
-                    # The previous anchor was not applied to any element
-                    for a, t in tuple(self.anchor_map.items()):
-                        if t == old_anchor:
-                            self.anchor_map[a] = current_anchor
+                    replace_anchor(old_anchor, current_anchor)
         if current_anchor is not None:
-            if dest.get('id'):
-                # this bookmark was at the end of the paragraph
-                if len(dest):
-                    if dest[-1].get('id'):
-                        self.anchor_map[current_anchor] = cast('str', dest[-1].get('id'))  # checked above
-                    else:
-                        dest[-1].set('id', current_anchor)
-                else:
-                    self.anchor_map[current_anchor] = cast('str', dest.get('id'))  # checked above
+            # A trailing bookmark has no following run to carry its id.
+            target = dest[-1] if dest.get('id') and len(dest) else dest
+            if existing := target.get('id'):
+                replace_anchor(current_anchor, existing)
             else:
-                # This paragraph had no <w:r> descendants
-                dest.set('id', current_anchor)
-            current_anchor = None
+                target.set('id', current_anchor)
 
         m = re.match(r'heading\s+(\d+)$', style.style_name or '', re.IGNORECASE)
         if m is not None:
