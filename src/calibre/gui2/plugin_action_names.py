@@ -17,6 +17,8 @@ from calibre.customize.ui import config, get_system_plugins
 from calibre.gui2 import gprefs
 
 if TYPE_CHECKING:
+    from collections.abc import Container
+
     from calibre.customize import Plugin
     from calibre.gui2.ui import Main
 
@@ -41,6 +43,27 @@ def installed_action_names() -> frozenset[str]:
     installed = installed_plugin_names()
     saved: dict[str, str] = gprefs.get(PREF_NAME, {})
     return installed | frozenset(action for plugin, action in saved.items() if plugin in installed)
+
+
+def forget_removed_plugins(loaded_actions: Container[str]) -> None:
+    "Remove the actions of plugins that have been uninstalled from all layouts"
+    installed = installed_plugin_names()
+    saved: dict[str, str] = gprefs.get(PREF_NAME, {})
+    removed = {action for plugin, action in saved.items() if plugin not in installed}
+    if not removed:
+        return
+    still_used = installed_action_names()
+    removed = {action for action in removed if action not in still_used and action not in loaded_actions}
+    for key in tuple(gprefs):
+        if key.startswith('action-layout-'):
+            layout = tuple(gprefs[key])
+            new = tuple(x for x in layout if x not in removed)
+            if new != layout:
+                if new == gprefs.defaults.get(key):
+                    del gprefs[key]
+                else:
+                    gprefs[key] = new
+    gprefs[PREF_NAME] = {plugin: action for plugin, action in saved.items() if plugin in installed}
 
 
 class TestPluginActionNames(unittest.TestCase):
@@ -77,6 +100,24 @@ class TestPluginActionNames(unittest.TestCase):
         self.ae(installed_action_names(), {'Plugin', 'Action'})
         self.plugins.clear()
         self.ae(installed_action_names(), frozenset())
+
+    def test_forgetting_removed_plugins(self) -> None:
+        key = 'action-layout-toolbar-child'
+        for name in ('Plugin', 'Removed', 'Replaced builtin'):
+            self.plugins[name] = 'plugin.zip'
+        record_action_name(self.plugin('Plugin'), 'Action')
+        record_action_name(self.plugin('Removed'), 'Removed action')
+        record_action_name(self.plugin('Replaced builtin'), 'View')
+        del self.plugins['Removed'], self.plugins['Replaced builtin']
+        self.prefs[key] = ('Removed action', 'Action', 'View', None)
+        forget_removed_plugins({'View'})
+        self.ae(self.prefs[key], ('Action', 'View', None))
+        self.ae(self.prefs[PREF_NAME], {'Plugin': 'Action'})
+        self.prefs[PREF_NAME] = {'Removed': 'Action'}
+        self.plugins.clear()
+        self.prefs[key] = ('Action',)
+        forget_removed_plugins(())
+        self.assertNotIn(key, self.prefs, 'A layout equal to the default was stored')
 
     def test_unloaded_plugins_in_toolbar_editor(self) -> None:
         from calibre.gui2.preferences.toolbar import CurrentModel
