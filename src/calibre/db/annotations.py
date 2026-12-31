@@ -185,7 +185,8 @@ def format_annotation_timestamp(ts: str) -> str:
 def render_highlight_as_text(
     hl: dict, lines: list[str], render_timestamp: Callable[[str], str], as_markdown: bool = False, link_prefix: str | None = None
 ) -> None:
-    lines.append(hl['highlighted_text'])
+    if text := hl.get('highlighted_text'):
+        lines.append(text)
     date = render_timestamp(hl['timestamp'])
     if as_markdown and link_prefix:
         cfi = hl['start_cfi']
