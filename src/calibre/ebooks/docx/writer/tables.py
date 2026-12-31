@@ -319,6 +319,7 @@ class Table:
         self.orig_tag_style = tag_style
         self.rows: list[Row] = []
         self.current_row: Row | None = None
+        self.page_break_after = False
         self.width = convert_width(tag_style)
         self.background_color = None if tag_style is None else convert_color(tag_style.backgroundColor)
         self.jc: str | None = None

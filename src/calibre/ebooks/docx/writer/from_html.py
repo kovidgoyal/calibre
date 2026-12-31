@@ -3,6 +3,7 @@
 
 import re
 from collections import Counter
+from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
 from lxml import etree
@@ -14,7 +15,7 @@ from calibre.ebooks.docx.writer.links import LinksManager
 from calibre.ebooks.docx.writer.lists import ListsManager
 from calibre.ebooks.docx.writer.notes import NotesManager
 from calibre.ebooks.docx.writer.styles import FloatSpec, StylesManager, border_edges
-from calibre.ebooks.docx.writer.tables import Table
+from calibre.ebooks.docx.writer.tables import Cell, Table
 from calibre.ebooks.oeb.base import XPath, barename
 from calibre.utils.localization import lang_as_iso639_1
 
@@ -519,6 +520,17 @@ class Blocks:
         assert self.current_table is not None
         self.current_table.start_new_cell(html_tag, tag_style)
 
+    def break_page_after(self, html_tag: _Element) -> None:
+        "Start a new page after the last content of html_tag, which must be finished"
+        if self.current_table is None:
+            # A table without rows produces no output
+            last = next((x for x in reversed(self.items) if first_block(x) is not None), None)
+            if isinstance(last, Table) and html_tag in (last.html_tag, *last.html_tag.iterancestors()):
+                last.page_break_after = True
+                return
+        if html_tag in self.html_tag_start_blocks:
+            self.all_blocks[-1].page_break_after = True
+
     def finish_tag(self, html_tag: _Element) -> None:
         if html_tag in self.open_html_blocks:
             self.end_current_block()
@@ -585,25 +597,27 @@ class Blocks:
         self.block_map = {}
 
     def apply_page_break_after(self) -> None:
-        for i, block in enumerate(self.all_blocks):
-            if block.page_break_after and i < len(self.all_blocks) - 1:
-                next_block = self.all_blocks[i + 1]
-                if next_block.parent_items is block.parent_items and block.parent_items is self.items:
-                    next_block.page_break_before = True
+        # Only breaks between the top level paragraphs and tables are possible
+        content = [(item, block) for item in self.items if (block := first_block(item)) is not None]
+        for (item, _), (_, next_block) in pairwise(content):
+            if item.page_break_after:
+                next_block.page_break_before = True
 
     def collapse_page_breaks(self) -> None:
         "Like a browser, treat page breaks with nothing visible between them as a single break"
         redundant: set[Block] = set()
         invisible: list[Block] = []  # the consecutive invisible blocks before the current item
         for item in self.items:
-            if isinstance(item, Block):
-                if item.page_break_before:
-                    first = next((i for i, b in enumerate(invisible) if b.page_break_before), len(invisible))
-                    redundant.update(invisible[first:])
-                if item.is_invisible():
-                    invisible.append(item)
-                    continue
-            invisible = []
+            block = first_block(item)
+            if block is None:
+                continue
+            if block.page_break_before:
+                first = next((i for i, b in enumerate(invisible) if b.page_break_before), len(invisible))
+                redundant.update(invisible[first:])
+            if block is item and block.is_invisible():
+                invisible.append(block)
+            else:
+                invisible = []
         for pos in range(len(self.all_blocks) - 1, -1, -1):
             block = self.all_blocks[pos]
             if block in redundant:
@@ -626,6 +640,19 @@ class Blocks:
                         run.lang = None
                 if bl == default_lang:
                     block.block_lang = None
+
+
+def first_block(item: Block | Table) -> Block | None:
+    "The first paragraph of a top level item, None if the item produces no output"
+    if isinstance(item, Block):
+        return item
+    for row in item.rows:
+        for cell in row.cells:
+            if isinstance(cell, Cell):
+                for child in cell.items:
+                    if (ans := first_block(child)) is not None:
+                        return ans
+    return None
 
 
 def is_table_structure(html_tag: _Element, stylizer: Sz) -> bool:
@@ -823,13 +850,12 @@ class Convert:
 
             is_block = html_tag in self.blocks.open_html_blocks
             self.blocks.finish_tag(html_tag)
-            if is_block:
+            after = tag_style['page-break-after']
+            if after == 'always' and (is_block or display in {'table', 'inline-table'}):
+                self.blocks.break_page_after(html_tag)
+            elif after == 'avoid' and is_block:
                 # A wrapper ending in a block has already closed its last paragraph.
-                after = tag_style['page-break-after']
-                if after == 'always':
-                    self.blocks.all_blocks[-1].page_break_after = True
-                elif after == 'avoid':
-                    self.blocks.all_blocks[-1].keep_next = True
+                self.blocks.all_blocks[-1].keep_next = True
 
             self.current_link = previous_link
             self.current_lang = previous_lang

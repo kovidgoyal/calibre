@@ -1440,6 +1440,28 @@ class TestConversion(BaseTest):
             </body></html>''')
         self.assertEqual(self.xpath('//w:p[w:pPr/w:pageBreakBefore[@w:val="on"]]//w:t/text()', doc), ['Middle', 'Next', 'Last', 'Start'])
 
+    def test_docx_page_breaks_around_tables(self) -> None:
+        pba = 'style="page-break-after: always"'
+        doc = self.convert(f'''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Breaks</title></head><body>
+            <div {pba}><p>A</p></div>
+            <table><tr><td>B</td><td>C</td></tr></table>
+            <p>D</p>
+            <div {pba}><table><tr><td {pba}>E</td></tr><tr><td>F</td></tr></table></div>
+            <p>G</p>
+            <table {pba}><tr><td>H</td></tr></table>
+            <table><tr><td><table {pba}><tr><td>I</td></tr></table>J</td></tr></table>
+            <p {pba}>K</p>
+            <div {pba}><table><tr><td>L</td></tr></table><p>M</p></div>
+            <p>N</p>
+            </body></html>''')
+        paragraphs = ' '.join(
+            ('|' if self.xpath('./w:pPr/w:pageBreakBefore[@w:val="on"]', p) else '') + (''.join(self.xpath('.//w:t/text()', p)) or '_')
+            for p in self.xpath('//w:p', doc)
+        )
+        # The empty paragraphs are those of the elements that contain only a table
+        self.assertEqual(paragraphs, 'A |B C D _ E F |G H |_ I J K |_ L M |N')
+
     def test_docx_collapsed_page_breaks(self) -> None:
         pbb = 'style="page-break-before: always"'
         doc = self.convert(f'''
