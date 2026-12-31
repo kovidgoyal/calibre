@@ -1067,6 +1067,22 @@ def find_tests() -> unittest.TestSuite:
             for before in ('', '<p>A</p>'):
                 ans = html(before + '<blockquote><!----><p id="x">Quote</p></blockquote>' + link)
                 self.assertRegex(ans, r'<blockquote><p><span id="[^"]+"></span>Quote</p></blockquote>')
+            # A paragraph that writes no prefix of its own keeps its anchor
+            for body in (
+                '<ul><li><p id="x">(a) b</p></li></ul>', '<ol><li><div><h2 id="x">(a) b</h2></div></li></ol>',
+                '<blockquote><p id="x">(a) b</p></blockquote>', '<table><tr><td><p id="x">(a) b</p></td></tr></table>',
+            ):  # fmt: skip
+                with self.subTest(body=body):
+                    self.assertRegex(html(link + body), r'href="#([^"]+)".*<span id="\1"></span>\(a\) b<')
+                    # An unused one changes nothing
+                    self.assertEqual(html(body), html(body.replace(' id="x"', '')))
+            body = '<ul><li><p id="x"><b>b</b> <code>c</code></p></li></ul>'
+            self.assertEqual(html(body), html(body.replace(' id="x"', '')))
+            self.assertIn('* *b* @c@', convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3)))
+            for body in ('<ul><li><p id="x"></p></li></ul>', '<blockquote><p id="x"> </p></blockquote>'):
+                with self.subTest(body=body):
+                    self.assertRegex(html(link + body), r'href="#([^"]+)".*<span id="\1"></span>')
+                    self.assertEqual(html(body), html(body.replace(' id="x"', '')))
 
         def test_textile_tables(self) -> None:
             from calibre.ebooks.textile import Textile

@@ -52,6 +52,8 @@ TABLE_END = '\x11'
 TEXT_START = '\x12'
 # Stand-ins for the start and end of a span with colors or an id, which may need brackets around it
 SPAN_START, SPAN_END = '\x13\x14'
+# A span that is only an anchor, which is removed if nothing links to it
+ANCHOR = re.compile(rf'{SPAN_START}\(#[^)\n]*\){SPAN_END}')
 # Stand-in put inside [1] and the like, which Textile reads as a footnote when it follows a word
 FOOTNOTE_GUARD = '\x15'
 # Text that Textile does not treat as part of the markup around it
@@ -353,6 +355,8 @@ class TextileMLizer(OEB2HTML):
                         text = re.sub(f'{LINK_START}([^{LINK_START}]*)":{i}[{LINK_END}{LITERAL_LINK_END}]', r'\1', text)
             for i in self.our_ids:
                 if i not in self.our_links:
+                    # Remove anchors entirely, as they affect how the following markup is written
+                    text = text.replace(f'{SPAN_START}({i}){SPAN_END}', '')
                     text = re.sub(r'%?\(' + i + '\\)\xa0?%?', '', text)
 
         # A wrapper starting with another block has no text of its own. Unused IDs
@@ -730,16 +734,24 @@ class TextileMLizer(OEB2HTML):
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div'):
             if tag == 'div':
                 tag = 'p'
+            # A block that writes no prefix of its own needs a span as its anchor
+            anchor = ''
+            if self.opts.keep_links and 'id' in attribs and (self.in_cell or starts_block(elem)):
+                anchor = f'{SPAN_START}{self.check_id_tag(attribs)}{SPAN_END}'
+                self.id_no_text = ''
             if self.in_cell:
                 # A block in a cell can only be a line of its own
                 text.append('\n')
+                text.append(anchor)
                 tags.append('\n')
             elif not starts_block(elem):
                 text.append(self.build_block(tag, style, attribs, stylizer).replace('\n', '\n' + BLOCK_START))
                 text.append('. ')
                 tags.append('\n')
-            elif elem.getnext() is not None or (elem.tail or '').strip():
-                tags.append('\n')
+            else:
+                text.append(anchor)
+                if elem.getnext() is not None or (elem.tail or '').strip():
+                    tags.append('\n')
 
         style_tags, style_start, num_styles = 0, 0, 0
         # Elements containing blocks are only styled around their own text
@@ -1001,8 +1013,8 @@ class TextileMLizer(OEB2HTML):
             if not styles_own_text:
                 # A line break at the start of a block would separate the text from its prefix
                 content = content.lstrip(' \n')
-            if tag in ('li', 'blockquote') and not content.strip(' \n'):
-                content = '\xa0'  # Textile does not recognise an empty block
+            if tag in ('li', 'blockquote') and not ANCHOR.sub('', content).strip(' \n'):
+                content = content.strip(' \n') + '\xa0'  # Textile does not recognise an empty block
             text[block_start:] = [content]
         tags.reverse()
         # The position of the last closing marker of a style, after reversing
@@ -1035,7 +1047,7 @@ class TextileMLizer(OEB2HTML):
         if is_cell:
             self.in_cell = False
             content = self.one_line(''.join(text[cell_start:]))
-            if not cell_prefix and CELL_ATTRIBUTES.match(content.lstrip(TEXT_START)):
+            if not cell_prefix and CELL_ATTRIBUTES.match(ANCHOR.sub('', content).lstrip(TEXT_START)):
                 content = '. ' + content  # empty attributes, so that the text is kept
             text[cell_start:] = [content]
 
