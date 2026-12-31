@@ -1440,6 +1440,29 @@ class TestConversion(BaseTest):
             </body></html>''')
         self.assertEqual(self.xpath('//w:p[w:pPr/w:pageBreakBefore[@w:val="on"]]//w:t/text()', doc), ['Middle', 'Next', 'Last', 'Start'])
 
+    def test_docx_collapsed_page_breaks(self) -> None:
+        pbb = 'style="page-break-before: always"'
+        doc = self.convert(f'''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Breaks</title></head><body>
+            <div {pbb}><a id="start"></a><h2>One</h2></div>
+            <div {pbb}><a id="x"></a><h2>Two</h2></div>
+            <div {pbb}><h2>Chapter 3</h2></div>
+            <hr {pbb}/>
+            <p {pbb}>Four</p>
+            <div {pbb}></div>
+            <p {pbb}>&#160;</p>
+            <p {pbb}>Five</p>
+            <p><a href="#start">1</a><a href="#x">2</a></p>
+            </body></html>''')
+        paragraphs = [
+            (''.join(self.xpath('.//w:t/text()', p)), bool(self.xpath('./w:pPr/w:pageBreakBefore[@w:val="on"]', p))) for p in self.xpath('//w:p', doc)
+        ]
+        # The horizontal rule and the non-breaking space are visible, so they get pages of their own
+        self.assertEqual(
+            paragraphs, [('One', False), ('Two', True), ('Chapter 3', True), ('', True), ('Four', True), ('\xa0', True), ('Five', True), ('12', False)]
+        )
+        self.assertLessEqual(set(self.xpath('//w:hyperlink/@w:anchor', doc)), set(self.xpath('//w:bookmarkStart/@w:name', doc)))
+
     def test_line_breaks_in_preformatted_text(self) -> None:
         root = self.convert('''
             <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>

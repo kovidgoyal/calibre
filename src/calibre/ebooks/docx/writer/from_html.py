@@ -424,6 +424,14 @@ class Block:
             return False
         return all(run.is_empty() for run in self.runs)
 
+    def is_invisible(self) -> bool:
+        "True if a browser would show nothing at all for this block"
+        return self.is_empty() and self.is_blank() and self.float_spec is None and self.html_style._get('height') == 'auto'
+
+    @property
+    def run_bookmarks(self) -> set[str]:
+        return {bookmark for run in self.runs for _, _, bookmark in run.texts if bookmark is not None}
+
 
 class Blocks:
     def __init__(self, namespace: DOCXNamespace, styles_manager: StylesManager, links_manager: LinksManager) -> None:
@@ -462,7 +470,7 @@ class Blocks:
         # Keep the targets of links, a table with rows always has a previous block
         previous = self.all_blocks[-1]
         previous.bookmarks.update(block.bookmarks)
-        previous.bookmarks.update(bookmark for run in block.runs for _, _, bookmark in run.texts if bookmark is not None)
+        previous.bookmarks.update(block.run_bookmarks)
         if block.float_spec is not None:
             block.float_spec.blocks.remove(block)
 
@@ -583,6 +591,25 @@ class Blocks:
                 if next_block.parent_items is block.parent_items and block.parent_items is self.items:
                     next_block.page_break_before = True
 
+    def collapse_page_breaks(self) -> None:
+        "Like a browser, treat page breaks with nothing visible between them as a single break"
+        redundant: set[Block] = set()
+        invisible: list[Block] = []  # the consecutive invisible blocks before the current item
+        for item in self.items:
+            if isinstance(item, Block):
+                if item.page_break_before:
+                    first = next((i for i, b in enumerate(invisible) if b.page_break_before), len(invisible))
+                    redundant.update(invisible[first:])
+                if item.is_invisible():
+                    invisible.append(item)
+                    continue
+            invisible = []
+        for pos in range(len(self.all_blocks) - 1, -1, -1):
+            block = self.all_blocks[pos]
+            if block in redundant:
+                block.bookmarks.update(block.run_bookmarks)
+                self.delete_block_at(pos)
+
     def resolve_language(self) -> None:
         default_lang = self.styles_manager.document_lang
         for block in self.all_blocks:
@@ -682,9 +709,10 @@ class Convert:
                 remove_blocks.append((i, block))
         for pos, block in reversed(remove_blocks):
             self.blocks.delete_block_at(pos)
+        self.blocks.apply_page_break_after()
+        self.blocks.collapse_page_breaks()
         if self.blocks.all_blocks:
             self.blocks.all_blocks[0].is_first_block = True
-        self.blocks.apply_page_break_after()
         self.blocks.resolve_language()
         all_blocks = list(all_blocks)
         for blocks in self.note_blocks.values():
