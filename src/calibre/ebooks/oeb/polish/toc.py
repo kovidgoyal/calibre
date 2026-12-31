@@ -471,7 +471,7 @@ def get_nav_landmarks(container: Container) -> Iterator[NavEntry]:
                     if href:
                         title = etree.tostring(a, method='text', encoding='unicode', with_tail=False).strip()
                         href, frag = href.partition('#')[::2]
-                        name = container.href_to_name(href, nav)
+                        name = container.href_to_name(href, nav) if href else nav
                         if container.has_name(name):
                             yield {'dest': name, 'frag': frag, 'title': title or '', 'type': rtype or ''}
                         break
