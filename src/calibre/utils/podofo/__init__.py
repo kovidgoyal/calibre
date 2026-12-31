@@ -603,6 +603,7 @@ def find_tests() -> unittest.TestSuite:
 
             from calibre.ebooks.metadata.book.base import Metadata
             from calibre.ebooks.metadata.cli import do_set_metadata, option_parser
+            from calibre.ebooks.metadata.opf2 import metadata_to_opf
             from calibre.ebooks.metadata.xmp import metadata_from_xmp_packet, metadata_to_xmp_packet
 
             doc = load(sample_pdf_data())
@@ -620,6 +621,23 @@ def find_tests() -> unittest.TestSuite:
             packet = doc.get_xmp_metadata()
             assert packet is not None
             self.assertEqual(metadata_from_xmp_packet(packet).book_producer, 'XMP creator')
+
+            # The book producer of an OPF replaces the creator, unless it is the
+            # one calibre adds when there is none
+            title_edited = stream.getvalue()
+            with TemporaryDirectory() as tdir:
+                opts.from_opf = os.path.join(tdir, 'metadata.opf')
+                for producer, expected in (('', ('Info creator', 'XMP creator')), ('OPF tool', ('OPF tool', 'OPF tool'))):
+                    opf_mi = Metadata('Changed', ['Author'])
+                    opf_mi.book_producer = producer
+                    with open(opts.from_opf, 'wb') as f:
+                        f.write(metadata_to_opf(opf_mi))
+                    stream = BytesIO(title_edited)
+                    do_set_metadata(opts, mi, stream, 'pdf')
+                    doc = load(stream.getvalue())
+                    packet = doc.get_xmp_metadata()
+                    assert packet is not None
+                    self.assertEqual((doc.creator, metadata_from_xmp_packet(packet).book_producer), expected)
 
         def test_podofo_set_metadata_custom_doi(self) -> None:
             def doc(info: bytes) -> PDFDoc:

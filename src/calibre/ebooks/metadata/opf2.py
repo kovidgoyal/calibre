@@ -1758,6 +1758,11 @@ class OPFCreator(Metadata):
             ncx_stream.flush()
 
 
+def is_default_book_producer(book_producer: str) -> bool:
+    "Whether book_producer is the one calibre adds, of any version, when there is none"
+    return re.fullmatch(rf'{__appname__} \([^)]*\) \[https?://{__appname__}-ebook\.com\]', book_producer) is not None
+
+
 @overload
 def metadata_to_opf(mi: Metadata, as_string: Literal[True] = True, default_lang: str | None = None, mark_fallback_language: bool = False) -> bytes: ...
 @overload
