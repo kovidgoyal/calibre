@@ -1332,6 +1332,42 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_merging_bookmarks_within_library(self) -> None:  # {{{
+        from calibre.db.copy_to_library import merge_annotations_within_library
+
+        db = self.init_cache()
+
+        def bookmark(title: str, pos: str = '', month: int = 1) -> dict[str, str | bool]:
+            ans: dict[str, str | bool] = {'type': 'bookmark', 'title': title, 'timestamp': f'2026-{month:02}-01T00:00:00+00:00'}
+            ans |= {'pos': pos, 'pos_type': 'epubcfi'} if pos else {'removed': True}
+            return ans
+
+        records = {
+            1: [bookmark('collides', 'a'), bookmark('deleted in source', 'a'), bookmark('deleted later', month=3), bookmark('deleted earlier')],
+            2: [bookmark('collides', 'b', 2), bookmark('collides (2)', 'c'), bookmark('deleted in source', month=2)]
+            + [bookmark('deleted later', 'b', 2), bookmark('deleted earlier', 'b', 2)],
+            # Already present, under the original and under the new title
+            3: [bookmark('collides', 'b'), bookmark('collides (2)', 'c')],
+        }
+        for book_id, annots in records.items():
+            db.add_format(book_id, 'FMT1', BytesIO(b'same file'), run_hooks=False)
+            db.merge_annotations_for_book(book_id, 'FMT1', annots)
+        merge_annotations_within_library(db, 1, (2, 3))
+        bookmarks = db.annotations_map_for_book(1, 'FMT1')['bookmark']
+        self.assertEqual(
+            {b['title']: b['pos'] for b in bookmarks if not b.get('removed')},
+            {
+                'collides': 'a',
+                'collides (2)': 'c',
+                'collides (3)': 'b',
+                'deleted in source': 'a',
+                'deleted later (2)': 'b',
+                'deleted earlier': 'b',
+            },
+        )
+
+    # }}}
+
     def test_custom_column_defaults(self) -> None:  # {{{
         "Test that custom column defaults are applied correctly when adding books"
         from calibre.ebooks.metadata.book.base import Metadata

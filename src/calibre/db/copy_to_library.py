@@ -6,14 +6,16 @@ import os
 from collections import defaultdict
 from typing import TYPE_CHECKING, cast
 
+from calibre.db.annotations import safe_timestamp_sort_key
 from calibre.db.utils import find_identical_books
 from calibre.utils.config import prefs
 from calibre.utils.date import now
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Callable, Collection, Iterable
     from typing import TypedDict
 
+    from calibre.db.backend import JSONDict
     from calibre.db.cache import Cache
     from calibre.db.legacy import LibraryDatabase
     from calibre.db.utils import IdenticalBooksData
@@ -45,7 +47,14 @@ def merge_extra_files(newdb: Cache, book_id: int, extra_file_map: dict[str, str]
         newdb.add_extra_files(book_id, to_add, replace=False, auto_rename=True)
 
 
-def merge_annotations(db: Cache, book_id: int, newdb: Cache, dest_book_ids: Collection[int], format_map: dict[str, str]) -> None:
+def merge_annotations(
+    db: Cache,
+    book_id: int,
+    newdb: Cache,
+    dest_book_ids: Collection[int],
+    format_map: dict[str, str],
+    adapt: Callable[[list[JSONDict], dict[str, list[JSONDict]]], list[JSONDict]] | None = None,
+) -> None:
     # A move removes the source even when no new book is added, so annotations
     # must follow their format. Positions are only meaningful in the file they
     # were made in, so destination books that do not end up with the incoming
@@ -61,13 +70,52 @@ def merge_annotations(db: Cache, book_id: int, newdb: Cache, dest_book_ids: Coll
         for dest_id in dest_book_ids:
             dest_path = newdb.format_abspath(dest_id, fmt)
             if dest_path and filecmp.cmp(path, dest_path, shallow=False):
-                newdb.merge_annotations_for_book(dest_id, fmt, annotations, user_type=user_type, user=user)
+                incoming = annotations
+                if adapt is not None:
+                    incoming = adapt(annotations, newdb.annotations_map_for_book(dest_id, fmt, user_type=user_type, user=user))
+                newdb.merge_annotations_for_book(dest_id, fmt, incoming, user_type=user_type, user=user)
+
+
+def keep_all_bookmarks(incoming: list[JSONDict], existing: dict[str, list[JSONDict]]) -> list[JSONDict]:
+    # Bookmarks are identified only by their title, and unrelated records often
+    # use the same titles, such as the ones suggested by the viewer. So rather
+    # than letting one bookmark replace or delete another, rename the incoming
+    # one. Highlights have unique ids and need no changes.
+    by_title = {b['title']: b for b in existing.get('bookmark', ())}
+    taken = set(by_title) | {a['title'] for a in incoming if a['type'] == 'bookmark'}
+
+    def is_same_place(a: JSONDict, b: JSONDict | None) -> bool:
+        return b is not None and not b.get('removed') and (a.get('pos_type'), a.get('pos')) == (b.get('pos_type'), b.get('pos'))
+
+    ans: list[JSONDict] = []
+    for annot in incoming:
+        if annot['type'] != 'bookmark':
+            ans.append(annot)
+            continue
+        if annot.get('removed'):
+            continue
+        title = annot['title']
+        current = by_title.get(title)
+        # A deletion marker older than the bookmark can simply be replaced
+        if current is None or (current.get('removed') and safe_timestamp_sort_key(annot) > safe_timestamp_sort_key(current)):
+            ans.append(annot)
+            continue
+        number = 1
+        while not is_same_place(annot, current):
+            number += 1
+            new_title = f'{title} ({number})'
+            current = by_title.get(new_title)
+            if new_title not in taken:
+                taken.add(new_title)
+                ans.append(annot | {'title': new_title})
+                break
+    return ans
 
 
 def merge_annotations_within_library(db: Cache, dest_id: int, src_ids: Iterable[int]) -> None:
     for src_id in src_ids:
         format_map = {fmt.upper(): path for fmt in db.formats(src_id) if (path := db.format_abspath(src_id, fmt))}
-        merge_annotations(db, src_id, db, (dest_id,), format_map)
+        merge_annotations(db, src_id, db, (dest_id,), format_map, adapt=keep_all_bookmarks)
 
 
 def automerge_book(
