@@ -5,7 +5,6 @@ import os
 import re
 import shutil
 import sys
-import time
 import traceback
 from contextlib import closing, suppress
 from operator import itemgetter
@@ -21,6 +20,7 @@ from calibre.ebooks.metadata.opf2 import OPF
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.date import utcfromtimestamp
 from calibre.utils.localization import _
+from calibre.utils.lock import retry_for_a_time
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -352,17 +352,19 @@ class Restore(Thread):
     def replace_db(self) -> None:
         dbpath = os.path.join(self.src_library_path, 'metadata.db')
         ndbpath = os.path.join(self.library_path, 'metadata.db')
-        sleep_time = 30 if iswindows else 0
+
+        def retry[*Ts](func: Callable[[*Ts], object], *args: *Ts) -> None:
+            # On Windows, antivirus programs, file syncing services, etc. can
+            # briefly lock files, so keep trying for a while
+            retry_for_a_time(30, 0.1, func, lambda e: iswindows and not isinstance(e, FileNotFoundError), *args)
 
         save_path = self.olddb = os.path.splitext(dbpath)[0] + '_pre_restore.db'
         if os.path.exists(save_path):
             os.remove(save_path)
         if os.path.exists(dbpath):
             try:
-                os.replace(dbpath, save_path)
+                retry(os.replace, dbpath, save_path)
             except OSError:
-                if iswindows:
-                    time.sleep(sleep_time)  # Wait a little for dropbox or the antivirus or whatever to release the file
                 shutil.copyfile(dbpath, save_path)
                 os.remove(dbpath)
         shutil.copyfile(ndbpath, dbpath)
@@ -372,26 +374,8 @@ class Restore(Thread):
         temp = old_notes_path + '-staging'
         with suppress(OSError):
             shutil.rmtree(temp)
-        try:
-            shutil.move(new_notes_path, temp)
-        except OSError:
-            if not iswindows:
-                raise
-            time.sleep(sleep_time)  # Wait a little for dropbox or the antivirus or whatever to release the file
-            shutil.move(new_notes_path, temp)
-        try:
-            shutil.rmtree(old_notes_path)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            if not iswindows:
-                raise
-            time.sleep(sleep_time)  # Wait a little for dropbox or the antivirus or whatever to release the file
-            shutil.rmtree(old_notes_path)
-        try:
-            shutil.move(temp, old_notes_path)
-        except OSError:
-            if not iswindows:
-                raise
-            time.sleep(sleep_time)  # Wait a little for dropbox or the antivirus or whatever to release the file
-            shutil.move(temp, old_notes_path)
+        # Copy rather than move, as the temporary library is deleted anyway
+        shutil.copytree(new_notes_path, temp, dirs_exist_ok=True)
+        with suppress(FileNotFoundError):
+            retry(shutil.rmtree, old_notes_path)
+        retry(os.replace, temp, old_notes_path)

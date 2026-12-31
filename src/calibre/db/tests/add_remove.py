@@ -634,9 +634,7 @@ class AddRemoveTest(BaseTest):
         renamed = library_path + ' (2)'
         shutil.move(library_path, renamed)
         restorer = Restore(renamed)
-        restorer.start()
-        restorer.join(60)
-        self.assertFalse(restorer.is_alive())
+        restorer.run()
         self.assertIsNone(restorer.tb, restorer.tb)
         restored = self.init_cache(renamed).all_book_ids()
         self.assertNotIn(1, restored)

@@ -535,9 +535,8 @@ class WritingTest(BaseTest):
         from calibre.db.restore import Restore
 
         restorer = Restore(cl)
-        restorer.start()
-        restorer.join(60)
-        af(restorer.is_alive())
+        restorer.run()
+        self.assertIsNone(restorer.tb, restorer.tb)
         cache = self.init_cache(cl)
         ae(before, {f: cache.all_field_for(f, book_ids) for f in tested_fields})
         ae(lbefore, tuple(cache.get_all_link_maps_for_book(i) for i in book_ids))
