@@ -105,5 +105,39 @@ class TestEndOfChapter(unittest.TestCase):
                     self.assertTrue(low < center < high, center)
 
 
+class TestCreatorTool(unittest.TestCase):
+    def test_pdf_output_creator_tool(self) -> None:
+        from io import BytesIO
+
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.ebooks.metadata.xmp import metadata_from_xmp_packet
+        from calibre.ebooks.pdf.html_writer import update_metadata
+        from calibre.ebooks.pdf.image_writer import PDFMetadata
+        from calibre.ebooks.pdf.render.serialize import PDFStream
+        from calibre.utils.podofo import get_podofo
+
+        mi = Metadata('Title', ['Author'])
+        mi.book_producer = 'Source tool'
+        stream = BytesIO()
+        writer = PDFStream(stream, (100, 100))
+        writer.set_metadata(mi=mi)
+        writer.end_page()
+        writer.end()
+
+        def check() -> None:
+            packet = doc.get_xmp_metadata()
+            assert packet is not None
+            self.assertEqual(metadata_from_xmp_packet(packet).book_producer, doc.creator)
+            self.assertNotEqual(doc.creator, mi.book_producer)
+
+        doc = get_podofo().PDFDoc()
+        doc.load(stream.getvalue())
+        check()  # image based output
+        update_metadata(doc, PDFMetadata(mi))
+        check()  # HTML based output
+        self.assertEqual(mi.book_producer, 'Source tool')
+
+
 def find_tests() -> unittest.TestSuite:
-    return unittest.defaultTestLoader.loadTestsFromTestCase(TestEndOfChapter)
+    load = unittest.defaultTestLoader.loadTestsFromTestCase
+    return unittest.TestSuite((load(TestEndOfChapter), load(TestCreatorTool)))

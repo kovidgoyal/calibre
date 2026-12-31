@@ -576,13 +576,17 @@ def job_for_name(container: ContainerBase, name: str, margins: Margins | None, p
 # Metadata {{{
 def update_metadata(pdf_doc: PDFDoc, pdf_metadata: PDFMetadata) -> None:
     if pdf_metadata.mi:
-        xmp_packet = metadata_to_xmp_packet(pdf_metadata.mi)
+        # The XMP CreatorTool must match the Info creator of the generated PDF,
+        # not be the producer of the source book
+        mi = pdf_metadata.mi.deepcopy_metadata()
+        mi.book_producer = __appname__ + ' ' + __version__
+        xmp_packet = metadata_to_xmp_packet(mi)
         set_metadata_implementation(
             pdf_doc,
             pdf_metadata.title,
-            pdf_metadata.mi.authors,
-            pdf_metadata.mi.book_producer,
-            pdf_metadata.mi.tags,
+            mi.authors,
+            mi.book_producer,
+            mi.tags,
             xmp_packet,
         )
 

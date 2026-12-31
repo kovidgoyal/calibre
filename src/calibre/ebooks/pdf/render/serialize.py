@@ -213,7 +213,7 @@ class PDFStream:
         self.compress = compress
         self.write_line(PDFVER)
         self.write_line('%íì¦"'.encode())
-        creator = f'{__appname__} {__version__} [https://calibre-ebook.com]'
+        creator = self.creator = f'{__appname__} {__version__} [https://calibre-ebook.com]'
         self.write_line(f'% Created by {creator}')
         self.objects = IndirectObjects()
         self.objects.add(PageTree(page_size))
@@ -255,6 +255,10 @@ class PDFStream:
         if tags:
             self.info['Keywords'] = String(tags)
         if mi is not None:
+            # The XMP CreatorTool must match the Info creator of the generated
+            # PDF, not be the producer of the source book
+            mi = mi.deepcopy_metadata()
+            mi.book_producer = self.creator
             self.metadata = self.objects.add(Metadata(mi))
             self.catalog.obj['Metadata'] = self.metadata
 
