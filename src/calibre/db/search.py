@@ -23,6 +23,7 @@ from calibre.utils.search_query_parser import ParseException, SearchQueryParser
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+    from re import Pattern
     from typing import Protocol
 
     from calibre.db.cache import Cache
@@ -80,10 +81,12 @@ _REGEX_FLAGS_NOCASE = _REGEX_FLAGS | regex.IGNORECASE
 # Compiled once per pattern: computing the flags and looking the pattern up in
 # regex's cache for every value dominated the cost of regex searches
 @lru_cache(maxsize=256)
-def _compile_regex(query: str, case_sensitive: bool) -> regex.Pattern[str]:
+def _compile_regex(query: str, case_sensitive: bool) -> Pattern[str]:
+    # The return type is that of re as regex.Pattern is not usable as a type
     try:
         return regex.compile(query, _REGEX_FLAGS if case_sensitive else _REGEX_FLAGS_NOCASE)
-    except regex.error as e:
+    except (regex.error, ValueError, RecursionError) as e:
+        # ValueError is raised for incompatible inline flags, such as (?a)
         raise ParseException(_('Invalid regular expression: {!r} with error: {}').format(query, str(e)))
 
 

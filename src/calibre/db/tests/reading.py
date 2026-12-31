@@ -1273,6 +1273,13 @@ class ReadingTest(BaseTest):
         self.assertFalse(_match('^(?-i:alpha)$', ('Alpha',), REGEXP_MATCH))
         self.assertTrue(_match('^(?-i:[A-Z])', ('Alpha',), REGEXP_MATCH))
 
+        # all ways of failing to compile are reported as an invalid query
+        from calibre.utils.search_query_parser import ParseException
+
+        for query in ('(', '(?a)x', '(?V0)x', '(' * 3000 + ')' * 3000):
+            with self.assertRaises(ParseException, msg=query[:10]):
+                _match(query, ('x',), REGEXP_MATCH)
+
     # }}}
 
     def test_search_caching(self) -> None:  # {{{
