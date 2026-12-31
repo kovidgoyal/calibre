@@ -276,7 +276,7 @@ class Tags(str):
     alphabetical: str
 
     def __new__(cls, tags: Iterable[str] | None, output_profile: OutputProfile) -> Self:
-        tags = [escape(x) for x in tags or ()]
+        tags = [escape(x) for x in tags or () if x]
         t = str.__new__(cls, ', '.join(tags))
         t.alphabetical = ', '.join(sorted(tags, key=sort_key))
         t.tags_list = tags
@@ -577,6 +577,13 @@ def find_tests() -> unittest.TestSuite:
     from calibre.ebooks.oeb.base import XHTML_MIME
 
     class JacketTest(unittest.TestCase):
+        def test_empty_tags_in_jacket(self) -> None:
+            from calibre.customize.ui import output_profiles
+
+            profile = next(iter(output_profiles()))
+            self.assertEqual(Tags(['a', '', 'b'], profile), 'a, b')
+            self.assertEqual(Tags([''], profile).tags_list, [])
+
         def test_remove_first_image(self) -> None:
             from calibre.utils.logging import default_log
 
