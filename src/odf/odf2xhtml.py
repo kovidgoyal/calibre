@@ -157,7 +157,9 @@ class StyleToCSS:
         this should really be implemented as an absolutely position <img>
         with a width and a height
         """
-        sdict['background-image'] = f"url('{self.fillimages[val]}')"
+        # LibreOffice also writes the name of an image that is not in the file, for frames without a fill
+        if val in self.fillimages and ruleset.get((DRAWNS, 'fill'), 'bitmap') == 'bitmap':
+            sdict['background-image'] = f"url('{self.fillimages[val]}')"
 
     def c_fo(self, ruleset, sdict, rule, val):
         """XSL formatting attributes"""
