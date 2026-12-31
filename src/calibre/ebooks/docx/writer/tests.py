@@ -1525,6 +1525,7 @@ class TestInput(BaseTest):
             Convert(str(path), dest_dir=str(dest), log=DevNull(), detect_cover=False)()
             toc = dest / 'toc.ncx'
             self.toc = toc.read_bytes() if toc.exists() else b''
+            self.opf = (dest / 'metadata.opf').read_bytes()
             return parse((dest / 'index.html').read_bytes(), return_root=True)
 
     def test_field_namespace_prefixes(self) -> None:
@@ -1550,6 +1551,23 @@ class TestInput(BaseTest):
         )
         targets = {'#' + x.attrib['id']: ''.join(x.itertext()) for x in root.xpath('//*[@id]')}
         self.assertEqual([targets.get(a.get('href')) for a in root.iter('{*}a')], ['Last', 'Last', 'Next'])
+
+    def test_docx_bookmark_after_last_run(self) -> None:
+        root = self.convert(
+            '<w:p><w:r><w:t>First </w:t></w:r><w:r><w:t>Last</w:t></w:r><w:bookmarkStart w:id="1" w:name="tail"/><w:bookmarkEnd w:id="1"/></w:p>'
+            '<w:p><w:hyperlink w:anchor="tail"><w:r><w:t>Tail link</w:t></w:r></w:hyperlink></w:p>'
+        )
+        (link,) = root.iter('{*}a')
+        self.assertEqual([x.text for x in root.xpath('//*[@id=$i]', i=link.attrib['href'][1:])], ['Last'])
+
+    def test_docx_toc_anchor_replaced_by_bookmark(self) -> None:
+        root = self.convert(
+            '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>TOC \\o "1-3"</w:instrText></w:r>'
+            '<w:bookmarkStart w:id="1" w:name="contents"/><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+            '<w:r><w:t>Entry</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+        )
+        (href,) = re.findall(rb'href="index.html#([^"]+)"[^>]*type="toc"|type="toc"[^>]*href="index.html#([^"]+)"', self.opf)
+        self.assertEqual(len(root.xpath('//*[@id=$i]', i=b''.join(href).decode())), 1)
 
     def test_toc_namespace_prefixes(self) -> None:
         w = self.namespace.namespaces['w']

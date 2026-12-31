@@ -564,8 +564,9 @@ class Convert:
                 if old_anchor is not None:
                     replace_anchor(old_anchor, current_anchor)
         if current_anchor is not None:
-            # A trailing bookmark has no following run to carry its id.
-            target = dest[-1] if dest.get('id') and len(dest) else dest
+            # A trailing bookmark has no following run to carry its id, so use
+            # the last run of the paragraph, or the paragraph if it has no runs.
+            target = dest[-1] if len(dest) else dest
             if existing := target.get('id'):
                 replace_anchor(current_anchor, existing)
             else:
