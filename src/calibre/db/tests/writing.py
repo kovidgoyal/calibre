@@ -1330,6 +1330,29 @@ class WritingTest(BaseTest):
 
     # }}}
 
+    def test_annotation_ids_survive_save(self) -> None:
+        from calibre.utils.date import EPOCH
+
+        cache = self.init_cache()
+        note = {'timestamp': EPOCH.isoformat(), 'type': 'highlight', 'uuid': 'h', 'notes': 'original'}
+        mark = {'timestamp': EPOCH.isoformat(), 'type': 'bookmark', 'title': 'Chapter'}
+        cache.set_annotations_for_book(1, 'EPUB', [(note, 0), (mark, 0)])
+        note_id = cache.search_annotations('original')[0]['id']
+        mark_id = cache.search_annotations('Chapter')[0]['id']
+
+        # A viewer save can reorder the annotations after a reader has selected one.
+        cache.set_annotations_for_book(1, 'epub', [(mark, 0), ({**note, 'notes': 'revised'}, 0)])
+        self.assertFalse(cache.search_annotations('original'))
+        self.assertEqual(cache.search_annotations('revised')[0]['id'], note_id)
+        cache.delete_annotations([note_id])
+        self.assertFalse(cache.search_annotations('revised'))
+        self.assertEqual(cache.search_annotations('Chapter')[0]['id'], mark_id)
+
+        # Omitted entries must go away without giving their ids to new ones.
+        cache.set_annotations_for_book(1, 'EPUB', [({**mark, 'title': 'Appendix'}, 0)])
+        self.assertFalse(cache.book_ids_for_annotations([note_id, mark_id]))
+        self.assertEqual(cache.search_annotations('Appendix')[0]['book_id'], 1)
+
     def test_annotation_edit_backup(self) -> None:
         from calibre.ebooks.metadata.opf2 import OPF
         from calibre.utils.date import EPOCH
