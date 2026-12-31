@@ -316,16 +316,23 @@ def _parse_isbn(root: _Element, mi: Metadata, ctx: Context) -> None:
             mi.isbn = isbn
 
 
+def _annotation_as_text(annotation: _Element, ctx: Context) -> str:
+    # Blocks, rows and cells are often not separated by any whitespace
+    for x in ctx.XPath('.//fb:p|.//fb:v|.//fb:subtitle|.//fb:text-author|.//fb:date|.//fb:tr|.//fb:empty-line')(annotation):
+        if '\n' not in (x.tail or ''):
+            x.tail = '\n' + (x.tail or '').lstrip()
+    for x in ctx.XPath('.//fb:th|.//fb:td')(annotation):
+        if x.getnext() is not None and not (x.tail or '')[:1].isspace():
+            x.tail = ' ' + (x.tail or '')
+    return tostring(annotation, with_tail=False).strip()
+
+
 def _parse_comments(root: _Element, mi: Metadata, ctx: Context) -> None:
     # pick up annotation but only from 1 section <title-info>;  fallback: <src-title-info>
     for annotation_sec in ['title-info', 'src-title-info']:
         elms_annotation = ctx.XPath(f'//fb:{annotation_sec}/fb:annotation')(root)
         if elms_annotation:
-            # Paragraphs are often not separated by any whitespace
-            for x in ctx.XPath('.//fb:p|.//fb:v|.//fb:subtitle|.//fb:text-author|.//fb:empty-line')(elms_annotation[0]):
-                if '\n' not in (x.tail or ''):
-                    x.tail = '\n' + (x.tail or '')
-            mi.comments = tostring(elms_annotation[0], with_tail=False)
+            mi.comments = _annotation_as_text(elms_annotation[0], ctx)
             # TODO: tags i18n, xslt?
             break
 
@@ -601,7 +608,7 @@ def find_tests() -> unittest.TestSuite:
             # Only the null fields in null_fields are removed
             o = self.roundtrip(MetaInformation('New', ['A B']), null_fields=('tags', 'publisher'))
             self.assertEqual((o.tags, o.publisher), ([], None))
-            self.assertEqual((o.comments, o.series), ('c\n', 'S'))
+            self.assertEqual((o.comments, o.series), ('c', 'S'))
 
         def test_fb2_metadata_clear(self) -> None:
             mi = get_metadata(BytesIO(raw))
@@ -659,13 +666,19 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(get_metadata(BytesIO(src.replace(b'Original', b''))).authors, ['Editor'])
 
         def test_fb2_comments_paragraphs(self) -> None:
-            mi = get_metadata(BytesIO(raw.replace(b'<p>c</p>', b'<p>One <strong>two</strong>.</p><p>Three.</p><empty-line/><p>Four.</p>')))
-            self.assertEqual(mi.comments, 'One two.\nThree.\n\nFour.\n')
+            def comments(annotation: bytes) -> str:
+                return get_metadata(BytesIO(raw.replace(b'<p>c</p>', annotation))).comments or ''
+
+            self.assertEqual(comments(b'<p>One <strong>two</strong>.</p> <p>Three.</p><empty-line/><p>Four.</p>'), 'One two.\nThree.\n\nFour.')
             # paragraphs already on separate lines are not separated again
-            mi = get_metadata(BytesIO(raw.replace(b'<p>c</p>', b'<p>One.</p>\n<p>Two.</p>\n')))
-            self.assertEqual(mi.comments, 'One.\nTwo.\n')
+            self.assertEqual(comments(b'<p>One.</p>\n<p>Two.</p>\n'), 'One.\nTwo.')
+            self.assertEqual(comments(b'<table><tr><th>A</th><th>B</th></tr><tr><td>C</td> <td>D</td></tr></table>'), 'A B\nC D')
+            self.assertEqual(comments(b'<poem><stanza><v>a</v><v>b</v></stanza><date>1900</date></poem><p>c</p>'), 'a\nb\n1900\nc')
+            # blank annotations are not comments
+            self.assertEqual(comments(b'<p></p><empty-line/>'), '')
+            mi = get_metadata(BytesIO(raw))
             mi.comments = '<p>One.</p><p>Two.</p>'
-            self.assertEqual((self.roundtrip(mi).comments or '').strip(), 'One.\nTwo.')
+            self.assertEqual(self.roundtrip(mi).comments, 'One.\nTwo.')
 
         def test_fb2_pubdate_from_year(self) -> None:
             # only the year is stored, the date must not depend on when the file is read
