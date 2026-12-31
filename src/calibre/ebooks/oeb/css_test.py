@@ -180,6 +180,8 @@ class StylizerTest(unittest.TestCase):
             'a.html': link + '<style>p { color: red } @page { margin: 1px }</style>',
             'b.html': link + '<style>p { color: blue }</style>',
             'c.html': '<style>p { color: green }</style>' + link,
+            # s.css is at the same position in the list as for c.html, but after more rules
+            'd.html': '<style>p { color: green } i { color: red }</style>' + link,
         }
         files = {href: HTML.format(head=head, body='<p>x</p>') for href, head in heads.items()}
         oeb = make_book({**files, 's.css': 'p { color: black; margin: 1em } @font-face { font-family: X; src: url(x.ttf) }'})
@@ -191,7 +193,12 @@ class StylizerTest(unittest.TestCase):
             flattened.append(stylesheet)
             return original(self, stylesheet, start, is_user_agent_sheet)
 
-        for href, color, page_margin, count in (('a.html', 'red', '1px', 1), ('b.html', 'blue', None, 1), ('c.html', 'black', None, 2)):
+        for href, color, page_margin, count in (
+            ('a.html', 'red', '1px', 1),
+            ('b.html', 'blue', None, 1),
+            ('c.html', 'black', None, 2),
+            ('d.html', 'black', None, 3),
+        ):
             root = oeb.manifest.hrefs[href].data
             assert isinstance(root, etree._Element)
             with patch.object(StylizerRules, 'flatten_stylesheet', flatten_stylesheet):
@@ -203,6 +210,22 @@ class StylizerTest(unittest.TestCase):
             self.assertEqual((s.page_rule, s.font_face_rules), (fresh.page_rule, fresh.font_face_rules))
             self.assertEqual(s.page_rule.get('margin-top'), page_margin)
             self.assertEqual(len(s.font_face_rules), 1)
+
+    def test_no_reuse_of_flat_rules_for_other_settings(self) -> None:
+        from calibre.customize.ui import output_profiles
+        from calibre.ebooks.oeb.stylizer import StylizerRules, parse_stylesheet
+
+        profiles = {x.short_name: x for x in output_profiles()}
+        original = cast('OptionValues', SimpleNamespace(change_justification='original'))
+        justify = cast('OptionValues', SimpleNamespace(change_justification='justify'))
+        sheets = [parse_stylesheet('p { text-align: left }')]
+        previous = StylizerRules(original, profiles['default'], sheets)
+        same = StylizerRules(original, profiles['default'], sheets, previous)
+        self.assertIs(same.flat_stylesheets[0], previous.flat_stylesheets[0])
+        for opts, profile, align in ((justify, profiles['default'], 'justify'), (original, profiles['kindle'], 'left')):
+            changed = StylizerRules(opts, profile, sheets, previous)
+            self.assertIsNot(changed.flat_stylesheets[0], previous.flat_stylesheets[0])
+            self.assertEqual(changed.rules[0][2]['text-align'], align)
 
     def test_style_tag_and_attribute(self) -> None:
         s = self.stylizer(
