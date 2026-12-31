@@ -5,6 +5,7 @@
 
 import os
 import random
+import re
 from datetime import date
 from functools import partial
 from string import ascii_letters, digits
@@ -377,12 +378,16 @@ def _set_comments(title_info: _Element, mi: Metadata, ctx: Context, apply_null: 
         if apply_null:
             ctx.clear_meta_tags(title_info, 'annotation')
     else:
-        from calibre.utils.html2text import html2text
-
         ctx.clear_meta_tags(title_info, 'annotation')
         title = ctx.get_or_create_ordered(title_info, 'annotation')
         assert mi.comments is not None  # not null, checked above
-        ctx.text2fb2(title, html2text(mi.comments))
+        text = mi.comments
+        # html2text would join the lines of plain text, such as comments read from FB2
+        if re.search(r'<[/!]?[a-zA-Z][^<>]*>', text) is not None:
+            from calibre.utils.html2text import html2text
+
+            text = html2text(text)
+        ctx.text2fb2(title, text.strip())
 
 
 def _set_authors(title_info: _Element, mi: Metadata, ctx: Context) -> None:
@@ -561,8 +566,6 @@ def ensure_namespace(doc: _Element) -> _Element:
                 bare_tags = True
                 break
     if bare_tags:
-        import re
-
         raw = etree.tostring(doc, encoding='unicode')
         raw = re.sub(r'''<(description|body)\s+xmlns=['"]['"]>''', r'<\1>', raw)
         doc = safe_xml_fromstring(raw)
@@ -676,9 +679,18 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(comments(b'<poem><stanza><v>a</v><v>b</v></stanza><date>1900</date></poem><p>c</p>'), 'a\nb\n1900\nc')
             # blank annotations are not comments
             self.assertEqual(comments(b'<p></p><empty-line/>'), '')
+
+        def test_fb2_comments_roundtrip(self) -> None:
             mi = get_metadata(BytesIO(raw))
-            mi.comments = '<p>One.</p><p>Two.</p>'
-            self.assertEqual(self.roundtrip(mi).comments, 'One.\nTwo.')
+            for comments, expected in (
+                ('<p>One.</p><p>Two.</p>', 'One.\nTwo.'),
+                # the lines of plain text, as read from FB2 files, are preserved
+                ('One.\nTwo.\n\n1900. A < B & C\n- D', 'One.\nTwo.\n\n1900. A < B & C\n- D'),
+            ):
+                mi.comments = comments
+                for i in range(2):
+                    mi = self.roundtrip(mi)
+                    self.assertEqual(mi.comments, expected)
 
         def test_fb2_pubdate_from_year(self) -> None:
             # only the year is stored, the date must not depend on when the file is read
