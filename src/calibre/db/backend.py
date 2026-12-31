@@ -412,12 +412,22 @@ def save_annotations_for_book(
             continue
         data.append((book_id, fmt, user_type, user, timestamp_in_secs, aid, atype, json.dumps(annot), text))
     cursor.execute('INSERT OR IGNORE INTO annotations_dirtied (book) VALUES (?)', (book_id,))
-    cursor.execute('DELETE FROM annotations WHERE book=? AND format=? AND user_type=? AND user=?', (book_id, fmt, user_type, user))
-    cursor.executemany(
-        'INSERT OR REPLACE INTO annotations (book, format, user_type, user, timestamp, annot_id, annot_type, annot_data, searchable_text)'
-        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    # The annotation browser and calibredb use row ids for edits and deletions.
+    # Replacing the whole set can give an existing id to a different annotation.
+    stale = set(cursor.execute('SELECT id FROM annotations WHERE book=? AND format=? AND user_type=? AND user=?', (book_id, fmt, user_type, user)))
+    saved = cursor.executemany(
+        '''
+        INSERT INTO annotations (book, format, user_type, user, timestamp, annot_id, annot_type, annot_data, searchable_text)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(book, user_type, user, format, annot_type, annot_id) DO UPDATE SET
+            timestamp = excluded.timestamp, annot_data = excluded.annot_data, searchable_text = excluded.searchable_text
+        RETURNING id
+        ''',
         data,
     )
+    stale.difference_update(saved)
+    if stale:
+        cursor.executemany('DELETE FROM annotations WHERE id=?', stale)
 
 
 def save_annotations_list_to_cursor(cursor: apsw.Cursor, alist: Iterable[tuple[JSONDict, float]], sync_annots_user: str, book_id: int, book_fmt: str) -> None:
