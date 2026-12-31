@@ -11,7 +11,7 @@ from calibre.utils.config import prefs
 from calibre.utils.date import now
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Iterable
     from typing import TypedDict
 
     from calibre.db.cache import Cache
@@ -62,6 +62,12 @@ def merge_annotations(db: Cache, book_id: int, newdb: Cache, dest_book_ids: Coll
             dest_path = newdb.format_abspath(dest_id, fmt)
             if dest_path and filecmp.cmp(path, dest_path, shallow=False):
                 newdb.merge_annotations_for_book(dest_id, fmt, annotations, user_type=user_type, user=user)
+
+
+def merge_annotations_within_library(db: Cache, dest_id: int, src_ids: Iterable[int]) -> None:
+    for src_id in src_ids:
+        format_map = {fmt.upper(): path for fmt in db.formats(src_id) if (path := db.format_abspath(src_id, fmt))}
+        merge_annotations(db, src_id, db, (dest_id,), format_map)
 
 
 def automerge_book(

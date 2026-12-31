@@ -1316,6 +1316,22 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_merging_annotations_within_library(self) -> None:  # {{{
+        from calibre.db.copy_to_library import merge_annotations_within_library
+
+        db = self.init_cache()
+        for book_id in (1, 2, 3):
+            db.add_format(book_id, 'FMT1', BytesIO(b'same file'), run_hooks=False)
+            db.add_format(book_id, 'FMT2', BytesIO(b'edition %d' % book_id), run_hooks=False)
+            bookmark = {'type': 'bookmark', 'title': str(book_id), 'timestamp': '2026-01-01T00:00:00+00:00'}
+            for fmt in ('FMT1', 'FMT2'):
+                db.merge_annotations_for_book(book_id, fmt, [bookmark])
+        merge_annotations_within_library(db, 1, (2, 3))
+        for fmt, expected in (('FMT1', '123'), ('FMT2', '1')):
+            self.assertCountEqual([b['title'] for b in db.annotations_map_for_book(1, fmt)['bookmark']], expected)
+
+    # }}}
+
     def test_custom_column_defaults(self) -> None:  # {{{
         "Test that custom column defaults are applied correctly when adding books"
         from calibre.ebooks.metadata.book.base import Metadata
