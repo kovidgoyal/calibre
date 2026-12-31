@@ -536,10 +536,16 @@ def books_in(ctx: Context, rd: RequestData, encoded_category: str, encoded_item:
             except Exception:
                 raise HTTPNotFound(f'Search: {ditem!r} not understood')
         else:
-            try:
-                cid = int(ditem)
-            except Exception:
-                raise HTTPNotFound(f'Category id {ditem!r} not an integer')
+            # A composite category is keyed by the displayed text, even if it looks numeric.
+            if dname in db.field_metadata and db.field_metadata[dname]['datatype'] == 'composite':
+                if dname not in ctx.get_categories(rd, db):
+                    raise HTTPNotFound(f'Category {dname!r} not found')
+                cid: str | int = ditem
+            else:
+                try:
+                    cid = int(ditem)
+                except ValueError:
+                    raise HTTPNotFound(f'Category id {ditem!r} not an integer')
 
             if dname == 'news':
                 dname = 'tags'

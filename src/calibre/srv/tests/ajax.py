@@ -620,6 +620,31 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_ajax_composite_category(self) -> None:  # {{{
+        with self.create_server() as server:
+            ctx = server.handler.router.ctx
+            assert ctx is not None
+            db = ctx.library_broker.get(None)
+            assert db is not None
+            db.set_field('tags', {1: ['007', 'A:B'], 2: ['7']})
+            conn = server.connect()
+            r, data = make_request(conn, '/category/' + encode_name('#comp_tags'))
+            self.ae(r.status, OK)
+            assert isinstance(data, dict)
+            urls = {x['name']: x['url'] for x in data['items']}
+            for label, book_id in (('A:B', 1), ('007', 1), ('7', 2)):
+                with self.subTest(label=label):
+                    r, books = make_request(conn, urls[label], prefix='')
+                    self.ae(r.status, OK)
+                    assert isinstance(books, dict)
+                    self.ae(books['book_ids'], [book_id])
+            # The ISBN composite column has not been made a category.
+            for key in ('#isbn', 'tags'):
+                r, data = make_request(conn, '/books_in/' + encode_name(key) + '/' + encode_name('Fiction'))
+                self.ae(r.status, NOT_FOUND, key)
+
+    # }}}
+
     def test_interface_data_browse_fields(self) -> None:  # {{{
         "Test /interface-data browse field data"
         with self.create_server() as server:
