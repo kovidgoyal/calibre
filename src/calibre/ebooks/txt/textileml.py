@@ -321,9 +321,10 @@ class TextileMLizer(OEB2HTML):
             return text
 
         text = re.sub(f'\n*{TABLE_END}[ \n]*', '\n\n', text)
-        # The paragraph of a <div> that starts with another block has no text of its own
-        text = re.sub(f'\n{BLOCK_START}p[^\\s.]*\\. (?=\n{BLOCK_START})', '', text)
-        text = re.sub(f'(?<=[^\n])\n{BLOCK_START}', '\n\n', text).replace(BLOCK_START, '')
+        # Keep BLOCK_START through cleanup so literal lines like "p." survive.
+        # A prefix from build_block() can have an id, padding, alignment and colors.
+        para = BLOCK_START + 'p'
+        suffix = r'(?:\(#[^)\n]*\))?[()]*[<>=]{0,2}(?:\{[^}\n]*\})?\.'
 
         # The opening markers of styles and links, with the attributes added to them
         opening = rf'\[?(?:[*_+\-~^%]|\?\?)|{LINK_START}|{SPAN_START}|{SCRIPT_START}[~^]'
@@ -340,6 +341,12 @@ class TextileMLizer(OEB2HTML):
                 if i not in self.our_links:
                     text = re.sub(r'%?\(' + i + '\\)\xa0?%?', '', text)
 
+        # A wrapper starting with another block has no text of its own, but it
+        # can still be the destination of a link. Unused IDs were removed above.
+        removable = rf'(?!\(#){suffix}'
+        text = re.sub(rf'\n{para}{removable} (?=\n{BLOCK_START})', '', text)
+        text = re.sub(rf'(?<=[^\n])\n(?={BLOCK_START})', '\n\n', text)
+
         # Remove obvious non-needed escaping
         text = check_escaping(text, [r'\*', '_', r'\*'])
         text = text.replace(STAR, '*').replace(UNDERSCORE, '_')
@@ -354,30 +361,30 @@ class TextileMLizer(OEB2HTML):
         # remove newlines at top of file
         text = re.sub(r'^\n+', '', text)
         # correct blockcode paras
-        text = re.sub(r'\npre\.\n?\nbc\.', r'\nbc.', text)
+        text = re.sub(rf'(^|\n){BLOCK_START}pre\.\n?\n{BLOCK_START}bc\.', r'\1bc.', text)
         # correct blockquote paras
-        text = re.sub(r'\nbq\.\n?\np.*?\. ', r'\nbq. ', text)
+        text = re.sub(rf'\n{BLOCK_START}bq\.\n?\n{para}{removable} ', f'\n{BLOCK_START}bq. ', text)
 
         # reduce blank lines
-        text = re.sub(r'\n{3}', r'\n\np. \n\n', text)
-        text = re.sub(r'%\n(p[<>=]{1,2}\.|p\.)', r'%\n\n\1', text)
+        text = re.sub(r'\n{3}', f'\n\n{para}. \n\n', text)
+        text = re.sub(rf'%\n({para}[<>=]{{0,2}}\.)', r'%\n\n\1', text)
         # Check span following blank para
         text = re.sub(r'\n+ +%', r' %', text)
-        text = re.sub(r'p[<>=]{1,2}\.\n\n?', '', text)
+        text = re.sub(rf'{para}[<>=]{{1,2}}\.\n\n?', '', text)
         # blank paragraph
-        text = re.sub(r'\n(p.*\.)\n', r'\n\1 \n\n', text)
+        text = re.sub(rf'\n({para}{suffix})\n', r'\n\1 \n\n', text)
         # blank paragraph
-        text = re.sub(r'\n\n\xa0(?=[^\n])', '\n\np. \xa0', text)  # keep the indentation
-        text = text.replace('\n\n\xa0', '\n\np. ')
+        text = re.sub(r'\n\n\xa0(?=[^\n])', f'\n\n{para}. \xa0', text)  # keep the indentation
+        text = text.replace('\n\n\xa0', f'\n\n{para}. ')
         # blank paragraph
-        text = re.sub(r'\np[<>=]{1,2}?\. \xa0', r'\np. ', text)
-        text = re.sub(r'(^|\n)(p.*\. ?\n)(p.*\.)', r'\1\3', text)
-        text = re.sub(r'\n(p\. \n)(p.*\.|h.*\.)', r'\n\2', text)
+        text = re.sub(rf'(?m)\n{para}[<>=]{{1,2}}\. \xa0(?=[ \xa0]*$)', f'\n{para}. ', text)
+        text = re.sub(rf'(^|\n){para}{removable} ?\n(?={para})', r'\1', text)
+        text = re.sub(rf'\n{para}\. \n(?={BLOCK_START}(?:p|h[1-6]))', '\n', text)
         # sort out spaces in tables
         text = re.sub(r' {2,}\|', r' |', text)
 
         # Now put back spaces removed earlier as they're needed here
-        text = re.sub(r'(?m)^p\.$(?=\n)', 'p. ', text)
+        text = re.sub(rf'(?m)^({para}{suffix})$(?=\n)', r'\1 ', text)
         # reduce blank lines
         text = re.sub(r' \n\n\n', r' \n\n', text)
 
@@ -395,8 +402,9 @@ class TextileMLizer(OEB2HTML):
             text, num = re.subn(f'{SCRIPT_START}([~^])([^{SCRIPT_START}{SCRIPT_END}]*){SCRIPT_END}', format_script, text)
 
         # An empty paragraph at the end has nothing to separate
-        text = re.sub(r'(?:(?:^|\n+)(?:p|h[1-6]|bq)[^\s.]*\. *)+(?=\n*$)', '', text)
-        text = re.sub(r'(?m)^((?:h[1-6]|bq)[^\s.]*\.)$', r'\1 ', text)
+        text = re.sub(rf'(?:(?:^|\n+){BLOCK_START}(?:p|h[1-6]|bq){removable} *)+(?=\n*$)', '', text)
+        text = re.sub(rf'(?m)^({BLOCK_START}(?:h[1-6]|bq){suffix})$', r'\1 ', text)
+        text = text.replace(BLOCK_START, '')
 
         text = re.sub(rf'(?<=\w)\[{FOOTNOTE_GUARD}', '&#91;', text).replace(FOOTNOTE_GUARD, '')
 
@@ -762,7 +770,7 @@ class TextileMLizer(OEB2HTML):
             tags.append('~' if literal else SCRIPT_END)
         elif tag == 'code':
             if self.in_pre:
-                text.append('\nbc. ')
+                text.append(f'\n{BLOCK_START}bc. ')
                 tags.append('')
             elif not self.in_code:
                 text.append(CODE_START)
@@ -781,7 +789,7 @@ class TextileMLizer(OEB2HTML):
             return text
         elif tag == 'pre':
             self.in_pre = True
-            text.append('\n' if self.in_cell else '\npre. ')
+            text.append('\n' if self.in_cell else f'\n{BLOCK_START}pre. ')
             tags.append('pre')
         elif tag == 'a':
             if self.opts.keep_links:
