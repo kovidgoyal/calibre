@@ -13,6 +13,8 @@ from calibre.ebooks.metadata import MetaInformation, string_to_authors
 from calibre.utils.xml_parse import safe_xml_fromstring
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 
@@ -42,7 +44,10 @@ def get_metadata(f: IO[bytes]) -> Metadata:
     if buf[4:] == b'ftypLRX2':
         offset = 0
         while True:
-            offset += word_be(buf[:4])
+            size = word_be(buf[:4])
+            if size < 8:  # a damaged box size would loop forever
+                raise ValueError('Not a valid LRX file')
+            offset += size
             try:
                 buf = read(offset, 8)
             except Exception:
@@ -92,3 +97,41 @@ def get_metadata(f: IO[bytes]) -> Metadata:
         raise ValueError('Librie LRX format not supported')
     else:
         raise ValueError('Not a LRX file')
+
+
+def find_tests() -> unittest.TestSuite:
+    import io
+    import unittest
+    import zlib
+
+    def lrx_book(box_size: int | None = None) -> bytes:
+        xml = b'<Info><BookInfo><Title reading="T">Title</Title><Author>A B</Author></BookInfo><DocInfo><Language>en</Language></DocInfo></Info>'
+        data = zlib.compress(xml)
+        lrf = 'LRF\0'.encode('utf-16-le') + struct.pack('<L', 800) + bytes(0x4C - 12)
+        lrf += struct.pack('<H', len(data) + 4) + bytes(6) + struct.pack('<L', len(xml)) + data
+        ftyp = struct.pack('>L', 16) + b'ftypLRX2' + bytes(4)
+        if box_size is not None:
+            ftyp += struct.pack('>L', box_size) + b'free'
+        return ftyp + struct.pack('>L', 8 + len(lrf)) + b'bbeb' + lrf
+
+    class Damaged(io.BytesIO):
+        reads = 0
+
+        def read(self, size: int | None = -1, /) -> bytes:
+            self.reads += 1
+            if self.reads > 100:
+                # Fail, rather than hang, if reading does not stop
+                raise SystemExit('Too many reads')
+            return super().read(size)
+
+    class Test(unittest.TestCase):
+        def test_lrx_metadata(self) -> None:
+            mi = get_metadata(io.BytesIO(lrx_book()))
+            self.assertEqual(mi.title, 'Title')
+            self.assertEqual(mi.title_sort, 'T')
+            self.assertEqual(mi.authors, ['A B'])
+            self.assertEqual(mi.languages, ['en'])
+            # A box size of zero must not cause an infinite loop
+            self.assertRaises(ValueError, get_metadata, Damaged(lrx_book(0)))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
