@@ -321,7 +321,11 @@ def _parse_comments(root: _Element, mi: Metadata, ctx: Context) -> None:
     for annotation_sec in ['title-info', 'src-title-info']:
         elms_annotation = ctx.XPath(f'//fb:{annotation_sec}/fb:annotation')(root)
         if elms_annotation:
-            mi.comments = tostring(elms_annotation[0])
+            # Paragraphs are often not separated by any whitespace
+            for x in ctx.XPath('.//fb:p|.//fb:v|.//fb:subtitle|.//fb:text-author|.//fb:empty-line')(elms_annotation[0]):
+                if '\n' not in (x.tail or ''):
+                    x.tail = '\n' + (x.tail or '')
+            mi.comments = tostring(elms_annotation[0], with_tail=False)
             # TODO: tags i18n, xslt?
             break
 
@@ -653,6 +657,15 @@ def find_tests() -> unittest.TestSuite:
             src = src.replace(book_author, blank)
             self.assertEqual(get_metadata(BytesIO(src)).authors, ['Original'])
             self.assertEqual(get_metadata(BytesIO(src.replace(b'Original', b''))).authors, ['Editor'])
+
+        def test_fb2_comments_paragraphs(self) -> None:
+            mi = get_metadata(BytesIO(raw.replace(b'<p>c</p>', b'<p>One <strong>two</strong>.</p><p>Three.</p><empty-line/><p>Four.</p>')))
+            self.assertEqual(mi.comments, 'One two.\nThree.\n\nFour.\n')
+            # paragraphs already on separate lines are not separated again
+            mi = get_metadata(BytesIO(raw.replace(b'<p>c</p>', b'<p>One.</p>\n<p>Two.</p>\n')))
+            self.assertEqual(mi.comments, 'One.\nTwo.\n')
+            mi.comments = '<p>One.</p><p>Two.</p>'
+            self.assertEqual((self.roundtrip(mi).comments or '').strip(), 'One.\nTwo.')
 
         def test_fb2_pubdate_from_year(self) -> None:
             # only the year is stored, the date must not depend on when the file is read
