@@ -326,37 +326,43 @@ def nav_type(nav: _Element) -> str:
     return raw
 
 
+def navs_of_type(root: _Element, ntype: str) -> list[_Element]:
+    """The <nav> elements whose type is exactly ntype. If there are none, the
+    first one that has ntype among its other types. Navs that merely share a
+    token with the one in use are separate lists that must be left alone."""
+    navs = [n for n in root.iterdescendants(XHTML('nav')) if nav_type(n) == ntype]
+    exact = [n for n in navs if (n.get(f'{{{EPUB_NS}}}type') or '').strip() == ntype]
+    return exact or navs[:1]
+
+
 def parse_nav(container: Container, nav_name: str) -> TOC:
     root = container.parsed(nav_name)
     assert isinstance(root, etree._Element)
     toc_root = TOC()
     toc_root.lang = toc_root.uid = None
-    seen_toc = seen_pagelist = False
-    for nav in XPath('descendant::h:nav[@epub:type]')(root):
-        nt = nav_type(nav)
-        if nt == 'toc' and not seen_toc:
-            ol = first_child(nav, XHTML('ol'))
-            if ol is not None:
-                seen_toc = True
-                process_nav_node(container, ol, toc_root, nav_name)
-                for h in nav.iterchildren(*map(XHTML, 'h1 h2 h3 h4 h5 h6'.split())):
-                    text = etree.tostring(h, method='text', encoding='unicode', with_tail=False) or h.get('title')
-                    if text:
-                        toc_root.toc_title = text
-                        break
-        elif nt == 'page-list' and not seen_pagelist:
-            ol = first_child(nav, XHTML('ol'))
-            if ol is not None and not seen_pagelist:
-                seen_pagelist = True
-                for li in ol.iterchildren(XHTML('li')):
-                    for a in li.iterchildren(XHTML('a')):
-                        href = a.get('href')
-                        if href:
-                            text = (etree.tostring(a, method='text', encoding='unicode', with_tail=False) or a.get('title') or '').strip()
-                            if text:
-                                dest = nav_name if href.startswith('#') else container.href_to_name(href, base=nav_name)
-                                frag = urlparse(href).fragment or None
-                                toc_root.page_list.append({'dest': dest, 'pagenum': text, 'frag': frag})
+    for nav in navs_of_type(root, 'toc'):
+        ol = first_child(nav, XHTML('ol'))
+        if ol is not None:
+            process_nav_node(container, ol, toc_root, nav_name)
+            for h in nav.iterchildren(*map(XHTML, 'h1 h2 h3 h4 h5 h6'.split())):
+                text = etree.tostring(h, method='text', encoding='unicode', with_tail=False) or h.get('title')
+                if text:
+                    toc_root.toc_title = text
+                    break
+            break
+    for nav in navs_of_type(root, 'page-list'):
+        ol = first_child(nav, XHTML('ol'))
+        if ol is not None:
+            for li in ol.iterchildren(XHTML('li')):
+                for a in li.iterchildren(XHTML('a')):
+                    href = a.get('href')
+                    if href:
+                        text = (etree.tostring(a, method='text', encoding='unicode', with_tail=False) or a.get('title') or '').strip()
+                        if text:
+                            dest = nav_name if href.startswith('#') else container.href_to_name(href, base=nav_name)
+                            frag = urlparse(href).fragment or None
+                            toc_root.page_list.append({'dest': dest, 'pagenum': text, 'frag': frag})
+            break
     return toc_root
 
 
@@ -458,18 +464,17 @@ def get_nav_landmarks(container: Container) -> Iterator[NavEntry]:
         root = container.parsed(nav)
         assert isinstance(root, etree._Element)
         et = f'{{{EPUB_NS}}}type'
-        for elem in root.iterdescendants(XHTML('nav')):
-            if nav_type(elem) == 'landmarks':
-                for li in elem.iterdescendants(XHTML('li')):
-                    for a in li.iterdescendants(XHTML('a')):
-                        href, rtype = a.get('href'), a.get(et)
-                        if href:
-                            title = etree.tostring(a, method='text', encoding='unicode', with_tail=False).strip()
-                            href, frag = href.partition('#')[::2]
-                            name = container.href_to_name(href, nav)
-                            if container.has_name(name):
-                                yield {'dest': name, 'frag': frag, 'title': title or '', 'type': rtype or ''}
-                            break
+        for elem in navs_of_type(root, 'landmarks'):
+            for li in elem.iterdescendants(XHTML('li')):
+                for a in li.iterdescendants(XHTML('a')):
+                    href, rtype = a.get('href'), a.get(et)
+                    if href:
+                        title = etree.tostring(a, method='text', encoding='unicode', with_tail=False).strip()
+                        href, frag = href.partition('#')[::2]
+                        name = container.href_to_name(href, nav)
+                        if container.has_name(name):
+                            yield {'dest': name, 'frag': frag, 'title': title or '', 'type': rtype or ''}
+                        break
 
 
 def get_landmarks(container: Container) -> list[NavEntry]:
@@ -812,7 +817,7 @@ def commit_ncx_toc(container: Container, toc: TOC, lang: str | None = None, uid:
 
 
 def ensure_single_nav_of_type(root: _Element, ntype: str = 'toc') -> _Element:
-    navs = [n for n in root.iterdescendants(XHTML('nav')) if nav_type(n) == ntype]
+    navs = navs_of_type(root, ntype)
     for x in navs[1:]:
         extract(x)
     if navs:
@@ -881,26 +886,23 @@ def save_nav_ids(container: Container, root: _Element, tocname: str, ntype: str)
     # ids inside it so that they can be restored, as other parts of the book
     # may link to them, see https://bugs.launchpad.net/bugs/2169441
     ans: list[SavedNavId] = []
-    for nav in root.iterdescendants(XHTML('nav')):
-        if nav_type(nav) == ntype:
-            for elem in nav.iterdescendants(etree.Element):
-                if eid := elem.get('id'):
-                    dest, text = nav_link_key(container, tocname, nav_link_of(elem))
-                    tag = elem.tag
-                    assert isinstance(tag, str)  # iterdescendants(Element) yields only elements
-                    ans.append(SavedNavId(eid, tag, dest, text))
+    for nav in navs_of_type(root, ntype):
+        for elem in nav.iterdescendants(etree.Element):
+            if eid := elem.get('id'):
+                dest, text = nav_link_key(container, tocname, nav_link_of(elem))
+                tag = elem.tag
+                assert isinstance(tag, str)  # iterdescendants(Element) yields only elements
+                ans.append(SavedNavId(eid, tag, dest, text))
     return ans
 
 
 def nav_heading(root: _Element, ntype: str) -> _Element | None:
-    for nav in root.iterdescendants(XHTML('nav')):
-        if nav_type(nav) == ntype:
-            for h in nav.iterchildren(*NAV_HEADINGS):
-                if xml2text(h).strip():
-                    ans = deepcopy(h)
-                    ans.tail = None
-                    return ans
-            return None
+    for nav in navs_of_type(root, ntype)[:1]:
+        for h in nav.iterchildren(*NAV_HEADINGS):
+            if xml2text(h).strip():
+                ans = deepcopy(h)
+                ans.tail = None
+                return ans
 
 
 def restore_nav_ids(container: Container, root: _Element, tocname: str, nav: _Element, saved_ids: list[SavedNavId]) -> None:

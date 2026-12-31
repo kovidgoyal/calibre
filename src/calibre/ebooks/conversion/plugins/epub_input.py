@@ -483,16 +483,14 @@ class EPUBInput(InputFormatPlugin):
         from lxml import etree
 
         from calibre.ebooks.oeb.base import EPUB_NS, XHTML, urlquote, urlunquote
-        from calibre.ebooks.oeb.polish.toc import nav_type
+        from calibre.ebooks.oeb.polish.toc import navs_of_type
         from calibre.ebooks.oeb.polish.upgrade import guide_type_for_epubtype
 
         et = f'{{{EPUB_NS}}}type'
         base = os.path.relpath(os.path.dirname(os.path.abspath(nav_path))).replace(os.sep, '/')
         nav_href = urlquote(os.path.basename(nav_path))
         seen: dict[str, int] = {}
-        for nav in root.iterdescendants(XHTML('nav')):
-            if nav_type(nav) != 'landmarks':
-                continue
+        for nav in navs_of_type(root, 'landmarks'):
             for a in nav.iterdescendants(XHTML('a')):
                 href, epubtypes = a.get('href'), (a.get(et) or '').split()
                 if not href or not epubtypes:
@@ -524,7 +522,7 @@ class EPUBInput(InputFormatPlugin):
         from calibre.ebooks.chardet import xml_to_unicode
         from calibre.ebooks.oeb.base import NCX, NCX_MIME, XHTML, serialize, urlnormalize, urlunquote
         from calibre.ebooks.oeb.polish.parsing import parse
-        from calibre.ebooks.oeb.polish.toc import first_child, nav_type
+        from calibre.ebooks.oeb.polish.toc import first_child, navs_of_type
         from calibre.utils.filenames import is_existing_subpath
         from calibre.utils.xml_parse import safe_xml_fromstring
 
@@ -567,12 +565,11 @@ class EPUBInput(InputFormatPlugin):
                 if child is not None and ol is not None:
                     process_nav_node(ol, child)
 
-        for nav in root.iterdescendants(XHTML('nav')):
-            if nav_type(nav) == 'toc':
-                ol = first_child(nav, XHTML('ol'))
-                if ol is not None:
-                    process_nav_node(ol, navmap)
-                    break
+        for nav in navs_of_type(root, 'toc'):
+            ol = first_child(nav, XHTML('ol'))
+            if ol is not None:
+                process_nav_node(ol, navmap)
+                break
         else:
             return
 

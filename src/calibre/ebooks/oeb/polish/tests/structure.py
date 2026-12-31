@@ -316,6 +316,28 @@ class Structure(BaseTest):
         self.assertEqual(root.xpath('//*[@id="pages"]/text()'), ['Pages'])
         self.assertEqual(root.xpath('//*[@id="places"]/text()'), ['Places'])
 
+    def test_navs_sharing_a_type_token(self) -> None:
+        from lxml import etree
+
+        nav = '<nav epub:type="{0}"><ol><li><a href="a.html">{0}</a></li></ol></nav>'
+        for types, used in ((('toc', 'toc ex:brief'), 'toc'), (('ex:brief toc', 'toc'), 'toc'), (('ex:a toc', 'ex:b toc'), 'ex:a toc')):
+            c = self.create_epub([
+                cmi('a.html', '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p></body></html>'),
+                cmi(
+                    'nav.html',
+                    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>'
+                    + ''.join(map(nav.format, types))
+                    + '</body></html>',
+                    'nav',
+                ),
+            ])
+            toc = get_toc(c)
+            self.assertEqual([x.title for x in toc], [used], types)
+            commit_nav_toc(c, toc)
+            root = c.parsed('nav.html')
+            assert isinstance(root, etree._Element)
+            self.assertEqual([x.text for x in root.iterdescendants(XHTML('a'))], list(types))
+
     def test_nav_ids_preserved(self) -> None:
         # Other files can link to ids in the nav, they must survive
         # re-generation of the nav, see https://bugs.launchpad.net/bugs/2169441
