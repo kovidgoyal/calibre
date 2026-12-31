@@ -254,7 +254,7 @@ class Numbering:
         self.namespace = namespace
         self.definitions: dict[str | None, NumberingDefinition] = {}
         self.instances: dict[str | None, NumberingDefinition] = {}
-        self.counters: defaultdict[str | None, Counter[int]] = defaultdict(Counter)
+        self.counters: defaultdict[str, Counter[int]] = defaultdict(Counter)
         self.starts: dict[str | None, dict[int, int]] = {}
         self.pic_map: dict[str | None, str | None] = {}
 
@@ -350,9 +350,15 @@ class Numbering:
     def update_counter(self, counter: Counter[int], levelnum: int, levels: Mapping[int, Level]) -> None:
         counter[levelnum] += 1
         for ilvl, lvl in levels.items():
-            restart = lvl.restart
-            if (restart is None and ilvl == levelnum + 1) or restart == levelnum + 1:
+            # Word also restarts at higher levels. The restart level is one-based
+            # and defaults to the previous level, with zero meaning never.
+            restart = ilvl if lvl.restart is None else min(ilvl, lvl.restart)
+            if levelnum + 1 == restart:
                 counter[ilvl] = lvl.start
+            elif levelnum + 1 < restart:
+                # A skipped level has no current number for a compound label.
+                # Initialize it at its configured start when it is used again.
+                counter.pop(ilvl, None)
 
     def apply_markup(
         self,
@@ -368,8 +374,8 @@ class Numbering:
             if d is not None:
                 lvl = d.levels.get(ilvl, None)
                 if lvl is not None:
-                    an_id = d.abstract_numbering_definition_id
-                    counter = self.counters[an_id]
+                    # Instances sharing an abstract definition can be interleaved.
+                    counter = self.counters[num_id]
                     if ilvl not in counter or num_id not in seen_instances:
                         counter[ilvl] = self.starts[num_id][ilvl]
                     seen_instances.add(num_id)

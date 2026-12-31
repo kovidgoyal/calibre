@@ -811,6 +811,27 @@ class TestStyles(BaseTest):
         self.assertEqual(numbering.starts['1'], {0: 5, 1: 7, 2: 3})
         self.assertEqual(numbering.instances['1'].levels[2].fmt, 'upper-roman')
 
+    def test_independent_numbered_lists(self) -> None:
+        # Both lists use the same format, but the second starts its innermost level at seven.
+        w = self.namespace.namespaces['w']
+        numbering = f'''<w:numbering xmlns:w="{w}">
+        <w:abstractNum w:abstractNumId="0">
+        <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="Part %1"/></w:lvl>
+        <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="Section %2"/></w:lvl>
+        <w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="(%3)"/></w:lvl>
+        </w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+        <w:num w:numId="2"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="2"><w:startOverride w:val="7"/></w:lvlOverride></w:num>
+        </w:numbering>'''
+        body = ''.join(
+            f'<w:p><w:pPr><w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num}"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>'
+            for num, level in ((1, 0), (1, 1), (1, 2), (2, 0), (1, 2), (2, 2), (1, 0), (2, 2), (1, 2))
+        )
+        rel = f'<Relationship Id="rId2" Type="{self.namespace.names["NUMBERING"]}" Target="numbering.xml"/>'
+        root = self.docx_to_html(body, rel, {'word/numbering.xml': numbering.encode()})
+        labels = [s.text.rstrip('\xa0') for s in root.xpath('//body/div/div/span[1]')]
+        self.assertEqual(labels, ['Part 1', 'Section 1', '(1)', 'Part 1', '(2)', '(7)', 'Part 2', '(8)', '(1)'])
+
     def test_list_number_formats(self) -> None:
         from lxml.html import fromstring
 
@@ -869,6 +890,25 @@ class TestStyles(BaseTest):
         # Numbers with more than one digit or letter
         self.assertEqual(numbers((('lowerLetter', '(%1)', ''),), (0,) * 28)[24:], ['(y)', '(z)', '(aa)', '(bb)'])
         self.assertEqual(numbers((('decimalZero', '(%1)', ''),), (0,) * 10)[8:], ['(09)', '(10)'])
+
+        # Returning to the top level also restarts a nested list when the intervening level is skipped.
+        parent = (('decimal', 'Part %1', ''), ('decimal', 'Section %2', ''))
+        items = (0, 1, 2, 1, 2, 0, 2)
+        for restart, expected in (
+            ('', ['(a)', '(a)', '(a)']),
+            ('<w:lvlRestart w:val="2"/>', ['(a)', '(a)', '(a)']),
+            ('<w:lvlRestart w:val="1"/>', ['(a)', '(b)', '(a)']),
+            ('<w:lvlRestart w:val="0"/>', ['(a)', '(b)', '(c)']),
+        ):
+            with self.subTest(restart=restart):
+                labels = numbers(parent + (('lowerLetter', '(%3)', restart),), items)
+                self.assertEqual(labels[2::2], expected)
+
+        # Skipping a level after a restart should render as if that level was never visited.
+        levels = parent + (('decimal', '(%3)', ''), ('decimal', '%3(%4)', ''))
+        for start in (0, 1, 7):
+            override = f'<w:lvlOverride w:ilvl="2"><w:startOverride w:val="{start}"/></w:lvlOverride>'
+            self.assertEqual(numbers(levels, (0, 2, 0, 3), override)[-1], numbers(levels, (0, 3), override)[-1])
 
 
 NOTES_SOURCE = '''<?xml version="1.0" encoding="utf-8"?>
