@@ -35,6 +35,9 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         plugboards = self.db.prefs.get('plugboards', {})
         assert isinstance(plugboards, dict)
         self.current_plugboards: dict[str, dict[str, Plugboard]] = copy.deepcopy(plugboards)
+        # Not a format. Older versions of calibredb export could leave it in the
+        # library, remove it so that it is not saved again.
+        self.current_plugboards.pop('extra_files_for_export', None)
         self.current_device = None
         self.current_format = None
 
