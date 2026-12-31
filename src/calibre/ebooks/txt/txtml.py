@@ -1015,6 +1015,11 @@ def find_tests() -> unittest.TestSuite:
                 ('<p>Line<br/>p.<br/>p{2.5cm}.</p>', '<p>Line<br />p.<br />p{2.5cm}.</p>'),
                 ('<p>First<br/>pre.<br/>bc. Example</p>', '<p>First<br />pre.<br />bc. Example</p>'),
                 ('<pre><code>word</code></pre>', '<pre><code>word\n</code></pre>'),
+                ('<p>A</p><pre>\n  <code>word</code>\n</pre>', '<p>A</p><pre><code>word\n</code></pre>'),
+                ('<p>A</p><pre>\n  word</pre>', '<p>A</p><pre>  word\n</pre>'),
+                ('<pre>a <code>b</code> c</pre>', '<pre>a b c\n</pre>'),
+                ('<p>A</p><pre>\n</pre><p>B</p>', '<p>A</p><p>B</p>'),
+                ('<table><tr><td><pre><code>a</code></pre></td></tr></table>', '<table><tr><td>a</td></tr></table>'),
                 ('<p>First</p><p style="text-align:center">Mr.<br/>Smith</p>', '<p>First</p><p style="text-align:center;">Mr.<br />Smith</p>'),
                 ('<p>A</p><p style="text-align:center">&#160;Mr.<br/>B</p>', '<p>A</p><p style="text-align:center;">\xa0Mr.<br />B</p>'),
                 # No literal block prefixes or bullets

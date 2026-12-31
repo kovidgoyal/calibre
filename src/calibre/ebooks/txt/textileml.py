@@ -38,8 +38,9 @@ CODE_START, CODE_END = '\x05\x06'
 LINK_END, LITERAL_LINK_END = '\x07\x08'
 # Stand-ins for the start and end of super/sub-scripts, which may need brackets around them
 SCRIPT_START, SCRIPT_END = '\x0e\x0f'
-# Stand-in for the start of the prefix of a paragraph, heading or quote, which
-# Textile only recognises after a blank line
+# Stand-in for the start of the prefix of a block, such as a paragraph, which Textile
+# only recognises after a blank line. Removed at the end of tidy_up(), so that until
+# then text of the book is not mistaken for a prefix
 BLOCK_START = '\x10'
 # Stand-in for the end of a table, which has to be followed by a blank line
 TABLE_END = '\x11'
@@ -99,6 +100,13 @@ def starts_block(elem: _Element) -> bool:
             break
         elem = parent
     return False
+
+
+def is_code_block(pre: _Element) -> bool:
+    """Whether all the text of a <pre> is in a single <code>, making it a bc. block"""
+    if len(pre) != 1 or pre[0].tag != XHTML('code'):
+        return False
+    return not f'{pre.text or ""}{pre[0].tail or ""}'.strip(' \t\r\n')
 
 
 def has_stray_content(table: _Element) -> bool:
@@ -360,8 +368,6 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r' +\n', r'\n', text)
         # remove newlines at top of file
         text = re.sub(r'^\n+', '', text)
-        # correct blockcode paras
-        text = re.sub(rf'(^|\n){BLOCK_START}pre\.\n?\n{BLOCK_START}bc\.', r'\1bc.', text)
         # correct blockquote paras
         text = re.sub(rf'\n{BLOCK_START}bq\.\n?\n{para}{removable} ', f'\n{BLOCK_START}bq. ', text)
 
@@ -684,6 +690,10 @@ class TextileMLizer(OEB2HTML):
         # The position of the start of a link in text and of its end in tags
         link: tuple[int, int] | None = None
         link_has_title = False
+        # The position of the prefix of a pre. or bc. block in text
+        pre_start: int | None = None
+        code_block = False
+        pre_end = '\n'
 
         # Ignore anything that is set to not be displayed.
         if style['display'] in ('none', 'oeb-page-head', 'oeb-page-foot') or style['visibility'] == 'hidden':
@@ -769,10 +779,8 @@ class TextileMLizer(OEB2HTML):
             text.append('~' if literal else SCRIPT_START + '~')
             tags.append('~' if literal else SCRIPT_END)
         elif tag == 'code':
-            if self.in_pre:
-                text.append(f'\n{BLOCK_START}bc. ')
-                tags.append('')
-            elif not self.in_code:
+            # Markup is literal in pre
+            if not (self.in_pre or self.in_code):
                 text.append(CODE_START)
                 tags.append(CODE_END)
                 self.in_code = True
@@ -789,7 +797,12 @@ class TextileMLizer(OEB2HTML):
             return text
         elif tag == 'pre':
             self.in_pre = True
-            text.append('\n' if self.in_cell else f'\n{BLOCK_START}pre. ')
+            if self.in_cell:
+                text.append('\n')
+            else:
+                code_block = is_code_block(elem)
+                pre_start = len(text)
+                text.append(f'\n{BLOCK_START}{"bc" if code_block else "pre"}. ')
             tags.append('pre')
         elif tag == 'a':
             if self.opts.keep_links:
@@ -922,7 +935,9 @@ class TextileMLizer(OEB2HTML):
         # Process tags that contain text.
         # White space between the parts of a table would end up in its rows
         between_cells = in_data_table and not is_cell
-        if hasattr(elem, 'text') and elem.text and not (between_cells and not elem.text.strip(' \t\r\n')):
+        # Nor is the white space around the <code> of a code block part of the code
+        skip_space = between_cells or code_block
+        if hasattr(elem, 'text') and elem.text and not (skip_space and not elem.text.strip(' \t\r\n')):
             txt = elem.text
             txt = protect(txt) if self.in_pre else self.prepare_string_for_textile(self.remove_newlines(txt))
             text += self.style_text(tag, style, txt) if styles_own_text else [txt]
@@ -931,7 +946,7 @@ class TextileMLizer(OEB2HTML):
         # Recurse down into tags within the tag we are in.
         for item in elem:
             parts = self.dump_text(item, stylizer)
-            if item.tail and between_cells and not item.tail.strip(' \t\r\n'):
+            if item.tail and skip_space and not item.tail.strip(' \t\r\n'):
                 del parts[-1]  # the tail is the last part
             elif styles_own_text and item.tail:
                 parts[-1:] = self.style_text(tag, style, parts[-1])
@@ -949,6 +964,13 @@ class TextileMLizer(OEB2HTML):
 
         if link is not None and self.in_a_link and not link_has_title and ''.join(text[content_start:]).rstrip().endswith(')'):
             text.append(EMPTY_SPAN)
+
+        if pre_start is not None:
+            # Textile requires the text to follow the prefix on the same line
+            content = re.sub(r'^(?:[ \t\r]*\n)+', '', ''.join(text[content_start:]))
+            text[content_start:] = [content]
+            if not content.strip(' \t\r\n'):
+                text[pre_start] = pre_end = ''  # Textile does not recognise an empty block
 
         # Close all open tags. The markers of the styles opened by this element are at
         # text[style_start:style_start + num_styles], their closing markers are at
@@ -978,7 +1000,7 @@ class TextileMLizer(OEB2HTML):
             if t in ('pre', 'ul', 'ol', 'li', 'table'):
                 if t == 'pre':
                     self.in_pre = False
-                    text.append('\n')
+                    text.append(pre_end)
                 elif t in ('ul', 'ol'):
                     if self.list:
                         self.list.pop()
