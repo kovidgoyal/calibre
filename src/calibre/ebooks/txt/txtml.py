@@ -1059,6 +1059,14 @@ def find_tests() -> unittest.TestSuite:
             self.assertRegex(html(target + link), r'id="([^"]+)".*href="#\1"')
             empty = '<p id="x" style="color:rgba(1,2,3,0.5)"> </p>'
             self.assertRegex(html(link + empty, keep_color=True), r'href="#([^"]+)".* id="\1"')
+            # The anchor of a wrapper is moved into the block that follows it
+            nested = '<div id="x"><div id="y"><p><a href="http://a.com">Target</a></p></div></div>'
+            ans = html(link + '<p><a href="#y">Jump</a></p>' + nested)
+            self.assertRegex(ans, r'<p><span id="[^"]+"></span><span id="[^"]+"></span><a href="http://a.com">Target</a></p>$')
+            self.assertNotRegex(ans, r'<p[^>]*></p>')
+            for before in ('', '<p>A</p>'):
+                ans = html(before + '<blockquote><!----><p id="x">Quote</p></blockquote>' + link)
+                self.assertRegex(ans, r'<blockquote><p><span id="[^"]+"></span>Quote</p></blockquote>')
 
         def test_textile_tables(self) -> None:
             from calibre.ebooks.textile import Textile

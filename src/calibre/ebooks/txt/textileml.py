@@ -42,6 +42,10 @@ SCRIPT_START, SCRIPT_END = '\x0e\x0f'
 # only recognises after a blank line. Removed at the end of tidy_up(), so that until
 # then text of the book is not mistaken for a prefix
 BLOCK_START = '\x10'
+# The parts of such a prefix, as written by build_block(): the tag, the id and then
+# the padding, alignment and colors, ending in a period
+BLOCK_ID = r'\(#([^)\n]*)\)'
+BLOCK_ATTRIBUTES = r'[()]*[<>=]{0,2}(?:\{[^}\n]*\})?\.'
 # Stand-in for the end of a table, which has to be followed by a blank line
 TABLE_END = '\x11'
 # Stand-in put before text that Textile would read as attributes after a marker
@@ -330,9 +334,11 @@ class TextileMLizer(OEB2HTML):
 
         text = re.sub(f'\n*{TABLE_END}[ \n]*', '\n\n', text)
         # Keep BLOCK_START through cleanup so literal lines like "p." survive.
-        # A prefix from build_block() can have an id, padding, alignment and colors.
         para = BLOCK_START + 'p'
-        suffix = r'(?:\(#[^)\n]*\))?[()]*[<>=]{0,2}(?:\{[^}\n]*\})?\.'
+        suffix = f'(?:{BLOCK_ID})?{BLOCK_ATTRIBUTES}'
+
+        def anchor(id_: str | None) -> str:
+            return f'<span id="{id_}"></span>' if id_ else ''
 
         # The opening markers of styles and links, with the attributes added to them
         opening = rf'\[?(?:[*_+\-~^%]|\?\?)|{LINK_START}|{SPAN_START}|{SCRIPT_START}[~^]'
@@ -349,10 +355,15 @@ class TextileMLizer(OEB2HTML):
                 if i not in self.our_links:
                     text = re.sub(r'%?\(' + i + '\\)\xa0?%?', '', text)
 
-        # A wrapper starting with another block has no text of its own, but it
-        # can still be the destination of a link. Unused IDs were removed above.
+        # A wrapper starting with another block has no text of its own. Unused IDs
+        # were removed above, so one that still has an ID is the destination of a
+        # link, which is moved into the following block, if it can hold markup.
         removable = rf'(?!\(#){suffix}'
         text = re.sub(rf'\n{para}{removable} (?=\n{BLOCK_START})', '', text)
+        wrapper = rf'\n{para}{BLOCK_ID}{BLOCK_ATTRIBUTES} \n({BLOCK_START}(?:p|h[1-6]|bq){suffix} )(?!\n)'
+        num = 1
+        while num:  # innermost first, as they can be nested
+            text, num = re.subn(wrapper, lambda m: f'\n{m[2]}{anchor(m[1])}', text)
         text = re.sub(rf'(?<=[^\n])\n(?={BLOCK_START})', '\n\n', text)
 
         # Remove obvious non-needed escaping
@@ -369,7 +380,7 @@ class TextileMLizer(OEB2HTML):
         # remove newlines at top of file
         text = re.sub(r'^\n+', '', text)
         # correct blockquote paras
-        text = re.sub(rf'\n{BLOCK_START}bq\.\n?\n{para}{removable} ', f'\n{BLOCK_START}bq. ', text)
+        text = re.sub(rf'(^|\n){BLOCK_START}bq\.\n?\n{para}{suffix} ', lambda m: f'{m[1]}{BLOCK_START}bq. {anchor(m[2])}', text)
 
         # reduce blank lines
         text = re.sub(r'\n{3}', f'\n\n{para}. \n\n', text)
