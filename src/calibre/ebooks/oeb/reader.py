@@ -668,9 +668,8 @@ class OEBReader:
         toc = self.oeb.toc
         titles = []
         headers = []
-        for item in self.oeb.spine:
-            if not item.linear:
-                continue
+        items = [item for item in self.oeb.spine if item.linear]
+        for item in items:
             html = item.data
             assert isinstance(html, etree._Element)  # spine items are (X)HTML documents
             texts = xpath(html, '/h:html/h:head/h:title/text()')
@@ -692,9 +691,7 @@ class OEBReader:
         use = titles
         if len(titles) > len(set(titles)):
             use = headers
-        for title, item in zip(use, self.oeb.spine):
-            if not item.linear:
-                continue
+        for title, item in zip(use, items):
             toc.add(title, item.href)
         return True
 
