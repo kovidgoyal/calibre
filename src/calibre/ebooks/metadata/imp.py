@@ -8,6 +8,8 @@ from typing import IO, TYPE_CHECKING
 from calibre.ebooks.metadata import MetaInformation, string_to_authors
 
 if TYPE_CHECKING:
+    import unittest
+
     from calibre.ebooks.metadata.book.base import Metadata
 
 MAGIC = (b'\x00\x01BOOKDOUG', b'\x00\x02BOOKDOUG')
@@ -27,6 +29,8 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
             result = b''
             while 1:
                 data = stream.read(1)
+                if not data:
+                    raise EOFError('Unexpected end of file')
                 if data == b'\x00':
                     if not skip:
                         return result.decode('utf-8')
@@ -49,3 +53,23 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
         msg = f"Couldn't read metadata from imp: {mi.title} with error {err!s}"
         print(msg.encode('utf8'), file=sys.stderr)
     return mi
+
+
+def find_tests() -> unittest.TestSuite:
+    import io
+    import unittest
+
+    def imp_book(*strings: bytes) -> io.BytesIO:
+        return io.BytesIO(MAGIC[0] + b'\0' * 38 + b''.join(x + b'\0' for x in strings))
+
+    class Test(unittest.TestCase):
+        def test_imp_metadata(self) -> None:
+            mi = get_metadata(imp_book(b'id', b'Fiction', b'x', b'Title', b'x', b'x', b'A B & C D'))
+            self.assertEqual(mi.title, 'Title')
+            self.assertEqual(mi.authors, ['A B', 'C D'])
+            self.assertEqual(mi.category, 'Fiction')
+            # A truncated file must not cause an infinite loop
+            mi = get_metadata(io.BytesIO(imp_book(b'id', b'Fiction', b'x', b'Title').getvalue()[:-1]))
+            self.assertEqual(mi.title, 'Unknown')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
