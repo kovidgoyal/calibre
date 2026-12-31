@@ -288,17 +288,22 @@ class RTFInput(InputFormatPlugin):
         style_map = {}
         for elem in doc.xpath(r'//*[local-name()="cell"]'):
             style = ['border-style: hidden', 'border-width: 1px', 'border-color: black']
+            # In right-to-left tables left is the side where the row starts. The
+            # first row sets the direction of the table.
+            table = elem.getparent().getparent()
+            sides = {'left': 'right', 'right': 'left'} if table[0].get('direction') == 'rtl' else {}
             for x in ('bottom', 'top', 'left', 'right'):
+                side = sides.get(x, x)
                 bs = elem.get(f'border-cell-{x}-style', None)
                 if bs:
                     cbs = border_style_map.get(bs, 'solid')
-                    style.append(f'border-{x}-style: {cbs}')
+                    style.append(f'border-{side}-style: {cbs}')
                 bw = elem.get(f'border-cell-{x}-line-width', None)
                 if bw:
-                    style.append(f'border-{x}-width: {bw}pt')
+                    style.append(f'border-{side}-width: {bw}pt')
                 bc = elem.get(f'border-cell-{x}-color', None)
                 if bc:
-                    style.append(f'border-{x}-color: {bc}')
+                    style.append(f'border-{side}-color: {bc}')
             style = ';\n'.join(style)
             if style not in border_styles:
                 border_styles.append(style)
@@ -813,6 +818,52 @@ def find_tests() -> unittest.TestSuite:
             )
             # LibreOffice writes the paragraph formatting after the marker text
             self.assertEqual(html('\\pard\\plain{\\listtext 1.\\tab}\\ilvl0\\ls1\\li720{a}\\par'), f'<ol>{items("a")}</ol>')
+
+        def test_right_to_left(self) -> None:
+            def convert(body: str) -> tuple[list[tuple[str, str | None]], str]:
+                with TemporaryDirectory() as tdir, CurrentDir(tdir):
+                    with open('input.rtf', 'w') as f:
+                        f.write('{\\rtf1\\ansi{\\fonttbl{\\f0 A;}}' + body + '}')
+                    with open('input.rtf', 'rb') as stream:
+                        RTFInput(None).convert(stream, Values({'input_encoding': None, 'debug_pipeline': None}), 'rtf', DevNull(), {})
+                    with open('index.xhtml', 'rb') as f, open('styles.css') as f2:
+                        root = safe_xml_fromstring(f.read())
+                        css = f2.read()
+                tags = {'ul', 'li', 'table', 'div'}
+                elems = root.xpath('//*[local-name()="body"]/*')[0].iterdescendants()
+                return [(tag, x.get('dir')) for x in elems if (tag := etree.QName(x).localname) in tags], css
+
+            # Word writes the left side as \li, LibreOffice the start of the line
+            for li, ri in ((0, 720), (720, 0)):
+                directions, css = convert(f'\\pard\\rtlpar\\li{li}\\ri{ri}\\lin720\\rin0 a\\par\\pard b\\par')
+                self.assertEqual(directions, [('div', 'rtl'), ('div', 'ltr')])
+                self.assertIn('padding-right:36.00pt;padding-left:0.00pt;', css)
+            # WordPad writes only the left and right side
+            self.assertIn('padding-right:0pt;padding-left:36.00pt;', convert('\\pard\\rtlpar\\li720 a\\par')[1])
+            css = convert('\\trowd\\cellx2000\\cellx4000\\pard\\rtlpar\\intbl\\li720 a\\cell b\\cell\\row')[1]
+            self.assertEqual((css.count('padding-left:36.00pt'), css.count('padding-right:36.00pt')), (1, 0))
+            self.assertEqual(
+                convert('\\trowd\\rtlrow\\cellx2000\\pard\\rtlpar\\intbl a\\cell\\row \\pard\\rtlpar\\ls1 b\\par')[0],
+                [('table', 'rtl'), ('div', 'rtl'), ('ul', 'rtl'), ('li', 'rtl'), ('div', 'rtl')],
+            )
+            # Lists with both directions, and the borders of cells
+            directions, css = convert(
+                '\\pard\\rtlpar\\ls1 a\\par \\pard\\ltrpar\\ls1 b\\par \\trowd\\rtlrow\\clbrdrl\\brdrs\\brdrw80\\cellx2000\\pard\\intbl c\\cell\\row'
+            )
+            self.assertEqual(directions[:5], [('ul', 'rtl'), ('li', 'rtl'), ('div', 'rtl'), ('li', 'ltr'), ('div', 'ltr')])
+            self.assertIn('border-right-width: 4', css)
+            # The direction changes without \pard
+            directions, css = convert('\\pard\\rtlpar\\qc a\\par\\ltrpar b\\par c\\par\\rtlpar d\\par')
+            self.assertEqual(directions, [('div', 'rtl'), ('div', 'ltr'), ('div', 'rtl')])
+            self.assertEqual(css.count('text-align: center'), 2)
+            css = convert('\\pard\\li720 a\\par\\rtlpar b\\par\\ltrpar c\\par')[1]
+            self.assertNotIn('padding-right:36.00pt', css)
+            # Left-to-right is the default and does not make another style
+            _, css = convert('\\pard a\\par\\pard\\ltrpar b\\par')
+            self.assertEqual(css.count('div.s'), 1)
+            directions, css = convert('\\pard\\ltrpar\\li720\\ri0\\lin720\\rin0 a\\par')
+            self.assertEqual(directions, [('div', None)])
+            self.assertIn('padding-left:36.00pt;padding-right:0.00pt;', css)
 
         def body_of(self, body: str) -> _Element:
             # parsed strictly, as a lenient parser hides mis-nested tags
