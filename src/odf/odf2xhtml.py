@@ -20,6 +20,7 @@
 # import pdb
 # pdb.set_trace()
 
+import re
 from collections import defaultdict
 from xml.dom import Node
 from xml.sax import handler
@@ -73,6 +74,24 @@ from .text import H, P
 # In ODF a style can have a parent, these parents can be chained.
 
 
+def direction(ruleset):
+    """The text direction set in a style, or None to use the direction of the surrounding element"""
+    return {'rl': 'rtl', 'lr': 'ltr'}.get(ruleset.get((STYLENS, 'writing-mode'), '')[:2])
+
+
+def swap_sides(css, *properties):
+    """Swap the left and right side of the properties"""
+    ans = {}
+    for name, val in css.items():
+        if name.startswith(properties):
+            if name.endswith('-left'):
+                name = name[: -len('left')] + 'right'
+            elif name.endswith('-right'):
+                name = name[: -len('right')] + 'left'
+        ans[name] = val
+    return ans
+
+
 class StyleToCSS:
     """The purpose of the StyleToCSS class is to contain the rules to convert
     ODF styles to CSS2. Since it needs the generic fonts, it would probably
@@ -85,6 +104,9 @@ class StyleToCSS:
 
         # Fill-images from presentations for backgrounds
         self.fillimages = {}
+
+        # Whether the text alignments start and end mean left and right in all text
+        self.physical_align = False
 
         self.ruleconversions = {
             (DRAWNS, 'fill-image-name'): self.c_drawfillimage,
@@ -191,10 +213,11 @@ class StyleToCSS:
 
     def c_text_align(self, ruleset, sdict, rule, align):
         """Text align"""
+        rtl = direction(ruleset) == 'rtl' and not self.physical_align
         if align == 'start':
-            align = 'left'
-        if align == 'end':
-            align = 'right'
+            align = 'right' if rtl else 'left'
+        elif align == 'end':
+            align = 'left' if rtl else 'right'
         sdict['text-align'] = align
 
     def c_fn(self, ruleset, sdict, rule, fontstyle):
@@ -399,6 +422,8 @@ class ODF2XHTML(handler.ContentHandler):
         self.list_number_map = defaultdict(lambda: 1)
         self.list_id_map = {}
         self.list_class_stack = []
+        self.has_rtl_text = False
+        self.page_direction = None
         self.elements = {
             (DCNS, 'title'): (self.s_processcont, self.e_dc_title),
             (DCNS, 'language'): (self.s_processcont, self.e_dc_contentlanguage),
@@ -415,7 +440,7 @@ class ODF2XHTML(handler.ContentHandler):
             (DRAWNS, 'page'): (self.s_draw_page, self.e_draw_page),
             (DRAWNS, 'text-box'): (self.s_draw_textbox, self.e_draw_textbox),
             (METANS, 'creation-date'): (self.s_processcont, self.e_dc_metatag),
-            (METANS, 'generator'): (self.s_processcont, self.e_dc_metatag),
+            (METANS, 'generator'): (self.s_processcont, self.e_meta_generator),
             (METANS, 'initial-creator'): (self.s_processcont, self.e_dc_metatag),
             (METANS, 'keyword'): (self.s_processcont, self.e_dc_metatag),
             (NUMBERNS, 'boolean-style'): (self.s_ignorexml, None),
@@ -702,6 +727,17 @@ class ODF2XHTML(handler.ContentHandler):
         self.metatags.append('<meta name="{}" content={}/>\n'.format(tag[1], quoteattr(''.join(self.data))))
         self.purgedata()
 
+    def e_meta_generator(self, tag, attrs):
+        # OpenOffice and LibreOffice before 26.2 save left and right as start and
+        # end, also in right-to-left text. LibreOffice reads its old files like this too.
+        # https://bugs.documentfoundation.org/show_bug.cgi?id=37128
+        generator = ''.join(self.data)
+        version = re.search(r'/(\d+)\.(\d+)', generator)
+        self.cs.physical_align = 'OpenOffice' in generator or (
+            'LibreOffice' in generator and version is not None and (int(version[1]), int(version[2])) < (26, 2)
+        )
+        self.e_dc_metatag(tag, attrs)
+
     def e_dc_contentlanguage(self, tag, attrs):
         """Set the content language. Identifies the targeted audience"""
         self.language = ''.join(self.data)
@@ -771,7 +807,11 @@ class ODF2XHTML(handler.ContentHandler):
         if (SVGNS, 'height') in attrs:
             style = style + 'height:' + attrs[(SVGNS, 'height')] + ';'
         if (SVGNS, 'x') in attrs:
-            style = style + 'left:' + attrs[(SVGNS, 'x')] + ';'
+            # In right-to-left text the position is counted from the right, but
+            # not that of the frames in a group, which have no anchor
+            rtl = anchor_type != 'notfound' and next((x[1]['dir'] for x in reversed(self.htmlstack) if 'dir' in x[1]), 'ltr') == 'rtl'
+            side = 'right' if rtl and 'float' not in self.cs.convert_styles(self.styledict.get(f'.{name}', {})) else 'left'
+            style = style + f'{side}:' + attrs[(SVGNS, 'x')] + ';'
         if (SVGNS, 'y') in attrs:
             style = style + 'top:' + attrs[(SVGNS, 'y')] + ';'
         if self.generate_css:
@@ -881,7 +921,9 @@ class ODF2XHTML(handler.ContentHandler):
             self.closetag('style')
         self.purgedata()
         self.closetag('head')
-        self.opentag('body', block=True)
+        attrs = self.dir_attr(self.first_page_style())
+        self.page_direction = attrs.get('dir')
+        self.opentag('body', attrs, block=True)
 
     # background-color: white removed by Kovid for #9118
     # Specifying an explicit bg color prevents ebook readers
@@ -892,6 +934,14 @@ img { width: 100%; height: 100%; }
 * { padding: 0; margin: 0; }
 body { margin: 0 1em; }
 ol, ul { padding-left: 2em; }
+ol[dir="rtl"], ul[dir="rtl"] { padding-left: 0; padding-right: 2em; }
+[dir="rtl"] > li[dir="ltr"] { margin-left: 2em; }
+[dir="ltr"] > li[dir="rtl"] { margin-right: 2em; }
+[dir="rtl"] > li[dir="rtl"] > p[dir="ltr"] { margin-left: 2em; }
+[dir="ltr"] > li[dir="ltr"] > p[dir="rtl"] { margin-right: 2em; }
+li[dir] { text-align: start; }
+[dir="rtl"] table, [dir="rtl"] div { max-width: 100%; }
+[dir="rtl"] td table { width: 100%; }
 a.citation { text-decoration: none }
 h1.notes-header { page-break-before: always }
 dl.notes dt { font-size: large }
@@ -900,13 +950,33 @@ dl.notes dd { page-break-after: always }
 dl.notes dd:last-of-type { page-break-after: avoid }
 '''
 
+    def first_page_style(self):
+        """The page style of the first paragraph or table"""
+
+        def first_block(node):
+            for x in node.childNodes:
+                if x.nodeType == Node.ELEMENT_NODE and x.qname[0] != DRAWNS and x.qname != (TEXTNS, 'tracked-changes'):
+                    ans = x if x.qname in ((TEXTNS, 'p'), (TEXTNS, 'h'), (TABLENS, 'table')) else first_block(x)
+                    if ans is not None:
+                        return ans
+
+        block = first_block(self.document.body)
+        if block is not None:
+            name = ('T-' if block.qname[0] == TABLENS else 'P-') + (block.getAttrNS(block.qname[0], 'style-name') or '').replace('.', '_')
+            page = '.MP-' + self.styledict.get(special_styles.get(name, '.' + name), {}).get('__master-page-name', '').replace('.', '_')
+            if page in self.styledict:
+                return page
+        return '.MP-Standard' if '.MP-Standard' in self.styledict else next((x for x in self.styledict if x.startswith('.MP-')), '')
+
     def generate_stylesheet(self):
         for name in self.stylestack:
             styles = self.styledict.get(name)
             assert styles is not None
+            default_direction = None
             # Preload with the family's default style
             if '__style-family' in styles and styles['__style-family'] in self.styledict:
                 familystyle = self.styledict[styles['__style-family']].copy()
+                default_direction = familystyle.pop((STYLENS, 'writing-mode'), None)
                 del styles['__style-family']
                 for style, val in styles.items():
                     familystyle[style] = val
@@ -918,18 +988,28 @@ dl.notes dd:last-of-type { page-break-after: avoid }
                 for style, val in styles.items():
                     parentstyle[style] = val
                 styles = parentstyle
+            if default_direction:
+                # Only if none of the parent styles has a direction
+                styles.setdefault((STYLENS, 'writing-mode'), default_direction)
             self.styledict[name] = styles
         # Write the styles to HTML
         self.writeout(self.default_styles)
         # Changed by Kovid to not write out endless copies of the same style
         css_styles = {}
+        self.has_rtl_text = any(direction(styles) == 'rtl' for styles in self.styledict.values())
         for name in self.stylestack:
             styles = self.styledict.get(name)
-            css2 = tuple(self.cs.convert_styles(styles).items())
-            if css2 in css_styles:
-                css_styles[css2].append(name)
-            else:
-                css_styles[css2] = [name]
+            css2 = self.convert_styles(name, styles)
+            css_styles.setdefault(tuple(css2.items()), []).append(name)
+            if self.has_rtl_text and styles is not None and direction(styles) is None:
+                # The direction comes from the page or table the style is used in
+                rtl_css = self.convert_styles(name, styles | {(STYLENS, 'writing-mode'): 'rl-tb'})
+                if rtl_css != css2:
+                    # Undo the sides that are only in the rule for left-to-right text
+                    unset = {k: '0' for k in css2 if k not in rtl_css and k.partition('-')[0] not in rtl_css}
+                    # Styles based on a heading style have a class and all its properties
+                    selector = f'{name}[dir="rtl"]' if name.startswith('.') else f'{name}[dir="rtl"]:not([class])'
+                    css_styles.setdefault(tuple((rtl_css | unset).items()), []).append(selector)
 
         def filter_margins(css2):
             names = {k for k, v in css2}
@@ -950,6 +1030,45 @@ dl.notes dd:last-of-type { page-break-after: avoid }
             for style, val in filter_margins(css2):
                 self.writeout(f'\t{style}: {val};\n')
             self.writeout('}\n')
+
+    def convert_styles(self, name, styles):
+        css = self.cs.convert_styles(styles)
+        if direction(styles) == 'rtl':
+            # In right-to-left text ODF uses left for the side where the text
+            # starts, for the margins of paragraphs and for table cells
+            if name.startswith('.TD-'):
+                css = swap_sides(css, 'border-', 'padding-')
+            elif name.startswith('.P-') or name in special_styles.values():
+                css = swap_sides(css, 'margin-')
+        if self.has_rtl_text and name.startswith('.TC-'):
+            if relative := styles.get((STYLENS, 'rel-column-width'), '').rstrip('*'):
+                # Writer uses 65535* for the whole table
+                css.setdefault('width', f'{float(relative) / 655.35:.4g}%')
+        if self.has_rtl_text and name.startswith('.T-'):
+            align = styles.get((TABLENS, 'align'))
+            if relative := styles.get((STYLENS, 'rel-width')):
+                css.setdefault('width', relative)
+            if 'width' in css or align == 'margins':
+                # Break long words like word processors do. A table that is too wide for a
+                # right-to-left page would be cut off on the left in PDF.
+                css['overflow-wrap'] = 'anywhere'
+            if 'width' in css:
+                # Otherwise the direction of the page would move narrow tables to the other side
+                if align in ('left', 'center'):
+                    css['margin-right'] = 'auto'
+                if align in ('right', 'center'):
+                    css['margin-left'] = 'auto'
+        return css
+
+    def dir_attr(self, name):
+        """The dir attribute for elements that use this style"""
+        if not self.has_rtl_text:
+            return {}
+        ans = direction(self.styledict.get(name, {}))
+        if ans is None:
+            # Use the direction of the cell, table or page
+            ans = next((attrs['dir'] for tag, attrs, block in reversed(self.htmlstack) if 'dir' in attrs and tag in ('td', 'table', 'body')), 'ltr')
+        return {'dir': ans}
 
     def generate_footnotes(self):
         if self.currentnote == 0:
@@ -1197,6 +1316,10 @@ dl.notes dd:last-of-type { page-break-after: avoid }
             else:
                 self.styledict[self.currentstyle]['__parent-style-name'] = parent
 
+        page = attrs.get((STYLENS, 'master-page-name'))
+        if page is not None:
+            self.styledict[self.currentstyle]['__master-page-name'] = page
+
     def e_style_style(self, tag, attrs):
         """End this style"""
         self.currentstyle = None
@@ -1206,9 +1329,9 @@ dl.notes dd:last-of-type { page-break-after: avoid }
         c = attrs.get((TABLENS, 'style-name'), None)
         if c and self.generate_css:
             c = c.replace('.', '_')
-            self.opentag('table', {'class': f'T-{c}'})
+            self.opentag('table', {'class': f'T-{c}'} | self.dir_attr(f'.T-{c}'))
         else:
-            self.opentag('table')
+            self.opentag('table', self.dir_attr('table'))
         self.purgedata()
 
     def e_table_table(self, tag, attrs):
@@ -1231,7 +1354,9 @@ dl.notes dd:last-of-type { page-break-after: avoid }
 
         c = attrs.get((TABLENS, 'style-name'))
         if c:
-            htmlattrs['class'] = 'TD-{}'.format(c.replace('.', '_'))
+            c = c.replace('.', '_')
+            htmlattrs['class'] = f'TD-{c}'
+            htmlattrs |= self.dir_attr(f'.TD-{c}')
         self.opentag('td', htmlattrs)
         self.purgedata()
 
@@ -1337,10 +1462,10 @@ dl.notes dd:last-of-type { page-break-after: avoid }
         for x in range(level + 1, 10):
             self.headinglevels[x] = 0
         special = special_styles.get('P-' + name)
-        if special or not self.generate_css:
-            self.opentag(f'h{level}')
-        else:
-            self.opentag(f'h{level}', {'class': f'P-{name}'})
+        htmlattrs = self.dir_attr(special or f'.P-{name}')
+        if not special and self.generate_css:
+            htmlattrs['class'] = f'P-{name}'
+        self.opentag(f'h{level}', htmlattrs)
         self.purgedata()
 
     def e_text_h(self, tag, attrs):
@@ -1554,12 +1679,13 @@ dl.notes dd:last-of-type { page-break-after: avoid }
 
     def s_text_p(self, tag, attrs):
         """Paragraph"""
-        htmlattrs = {}
+        htmlattrs = self.dir_attr('p')
         specialtag = 'p'
         c = attrs.get((TEXTNS, 'style-name'), None)
         if c:
             c = c.replace('.', '_')
             specialtag = special_styles.get('P-' + c)
+            htmlattrs = self.dir_attr(specialtag or f'.P-{c}')
             if specialtag is None:
                 specialtag = 'p'
                 if self.generate_css:
