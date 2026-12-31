@@ -413,7 +413,7 @@ class Convert:
             except KeyError:
                 self.log.warn(f'Styles {sname} do not exist')
             else:
-                self.theme(fromstring(raw))
+                self.theme(fromstring(raw), self.settings.bidi_lang)
 
         styles_loaded = False
         if sname is not None:

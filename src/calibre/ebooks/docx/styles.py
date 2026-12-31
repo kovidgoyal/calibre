@@ -367,6 +367,14 @@ class Styles:
             for attr in ans.all_properties:
                 setattr(ans, attr, self.run_val(parent_styles, direct_formatting, attr))
 
+            if ans.rtl is True or ans.cs is True:
+                # Word uses only the complex script formatting for these runs
+                ans.b, ans.i = ans.bCs, ans.iCs
+                if ans.cs_font_size is not inherit:
+                    ans.font_size = ans.cs_font_size
+                if ans.cs_font_family is not inherit:
+                    ans.font_family = ans.cs_font_family
+
             if ans.font_family is not inherit:
                 ff = self.theme.resolve_font_family(cast('str', ans.font_family))  # not inherit, so str
                 # toggle properties are always resolved to bool by run_val()
@@ -406,6 +414,14 @@ class Styles:
                     # color is specified on the link element itself
                     continue
                 promote_property(char_styles, block_style, prop)
+            if p.get('calibre_num_id') is not None:
+                # Word formats the number of a list item like the paragraph mark. Runs that
+                # have no font or size of their own would inherit it, so not for them.
+                for pPr in self.namespace.XPath('./w:pPr')(p):
+                    mark = self.resolve_run(pPr)
+                    for prop in ('font_family', 'font_size'):
+                        if all(getattr(s, prop) is not inherit for s in char_styles) and getattr(block_style, prop) is inherit:
+                            setattr(block_style, prop, getattr(mark, prop))
             for s in char_styles:
                 if s.text_decoration == 'none':
                     # The default text decoration is 'none'

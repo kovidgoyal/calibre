@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 class Settings:
     def __init__(self, namespace: DOCXNamespace) -> None:
         self.default_tab_stop = 720 / 20
+        self.bidi_lang = ''
         self.namespace = namespace
         self.footnote_numbering = NoteNumbering()
         self.endnote_numbering = NoteNumbering()
@@ -24,5 +25,7 @@ class Settings:
                 self.default_tab_stop = int(self.namespace.get(dts, 'w:val', '')) / 20
             except ValueError, TypeError, AttributeError:
                 pass
+        for lang in self.namespace.XPath('//w:themeFontLang[@w:bidi]')(root):
+            self.bidi_lang = self.namespace.get(lang, 'w:bidi', '')
         self.footnote_numbering = NoteNumbering.from_elements(self.namespace, (root,), 'footnote')
         self.endnote_numbering = NoteNumbering.from_elements(self.namespace, (root,), 'endnote')
