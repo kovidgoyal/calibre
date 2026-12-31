@@ -440,9 +440,6 @@ class Blocks:
         self.open_html_blocks: set[_Element] = set()
         self.html_tag_start_blocks: dict[_Element, Block] = {}
 
-    def current_or_new_block(self, html_tag: _Element, tag_style: St, is_table_cell: bool = False) -> Block:
-        return self.current_block or self.start_new_block(html_tag, tag_style, is_table_cell=is_table_cell)
-
     def end_current_block(self) -> None:
         block, self.current_block = self.current_block, None
         if block is None:
@@ -515,10 +512,7 @@ class Blocks:
         self.current_table.start_new_cell(html_tag, tag_style)
 
     def finish_tag(self, html_tag: _Element) -> None:
-        if self.current_block is not None and html_tag in self.open_html_blocks:
-            start_block = self.html_tag_start_blocks.get(html_tag)
-            if start_block is not None and start_block.html_style['page-break-after'] == 'always':
-                self.current_block.page_break_after = True
+        if html_tag in self.open_html_blocks:
             self.end_current_block()
             self.open_html_blocks.discard(html_tag)
 
@@ -555,8 +549,8 @@ class Blocks:
         try:
             next_block = self.all_blocks[pos]
             next_block.bookmarks.update(block.bookmarks)
-            for attr in 'page_break_after page_break_before'.split():
-                setattr(next_block, attr, getattr(block, attr))
+            next_block.page_break_before |= block.page_break_before
+            next_block.page_break_after |= block.page_break_after
         except IndexError, KeyError:
             pass
 
@@ -801,8 +795,13 @@ class Convert:
 
             is_block = html_tag in self.blocks.open_html_blocks
             self.blocks.finish_tag(html_tag)
-            if is_block and tag_style['page-break-after'] == 'avoid':
-                self.blocks.all_blocks[-1].keep_next = True
+            if is_block:
+                # A wrapper ending in a block has already closed its last paragraph.
+                after = tag_style['page-break-after']
+                if after == 'always':
+                    self.blocks.all_blocks[-1].page_break_after = True
+                elif after == 'avoid':
+                    self.blocks.all_blocks[-1].keep_next = True
 
             self.current_link = previous_link
             self.current_lang = previous_lang
@@ -823,10 +822,12 @@ class Convert:
             )
 
     def create_block_from_parent(self, html_tag: _Element, stylizer: Sz) -> Block:
+        if self.blocks.current_block is not None:
+            return self.blocks.current_block
         parent = html_tag.getparent()
         assert parent is not None  # all processed tags are inside <body>
-        block = self.blocks.current_or_new_block(parent, stylizer.style(parent), is_table_cell=is_table_structure(parent, stylizer))
-        # Do not inherit page-break-before from parent
+        block = self.blocks.start_new_block(parent, stylizer.style(parent), is_table_cell=is_table_structure(parent, stylizer))
+        # A continuation must not repeat the parent's page break.
         block.page_break_before = False
         return block
 

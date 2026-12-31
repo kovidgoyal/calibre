@@ -1428,6 +1428,18 @@ class TestConversion(BaseTest):
         self.assertEqual(len(anchors), 2)
         self.assertLessEqual(set(anchors), set(self.xpath('//w:bookmarkStart/@w:name', root)))
 
+    def test_docx_nested_page_breaks(self) -> None:
+        doc = self.convert('''
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Breaks</title></head><body>
+            <p>First</p>
+            <div><div><p style="page-break-before: always; page-break-after: always"><em>Middle</em></p></div></div>
+            <p>Next</p>
+            <div style="page-break-after: always"><p>One</p><p>Two</p></div>
+            <p>Last</p>
+            <div style="page-break-before: always"><p>Start</p>Continued</div>
+            </body></html>''')
+        self.assertEqual(self.xpath('//w:p[w:pPr/w:pageBreakBefore[@w:val="on"]]//w:t/text()', doc), ['Middle', 'Next', 'Last', 'Start'])
+
     def test_line_breaks_in_preformatted_text(self) -> None:
         root = self.convert('''
             <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
