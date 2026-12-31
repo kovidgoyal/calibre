@@ -827,6 +827,59 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(body.xpath('.//*[@italics="true"]//text()'), ['a'])
             self.assertEqual(body.xpath('.//*[local-name()="paragraph-definition"]/@align'), ['cent'])
 
+        def test_formatting_without_groups(self) -> None:
+            # as in files from WordPad
+            def formatting(body: str) -> str:
+                ans = []
+                for x in self.body_of(body).xpath('//*[local-name()="inline"]'):
+                    names = [k for k, v in sorted(x.attrib.items()) if k != 'font-size' and v != 'false']
+                    ans.append(' '.join([(x.text or '').strip(), x.get('font-size', '12.00').partition('.')[0]] + names))
+                return ', '.join(ans)
+
+            self.assertEqual(
+                formatting(
+                    '\\pard\\b\\fs40 a\\par\\b0\\fs22 b \\b c\\i  d\\b0  e\\i0\\par '
+                    '\\pard f {\\fs40 g} \\ul h\\ulnone  i\\super j\\nosupersub  k\\up6 l\\up0  m'
+                ),
+                'a 20 bold, b 11, c 11 bold, d 11 bold italics, e 11 italics, '
+                'f 11, g 20, h 11 underlined, i 11, j 11 superscript, k 11, l 11 superscript, m 11',
+            )
+            self.assertEqual(
+                formatting('\\pard\\fs22\\ul a\\ul0  b\\b  c\\uldb  d\\uldb0  e'), 'a 11 underlined, b 11, c 11 bold, d 11 bold underlined, e 11 bold'
+            )
+            # \plain resets everything
+            self.assertEqual(formatting('\\pard\\b\\fs22 a\\plain\\i  b\\fs40\\plain\\b c'), 'a 11 bold, b 12 italics, c 12 bold')
+            # also in groups
+            self.assertEqual(
+                formatting('\\pard\\fs22 a\\b b{\\plain c}d{{\\plain\\i e}}f\\b0  g'),
+                'a 11, b 11 bold, d 11 bold, e 12 italics, f 11 bold, g 11',
+            )
+            body = self.body_of('\\pard\\fs22 a\\b b{\\plain c\\par}d\\b0')
+            self.assertEqual(body.xpath('//*[local-name()="para"]/text()'), ['c'])
+            self.assertEqual(body.xpath('//*[local-name()="inline" and @bold="true"]/text()'), ['b', 'd'])
+            # but not the markers of list items
+            self.assertEqual(
+                formatting('\\pard\\fs22{\\listtext\\pard\\plain -}\\ls1\\ilvl0 a\\par{\\listtext -}b\\par\\fs22{\\listtext -}c\\par\\pard d'),
+                'a 11, b 11, c 11, d 11',
+            )
+            # only one of superscript and subscript is in effect
+            self.assertEqual(
+                formatting('\\pard\\fs22 a\\super b\\sub c\\up6 d\\dn6 e\\nosupersub  f'),
+                'a 11, b 11 superscript, c 11 subscript, d 11 superscript, e 11 subscript, f 11',
+            )
+            # black is the default
+            self.assertEqual(
+                formatting('{\\colortbl;\\red0\\green0\\blue0;\\red255\\green0\\blue0;}\\pard\\fs22\\cf1 a\\cf2 b\\cf1  c'), 'a 11, b 11 font-color, c 11'
+            )
+            # formatting ends with the body and with every footnote
+            self.assertEqual(formatting('\\pard\\fs22 a\\b b\\b0'), 'a 11, b 11 bold')
+            for note in ('\\pard\\plain c', '\\pard\\plain\\fs22 c \\b d\\b0'):
+                self.assertTrue(formatting(f'\\pard\\fs22 a\\b b\\b0{{\\footnote {note}}}\\par').startswith('a 11, b 11 bold'))
+            # the paragraph formatting after \\plain is not lost
+            body = self.body_of('\\pard\\fs22 a\\b  a\\par\\pard\\plain\\fs20\\qc\\li720\\b b\\par\\pard\\b0\\qr c\\par')
+            self.assertEqual(body.xpath('//*[local-name()="paragraph-definition"]/@align'), ['cent', 'right'])
+            self.assertEqual(body.xpath('//*[local-name()="paragraph-definition"]/@left-indent'), ['36.00'])
+
         def test_content_before_the_first_text(self) -> None:
             for before, xpath in (
                 ('{\\b {\\field{\\*\\fldinst HYPERLINK "u"}{\\fldrslt a}}}', './/*[local-name()="field"][@type="hyperlink"]'),

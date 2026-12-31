@@ -292,22 +292,29 @@
                 <xsl:value-of select="count(preceding::rtf:footnote) + 1"/>
                 <xsl:text>]</xsl:text>
             </xsl:when>
-            <xsl:when test="(@superscript)">
-                <xsl:element name="sup">
-                    <xsl:element name="span">
-                        <xsl:attribute name="class">
-                            <c:inline-class/>
-                        </xsl:attribute>
+            <xsl:when test="@superscript != 'false' and @superscript != '0.00'">
+                <xsl:element name="span">
+                    <xsl:attribute name="class">
+                        <c:inline-class/>
+                    </xsl:attribute>
+                    <xsl:element name="sup">
+                        <!-- Unlike \super, \up and \dn do not change the size -->
+                        <xsl:if test="@font-size and @superscript != 'true'">
+                            <xsl:attribute name="style">font-size: 1em</xsl:attribute>
+                        </xsl:if>
                         <xsl:apply-templates/>
                     </xsl:element>
                 </xsl:element>
             </xsl:when>
-            <xsl:when test="(@underscript or @subscript)">
-                <xsl:element name="sub">
-                    <xsl:element name="span">
-                        <xsl:attribute name="class">
-                            <c:inline-class/>
-                        </xsl:attribute>
+            <xsl:when test="@underscript or (@subscript != 'false' and @subscript != '0.00')">
+                <xsl:element name="span">
+                    <xsl:attribute name="class">
+                        <c:inline-class/>
+                    </xsl:attribute>
+                    <xsl:element name="sub">
+                        <xsl:if test="@font-size and @subscript != 'true'">
+                            <xsl:attribute name="style">font-size: 1em</xsl:attribute>
+                        </xsl:if>
                         <xsl:apply-templates/>
                     </xsl:element>
                 </xsl:element>

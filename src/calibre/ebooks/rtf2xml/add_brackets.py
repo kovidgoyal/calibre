@@ -86,6 +86,8 @@ class AddBrackets:
             'cw<ci<underlined',
             # 'cw<ul<underlined',
         ]
+        # Only one of these is in effect at a time
+        self.__scripts = ('cw<ci<font-down_', 'cw<ci<font-up___', 'cw<ci<subscript_', 'cw<ci<superscrip')
 
     def __initiate_values(self) -> None:
         """
@@ -95,6 +97,7 @@ class AddBrackets:
         self.__inline = {}
         self.__temp_group = []
         self.__open_bracket = False
+        self.__existing_group = []
         self.__found_brackets = False
 
     def __before_body_func(self, line: str) -> None:
@@ -116,17 +119,19 @@ class AddBrackets:
             in a buffer then change state to after cw
             4-Else simply write the line
         """
-        if line == 'cb<nu<clos-brack<0001\n' and self.__open_bracket:
-            self.__write_obj.write('cb<nu<clos-brack<0003\n')
+        if line == 'cb<nu<clos-brack<0001\n' or self.__token_info in {'mi<mk<footnt-clo', 'mi<mk<head___clo'}:
+            # The end of the body, a footnote, a header or a footer
+            self.__inline = {}
+            self.__write_group()
             self.__write_obj.write(line)
         elif self.__token_info == 'ob<nu<open-brack':
             self.__found_brackets = True
             self.__state = 'in_ignore'
             self.__ignore_count = self.__ob_count
-            self.__write_obj.write(line)
-        elif self.__token_info in self.__accept:
-            self.__temp_group.append(line)
+            self.__existing_group = [line]
+        elif self.__token_info in self.__accept or self.__token_info == 'cw<ci<plain_____':
             self.__state = 'after_control_word'
+            self.__after_control_word_func(line)
         else:
             self.__write_obj.write(line)
 
@@ -139,15 +144,21 @@ class AddBrackets:
         """
         if self.__token_info in self.__accept:
             self.__temp_group.append(line)
+        elif self.__token_info == 'cw<ci<plain_____':
+            # Reset all formatting
+            self.__inline = {}
+            self.__temp_group = []
+            self.__write_obj.write(line)
+        elif self.__token_info != 'cw<pf<par-end___' and (
+            line.startswith(('cw<pf', 'cw<ss', 'cw<ls', 'cw<bd<bor-par')) or self.__token_info == 'cw<tb<in-table__'
+        ):
+            # A bracket would end the definition of the paragraph
+            self.__write_obj.write(line)
         else:
             self.__change_permanent_group()
             self.__write_group()
-            self.__write_obj.write(line)
-            if self.__token_info == 'ob<nu<open-brack':
-                self.__state = 'in_ignore'
-                self.__ignore_count = self.__ob_count
-            else:
-                self.__state = 'in_body'
+            self.__state = 'in_body'
+            self.__in_body_func(line)
 
     def __write_group(self) -> None:
         """
@@ -161,7 +172,8 @@ class AddBrackets:
             self.__write_obj.write('cb<nu<clos-brack<0003\n')
             self.__open_bracket = False
 
-        inline_string = ''.join([f'{k}<nu<{v}\n' for k, v in self.__inline.items() if v != 'false'])
+        # Black is the default, setting it would make text unreadable on dark pages
+        inline_string = ''.join([f'{k}<nu<{v}\n' for k, v in self.__inline.items() if v not in {'false', '0.00', '#000000'}])
         if inline_string:
             self.__write_obj.write(f'ob<nu<open-brack<0003\n{inline_string}')
             self.__open_bracket = True
@@ -170,24 +182,50 @@ class AddBrackets:
     def __change_permanent_group(self) -> None:
         """
         Use temp group to change permanent group
-        If the control word is not accepted remove it
-        What is the interest as it is build to accept only accepted cw
-        in __after_control_word_func?
+        Formatting stays in effect until it is changed or reset
         """
-        self.__inline = {
-            line[:16]: line[20:-1]
-            for line in self.__temp_group
-            # Is this really necessary?
-            if line[:16] in self.__accept
-        }
+        # these are not formatting, but mark a single place
+        for name in ('cw<ci<annotation', 'cw<ci<footnot-mk'):
+            self.__inline.pop(name, None)
+        for line in self.__temp_group:
+            name = line[:16]
+            if name in self.__scripts:
+                for x in self.__scripts:
+                    self.__inline.pop(x, None)
+            self.__inline[name] = line[20:-1]
 
     def __ignore_func(self, line: str) -> None:
         """
-        Just copy data inside of RTF brackets already here.
+        Just copy data inside of RTF brackets already here. If all the text
+        in them comes after \\plain, it must not get the current formatting.
         """
-        self.__write_obj.write(line)
+        self.__existing_group.append(line)
         if self.__token_info == 'cb<nu<clos-brack' and self.__cb_count == self.__ignore_count:
             self.__state = 'in_body'
+            if self.__open_bracket and self.__is_plain_group():
+                self.__write_obj.write('cb<nu<clos-brack<0003\n')
+                self.__open_bracket = False
+                # Opens it again
+                self.__state = 'after_control_word'
+            self.__write_obj.write(''.join(self.__existing_group))
+
+    def __is_plain_group(self) -> bool:
+        """
+        Return True if all text in the existing group comes after \\plain and
+        there is nothing else in it, such as the marker of a list item
+        """
+        # For every open bracket, if the formatting was reset
+        plain: list[bool] = [False]
+        for line in self.__existing_group:
+            if line.startswith('ob<nu<open-brack'):
+                plain.append(plain[-1])
+            elif line.startswith('cb<nu<clos-brack'):
+                plain.pop()
+            elif line.startswith('cw<ci<plain_____'):
+                plain[-1] = True
+            elif not line.startswith(('cw<ci<', 'tx<', 'cw<pf<par-end___')) or (line.startswith('tx<') and not plain[-1]):
+                return False
+        return True
 
     def __check_brackets(self, in_file: str) -> bool:
         """
