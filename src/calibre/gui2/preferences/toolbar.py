@@ -7,6 +7,7 @@ from qt.core import QAbstractItemView, QAbstractListModel, QIcon, QItemSelection
 
 from calibre import force_unicode
 from calibre.gui2 import error_dialog, gprefs, warning_dialog
+from calibre.gui2.plugin_action_names import installed_action_names
 from calibre.gui2.preferences import AbortCommit, ConfigWidgetBase, test_widget
 from calibre.gui2.preferences.toolbar_ui import Ui_Form
 from calibre.startup import connect_lambda
@@ -188,10 +189,24 @@ class CurrentModel(BaseModel):
         BaseModel.__init__(self)
         self.gprefs_name = 'action-layout-' + key
         current = gprefs[self.gprefs_name]
-        actions = [self.name_to_action(x, gui) for x in current]
+        self._unloaded_actions = installed_action_names()
+        actions = [self._resolve_current_action(x, gui) for x in current]
         self._data = [x for x in actions if x is not None]
+        self._modified = False
         self.key = key
         self.gui = gui
+
+    def _resolve_current_action(self, name: str | None, gui: Main) -> ToolbarAction | None:
+        ac = self.name_to_action(name, gui)
+        if ac is None and name in self._unloaded_actions:
+            assert name is not None
+            return FakeAction(
+                name,
+                f'{name} ({_("not loaded")})',
+                'plugins.png',
+                tooltip=_('This plugin is not currently loaded, for example, because it is disabled. Its position will be preserved until it is removed.'),
+            )
+        return ac
 
     def move_single(self, idx: QModelIndex, delta: int) -> None:
         row = idx.row()
@@ -212,6 +227,7 @@ class CurrentModel(BaseModel):
         indices = sorted(indices, key=lambda i: i.row(), reverse=delta > 0)
         for item in items:
             self.move_single(self.index(self._data.index(item)), delta)
+        self._modified = True
         self.endResetModel()
         ans = {}
         for item, row in zip(items, rows):
@@ -230,9 +246,11 @@ class CurrentModel(BaseModel):
             else:
                 actions.append(ac)
 
-        self.beginResetModel()
-        self._data.extend(actions)
-        self.endResetModel()
+        if actions:
+            self.beginResetModel()
+            self._data.extend(actions)
+            self._modified = True
+            self.endResetModel()
         return reject
 
     def remove(self, indices: Iterable[QModelIndex]) -> set[ToolbarAction]:
@@ -248,12 +266,16 @@ class CurrentModel(BaseModel):
         for i, ac in enumerate(self._data):
             if i not in remove:
                 ndata.append(ac)
-        self.beginResetModel()
-        self._data = ndata
-        self.endResetModel()
+        if remove:
+            self.beginResetModel()
+            self._data = ndata
+            self._modified = True
+            self.endResetModel()
         return rejected
 
     def commit(self) -> None:
+        if not self._modified:
+            return
         old = gprefs[self.gprefs_name]
         new = []
         for x in self._data:
@@ -272,8 +294,9 @@ class CurrentModel(BaseModel):
     def restore_defaults(self) -> None:
         current = gprefs.defaults[self.gprefs_name]
         self.beginResetModel()
-        actions = [self.name_to_action(x, self.gui) for x in current]
+        actions = [self._resolve_current_action(x, self.gui) for x in current]
         self._data = [x for x in actions if x is not None]
+        self._modified = True
         self.endResetModel()
 
 

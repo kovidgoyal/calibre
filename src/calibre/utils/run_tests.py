@@ -1293,6 +1293,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.gui2.dialogs.disabled_confirmations import find_tests
 
         a(find_tests())
+        from calibre.gui2.plugin_action_names import find_tests
+
+        a(find_tests())
         from calibre.gui2.dialogs.bulk_search_replace import find_tests
 
         a(find_tests())

@@ -26,6 +26,7 @@ from calibre.customize.ui import (
 )
 from calibre.gui2 import choose_files, error_dialog, gprefs, info_dialog, question_dialog
 from calibre.gui2.dialogs.confirm_delete import confirm
+from calibre.gui2.plugin_action_names import record_action_name
 from calibre.gui2.preferences import ConfigWidgetBase, test_widget
 from calibre.gui2.preferences.plugins_ui import Ui_Form
 from calibre.utils.icu import lower
@@ -508,6 +509,7 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
             # Broken plugin, fails to initialize. Given that, it's probably
             # already configured, so we can just quit.
             return
+        record_action_name(plugin, plugin_action.name)
         installed_actions = OrderedDict([(key, list(gprefs.get('action-layout-' + key, []))) for key in all_locations])
 
         # If this is an update, do nothing
