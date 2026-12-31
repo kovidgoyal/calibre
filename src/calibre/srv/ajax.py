@@ -16,7 +16,7 @@ from calibre.srv.content import get as get_content
 from calibre.srv.content import icon as get_icon
 from calibre.srv.errors import BookNotFound, HTTPBadRequest, HTTPNotFound
 from calibre.srv.routes import endpoint, json
-from calibre.srv.utils import custom_fields_to_display, decode_name, encode_name, get_db, http_date
+from calibre.srv.utils import custom_fields_to_display, decode_name, encode_name, get_db, http_date, is_composite_column
 from calibre.utils.config import prefs, tweaks
 from calibre.utils.date import isoformat, timestampfromdt
 from calibre.utils.icu import numeric_sort_key as sort_key
@@ -537,7 +537,7 @@ def books_in(ctx: Context, rd: RequestData, encoded_category: str, encoded_item:
                 raise HTTPNotFound(f'Search: {ditem!r} not understood')
         else:
             # A composite category is keyed by the displayed text, even if it looks numeric.
-            if dname in db.field_metadata and db.field_metadata[dname]['datatype'] == 'composite':
+            if is_composite_column(db, dname):
                 if dname not in ctx.get_categories(rd, db):
                     raise HTTPNotFound(f'Category {dname!r} not found')
                 cid: str | int = ditem

@@ -25,7 +25,7 @@ from calibre.srv.errors import HTTPBadRequest, HTTPInternalServerError, HTTPNotF
 from calibre.srv.fts import book_ids_from_user_restriction
 from calibre.srv.http_request import parse_uri
 from calibre.srv.routes import endpoint
-from calibre.srv.utils import MultiDict, Offsets, get_library_data, header_as_str, http_date, parse_q_value
+from calibre.srv.utils import MultiDict, Offsets, get_library_data, header_as_str, http_date, is_composite_column, parse_q_value
 from calibre.utils.config import prefs
 from calibre.utils.date import as_utc, is_date_undefined, timestampfromdt
 from calibre.utils.icu import sort_key
@@ -967,7 +967,7 @@ def opds_category(ctx: Context, rd: RequestData, category: str, which: str) -> e
         value, sep, field = which.rpartition(':')
         if sep:
             category = field
-        if category in rc.db.field_metadata and rc.db.field_metadata[category]['datatype'] == 'composite':
+        if is_composite_column(rc.db, category):
             # Values such as 007 and 7 can refer to different books.
             which = value if sep else which
         else:

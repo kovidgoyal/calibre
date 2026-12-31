@@ -51,6 +51,11 @@ def header_as_str(value: str | bytes) -> str:
     return value if isinstance(value, str) else value.decode('utf-8', 'replace')
 
 
+def is_composite_column(db: Cache, key: str) -> bool:
+    "Categories from composite columns identify their items by value rather than by id"
+    return key in db.field_metadata and db.field_metadata[key]['datatype'] == 'composite'
+
+
 def http_date(timeval: float | None = None) -> str:
     return str(formatdate(timeval=timeval, usegmt=True))
 
