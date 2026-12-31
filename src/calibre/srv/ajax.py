@@ -413,7 +413,7 @@ def category(ctx: Context, rd: RequestData, encoded_name: str, library_id: str |
         toplevel = subcategory.partition('.')[0]
         if toplevel == subcategory:
             subcategory = None
-        if toplevel not in categories or toplevel not in fm:
+        if toplevel not in fm:
             raise HTTPNotFound(f'Category {toplevel!r} not found')
 
         # Find items and sub categories
@@ -423,24 +423,19 @@ def category(ctx: Context, rd: RequestData, encoded_name: str, library_id: str |
         children = set()
 
         if meta['kind'] == 'user':
-            fullname = (toplevel + '.' + subcategory) if subcategory is not None else toplevel
-            try:
-                # User categories cannot be applied to books, so this is the
-                # complete set of items, no need to consider sub categories
-                items = categories[fullname]
-            except Exception:
-                raise HTTPNotFound(f'User category {fullname!r} not found')
+            # dname is already the full category name. A parent can exist only
+            # because one of its descendants has been defined.
+            prefix = dname + '.'
+            child_names = {name.removeprefix(prefix).partition('.')[0] for name in categories if name.startswith(prefix)}
+            if dname not in categories and not child_names:
+                raise HTTPNotFound(f'User category {dname!r} not found')
+            items = categories.get(dname, [])
+            for name in sorted(child_names, key=sort_key):
+                subcategories.append({'name': name, 'url': prefix + name, 'icon': category_icon(toplevel, meta)})
+            category_name = dname[1:].split('.')
 
-            parts = fullname.split('.')
-            for candidate in categories:
-                cparts = candidate.split('.')
-                if len(cparts) == len(parts) + 1 and cparts[:-1] == parts:
-                    subcategories.append({'name': cparts[-1], 'url': candidate, 'icon': category_icon(toplevel, meta)})
-
-            category_name = toplevel[1:].split('.')
-            # When browsing by user categories we ignore hierarchical normal
-            # columns, so children can be empty
-
+        elif toplevel not in categories:
+            raise HTTPNotFound(f'Category {toplevel!r} not found')
         elif toplevel in hierarchical_categories:
             # The name of a sub category is the top level category followed by
             # a period and the levels of the hierarchy, joined by the
