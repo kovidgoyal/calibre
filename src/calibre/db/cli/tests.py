@@ -992,6 +992,22 @@ class AnnotationsTest(BaseTest):
                     self.assertEqual(text.count('See the figure'), 1)
                     self.assertEqual(text.count('A quotation'), 1)
 
+    def test_markdown_links_of_highlights(self) -> None:
+        from calibre.db.annotations import render_highlight_as_text
+
+        common = {'timestamp': '2026-01-01T00:00:00Z', 'notes': 'A note'}
+        for position, linked in (
+            ({}, False),
+            ({'start_cfi': '/4/2:0'}, False),
+            ({'spine_index': 0}, False),
+            ({'start_cfi': '/4/2:0', 'spine_index': 0}, True),
+        ):
+            with self.subTest(position=position):
+                lines: list[str] = []
+                render_highlight_as_text(dict(common, **position), lines, str, as_markdown=True, link_prefix='prefix:')
+                expected = '[2026-01-01T00:00:00Z](prefix:epubcfi%28/2/4/2%3A0%29)' if linked else '2026-01-01T00:00:00Z'
+                self.assertEqual(lines[0], f'*{expected}*')
+
     def test_annotations_import(self) -> None:
         from io import BytesIO
 

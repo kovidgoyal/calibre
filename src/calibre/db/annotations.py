@@ -51,6 +51,14 @@ def highlight_sort_key(hl: dict) -> CFISortKey:
     return no_cfi_sort_key
 
 
+def highlight_epubcfi(hl: dict) -> str | None:
+    "The location of a highlight in its book. Highlights, for example imported ones, need not have one."
+    cfi, spine_index = hl.get('start_cfi'), hl.get('spine_index')
+    if not cfi or spine_index is None:
+        return None
+    return f'epubcfi(/{(1 + spine_index) * 2}{cfi})'
+
+
 def annotations_as_copied_list(annots_map: dict[str, list[dict]]) -> Iterator[tuple[dict, float]]:
     for atype, annots in annots_map.items():
         for annot in annots:
@@ -188,10 +196,8 @@ def render_highlight_as_text(
     if text := hl.get('highlighted_text'):
         lines.append(text)
     date = render_timestamp(hl['timestamp'])
-    if as_markdown and link_prefix:
-        cfi = hl['start_cfi']
-        spine_index = (1 + hl['spine_index']) * 2
-        link = (link_prefix + quote(f'epubcfi(/{spine_index}{cfi})')).replace(')', '%29')
+    if as_markdown and link_prefix and (cfi := highlight_epubcfi(hl)):
+        link = (link_prefix + quote(cfi)).replace(')', '%29')
         date = f'[{date}]({link})'
     if as_markdown:
         date = f'*{date}*'

@@ -45,6 +45,7 @@ from qt.core import (
 from calibre import prepare_string_for_xml
 from calibre.constants import builtin_colors_dark, builtin_colors_light, builtin_decorations
 from calibre.db.annotations import ChapterGroup as ChapterGroupBase
+from calibre.db.annotations import highlight_epubcfi
 from calibre.db.backend import FTSQueryError
 from calibre.ebooks.metadata import authors_to_sort_string, authors_to_string, fmt_sidx, rating_to_stars
 from calibre.gui2 import UNDEFINED_QDATETIME, Application, choose_save_file, config, error_dialog, gprefs, is_dark_theme, qapplication_or_fail, safe_open_url
@@ -126,10 +127,8 @@ def render_highlight_as_html(hl: dict, lines: list[str], link_prefix: str | None
     lines.append(f'<{tag} class="calibre-annotation {css_class}">')
     lines.append(prepare_string_for_xml(hl.get('highlighted_text', '')))
     date = render_timestamp(hl['timestamp'])
-    if link_prefix:
-        cfi = hl['start_cfi']
-        spine_index = (1 + hl['spine_index']) * 2
-        link = (link_prefix + quote(f'epubcfi(/{spine_index}{cfi})')).replace(')', '%29')
+    if link_prefix and (cfi := highlight_epubcfi(hl)):
+        link = (link_prefix + quote(cfi)).replace(')', '%29')
         date_link = f'<a href="{link}">{prepare_string_for_xml(date)}</a>'
     else:
         date_link = f'<strong>{prepare_string_for_xml(date)}</strong>'
@@ -2028,7 +2027,7 @@ class DetailsPanel(QWidget):
         if annot['type'] == 'bookmark':
             p(annot['title'])
         elif annot['type'] == 'highlight':
-            for line in annot['highlighted_text'].splitlines():
+            for line in (annot.get('highlighted_text') or '').splitlines():
                 p(line)
             notes = annot.get('notes')
             if notes:
@@ -2123,8 +2122,8 @@ class AnnotationsBrowser(Dialog):
             if annot['pos_type'] == 'epubcfi':
                 self.open_annotation.emit(book_id, fmt, annot['pos'])
         elif atype == 'highlight':
-            x = 2 * (annot['spine_index'] + 1)
-            self.open_annotation.emit(book_id, fmt, 'epubcfi(/{}{})'.format(x, annot['start_cfi']))
+            # Without a location, just open the book
+            self.open_annotation.emit(book_id, fmt, highlight_epubcfi(annot))
 
     def keyPressEvent(self, a0: QKeyEvent | None) -> None:
         assert a0 is not None

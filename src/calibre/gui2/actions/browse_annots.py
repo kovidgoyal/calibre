@@ -64,5 +64,5 @@ class BrowseAnnotationsAction(InterfaceAction):
                 show=True,
             )
 
-    def open_annotation(self, book_id: int, fmt: str, cfi: str) -> None:
+    def open_annotation(self, book_id: int, fmt: str, cfi: str | None) -> None:
         self.gui.iactions['View'].view_format_by_id(book_id, fmt, open_at=cfi)
