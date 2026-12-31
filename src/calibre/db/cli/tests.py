@@ -972,6 +972,26 @@ class AnnotationsTest(BaseTest):
                 self.run_annotations(db, *args)
         self.assertEqual(len(self.run_annotations(db, 'list').splitlines()), 3)
 
+    def test_export_highlight_without_text(self) -> None:
+        import json
+        from io import BytesIO
+
+        db = self.init_cache()
+        self.addCleanup(db.close)
+        db.add_format(1, 'FMT1', BytesIO(b'book'), run_hooks=False)
+        path = os.path.join(self.mkdtemp(), 'notes.calibre_annotation_collection')
+        common = {'type': 'highlight', 'timestamp': '2026-01-01T00:00:00Z', 'book_id': 1, 'format': 'FMT1'}
+        annots = [dict(common, uuid='note', notes='See the figure'), dict(common, uuid='text', highlighted_text='A quotation')]
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump({'type': 'calibre_annotation_collection', 'version': 1, 'annotations': annots}, f)
+        self.run_annotations(db, 'import', '1', 'FMT1', path)
+        for fmt in ('text', 'markdown'):
+            for remote in (False, True):
+                with self.subTest(fmt=fmt, remote=remote):
+                    text = self.run_annotations(db, 'export', '-s', 'id:1', '-f', fmt, is_remote=remote)
+                    self.assertEqual(text.count('See the figure'), 1)
+                    self.assertEqual(text.count('A quotation'), 1)
+
     def test_annotations_import(self) -> None:
         from io import BytesIO
 
