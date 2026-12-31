@@ -1246,6 +1246,24 @@ class AddRemoveTest(BaseTest):
         self.assertCountEqual(dest.all_annotations_for_book(new_id), src.all_annotations_for_book(1))
         self.assertCountEqual(dest.all_annotations_for_book(1), before)
 
+    def test_automerge_bookmarks_with_the_same_title(self) -> None:  # {{{
+        from calibre.db.copy_to_library import copy_one_book
+
+        src = self.init_cache()
+        dest = self.init_cache(self.cloned_library)
+        timestamp = '2026-01-01T00:00:00+00:00'
+        mine = {'type': 'bookmark', 'title': 'one', 'pos': 'a', 'timestamp': timestamp}
+        theirs = mine | {'pos': 'b', 'timestamp': '2026-02-01T00:00:00+00:00'}
+        dest.merge_annotations_for_book(1, 'FMT1', [mine])
+        # Copying again must not add more renamed bookmarks, and deleting the
+        # bookmark in the source must not delete the one in the destination
+        for incoming in (theirs, theirs, {'type': 'bookmark', 'title': 'one', 'removed': True, 'timestamp': '2026-03-01T00:00:00+00:00'}):
+            src.set_annotations_for_book(1, 'FMT1', [(incoming, 0.0)])
+            copy_one_book(1, src, dest, duplicate_action='add_formats_to_existing', automerge_action='overwrite')
+            self.assertCountEqual(dest.annotations_map_for_book(1, 'FMT1')['bookmark'], [mine, theirs | {'title': 'one (2)'}])
+
+    # }}}
+
     def test_copy_to_library_without_formats(self) -> None:  # {{{
         from calibre.db.copy_to_library import copy_one_book
 

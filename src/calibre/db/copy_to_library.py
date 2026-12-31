@@ -12,7 +12,7 @@ from calibre.utils.config import prefs
 from calibre.utils.date import now
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable
+    from collections.abc import Collection, Iterable
     from typing import TypedDict
 
     from calibre.db.backend import JSONDict
@@ -45,35 +45,6 @@ def merge_extra_files(newdb: Cache, book_id: int, extra_file_map: dict[str, str]
             to_add[relpath] = path
     if to_add:
         newdb.add_extra_files(book_id, to_add, replace=False, auto_rename=True)
-
-
-def merge_annotations(
-    db: Cache,
-    book_id: int,
-    newdb: Cache,
-    dest_book_ids: Collection[int],
-    format_map: dict[str, str],
-    adapt: Callable[[list[JSONDict], dict[str, list[JSONDict]]], list[JSONDict]] | None = None,
-) -> None:
-    # A move removes the source even when no new book is added, so annotations
-    # must follow their format. Positions are only meaningful in the file they
-    # were made in, so destination books that do not end up with the incoming
-    # file (because theirs was kept) do not get its annotations. Each reader's
-    # annotations are merged with their own, including deletion markers.
-    groups = defaultdict(list)
-    for item in db.all_annotations_for_book(book_id):
-        groups[item['format'].upper(), item['user_type'], item['user']].append(item['annotation'])
-    for (fmt, user_type, user), annotations in groups.items():
-        path = format_map.get(fmt)
-        if path is None:
-            continue
-        for dest_id in dest_book_ids:
-            dest_path = newdb.format_abspath(dest_id, fmt)
-            if dest_path and filecmp.cmp(path, dest_path, shallow=False):
-                incoming = annotations
-                if adapt is not None:
-                    incoming = adapt(annotations, newdb.annotations_map_for_book(dest_id, fmt, user_type=user_type, user=user))
-                newdb.merge_annotations_for_book(dest_id, fmt, incoming, user_type=user_type, user=user)
 
 
 def keep_all_bookmarks(incoming: list[JSONDict], existing: dict[str, list[JSONDict]]) -> list[JSONDict]:
@@ -112,10 +83,38 @@ def keep_all_bookmarks(incoming: list[JSONDict], existing: dict[str, list[JSONDi
     return ans
 
 
+def merge_annotations(
+    db: Cache,
+    book_id: int,
+    newdb: Cache,
+    dest_book_ids: Collection[int],
+    format_map: dict[str, str],
+) -> None:
+    # A move removes the source even when no new book is added, so annotations
+    # must follow their format. Positions are only meaningful in the file they
+    # were made in, so destination books that do not end up with the incoming
+    # file (because theirs was kept) do not get its annotations. Each reader's
+    # annotations are merged with their own, including the deletion markers of
+    # highlights.
+    groups = defaultdict(list)
+    for item in db.all_annotations_for_book(book_id):
+        groups[item['format'].upper(), item['user_type'], item['user']].append(item['annotation'])
+    for (fmt, user_type, user), annotations in groups.items():
+        path = format_map.get(fmt)
+        if path is None:
+            continue
+        for dest_id in dest_book_ids:
+            dest_path = newdb.format_abspath(dest_id, fmt)
+            if dest_path and filecmp.cmp(path, dest_path, shallow=False):
+                existing = newdb.annotations_map_for_book(dest_id, fmt, user_type=user_type, user=user)
+                incoming = keep_all_bookmarks(annotations, existing)
+                newdb.merge_annotations_for_book(dest_id, fmt, incoming, user_type=user_type, user=user)
+
+
 def merge_annotations_within_library(db: Cache, dest_id: int, src_ids: Iterable[int]) -> None:
     for src_id in src_ids:
         format_map = {fmt.upper(): path for fmt in db.formats(src_id) if (path := db.format_abspath(src_id, fmt))}
-        merge_annotations(db, src_id, db, (dest_id,), format_map, adapt=keep_all_bookmarks)
+        merge_annotations(db, src_id, db, (dest_id,), format_map)
 
 
 def automerge_book(
