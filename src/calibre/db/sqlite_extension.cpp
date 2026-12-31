@@ -771,12 +771,13 @@ calibre_sqlite_extension_init(sqlite3 *db, char **pzErrMsg, const sqlite3_api_ro
     SQLITE_EXTENSION_INIT2(pApi);
     fts5_api *fts5api = NULL;
     int rc = fts5_api_from_db(db, &fts5api);
+    // SQLite calls sqlite3_free() on the error message
     if (rc != SQLITE_OK) {
-        *pzErrMsg = (char *)"Failed to get FTS 5 API with error code";
+        *pzErrMsg = sqlite3_mprintf("Failed to get FTS 5 API with error: %s", sqlite3_errmsg(db));
         return rc;
     }
     if (!fts5api || fts5api->iVersion < 2) {
-        *pzErrMsg = (char *)"FTS 5 iVersion too old or NULL pointer";
+        *pzErrMsg = sqlite3_mprintf("FTS 5 iVersion too old or NULL pointer");
         return SQLITE_ERROR;
     }
     fts5_tokenizer tok = {tok_create, tok_delete, tok_tokenize};
@@ -786,7 +787,7 @@ calibre_sqlite_extension_init(sqlite3 *db, char **pzErrMsg, const sqlite3_api_ro
     fts5api->xCreateTokenizer(fts5api, "porter", reinterpret_cast<void *>(fts5api), &tok2, NULL);
     rc = fts5api->xCreateFunction(fts5api, "calibre_snippets", NULL, calibre_snippets, NULL);
     if (rc != SQLITE_OK) {
-        *pzErrMsg = (char *)"Failed to create the calibre_snippets() function";
+        *pzErrMsg = sqlite3_mprintf("Failed to create the calibre_snippets() function");
         return rc;
     }
     return SQLITE_OK;

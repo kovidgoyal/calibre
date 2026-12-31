@@ -547,10 +547,11 @@ class Connection(apsw.Connection):  # {{{
 
         set_ui_language(bcp47_locale_name())
         super().__init__(path)
+        # Loading the extension reads the database, which can be locked
+        self.setbusytimeout(self.BUSY_TIMEOUT)
         plugins.load_apsw_extension(self, 'sqlite_extension')
         self.fts_dbpath = self.notes_dbpath = None
 
-        self.setbusytimeout(self.BUSY_TIMEOUT)
         self.execute('PRAGMA cache_size=-5000; PRAGMA temp_store=2; PRAGMA foreign_keys=ON;')
 
         encoding = next(self.execute('PRAGMA encoding'))[0]

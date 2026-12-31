@@ -6,7 +6,7 @@ import time
 import unittest
 from contextlib import closing
 from io import BytesIO
-from threading import Event
+from threading import Event, Timer
 from typing import TYPE_CHECKING, Never, Self
 
 from calibre.constants import iswindows
@@ -518,6 +518,28 @@ class FilesystemTest(BaseTest):
                 locker.cursor().execute('CREATE TABLE t(x); BEGIN EXCLUSIVE; INSERT INTO t VALUES (1);')
                 self.assertRaises(apsw.BusyError, backend._backup_database, path, 'main', busy_timeout=0.2)
                 locker.cursor().execute('ROLLBACK')
+
+    def test_open_damaged_or_locked_database(self) -> None:
+        import apsw
+
+        from calibre.db.backend import DB, Connection
+
+        path = os.path.join(self.library_path, 'metadata.db')
+        # A database that is locked for a short time can still be opened
+        with closing(apsw.Connection(path)) as other:
+            other.execute('BEGIN EXCLUSIVE')
+            t = Timer(0.1, other.execute, args=('ROLLBACK',))
+            t.start()
+            try:
+                Connection(path).close()
+            finally:
+                t.join()
+        # A damaged database must raise an error that leads to an offer to
+        # repair it, not crash
+        with open(path, 'r+b') as f:
+            f.write(b'x' * 1024)
+        with self.assertRaisesRegex(apsw.Error, 'not a database'):
+            DB(self.library_path)
 
     def test_find_books_in_directory(self) -> None:
         from calibre.db.adding import compile_rule, find_books_in_directory
