@@ -20,6 +20,7 @@ from calibre.ebooks.oeb.polish.spell import count_all_chars, get_all_words
 from calibre.ebooks.oeb.polish.utils import OEB_FONTS
 from calibre.utils.icu import numeric_sort_key, safe_chr
 from calibre.utils.imghdr import identify
+from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -185,10 +186,12 @@ def description_for_anchor(elem: _Element) -> str | None:
 
 def create_anchor_map(root: _Element, pat: XPathType, name: str) -> dict[str, tuple[LinkLocation, str | None]]:
     ans: dict[str, tuple[LinkLocation, str | None]] = {}
-    for elem in pat(root):
-        anchor = elem.get('id') or elem.get('name')
-        if anchor and anchor not in ans:
-            ans[anchor] = (LinkLocation(name, elem.sourceline, anchor), description_for_anchor(elem))
+    # IDs take precedence over legacy named anchors, regardless of document order.
+    for attr, query in (('id', pat), ('name', XPath('//h:a[@name]'))):
+        for elem in query(root):
+            anchor = elem.get(attr)
+            if anchor and anchor not in ans:
+                ans[anchor] = (LinkLocation(name, elem.sourceline, anchor), description_for_anchor(elem))
     return ans
 
 
@@ -220,7 +223,7 @@ def Link(location: LinkLocation, text: str | None, is_external: bool, href: str,
 def links_data(container: Container, *args: object) -> Iterator[LinkItem]:
     anchor_map: dict[str, dict[str, tuple[LinkLocation, str | None]]] = {}
     links: list[tuple[str, str, str | None, LinkLocation, str | None]] = []
-    anchor_pat = XPath('//*[@id or @name]')
+    anchor_pat = XPath('//*[@id]')
     link_pat = XPath('//h:a[@href]')
     for name, mt in container.mime_map.items():
         if mt in OEB_DOCS:
@@ -247,11 +250,14 @@ def links_data(container: Container, *args: object) -> Iterator[LinkItem]:
         elif dest in anchor_map or (not frag and container.exists(dest)):
             loc = LinkLocation(dest, None, None)
             if frag:
-                anchor = anchor_map[dest].get(frag)
+                # As in Check book, try the literal fragment before decoding it.
+                anchors = anchor_map[dest]
+                target = frag if frag in anchors else unquote(frag)
+                anchor = anchors.get(target)
                 if anchor is None:
                     link = Link(location, text, False, dest, True, False, Anchor(frag, loc, None))
                 else:
-                    link = Link(location, text, False, dest, True, True, Anchor(frag, *anchor))
+                    link = Link(location, text, False, dest, True, True, Anchor(target, *anchor))
             else:
                 link = Link(location, text, False, dest, True, True, Anchor(None, loc, None))
         else:

@@ -336,6 +336,40 @@ class PolishActionsTest(BaseTest):
         ])
         self.assertEqual([link.ok for link in links_data(c)], [True, True, False, False])
 
+    def test_report_encoded_link_destinations(self) -> None:
+        from calibre.ebooks.oeb.polish.report import links_data
+
+        c = self.create_epub([
+            cmi(
+                'a.xhtml',
+                html(
+                    '<h1 id="café">Chapter</h1><p id="part-1">Decoded</p><p id="part%2D1">Literal</p>'
+                    '<a href="#caf%C3%A9">Local</a><a href="#part%2D1">Exact</a>'
+                ),
+            ),
+            cmi('b.xhtml', html('<a href="a.xhtml#caf%C3%A9">Other</a><a href="a.xhtml#caf%25C3%25A9">Missing</a>')),
+        ])
+        links = {link.text: link for link in links_data(c)}
+        for label in ('Local', 'Other'):
+            link = links[label]
+            self.assertTrue(link.ok)
+            self.assertEqual((link.anchor.id, link.anchor.text), ('café', 'Chapter'))
+        self.assertEqual(links['Other'].location.text_on_line, 'a.xhtml#caf%C3%A9')
+        self.assertEqual(links['Exact'].anchor.text, 'Literal')
+        self.assertFalse(links['Missing'].ok)
+
+    def test_report_named_link_destinations(self) -> None:
+        from calibre.ebooks.oeb.polish.report import links_data
+
+        source = html(
+            '<a id="new" name="old">Chapter</a><a name="both">Earlier</a><p id="both">Preferred</p>'
+            '<a href="#new">First</a><a href="#%6Fld">Second</a><a href="#both">Third</a><a href="#%61uthor">Last</a>'
+        ).replace('</head>', '<meta name="author" content="Writer"/></head>')
+        c = self.create_epub([cmi('a.xhtml', source)])
+        new, old, both, missing = links_data(c)
+        self.assertEqual((new.anchor.text, old.anchor.text, both.anchor.text), ('Chapter', 'Chapter', 'Preferred'))
+        self.assertFalse(missing.ok)
+
     def test_report_image_usage_count(self) -> None:
         from calibre.ebooks.oeb.polish.report import images_data
 
