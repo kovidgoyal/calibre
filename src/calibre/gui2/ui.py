@@ -55,6 +55,7 @@ from calibre.gui2.library.models import BooksModel, DeviceBooksModel
 from calibre.gui2.listener import Listener
 from calibre.gui2.main_window import MainWindow
 from calibre.gui2.open_with import register_keyboard_shortcuts
+from calibre.gui2.plugin_action_names import record_action_name
 from calibre.gui2.proceed import ProceedQuestion
 from calibre.gui2.search_box import SavedSearchBoxMixin, SearchBox2, SearchBoxMixin
 from calibre.gui2.search_restriction_mixin import SearchRestrictionMixin
@@ -264,6 +265,7 @@ class Main(
                 continue
             ac.plugin_path = action.plugin_path
             ac.interface_action_base_plugin = action
+            record_action_name(action, ac.name)
             self.add_iaction(ac)
         self.load_store_plugins()
 

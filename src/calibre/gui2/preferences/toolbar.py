@@ -7,6 +7,7 @@ from qt.core import QAbstractItemView, QAbstractListModel, QIcon, QItemSelection
 
 from calibre import force_unicode
 from calibre.gui2 import error_dialog, gprefs, warning_dialog
+from calibre.gui2.plugin_action_names import installed_action_names
 from calibre.gui2.preferences import AbortCommit, ConfigWidgetBase, test_widget
 from calibre.gui2.preferences.toolbar_ui import Ui_Form
 from calibre.startup import connect_lambda
@@ -183,33 +184,12 @@ class AllModel(BaseModel):
         self.endResetModel()
 
 
-def disabled_plugin_action_names() -> frozenset[str]:
-    from calibre.customize import InterfaceActionBase
-    from calibre.customize.ui import initialized_plugins, is_disabled
-
-    saved = gprefs.get('disabled-plugin-action-names', {}) or {}
-    ans: set[str] = set()
-    for plugin in initialized_plugins():
-        if isinstance(plugin, InterfaceActionBase) and is_disabled(plugin):
-            ans.add(plugin.name)
-            ac = getattr(plugin, 'actual_plugin_', None)
-            ac_name = getattr(ac, 'name', None) if ac is not None else None
-            if ac_name:
-                ans.add(ac_name)
-            mapped = saved.get(plugin.name)
-            if isinstance(mapped, str) and mapped:
-                ans.add(mapped)
-    return frozenset(ans)
-
-
 class CurrentModel(BaseModel):
-    def __init__(self, key: str, gui: Main, disabled_actions: frozenset[str] | None = None) -> None:
+    def __init__(self, key: str, gui: Main) -> None:
         BaseModel.__init__(self)
         self.gprefs_name = 'action-layout-' + key
         current = gprefs[self.gprefs_name]
-        if disabled_actions is None:
-            disabled_actions = disabled_plugin_action_names()
-        self._disabled_actions = disabled_actions
+        self._unloaded_actions = installed_action_names()
         actions = [self._resolve_current_action(x, gui) for x in current]
         self._data = [x for x in actions if x is not None]
         self._modified = False
@@ -218,12 +198,13 @@ class CurrentModel(BaseModel):
 
     def _resolve_current_action(self, name: str | None, gui: Main) -> ToolbarAction | None:
         ac = self.name_to_action(name, gui)
-        if ac is None and isinstance(name, str) and name in self._disabled_actions:
+        if ac is None and name in self._unloaded_actions:
+            assert name is not None
             return FakeAction(
                 name,
-                f'{name} ({_("disabled")})',
+                f'{name} ({_("not loaded")})',
                 'plugins.png',
-                tooltip=_('This plugin is currently disabled. Its position will be preserved until it is re-enabled or removed.'),
+                tooltip=_('This plugin is not currently loaded, for example, because it is disabled. Its position will be preserved until it is removed.'),
             )
         return ac
 
@@ -313,7 +294,7 @@ class CurrentModel(BaseModel):
     def restore_defaults(self) -> None:
         current = gprefs.defaults[self.gprefs_name]
         self.beginResetModel()
-        actions = [self.name_to_action(x, self.gui) for x in current]
+        actions = [self._resolve_current_action(x, self.gui) for x in current]
         self._data = [x for x in actions if x is not None]
         self._modified = True
         self.endResetModel()
@@ -338,11 +319,10 @@ class ConfigWidget(ConfigWidgetBase, Ui_Form):
         self.current_actions.doubleClicked.connect(self.remove_single_action)
         self.models = {}
         self.what.addItem(_('Click to choose toolbar or menu to customize'), 'blank')
-        disabled_actions = disabled_plugin_action_names()
         for key, text in self.LOCATIONS:
             self.what.addItem(text, key)
             all_model = AllModel(key, gui)
-            current_model = CurrentModel(key, gui, disabled_actions=disabled_actions)
+            current_model = CurrentModel(key, gui)
             self.models[key] = (all_model, current_model)
         self.what.setCurrentIndex(0)
         self.what.currentIndexChanged.connect(self.what_changed)
