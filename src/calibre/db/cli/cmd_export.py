@@ -44,7 +44,7 @@ def implementation(
         if not db.has_id(book_id):
             raise KeyError(f'No book with id {book_id} present')
         mi = db.get_metadata(book_id)
-        plugboards = db.pref('plugboards', {})
+        plugboards = db.pref('plugboards', {}).copy()
         formats = get_formats(db.formats(book_id), formats)
         extra_files_for_export = tuple(ef.relpath for ef in db.list_extra_files(book_id, pattern=DATA_FILE_PATTERN))
         plugboards['extra_files_for_export'] = extra_files_for_export

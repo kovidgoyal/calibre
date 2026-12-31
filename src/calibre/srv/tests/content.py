@@ -575,6 +575,29 @@ class ContentTest(LibraryBaseTest):
 
     # }}}
 
+    def test_cdb_export_preserves_plugboards(self) -> None:  # {{{
+        from calibre.utils.serialize import MSGPACK_MIME, msgpack_dumps, msgpack_loads
+
+        with self.create_server() as server:
+            ctx = server.handler.router.ctx
+            assert ctx is not None
+            db = ctx.library_broker.get(None)
+            assert db is not None
+            plugboards = {'epub': {'save_to_disk': [['{title}', 'title']]}}
+            db.set_pref('plugboards', plugboards.copy())
+            db.add_extra_files(1, {'data/notes.txt': BytesIO(b'notes')})
+            conn = server.connect()
+            headers = {'Content-Type': MSGPACK_MIME, 'Accept': MSGPACK_MIME}
+            conn.request('POST', '/cdb/cmd/export/0', body=msgpack_dumps(['setup', 1, 'all']), headers=headers)
+            r = conn.getresponse()
+            self.ae(r.status, http.client.OK)
+            reply = msgpack_loads(r.read())['result'][1]
+            self.ae(list(reply.pop('extra_files_for_export')), ['data/notes.txt'])
+            self.ae(reply, plugboards)
+            self.ae(db.pref('plugboards'), plugboards)
+
+    # }}}
+
     def test_cdb_export_requires_integer_id(self) -> None:  # {{{
         "Test that export does not format whatever is sent in place of a book id into its error messages"
         from calibre.utils.serialize import MSGPACK_MIME, msgpack_dumps
