@@ -1079,6 +1079,13 @@ def find_tests() -> unittest.TestSuite:
             body = '<ul><li><p id="x"><b>b</b> <code>c</code></p></li></ul>'
             self.assertEqual(html(body), html(body.replace(' id="x"', '')))
             self.assertIn('* *b* @c@', convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3)))
+            # What precedes the first text of a list item or quote does not separate it from the marker
+            for before in ('<div> </div> ', '<!---->', '<br/>', '<p style="margin-top:4em"></p>'):
+                for tag, expected in (('ul><li', '<ul><li>Y</li></ul>'), ('blockquote', '<blockquote><p>Y</p></blockquote>')):
+                    body = f'<{tag}>{before}<p>Y</p></{"li></ul" if "li" in tag else tag}>'
+                    with self.subTest(body=body):
+                        self.assertEqual(html(body), expected)
+            self.assertEqual(html('<ul><li><div></div><ul><li>Y</li></ul></li></ul>'), '<ul><li>\xa0\n\t<ul><li>Y</li></ul></li></ul>')
             for body in ('<ul><li><p id="x"></p></li></ul>', '<blockquote><p id="x"> </p></blockquote>'):
                 with self.subTest(body=body):
                     self.assertRegex(html(link + body), r'href="#([^"]+)".*<span id="\1"></span>')

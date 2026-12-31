@@ -54,6 +54,9 @@ TEXT_START = '\x12'
 SPAN_START, SPAN_END = '\x13\x14'
 # A span that is only an anchor, which is removed if nothing links to it
 ANCHOR = re.compile(rf'{SPAN_START}\(#[^)\n]*\){SPAN_END}')
+# What can precede the first text of a list item or quote: white space, soft scene
+# breaks, anchors and the prefixes of paragraphs and headings
+LEADING = re.compile(rf'(?:[ \t\r\n]|(?<=\n\n)\xa0+|{ANCHOR.pattern}|{BLOCK_START}(?:p|h[1-6])(?:{BLOCK_ID})?{BLOCK_ATTRIBUTES} )*')
 # Stand-in put inside [1] and the like, which Textile reads as a footnote when it follows a word
 FOOTNOTE_GUARD = '\x15'
 # Text that Textile does not treat as part of the markup around it
@@ -137,6 +140,21 @@ def is_data_table(elem: _Element) -> bool:
     if table is None or next(table.iterdescendants(XHTML('table')), None) is not None or has_stray_content(table):
         return False
     return next(table.iterancestors(XHTML('li'), XHTML('blockquote')), None) is None
+
+
+def join_first_line(content: str, has_list: bool) -> str:
+    """
+    Textile only recognises a list item or quote when its text follows the marker on
+    the same line. Remove what separates them, keeping the anchors.
+    """
+    lead = LEADING.match(content)
+    assert lead is not None  # the pattern can match nothing
+    anchors = ''.join(f'{SPAN_START}(#{id_}){SPAN_END}' for id_ in re.findall(BLOCK_ID, lead[0]))
+    rest = content[lead.end() :]
+    # A block with a marker of its own has to stay on its own line
+    if rest.startswith((BLOCK_START, '***')) or (has_list and re.match(r'[*#]+ ', rest)):
+        return f'{anchors}\xa0\n{rest}'
+    return anchors + rest
 
 
 def guard_text(match: re.Match[str]) -> str:
@@ -339,9 +357,6 @@ class TextileMLizer(OEB2HTML):
         para = BLOCK_START + 'p'
         suffix = f'(?:{BLOCK_ID})?{BLOCK_ATTRIBUTES}'
 
-        def anchor(id_: str | None) -> str:
-            return f'<span id="{id_}"></span>' if id_ else ''
-
         # The opening markers of styles and links, with the attributes added to them
         opening = rf'\[?(?:[*_+\-~^%]|\?\?)|{LINK_START}|{SPAN_START}|{SCRIPT_START}[~^]'
         attributes = r'\{[^}\n]*\}|\(#[^)\n]*\)\xa0?'
@@ -367,7 +382,7 @@ class TextileMLizer(OEB2HTML):
         wrapper = rf'\n{para}{BLOCK_ID}{BLOCK_ATTRIBUTES} \n({BLOCK_START}(?:p|h[1-6]|bq){suffix} )(?!\n)'
         num = 1
         while num:  # innermost first, as they can be nested
-            text, num = re.subn(wrapper, lambda m: f'\n{m[2]}{anchor(m[1])}', text)
+            text, num = re.subn(wrapper, r'\n\2<span id="\1"></span>', text)
         text = re.sub(rf'(?<=[^\n])\n(?={BLOCK_START})', '\n\n', text)
 
         # Remove obvious non-needed escaping
@@ -383,8 +398,6 @@ class TextileMLizer(OEB2HTML):
         text = re.sub(r' +\n', r'\n', text)
         # remove newlines at top of file
         text = re.sub(r'^\n+', '', text)
-        # correct blockquote paras
-        text = re.sub(rf'(^|\n){BLOCK_START}bq\.\n?\n{para}{suffix} ', lambda m: f'{m[1]}{BLOCK_START}bq. {anchor(m[2])}', text)
 
         # reduce blank lines
         text = re.sub(r'\n{3}', f'\n\n{para}. \n\n', text)
@@ -1013,8 +1026,10 @@ class TextileMLizer(OEB2HTML):
             if not styles_own_text:
                 # A line break at the start of a block would separate the text from its prefix
                 content = content.lstrip(' \n')
-            if tag in ('li', 'blockquote') and not ANCHOR.sub('', content).strip(' \n'):
-                content = content.strip(' \n') + '\xa0'  # Textile does not recognise an empty block
+            if tag in ('li', 'blockquote'):
+                content = join_first_line(content, next(elem.iterdescendants(XHTML('ul'), XHTML('ol')), None) is not None)
+                if not ANCHOR.sub('', content).strip(' \n'):
+                    content = content.strip(' \n') + '\xa0'  # Textile does not recognise an empty block
             text[block_start:] = [content]
         tags.reverse()
         # The position of the last closing marker of a style, after reversing
