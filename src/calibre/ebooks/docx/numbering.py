@@ -2,7 +2,7 @@
 # License: GPLv3 Copyright: 2013, Kovid Goyal <kovid at kovidgoyal.net>
 
 import re
-from collections import Counter, defaultdict
+from collections import defaultdict
 from typing import TYPE_CHECKING, cast
 
 from lxml.html.builder import DIV, OL, SPAN, UL
@@ -249,13 +249,57 @@ class NumberingDefinition:
         return ans
 
 
+class ListState:
+    """The numbering state of a list, which all instances of an abstract
+    numbering definition share. Follows the rules observed in Microsoft Word."""
+
+    def __init__(self) -> None:
+        # The next number of the levels that have been numbered since they last restarted
+        self.values: dict[int, int] = {}
+        # The numbers at which restarted levels resume
+        self.restarts: dict[int, int] = {}
+        # The (num_id, level) pairs whose start override must no longer be applied
+        self.started: set[tuple[str, int]] = set()
+
+    def enter(self, num_id: str, ilvl: int, starts: Mapping[int, int], unoverridden_starts: Mapping[int, int]) -> None:
+        "Set the numbers of a paragraph at level ilvl of the list instance num_id"
+        if ilvl in unoverridden_starts and (num_id, ilvl) not in self.started:
+            self.values[ilvl] = starts[ilvl]
+            # This also uses up the start overrides of all higher levels
+            self.started.update((num_id, x) for x in range(ilvl))
+        elif ilvl not in self.values:
+            self.values[ilvl] = self.restarts.get(ilvl, starts[ilvl])
+        self.started.add((num_id, ilvl))
+        # A skipped level is shown with its starting number, which is thereby used up
+        for x, start in starts.items():
+            if x < ilvl and x not in self.values:
+                self.values[x] = self.restarts.get(x, unoverridden_starts.get(x, start)) + 1
+
+    def leave(self, num_id: str, ilvl: int, levels: Mapping[int, Level]) -> None:
+        "Advance the numbering after a paragraph at level ilvl of the list instance num_id"
+        self.values[ilvl] += 1
+        for x, level in levels.items():
+            # The restart level is one-based and defaults to the previous level,
+            # with zero meaning never. Using any higher level also restarts.
+            restart = x if level.restart is None else min(x, level.restart)
+            if ilvl < restart:
+                self.values.pop(x, None)
+                self.restarts[x] = level.start
+                self.started.add((num_id, x))
+            elif restart <= 0 and x > ilvl:
+                # A level that never restarts is not used up by being skipped
+                self.values.setdefault(x, level.start)
+
+
 class Numbering:
     def __init__(self, namespace: DOCXNamespace) -> None:
         self.namespace = namespace
         self.definitions: dict[str | None, NumberingDefinition] = {}
         self.instances: dict[str | None, NumberingDefinition] = {}
-        self.counters: defaultdict[str | None, Counter[int]] = defaultdict(Counter)
+        self.lists: defaultdict[str | None, ListState] = defaultdict(ListState)
         self.starts: dict[str | None, dict[int, int]] = {}
+        # For the levels with a start override, their starting number without it
+        self.unoverridden_starts: dict[str | None, dict[int, int]] = {}
         self.pic_map: dict[str | None, str | None] = {}
 
     def __call__(self, root: _Element, styles: Styles, rid_map: dict[str, str]) -> None:
@@ -304,8 +348,10 @@ class Numbering:
                         if ilvl is not None:
                             nd.levels[ilvl] = alvl
                     alvl.read_from_xml(lvl, override=True)
+            unoverridden = self.unoverridden_starts[get(n, 'w:numId')] = {}
             for ilvl, so in start_overrides.items():
                 if ilvl is not None and ilvl in nd.levels:
+                    unoverridden[ilvl] = nd.levels[ilvl].start
                     nd.levels[ilvl].start = so
             return nd
 
@@ -324,7 +370,9 @@ class Numbering:
         numbering_links = styles.numbering_style_links
         for an_id, style_link in lazy_load.items():
             num_id = numbering_links[style_link]
-            self.definitions[an_id] = self.instances[num_id].copy()
+            nd = self.definitions[an_id] = self.instances[num_id].copy()
+            # Word numbers a list linked to a list style separately from the style
+            nd.abstract_numbering_definition_id = an_id
 
         for num_id, (an_id, n) in next_pass.items():
             d = self.definitions.get(an_id, None)
@@ -347,13 +395,6 @@ class Numbering:
             level = d.levels.get(lvl, None)
             return getattr(level, 'paragraph_style', None)
 
-    def update_counter(self, counter: Counter[int], levelnum: int, levels: Mapping[int, Level]) -> None:
-        counter[levelnum] += 1
-        for ilvl, lvl in levels.items():
-            restart = lvl.restart
-            if (restart is None and ilvl == levelnum + 1) or restart == levelnum + 1:
-                counter[ilvl] = lvl.start
-
     def apply_markup(
         self,
         items: Iterable[tuple[HtmlElement, str, int]],
@@ -362,17 +403,14 @@ class Numbering:
         object_map: Mapping[HtmlElement, _Element],
         images: Images,
     ) -> None:
-        seen_instances: set[str] = set()
         for p, num_id, ilvl in items:
             d = self.instances.get(num_id, None)
             if d is not None:
                 lvl = d.levels.get(ilvl, None)
                 if lvl is not None:
-                    an_id = d.abstract_numbering_definition_id
-                    counter = self.counters[an_id]
-                    if ilvl not in counter or num_id not in seen_instances:
-                        counter[ilvl] = self.starts[num_id][ilvl]
-                    seen_instances.add(num_id)
+                    state = self.lists[d.abstract_numbering_definition_id]
+                    state.enter(num_id, ilvl, self.starts[num_id], self.unoverridden_starts[num_id])
+                    counter = state.values
                     p.tag = 'li'
                     p.set('value', f'{counter[ilvl]}')
                     p.set('list-lvl', str(ilvl))
@@ -383,7 +421,7 @@ class Numbering:
                     elif lvl.bullet_template is not None:
                         val = lvl.format_template(counter, ilvl, lvl.bullet_template, d.levels)
                         p.set('list-template', val)
-                    self.update_counter(counter, ilvl, d.levels)
+                    state.leave(num_id, ilvl, d.levels)
 
         def commit(current_run: list[HtmlElement]) -> None:
             if not current_run:

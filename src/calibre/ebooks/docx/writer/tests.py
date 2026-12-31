@@ -870,6 +870,69 @@ class TestStyles(BaseTest):
         self.assertEqual(numbers((('lowerLetter', '(%1)', ''),), (0,) * 28)[24:], ['(y)', '(z)', '(aa)', '(bb)'])
         self.assertEqual(numbers((('decimalZero', '(%1)', ''),), (0,) * 10)[8:], ['(09)', '(10)'])
 
+    def test_list_numbering_state(self) -> None:
+        from lxml.html import fromstring
+
+        from calibre.ebooks.docx.numbering import Numbering
+
+        w = self.namespace.namespaces['w']
+        templates = ('%1', '%1.%2', '%1.%2.%3', '%1.%2.%3.%4')
+
+        def abstract(an_id: int = 0, restarts: tuple[str, ...] = ('', '', '', ''), starts: tuple[int, ...] = (1, 1, 1, 1)) -> str:
+            levels = ''.join(
+                f'<w:lvl w:ilvl="{i}"><w:start w:val="{start}"/><w:numFmt w:val="decimal"/>'
+                f'{f'<w:lvlRestart w:val="{restart}"/>' if restart else ""}<w:lvlText w:val="{template}"/></w:lvl>'
+                for i, (template, restart, start) in enumerate(zip(templates, restarts, starts, strict=True))
+            )
+            return f'<w:abstractNum w:abstractNumId="{an_id}">{levels}</w:abstractNum>'
+
+        def num(num_id: int, an_id: int = 0, overrides: dict[int, int] | None = None) -> str:
+            ov = ''.join(f'<w:lvlOverride w:ilvl="{i}"><w:startOverride w:val="{v}"/></w:lvlOverride>' for i, v in (overrides or {}).items())
+            return f'<w:num w:numId="{num_id}"><w:abstractNumId w:val="{an_id}"/>{ov}</w:num>'
+
+        def check(definitions: str, items: str, expected: str) -> None:
+            "items are numId:level pairs, the expected labels are what Microsoft Word shows"
+            body = fromstring('<body>' + '<p>x</p>' * len(items.split()) + '</body>')
+            paras = list(body)
+            # a duck-typed stand-in, with only the attributes needed for lists
+            para_cache = {p: SimpleNamespace(css={}, numbering_text_indent=None) for p in paras}
+            styles = cast('Styles', SimpleNamespace(numbering_style_links={'MyList': '1'}, para_cache=para_cache))
+            numbering = Numbering(self.namespace)
+            numbering(etree.fromstring(f'<w:numbering xmlns:w="{w}">{definitions}</w:numbering>'), styles, {})
+            numbered = [(p, num_id, int(ilvl)) for p, (num_id, _, ilvl) in zip(paras, (x.partition(':') for x in items.split()), strict=True)]
+            numbering.apply_markup(numbered, body, styles, {p: p for p in paras}, cast('Images', None))
+            self.assertEqual(' '.join((p[0].text or '').strip() for p in paras), expected)
+
+        with self.subTest('restart after any higher level'):
+            check(abstract() + num(1), '1:0 1:1 1:2 1:0 1:2 1:1', '1 1.1 1.1.1 2 2.1.1 2.2')
+            check(abstract(restarts=('', '', '1', '')) + num(1), '1:0 1:1 1:2 1:1 1:2 1:0 1:2', '1 1.1 1.1.1 1.2 1.2.2 2 2.1.1')
+        with self.subTest('skipped levels'):
+            check(abstract(starts=(1, 5, 1, 1)) + num(1), '1:0 1:2 1:1', '1 1.5.1 1.6')
+            check(abstract() + num(1), '1:3 1:2 1:1 1:0', '1.1.1.1 1.1.2 1.2 2')
+            never = abstract(restarts=('', '0', '', ''), starts=(1, 3, 1, 1)) + num(1)
+            check(never, '1:2 1:1', '1.3.1 1.4')
+            check(never, '1:0 1:2 1:2 1:0 1:2 1:1', '1 1.2.1 1.2.2 2 2.2.1 2.3')
+        with self.subTest('instances share numbering'):
+            check(abstract() + num(1) + num(2), '1:0 1:1 2:1 2:0 1:1', '1 1.1 1.2 2 2.1')
+        with self.subTest('start overrides'):
+            definitions = abstract() + num(1) + num(2, overrides={0: 5})
+            check(definitions, '1:0 1:0 2:0 1:0 2:0', '1 2 5 6 7')
+            check(definitions, '1:0 1:1 2:1 2:0 2:1', '1 1.1 1.2 5 5.1')
+            # A restart uses the overridden start of the instance that causes it
+            definitions = abstract() + num(1) + num(2, overrides={0: 1, 1: 1, 2: 7})
+            check(definitions, '1:0 1:1 1:2 2:0 1:2 2:2 1:0 2:2 1:2', '1 1.1 1.1.1 1 1.1.7 1.1.8 2 2.1.1 2.1.2')
+            # An override also uses up the overrides of higher levels
+            definitions = abstract() + num(1) + num(2, overrides={0: 1, 1: 1})
+            check(definitions, '1:0 1:0 2:1 2:0 2:1', '1 2 2.1 3 3.1')
+            check(definitions, '1:0 1:1 1:1 2:1 2:1 2:0 2:1 1:1', '1 1.1 1.2 1.1 1.2 2 2.1 2.2')
+            # Overrides are ignored for levels that are skipped before being restarted
+            check(abstract() + num(2, overrides={0: 3, 1: 5}), '2:2 2:1 2:1', '1.1.1 1.5 1.6')
+        with self.subTest('separate definitions'):
+            check(abstract(0) + abstract(1) + num(1, 0) + num(2, 1), '1:0 2:0 1:0 2:0', '1 1 2 2')
+            # A definition linked to a list style is numbered separately from the style
+            link = ''.join(f'<w:abstractNum w:abstractNumId="{i}"><w:numStyleLink w:val="MyList"/></w:abstractNum>' for i in (1, 2))
+            check(abstract() + link + num(1) + num(2, 1) + num(3, 2), '2:0 2:0 3:0 1:0 2:0', '1 2 1 1 3')
+
 
 NOTES_SOURCE = '''<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Notes</title></head><body>
