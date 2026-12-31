@@ -243,6 +243,10 @@ def links_data(container: Container, *args: object) -> Iterator[LinkItem]:
                     links.append((base, frag, dest, location, text))
                 else:
                     links.append(('', '', None, location, text))
+        elif mt == SVG_MIME:
+            # Elements in SVG images can be linked to by their id. A broken image has no destinations.
+            svg = container.parsed_svg(name)
+            anchor_map[name] = {} if svg is None else create_anchor_map(svg, anchor_pat, name)
 
     for base, frag, dest, location, text in links:
         if dest is None:

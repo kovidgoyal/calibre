@@ -336,6 +336,22 @@ class PolishActionsTest(BaseTest):
         ])
         self.assertEqual([link.ok for link in links_data(c)], [True, True, False, False])
 
+    def test_report_svg_link_destinations(self) -> None:
+        from calibre.ebooks.oeb.polish.report import links_data
+
+        c = self.create_epub([
+            cmi(
+                'a.xhtml',
+                html('<a href="i.svg#caf%C3%A9">Found</a><a href="i.svg#no">No id</a><a href="i.svg">File</a><a href="e.svg#x">Empty</a>'),
+            ),
+            cmi('i.svg', '<svg xmlns="http://www.w3.org/2000/svg"><g id="café"><title>Drawing</title></g></svg>'),
+            cmi('e.svg', b''),
+        ])
+        found, no_id, whole_file, empty = links_data(c)
+        self.assertEqual([link.ok for link in (found, no_id, whole_file, empty)], [True, False, True, False])
+        self.assertEqual((found.anchor.id, found.anchor.text), ('café', 'Drawing'))
+        self.assertTrue(no_id.path_ok and empty.path_ok)
+
     def test_report_encoded_link_destinations(self) -> None:
         from calibre.ebooks.oeb.polish.report import links_data
 
