@@ -335,14 +335,14 @@ class Frame:
         except ValueError, TypeError:
             self.lines = 1
 
-    def css(self, page: PageProperties) -> dict[str, str]:
+    def css(self, page: PageProperties, rtl: bool = False) -> dict[str, str]:
         is_dropcap = self.drop_cap in {'drop', 'margin'}
         ans = {'overflow': 'hidden'}
 
         if is_dropcap:
-            ans['float'] = 'left'
+            ans['float'] = 'right' if rtl else 'left'
             ans['margin'] = '0'
-            ans['padding-right'] = '0.2em'
+            ans['padding-left' if rtl else 'padding-right'] = '0.2em'
         else:
             if self.h_rule != 'auto':
                 t = 'min-height' if self.h_rule == 'atLeast' else 'height'

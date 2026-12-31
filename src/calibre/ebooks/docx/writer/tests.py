@@ -669,6 +669,17 @@ class TestStyles(BaseTest):
         root = self.list_to_html('%1)', 'l', content='<w:tab/><w:t>item</w:t>')
         self.assertEqual(len(root.xpath('//body/div/div//span[@class="tab"]')), 1)
 
+    def test_drop_cap_direction(self) -> None:
+        for ppr, side, padding in (('', 'left', 'right'), ('<w:bidi/>', 'right', 'left')):
+            frame_pr = '<w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>'
+            body = f'<w:p><w:pPr>{frame_pr}{ppr}</w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>bc</w:t></w:r></w:p>'
+            root = self.docx_to_html(body, '')
+            css = root.xpath('//body/div')[0].get('class')
+            rule = re.search(rf'\.{css} {{([^}}]*)}}', self.output_css)
+            assert rule is not None
+            self.assertIn(f'float: {side}', rule.group(1))
+            self.assertIn(f'padding-{padding}: 0.2em', rule.group(1))
+
     def test_rtl_toc_levels(self) -> None:
         from lxml.html.builder import A
 
