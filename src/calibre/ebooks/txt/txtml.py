@@ -1003,11 +1003,20 @@ def find_tests() -> unittest.TestSuite:
         def test_textile_blocks(self) -> None:
             from calibre.ebooks.textile import Textile
 
-            def html(body: str) -> str:
-                txt = convert(f'<html><body>{body}</body></html>', ('txt_output_formatting', 'textile', 3), ('keep_links', True, 3))
+            def html(body: str, keep_color: bool = False) -> str:
+                recs = (('txt_output_formatting', 'textile', 3), ('keep_links', True, 3), ('keep_color', keep_color, 3))
+                txt = convert(f'<html><body>{body}</body></html>', *recs)
                 return re.sub(r'>[ \t\n]+<', '><', Textile().textile(txt)).strip()
 
             for body, expected in (
+                # Lines ending in a period are not empty Textile block markers.
+                ('<p>Dear Reader.<br/>please turn the page.</p>', '<p>Dear Reader.<br />please turn the page.</p>'),
+                ('<p>First line.<br/>please.</p>', '<p>First line.<br />please.</p>'),
+                ('<p>Line<br/>p.<br/>p{2.5cm}.</p>', '<p>Line<br />p.<br />p{2.5cm}.</p>'),
+                ('<p>First<br/>pre.<br/>bc. Example</p>', '<p>First<br />pre.<br />bc. Example</p>'),
+                ('<pre><code>word</code></pre>', '<pre><code>word\n</code></pre>'),
+                ('<p>First</p><p style="text-align:center">Mr.<br/>Smith</p>', '<p>First</p><p style="text-align:center;">Mr.<br />Smith</p>'),
+                ('<p>A</p><p style="text-align:center">&#160;Mr.<br/>B</p>', '<p>A</p><p style="text-align:center;">\xa0Mr.<br />B</p>'),
                 # No literal block prefixes or bullets
                 ('<p><br/>x</p>', '<p>x</p>'),
                 ('<p></p><p>x</p>', '<p></p><p>x</p>'),
@@ -1038,6 +1047,13 @@ def find_tests() -> unittest.TestSuite:
             ):
                 with self.subTest(body=body):
                     self.assertEqual(html(body), expected)
+
+            # An otherwise empty wrapper can still be a link target.
+            link, target = '<p><a href="#x">Jump</a></p>', '<div id="x"><p>Target.</p></div>'
+            self.assertRegex(html(link + target), r'href="#([^"]+)".* id="\1"')
+            self.assertRegex(html(target + link), r'id="([^"]+)".*href="#\1"')
+            empty = '<p id="x" style="color:rgba(1,2,3,0.5)"> </p>'
+            self.assertRegex(html(link + empty, keep_color=True), r'href="#([^"]+)".* id="\1"')
 
         def test_textile_tables(self) -> None:
             from calibre.ebooks.textile import Textile
