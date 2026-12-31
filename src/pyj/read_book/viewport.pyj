@@ -179,7 +179,9 @@ class ScrollViewport:
         x += wx
         y += wy
         if self.rtl:
-            x *= -1
+            # Document positions increase leftwards from the right edge of the
+            # viewport at the start of the document
+            x = self.width() - x
         return x, y
 
     def rect_inline_start(self, rect):
