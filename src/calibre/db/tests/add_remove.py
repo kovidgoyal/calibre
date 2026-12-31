@@ -695,6 +695,32 @@ class AddRemoveTest(BaseTest):
 
     # }}}
 
+    def test_set_metadata_sort_fields(self) -> None:  # {{{
+        "Test that calibredb set_metadata --field keeps the sort values in sync with the title and authors"
+        from calibre.db.cli.cmd_set_metadata import implementation as set_metadata
+
+        cache = self.init_cache()
+
+        def t(title_sort: str, author_sort: str, *fvals: tuple[str, object]) -> None:
+            set_metadata(cache, None, 'fields', 1, fvals)
+            self.assertEqual(cache.field_for('sort', 1), title_sort)
+            self.assertEqual(cache.field_for('author_sort', 1), author_sort)
+
+        cache.set_field('languages', {1: ('eng',)})
+        cache.set_field('author_sort', {1: 'custom'})
+        t('Zebra, The', 'custom', ('title', 'The Zebra'))
+        t('Zebra, The', 'Doe, Jane & Smith, Bob', ('authors', ['Jane Doe', 'Bob Smith']))
+        t('mine', 'Doe, Jane & Smith, Bob', ('title', 'An Ant'), ('title_sort', 'mine'))
+        t('mine', 'yours', ('authors', ['Al Green']), ('author_sort', 'yours'))
+        # Unchanged values do not replace custom sort values
+        t('mine', 'yours', ('title', 'An Ant'), ('authors', ['Al Green']), ('tags', ['x']))
+        # The language of the book decides which articles are moved
+        t('Chat, Le', 'yours', ('title', 'Le Chat'), ('languages', ['fra']))
+        # Clients can send no authors
+        t('Chat, Le', 'Unknown', ('authors', None))
+
+    # }}}
+
     def test_untrusted_paths(self) -> None:  # {{{
         "Test that paths from books, clients and metadata.db cannot escape the library"
         from calibre.db.cli.cmd_set_metadata import implementation as set_metadata
