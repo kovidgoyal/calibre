@@ -2053,6 +2053,39 @@ def suite() -> unittest.TestSuite:
             assert opf.manifest is not None
             self.assertEqual([x.id for x in opf.manifest], ['b'])
 
+        def test_zip_opf_cover(self) -> None:
+            from zipfile import ZipFile
+
+            from calibre.ebooks.metadata.zip import get_metadata
+            from calibre.utils.img import create_canvas, image_to_data
+
+            image = image_to_data(create_canvas(16, 16, 'red'), fmt='PNG')
+            other = image_to_data(create_canvas(16, 16, 'blue'), fmt='PNG')
+            for opf, href, member in (
+                ('book.opf', 'images/cover.png', 'images/cover.png'),
+                ('book/package.opf', 'cover.png', 'book/cover.png'),
+                ('book/package.opf', '../Book%20Art/cover.png', 'Book Art/cover.png'),
+                ('book/package.opf', 'missing/cover.png', ''),
+                ('book/package.opf', 'cover.xhtml', ''),
+                ('book/package.opf', 'art/front', 'book/art/front'),
+            ):
+                stream = io.BytesIO()
+                with ZipFile(stream, 'w') as zf:
+                    zf.writestr(
+                        opf,
+                        f'''<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+                        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Test</dc:title></metadata>
+                        <guide><reference type="cover" href="{href}"/></guide></package>''',
+                    )
+                    zf.writestr('cover.png', other)
+                    zf.writestr('book/cover.xhtml', b'<?xml version="1.0"?><html><body><svg/></body></html>')
+                    if member:
+                        zf.writestr(member, image)
+                stream.seek(0)
+                mi = get_metadata(stream)
+                self.assertEqual(mi.cover_data, ('png', image) if member else (None, None), href)
+                self.assertIsNone(mi.cover)
+
         def test_opf_cover_confined_to_opf_dir(self) -> None:
             from calibre.ebooks.metadata.meta import opf_metadata
             from calibre.ptempfile import TemporaryDirectory

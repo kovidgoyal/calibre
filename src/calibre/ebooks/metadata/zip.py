@@ -67,21 +67,21 @@ def get_metadata(stream: IO[bytes]) -> Metadata:
 
 def zip_opf_metadata(opfpath: str, zf: ZipFile) -> Metadata:
     from calibre.ebooks.metadata.opf2 import OPF
+    from calibre.utils.imghdr import what
 
     with StreamOrPath(opfpath, 'rb') as f:
         opfpath = getattr(f, 'name', os.getcwd())
         opf = OPF(f, os.path.dirname(opfpath))
     mi = opf.to_book_metadata()
-    # This is broken, in that it only works for
-    # when both the OPF file and the cover file are in the root of the
-    # zip file and the cover is an actual raster image, but I don't care
-    # enough to make it more robust
     if mi.cover:
-        covername = os.path.basename(mi.cover)
+        # The working directory is the root of the extracted archive. OPF
+        # has resolved the cover relative to the package, including subfolders.
+        covername = os.path.relpath(mi.cover).replace(os.sep, '/')
         mi.cover = None
-        names = zf.namelist()
-        if covername in names:
-            fmt = covername.rpartition('.')[-1]
+        if covername in zf.namelist():
             data = zf.read(covername)
-            mi.cover_data = (fmt, data)
+            # An XHTML cover page can contain an inline SVG.
+            fmt = what(None, data)
+            if fmt and (fmt != 'svg' or covername.lower().endswith('.svg')):
+                mi.cover_data = (fmt, data)
     return mi
