@@ -532,6 +532,8 @@ class Table:
             table_style_ovr = whole_table_ovr.get('table')
             if table_style_ovr is not None:
                 self.table_style.update(table_style_ovr)
+        if self.bidi:
+            self.table_style.apply_bidi()
 
         self.style_map = {}
         self.paragraphs = []

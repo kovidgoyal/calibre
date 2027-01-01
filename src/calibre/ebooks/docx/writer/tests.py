@@ -908,7 +908,9 @@ class TestStyles(BaseTest):
         w = self.namespace.namespaces['w']
         styles = cast('Styles', SimpleNamespace(get=lambda style_id: None))
         tbl = etree.fromstring(
-            f'<w:tbl xmlns:w="{w}"><w:tblPr><w:bidiVisual/></w:tblPr><w:tr>'
+            f'<w:tbl xmlns:w="{w}"><w:tblPr><w:bidiVisual/><w:tblBorders>'
+            '<w:left w:val="single" w:sz="8" w:color="FF0000"/>'
+            '</w:tblBorders></w:tblPr><w:tr>'
             '<w:tc><w:tcPr><w:tcBorders>'
             '<w:left w:val="single" w:sz="8" w:space="6" w:color="FF0000"/>'
             '</w:tcBorders></w:tcPr><w:p/></w:tc>'
@@ -920,6 +922,8 @@ class TestStyles(BaseTest):
         )
         table = Table(self.namespace, tbl, styles, {})
         one_sided, two_sided = [x.css for x in table.style_map.values() if isinstance(x, CellStyle)]
+        self.assertEqual(table.table_style.css.get('border-right-color'), '#FF0000')
+        self.assertNotIn('border-left-color', table.table_style.css)
 
         self.assertEqual(one_sided.get('border-right-style'), 'solid')
         self.assertEqual(one_sided.get('border-right-color'), '#FF0000')
