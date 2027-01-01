@@ -9,6 +9,7 @@ from datetime import timedelta
 from io import BytesIO
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Never
+from unittest.mock import patch
 
 from calibre.db.constants import METADATA_FILE_NAME
 from calibre.db.tests.base import IMG, BaseTest
@@ -858,7 +859,9 @@ class AddRemoveTest(BaseTest):
         open(os.path.join(bookpath, 'xyz', 'abc'), 'w').close()
         with suppress(FileNotFoundError):
             os.remove(os.path.join(bookpath, METADATA_FILE_NAME))
-        cache.remove_books((1,))
+        # The UI language must be a real one for it to be detected if stored
+        with patch.dict(os.environ, {'CALIBRE_OVERRIDE_LANG': 'de'}):
+            cache.remove_books((1,))
         cache.move_book_from_trash(1)
         self.assertEqual(cache.field_for('languages', 1), ())
         b, f = cache.list_trash_entries()

@@ -6,6 +6,7 @@ import time
 from functools import partial
 from io import BytesIO
 from typing import TYPE_CHECKING, NamedTuple
+from unittest.mock import patch
 
 from calibre.db.backend import FTSQueryError
 from calibre.db.cache import Pages
@@ -415,7 +416,9 @@ class WritingTest(BaseTest):
             ae(sf('title', {3: 'xxx'}), {3})
             self.assertTrue(3 in cache.dirtied_cache)
             ae(cache.field_for('last_modified', 3), utime)
-            cache.dump_metadata()
+            # The UI language must be a real one for it to be detected if stored
+            with patch.dict(os.environ, {'CALIBRE_OVERRIDE_LANG': 'de'}):
+                cache.dump_metadata()
             raw = cache.read_backup(3)
             from calibre.ebooks.metadata.opf2 import OPF
 
@@ -486,25 +489,27 @@ class WritingTest(BaseTest):
         from calibre.db.backup import MetadataBackup
 
         interval = 0.01
-        mb = MetadataBackup(cache, interval=interval, scheduling_interval=0)
-        mb.start()
-        try:
-            ae(sf('title', {1: 'title1', 2: 'title2', 3: 'title3'}), {1, 2, 3})
-            ae(sf('authors', {1: 'author1 & author2', 2: 'author1 & author2', 3: 'author1 & author2'}), {1, 2, 3})
-            ae(sf('tags', {1: 'tag1', 2: 'tag1,tag2', 3: 'XXX'}), {1, 2, 3})
-            sf('languages', {1: (), 2: ('deu',), 3: ()})
-            ae(cache.set_link_map('authors', {'author1': 'link1'}), {1, 2, 3})
-            ae(cache.set_link_map('tags', {'XXX': 'YYY', 'tag2': 'link2'}), {2, 3})
-            # poll, rather than waiting for the backup thread, which does not
-            # exit until stopped
-            deadline = time.monotonic() + 12
-            while cache.dirty_queue_length() and time.monotonic() < deadline:
-                mb.join(0.01)
-            af(cache.dirty_queue_length())
-        finally:
-            mb.stop()
-        mb.join(2)
-        af(mb.is_alive())
+        # The UI language must be a real one for it to be detected if stored
+        with patch.dict(os.environ, {'CALIBRE_OVERRIDE_LANG': 'de'}):
+            mb = MetadataBackup(cache, interval=interval, scheduling_interval=0)
+            mb.start()
+            try:
+                ae(sf('title', {1: 'title1', 2: 'title2', 3: 'title3'}), {1, 2, 3})
+                ae(sf('authors', {1: 'author1 & author2', 2: 'author1 & author2', 3: 'author1 & author2'}), {1, 2, 3})
+                ae(sf('tags', {1: 'tag1', 2: 'tag1,tag2', 3: 'XXX'}), {1, 2, 3})
+                sf('languages', {1: (), 2: ('deu',), 3: ()})
+                ae(cache.set_link_map('authors', {'author1': 'link1'}), {1, 2, 3})
+                ae(cache.set_link_map('tags', {'XXX': 'YYY', 'tag2': 'link2'}), {2, 3})
+                # poll, rather than waiting for the backup thread, which does not
+                # exit until stopped
+                deadline = time.monotonic() + 12
+                while cache.dirty_queue_length() and time.monotonic() < deadline:
+                    mb.join(0.01)
+                af(cache.dirty_queue_length())
+            finally:
+                mb.stop()
+            mb.join(2)
+            af(mb.is_alive())
         from calibre.ebooks.metadata.opf2 import OPF
 
         book_ids = (1, 2, 3)
