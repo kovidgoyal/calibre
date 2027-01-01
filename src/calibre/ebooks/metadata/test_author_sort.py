@@ -3,7 +3,7 @@
 
 import unittest
 
-from calibre.ebooks.metadata import author_to_author_sort, remove_bracketed_text
+from calibre.ebooks.metadata import author_to_author_sort, remove_bracketed_text, title_sort
 from calibre.utils.config_base import Tweak, tweaks
 
 
@@ -114,7 +114,26 @@ class TestAuthorToAuthorSort(unittest.TestCase):
         self.check_all_methods([], '', '', '', '')  # ty: ignore[invalid-argument-type]  # deliberately testing a falsy non-str value
 
 
+class TestTitleSort(unittest.TestCase):
+    def test_quotes(self) -> None:
+        def t(title: str, expected: str, order: str = 'library_order') -> None:
+            self.assertEqual(title_sort(title, order=order, lang='eng'), expected, title)
+
+        t('The Genius', 'Genius, The')
+        t('"The Genius"', 'Genius, The')
+        # The closing quote must be removed along with the opening one
+        t('The "Genius"', 'Genius, The')
+        t('The “Genius”', 'Genius, The')
+        t('An «Old» ', 'Old, An')
+        t("A 'B'", 'B, A')
+        # No closing quote at the end
+        t('The "Great" Gatsby', 'Great" Gatsby, The')
+        t("The 'Burbs", 'Burbs, The')
+        t('The "Genius"', 'The "Genius"', order='strictly_alphabetic')
+
+
 def find_tests() -> unittest.TestSuite:
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestRemoveBracketedText)
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestAuthorToAuthorSort))
+    ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestTitleSort))
     return ans
