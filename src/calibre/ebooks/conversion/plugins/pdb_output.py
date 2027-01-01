@@ -10,7 +10,8 @@ from calibre.utils.localization import _
 if TYPE_CHECKING:
     from optparse import Values
 
-    from calibre.ebooks.oeb.base import OEBBook
+    from calibre.ebooks.oeb.base import Manifest, OEBBook
+    from calibre.ebooks.oeb.stylizer import Stylizer
     from calibre.utils.logging import Log
 
 
@@ -43,6 +44,12 @@ class PDBOutput(OutputFormatPlugin):
             help=_('Add Table of Contents to beginning of the book.'),
         ),
     }
+
+    def specialize_css_for_output(self, log: Log, opts: Values, item: Manifest.Item, stylizer: Stylizer) -> None:
+        from calibre.ebooks.txt.mathml import replace_math_in_item
+
+        if opts.format != 'ereader':  # the other formats contain plain text
+            replace_math_in_item(item, stylizer)
 
     def convert(self, oeb_book: OEBBook, output: str, input_plugin: InputFormatPlugin, opts: Values, log: Log) -> None:
         with StreamOrPath(output, 'wb', makedirs=True) as out_stream:

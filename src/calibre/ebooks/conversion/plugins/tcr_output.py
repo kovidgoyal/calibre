@@ -9,7 +9,8 @@ from calibre.utils.localization import _
 if TYPE_CHECKING:
     from optparse import Values
 
-    from calibre.ebooks.oeb.base import OEBBook
+    from calibre.ebooks.oeb.base import Manifest, OEBBook
+    from calibre.ebooks.oeb.stylizer import Stylizer
     from calibre.utils.logging import Log
 
 
@@ -27,6 +28,11 @@ class TCROutput(OutputFormatPlugin):
             help=_('Specify the character encoding of the output document. The default is utf-8.'),
         )
     }
+
+    def specialize_css_for_output(self, log: Log, opts: Values, item: Manifest.Item, stylizer: Stylizer) -> None:
+        from calibre.ebooks.txt.mathml import replace_math_in_item
+
+        replace_math_in_item(item, stylizer)
 
     def convert(self, oeb_book: OEBBook, output: str, input_plugin: InputFormatPlugin, opts: Values, log: Log) -> None:
         from calibre.ebooks.compression.tcr import compress

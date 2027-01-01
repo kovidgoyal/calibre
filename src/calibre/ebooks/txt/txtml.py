@@ -353,6 +353,13 @@ def find_tests() -> unittest.TestSuite:
                 m('<msup><mi>x</mi><mn>10</mn></msup>'): 'x^10',
                 m('<msqrt><mn>2</mn><mi>g</mi><mi>h</mi></msqrt>'): '√(2 g h)',
                 m(script('mroot', 'x', '3')): 'x^(1/3)',
+                m('<msup><msqrt><mi>x</mi></msqrt><mn>2</mn></msup>'): '(√x)^2',
+                m('<msqrt><msup><mi>x</mi><mn>2</mn></msup></msqrt>'): '√(x^2)',
+                m('<msup><mn>-1</mn><mn>2</mn></msup>'): '(-1)^2',
+                m('<msup><mfenced><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></mfenced><mn>2</mn></msup>'): '(a + b)^2',
+                m('<msup><mrow><mo>(</mo><mi>a</mi><mo>)</mo><mo>(</mo><mi>b</mi><mo>)</mo></mrow><mn>2</mn></msup>'): '((a) (b))^2',
+                m('<maction actiontype="toggle" selection="2"><mi>a</mi><mi>b</mi></maction>'): 'b',
+                m('<maction actiontype="tooltip"><mi>a</mi><mtext>tip</mtext></maction>'): 'a',
                 m(script('msub', 'log', '2') + '<mn>8</mn>'): 'log_2 8',
                 m('<msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><mn>2</mn><mi>x</mi>'): '∫_0^1 2 x',
                 m('<mover><mi>p</mi><mo>^</mo></mover><mi>q</mi>'): 'p\u0302 q',
@@ -391,6 +398,20 @@ def find_tests() -> unittest.TestSuite:
                     text = convert(html, ('txt_output_formatting', fmt, 3)).replace('\\', '').replace('==', '')
                     lines = [l.strip().removeprefix('p. ') for l in text.splitlines() if l.strip()]
                     self.assertEqual(lines, [*cases.values(), 'Before', 'y', 'after', {'plain': '', 'markdown': '1. ', 'textile': '# '}[fmt] + 'one y item'])
+
+        def test_mathml_in_formats_using_txt(self) -> None:
+            html = '<html><body><p>Area <math xmlns="http://www.w3.org/1998/Math/MathML" alttext="A = a b"><mi>A</mi></math> end</p></body></html>'
+            with TemporaryDirectory() as tdir:
+                src = Path(tdir) / 'input.html'
+                src.write_text(html, encoding='utf-8')
+                for ext, recs in (('tcr', ()), ('pdb', (('format', 'doc', 3),)), ('pdb', (('format', 'ztxt', 3),))):
+                    with self.subTest(ext=ext, recs=recs):
+                        paths = str(src), str(Path(tdir) / f'book.{ext}'), str(Path(tdir) / 'output.txt')
+                        for i, r in enumerate((recs, ())):
+                            plumber = Plumber(paths[i], paths[i + 1], DevNull())
+                            plumber.merge_ui_recommendations(list(r))
+                            plumber.run()
+                        self.assertIn('Area A = a b end', Path(paths[-1]).read_text(encoding='utf-8'))
 
         def test_txt_plus_after_tab(self) -> None:
             html = '<html><body><p>+358 123</p><p>A&#9;+ B</p></body></html>'

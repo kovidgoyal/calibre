@@ -5,6 +5,8 @@ import re
 import unicodedata
 from typing import TYPE_CHECKING
 
+from lxml import etree
+
 from calibre.ebooks.oeb.base import MATHML_NS, XHTML, barename
 
 if TYPE_CHECKING:
@@ -12,6 +14,7 @@ if TYPE_CHECKING:
 
     from lxml.etree import _Element
 
+    from calibre.ebooks.oeb.base import Manifest
     from calibre.ebooks.oeb.stylizer import Stylizer
 
 TEX_ENCODINGS = ('application/x-tex', 'TeX', 'LaTeX')
@@ -57,8 +60,29 @@ def join(parts: Iterable[str]) -> str:
     return ' '.join(filter(None, parts))
 
 
+def tag_name(elem: _Element) -> str:
+    return barename(elem.tag) if isinstance(elem.tag, str) else ''
+
+
+def is_bracketed(text: str) -> bool:
+    """Whether the text is enclosed in a matching pair of parentheses"""
+    if not text.startswith('('):
+        return False
+    depth = 0
+    for i, ch in enumerate(text):
+        depth += {'(': 1, ')': -1}.get(ch, 0)
+        if depth == 0:
+            return i == len(text) - 1
+    return False
+
+
 def group(text: str) -> str:
-    return f'({text})' if ' ' in text or re.search(r'.[/_^√]', text) else text
+    return f'({text})' if not is_bracketed(text) and (' ' in text or re.search(r'.[/_^√]', text)) else text
+
+
+def group_base(text: str) -> str:
+    """Scripts bind more tightly than a leading root or minus sign"""
+    return f'({text})' if re.match(r'[√−-].', text) and group(text) == text else group(text)
 
 
 def scripts(children: list[str]) -> str:
@@ -66,11 +90,16 @@ def scripts(children: list[str]) -> str:
 
 
 def linearize(elem: _Element) -> str:
-    tag = barename(elem.tag)
+    tag = tag_name(elem)
     if tag in TOKENS:
         return ' '.join(str(elem.xpath('string()')).translate(INVISIBLE_OPERATORS).split())
     if tag in ('annotation', 'annotation-xml', 'mphantom'):
         return ''
+    if tag == 'maction':  # only one child is displayed at a time
+        options = tuple(elem.iterchildren('*'))
+        selection = elem.get('selection', '1').strip() if elem.get('actiontype') == 'toggle' else '1'
+        i = int(selection) if re.fullmatch(r'[0-9]{1,4}', selection) else 1
+        return linearize(options[i - 1 if 0 < i <= len(options) else 0]) if options else ''
     children = [linearize(x) for x in elem.iterchildren('*')]
     if tag in ('mover', 'munder') and len(children) == 2:
         base, mark = children
@@ -80,13 +109,14 @@ def linearize(elem: _Element) -> str:
     if tag == 'mtable' or (tag == 'mfrac' and re.match(r'0+(\.0*)?([a-z%]|$)', elem.get('linethickness', ''))):
         return '; '.join(children)
     if tag in OPERATORS and len(children) == len(OPERATORS[tag]) + 1:
-        return group(children[0]) + ''.join(op + group(x) for op, x in zip(OPERATORS[tag], children[1:]) if x or tag == 'mfrac')
+        base = group(children[0]) if tag == 'mfrac' else group_base(children[0])
+        return base + ''.join(op + group(x) for op, x in zip(OPERATORS[tag], children[1:]) if x or tag == 'mfrac')
     if tag == 'mroot' and len(children) == 2:
-        return f'{group(children[0])}^(1/{group(children[1])})'
+        return f'{group_base(children[0])}^(1/{group(children[1])})'
     if tag == 'mmultiscripts' and children:
-        tags = [barename(x.tag) for x in elem.iterchildren('*')]
+        tags = [tag_name(x) for x in elem.iterchildren('*')]
         i = tags.index('mprescripts') if 'mprescripts' in tags else len(tags)
-        return join((scripts(children[i + 1 :]), group(children[0]) + scripts(children[1:i])))
+        return join((scripts(children[i + 1 :]), group_base(children[0]) + scripts(children[1:i])))
     if tag in ('mtr', 'mlabeledtr'):
         return ''.join((', ' if i and not x.startswith(RELATIONS) else ' ') + x for i, x in enumerate(children)).strip()
     if tag == 'mfenced':
@@ -113,8 +143,9 @@ def has_visual_copy(math: _Element, stylizer: Stylizer) -> bool:
     displays the formula, which is used if it has text and is not just an image
     or elements with the characters in their CSS."""
     parent = math.getparent()
-    container = None if parent is None else parent.getparent()
-    if container is None or barename(parent.tag) not in ('span', 'mjx-assistive-mml') or barename(container.tag) not in ('span', 'mjx-container'):
+    if parent is None or (container := parent.getparent()) is None:
+        return False
+    if tag_name(parent) not in ('span', 'mjx-assistive-mml') or tag_name(container) not in ('span', 'mjx-container'):
         return False
     if len(parent) != 1 or (parent.text or '').strip() or (math.tail or '').strip():
         return False
@@ -146,3 +177,12 @@ def replace_math_with_text(root: _Element, stylizer: Stylizer) -> None:
         del math[:]
         math.tag = XHTML(tag)
         math.text, math.tail = text, tail
+
+
+def replace_math_in_item(item: Manifest.Item, stylizer: Stylizer) -> None:
+    """For use in specialize_css_for_output() of output plugins that use
+    TXTMLizer. Must be done there as the CSS of MathML elements is lost when
+    the CSS is flattened."""
+    root = item.data
+    assert isinstance(root, etree._Element)  # only called for (X)HTML documents
+    replace_math_with_text(root, stylizer)

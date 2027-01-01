@@ -141,14 +141,9 @@ class TXTOutput(OutputFormatPlugin):
     }
 
     def specialize_css_for_output(self, log: Log, opts: Values, item: Manifest.Item, stylizer: Stylizer) -> None:
-        from lxml import etree
+        from calibre.ebooks.txt.mathml import replace_math_in_item
 
-        from calibre.ebooks.txt.mathml import replace_math_with_text
-
-        root = item.data
-        assert isinstance(root, etree._Element)  # only called for (X)HTML documents
-        # Done here as the CSS of MathML elements is lost when the CSS is flattened
-        replace_math_with_text(root, stylizer)
+        replace_math_in_item(item, stylizer)
 
     def convert(self, oeb_book: OEBBook, output: str, input_plugin: InputFormatPlugin, opts: Values, log: Log) -> None:
         output_path = output
