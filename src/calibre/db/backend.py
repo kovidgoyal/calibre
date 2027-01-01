@@ -549,7 +549,12 @@ class Connection(apsw.Connection):  # {{{
         super().__init__(path)
         # Loading the extension reads the database, which can be locked
         self.setbusytimeout(self.BUSY_TIMEOUT)
-        plugins.load_apsw_extension(self, 'sqlite_extension')
+        try:
+            plugins.load_apsw_extension(self, 'sqlite_extension')
+        except Exception:
+            # Repairing the database fails on Windows if it is still open
+            self.close()
+            raise
         self.fts_dbpath = self.notes_dbpath = None
 
         self.execute('PRAGMA cache_size=-5000; PRAGMA temp_store=2; PRAGMA foreign_keys=ON;')

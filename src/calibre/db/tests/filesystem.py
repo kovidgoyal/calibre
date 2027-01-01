@@ -8,6 +8,7 @@ from contextlib import closing
 from io import BytesIO
 from threading import Event, Timer
 from typing import TYPE_CHECKING, Never, Self
+from unittest.mock import patch
 
 from calibre.constants import iswindows
 from calibre.db.errors import BooksNotRemoved
@@ -538,8 +539,18 @@ class FilesystemTest(BaseTest):
         # repair it, not crash
         with open(path, 'r+b') as f:
             f.write(b'x' * 1024)
-        with self.assertRaisesRegex(apsw.Error, 'not a database'):
-            DB(self.library_path)
+        # The failed connection must be closed, otherwise Windows cannot
+        # replace the file when repairing it
+        closed = []
+
+        def close(conn: Connection) -> None:
+            closed.append(conn)
+            apsw.Connection.close(conn)
+
+        with patch.object(Connection, 'close', close):
+            with self.assertRaisesRegex(apsw.Error, 'not a database'):
+                DB(self.library_path)
+        self.assertEqual(len(closed), 1)
 
     def test_find_books_in_directory(self) -> None:
         from calibre.db.adding import compile_rule, find_books_in_directory
