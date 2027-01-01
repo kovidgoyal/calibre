@@ -4,10 +4,11 @@
 import os
 import time
 import unittest
-from contextlib import closing
+from contextlib import closing, contextmanager
 from io import BytesIO
-from threading import Event
+from threading import Event, Timer
 from typing import TYPE_CHECKING, Never, Self
+from unittest.mock import patch
 
 from calibre.constants import iswindows
 from calibre.db.errors import BooksNotRemoved
@@ -15,7 +16,7 @@ from calibre.db.tests.base import BaseTest
 from calibre.ptempfile import TemporaryDirectory
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Generator, Iterable
 
     from calibre.db.cache import Cache
 
@@ -518,6 +519,66 @@ class FilesystemTest(BaseTest):
                 locker.cursor().execute('CREATE TABLE t(x); BEGIN EXCLUSIVE; INSERT INTO t VALUES (1);')
                 self.assertRaises(apsw.BusyError, backend._backup_database, path, 'main', busy_timeout=0.2)
                 locker.cursor().execute('ROLLBACK')
+
+    @contextmanager
+    def assert_database_closed(self) -> Generator[None]:
+        import apsw
+
+        from calibre.db.backend import Connection
+
+        closed = []
+
+        def close(conn: Connection, force: bool = False) -> None:
+            closed.append(conn)
+            apsw.Connection.close(conn, force)
+
+        with patch.object(Connection, 'close', close):
+            yield
+        self.assertEqual(len(closed), 1)
+
+    def test_failed_open_closes_database(self) -> None:
+        from calibre.db.backend import DB
+        from calibre.db.cache import Cache
+
+        with self.assert_database_closed(), patch.object(DB, 'initialize_custom_columns', side_effect=ValueError):
+            self.assertRaises(ValueError, DB, self.library_path)
+        cache = Cache(DB(self.library_path, load_user_formatter_functions=False))
+        with self.assert_database_closed(), patch.object(DB, 'read_tables', side_effect=ValueError):
+            self.assertRaises(ValueError, cache.init)
+
+    def test_open_damaged_or_locked_database(self) -> None:
+        import apsw
+
+        from calibre.constants import plugins
+        from calibre.db.backend import DB, Connection
+
+        path = os.path.join(self.library_path, 'metadata.db')
+        # A database that is locked for a short time can still be opened
+        with closing(apsw.Connection(path)) as other:
+            other.execute('BEGIN EXCLUSIVE')
+            t = Timer(0.1, other.execute, args=('ROLLBACK',))
+            t.start()
+            try:
+                Connection(path).close()
+            finally:
+                t.join()
+        # One that stays locked must not be reported as damaged
+        with closing(apsw.Connection(path)) as other:
+            other.execute('BEGIN EXCLUSIVE')
+            with patch.object(Connection, 'BUSY_TIMEOUT', 10):
+                self.assertRaises(apsw.BusyError, Connection, path)
+        # A damaged database must raise an error that leads to an offer to
+        # repair it, not crash
+        with open(path, 'r+b') as f:
+            f.write(b'x' * 1024)
+        # The failed connection must be closed, otherwise Windows cannot
+        # replace the file when repairing it
+        with self.assert_database_closed(), self.assertRaisesRegex(apsw.Error, 'not a database'):
+            DB(self.library_path)
+        # Loading the extension must also fail without crashing
+        with closing(apsw.Connection(path)) as conn:
+            with self.assertRaisesRegex(apsw.ExtensionLoadingError, 'not a database'):
+                plugins.load_apsw_extension(conn, 'sqlite_extension')
 
     def test_find_books_in_directory(self) -> None:
         from calibre.db.adding import compile_rule, find_books_in_directory

@@ -557,41 +557,42 @@ class Cache:
         """
         Initialize this cache with data from the backend.
         """
-        with self.write_lock:
-            self.backend.read_tables()
-            bools_are_tristate = cast('bool', self.backend.prefs['bools_are_tristate'])
+        with self.backend.close_connection_on_error():
+            with self.write_lock:
+                self.backend.read_tables()
+                bools_are_tristate = cast('bool', self.backend.prefs['bools_are_tristate'])
 
-            for field, table in self.backend.tables.items():
-                self.fields[field] = create_field(field, table, bools_are_tristate, self.backend.get_template_functions, self.database_instance)
-                if table.metadata['datatype'] == 'composite':
-                    self.composites[field] = self.fields[field]
+                for field, table in self.backend.tables.items():
+                    self.fields[field] = create_field(field, table, bools_are_tristate, self.backend.get_template_functions, self.database_instance)
+                    if table.metadata['datatype'] == 'composite':
+                        self.composites[field] = self.fields[field]
 
-            self.fields['ondevice'] = create_field(
-                'ondevice',
-                VirtualTable('ondevice'),
-                bools_are_tristate,
-                self.backend.get_template_functions,
-                self.database_instance,
-            )
+                self.fields['ondevice'] = create_field(
+                    'ondevice',
+                    VirtualTable('ondevice'),
+                    bools_are_tristate,
+                    self.backend.get_template_functions,
+                    self.database_instance,
+                )
 
-            for name, field in self.fields.items():
-                if name[0] == '#' and name.endswith('_index'):
-                    field.series_field = self.fields[name[: -len('_index')]]
-                    self.fields[name[: -len('_index')]].index_field = field
-                elif name == 'series_index':
-                    field.series_field = self.fields['series']
-                    self.fields['series'].index_field = field
-                elif name == 'authors':
-                    field.author_sort_field = self.fields['author_sort']
-                elif name == 'title':
-                    field.title_sort_field = self.fields['sort']
-            if self.backend.prefs.get('full_page_scan_requested'):
-                self._queue_pages_scan(by_user=False)
-        if self.backend.prefs['update_all_last_mod_dates_on_start']:
-            self.update_last_modified(self.all_book_ids())
-            self.backend.prefs.set('update_all_last_mod_dates_on_start', False)
-        if self.fts_queue_thread is None and self.is_fts_enabled():
-            self.start_fts_pool()
+                for name, field in self.fields.items():
+                    if name[0] == '#' and name.endswith('_index'):
+                        field.series_field = self.fields[name[: -len('_index')]]
+                        self.fields[name[: -len('_index')]].index_field = field
+                    elif name == 'series_index':
+                        field.series_field = self.fields['series']
+                        self.fields['series'].index_field = field
+                    elif name == 'authors':
+                        field.author_sort_field = self.fields['author_sort']
+                    elif name == 'title':
+                        field.title_sort_field = self.fields['sort']
+                if self.backend.prefs.get('full_page_scan_requested'):
+                    self._queue_pages_scan(by_user=False)
+            if self.backend.prefs['update_all_last_mod_dates_on_start']:
+                self.update_last_modified(self.all_book_ids())
+                self.backend.prefs.set('update_all_last_mod_dates_on_start', False)
+            if self.fts_queue_thread is None and self.is_fts_enabled():
+                self.start_fts_pool()
 
     _init = init
 
