@@ -967,7 +967,8 @@ class TestStyles(BaseTest):
         w = self.namespace.namespaces['w']
         root = etree.fromstring(f'''<w:numbering xmlns:w="{w}">
         <w:abstractNum w:abstractNumId="0">
-        <w:lvl w:ilvl="0"><w:start w:val="5"/><w:numFmt w:val="decimal"/><w:lvlRestart w:val="0"/><w:pStyle w:val="S"/><w:suff w:val="space"/><w:lvlText w:val="%1)"/></w:lvl>
+        <w:lvl w:ilvl="0"><w:start w:val="5"/><w:numFmt w:val="decimal"/><w:lvlRestart w:val="0"/>\
+<w:pStyle w:val="S"/><w:suff w:val="space"/><w:lvlText w:val="%1)"/></w:lvl>
         <w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/><w:lvlPicBulletId w:val="0"/></w:lvl>
         <w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/><w:lvlText w:val="%3)"/></w:lvl>
         <w:lvl w:ilvl="3"><w:numFmt w:val="decimal"/></w:lvl>
