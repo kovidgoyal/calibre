@@ -137,7 +137,7 @@ class Level:
         separator = '' if self.suffix == 'nothing' else '\xa0'
         return re.sub(r'%(\d+)', sub, template).rstrip() + separator
 
-    def read_from_xml(self, lvl: _Element, override: bool = False) -> None:
+    def read_from_xml(self, lvl: _Element) -> None:
         XPath, get = self.namespace.XPath, self.namespace.get
         for lr in XPath('./w:lvlRestart[@w:val]')(lvl):
             try:
@@ -172,24 +172,28 @@ class Level:
         if is_legal is not inherit:
             self.is_legal = is_legal is True
 
+        val = 'decimal'  # the number format of levels that do not specify one
         for lr in XPath('./w:numFmt[@w:val]')(lvl):
-            self.num_fmt = val = get(lr, 'w:val', 'decimal')
-            if val == 'bullet':
-                self.is_numbered = False
-                cs = self.character_style
-                if lt in {'\uf0a7', 'o'} or (
-                    cs is not None and cs.font_family is not inherit and isinstance(cs.font_family, str) and cs.font_family.lower() in {'wingdings', 'symbol'}
-                ):
-                    self.fmt = {'\uf0a7': 'square', 'o': 'circle'}.get(lt, 'disc')
-                else:
-                    self.bullet_template = lt
-                for lpid in XPath('./w:lvlPicBulletId[@w:val]')(lvl):
-                    self.pic_id = get(lpid, 'w:val')
+            val = get(lr, 'w:val', 'decimal')
+        self.num_fmt = val
+        if val == 'bullet':
+            self.is_numbered = False
+            cs = self.character_style
+            if lt in {'\uf0a7', 'o'} or (
+                cs is not None and cs.font_family is not inherit and isinstance(cs.font_family, str) and cs.font_family.lower() in {'wingdings', 'symbol'}
+            ):
+                self.fmt = {'\uf0a7': 'square', 'o': 'circle'}.get(lt, 'disc')
             else:
-                self.is_numbered = True
-                self.fmt = STYLE_MAP.get(val, 'decimal')
-                if lt and re.match(r'%\d+\.$', lt) is None:
-                    self.num_template = lt
+                self.bullet_template = lt
+            for lpid in XPath('./w:lvlPicBulletId[@w:val]')(lvl):
+                self.pic_id = get(lpid, 'w:val')
+        else:
+            self.is_numbered = True
+            self.fmt = STYLE_MAP.get(val, 'decimal')
+            if lt and re.match(r'%\d+\.$', lt) is None:
+                self.num_template = lt
+        if not lt:
+            self.fmt = 'none'  # Word shows no label for such levels
 
         for lr in XPath('./w:pStyle[@w:val]')(lvl):
             self.para_link = get(lr, 'w:val')
@@ -203,7 +207,7 @@ class Level:
 
     def css(self, images: Images, pic_map: Mapping[str | None, str | None], rid_map: dict[str, str]) -> dict[str, str]:
         fmt = self.fmt
-        if self.is_legal and self.is_numbered and self.num_fmt not in ('none', 'decimalZero'):
+        if self.is_legal and self.is_numbered and fmt != 'none' and self.num_fmt != 'decimalZero':
             fmt = 'decimal'
         ans = {'list-style-type': fmt}
         if self.pic_id:
@@ -262,14 +266,15 @@ class ListState:
         # The (num_id, level) pairs whose start override must no longer be applied
         self.started: set[tuple[str, int]] = set()
 
-    def enter(self, num_id: str, ilvl: int, starts: Mapping[int, int], unoverridden_starts: Mapping[int, int]) -> None:
+    def enter(self, num_id: str, ilvl: int, starts: Mapping[int, int], unoverridden_starts: Mapping[int, int], initial_starts: Mapping[int, int]) -> None:
         "Set the numbers of a paragraph at level ilvl of the list instance num_id"
         if ilvl in unoverridden_starts and (num_id, ilvl) not in self.started:
             self.values[ilvl] = starts[ilvl]
             # This also uses up the start overrides of all higher levels
             self.started.update((num_id, x) for x in range(ilvl))
         elif ilvl not in self.values:
-            self.values[ilvl] = self.restarts.get(ilvl, starts[ilvl])
+            # Word ignores the start of an overriding level until the level restarts
+            self.values[ilvl] = self.restarts.get(ilvl, initial_starts.get(ilvl, 0))
         self.started.add((num_id, ilvl))
         # A skipped level is shown with its starting number, which is thereby used up
         for x, start in starts.items():
@@ -302,6 +307,8 @@ class Numbering:
         self.starts: dict[str | None, dict[int, int]] = {}
         # For the levels with a start override, their starting number without it
         self.unoverridden_starts: dict[str | None, dict[int, int]] = {}
+        # The starting numbers of the levels in the definition of each instance
+        self.initial_starts: dict[str | None, dict[int, int]] = {}
         self.pic_map: dict[str | None, str | None] = {}
 
     def __call__(self, root: _Element, styles: Styles, rid_map: dict[str, str]) -> None:
@@ -326,6 +333,7 @@ class Numbering:
         def create_instance(n: _Element, definition: NumberingDefinition) -> NumberingDefinition:
             nd = definition.copy()
             start_overrides: dict[int | None, int] = {}
+            replaced: dict[int, bool] = {}  # the replaced levels, and whether they specify a start
             for lo in XPath('./w:lvlOverride')(n):
                 try:
                     ilvl = int(get(lo, 'w:ilvl', ''))
@@ -345,16 +353,27 @@ class Numbering:
                         except ValueError, TypeError:
                             pass
                     alvl = nd.levels.get(ilvl, None) if ilvl is not None else None
-                    if alvl is None:
-                        alvl = Level(self.namespace)
-                        if ilvl is not None:
-                            nd.levels[ilvl] = alvl
-                    alvl.read_from_xml(lvl, override=True)
+                    # An overriding level replaces the whole level, but Word
+                    # keeps its restart and paragraph style link
+                    level = Level(self.namespace)
+                    if alvl is not None:
+                        level.para_link = alvl.para_link
+                    level.read_from_xml(lvl)
+                    if alvl is not None:
+                        level.restart = alvl.restart  # Word ignores w:lvlRestart in overrides
+                    if ilvl is not None:
+                        replaced[ilvl] = bool(XPath('./w:start[@w:val]')(lvl))
+                        nd.levels[ilvl] = level
             unoverridden = self.unoverridden_starts[get(n, 'w:numId')] = {}
             for ilvl, so in start_overrides.items():
-                if ilvl is not None and ilvl in nd.levels:
-                    unoverridden[ilvl] = nd.levels[ilvl].start
+                # Word prefers the start of a replacing level to w:startOverride
+                if ilvl is not None and ilvl in nd.levels and not replaced.get(ilvl):
+                    unoverridden[ilvl] = so if ilvl in replaced else nd.levels[ilvl].start
                     nd.levels[ilvl].start = so
+            if start_overrides:
+                # Word then treats the starts of all replacing levels as overrides
+                unoverridden.update({ilvl: nd.levels[ilvl].start for ilvl, has_start in replaced.items() if has_start})
+            self.initial_starts[get(n, 'w:numId')] = {ilvl: level.start for ilvl, level in definition.levels.items()}
             return nd
 
         next_pass: dict[str | None, tuple[str | None, _Element]] = {}
@@ -416,7 +435,7 @@ class Numbering:
                 lvl = d.levels.get(ilvl, None)
                 if lvl is not None:
                     state = self.lists[d.abstract_numbering_definition_id]
-                    state.enter(num_id, ilvl, self.starts[num_id], self.unoverridden_starts[num_id])
+                    state.enter(num_id, ilvl, self.starts[num_id], self.unoverridden_starts[num_id], self.initial_starts[num_id])
                     counter = state.values
                     p.tag = 'li'
                     p.set('value', f'{counter[ilvl]}')

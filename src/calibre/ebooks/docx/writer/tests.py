@@ -902,6 +902,45 @@ class TestStyles(BaseTest):
         # the separate attributes take precedence over w:val
         self.assertEqual(look('w:val="04A0" w:firstRow="0" w:lastRow="1"'), 0x4C0)
 
+    def test_bidi_table_borders_swapped(self) -> None:
+        from calibre.ebooks.docx.tables import CellStyle, Table
+
+        w = self.namespace.namespaces['w']
+        styles = cast('Styles', SimpleNamespace(get=lambda style_id: None))
+        tbl = etree.fromstring(
+            f'<w:tbl xmlns:w="{w}"><w:tblPr><w:bidiVisual/><w:tblBorders>'
+            '<w:left w:val="single" w:sz="8" w:color="FF0000"/>'
+            '</w:tblBorders></w:tblPr><w:tr>'
+            '<w:tc><w:tcPr><w:tcBorders>'
+            '<w:left w:val="single" w:sz="8" w:space="6" w:color="FF0000"/>'
+            '</w:tcBorders></w:tcPr><w:p/></w:tc>'
+            '<w:tc><w:tcPr><w:tcBorders>'
+            '<w:left w:val="single" w:sz="8" w:color="FF0000"/>'
+            '<w:right w:val="dashed" w:sz="16" w:color="0000FF"/>'
+            '</w:tcBorders></w:tcPr><w:p/></w:tc>'
+            '</w:tr></w:tbl>'
+        )
+        table = Table(self.namespace, tbl, styles, {})
+        one_sided, two_sided = [x.css for x in table.style_map.values() if isinstance(x, CellStyle)]
+        self.assertEqual(table.table_style.css.get('border-right-color'), '#FF0000')
+        self.assertNotIn('border-left-color', table.table_style.css)
+
+        self.assertEqual(one_sided.get('border-right-style'), 'solid')
+        self.assertEqual(one_sided.get('border-right-color'), '#FF0000')
+        self.assertEqual(one_sided.get('border-right-width'), '1pt')
+        self.assertNotIn('border-left-style', one_sided)
+        self.assertNotIn('border-left-color', one_sided)
+        self.assertNotIn('border-left-width', one_sided)
+        self.assertEqual(one_sided.get('padding-right'), '6pt')
+        self.assertEqual(one_sided.get('padding-left'), '5.75pt')
+
+        self.assertEqual(two_sided.get('border-right-style'), 'solid')
+        self.assertEqual(two_sided.get('border-right-color'), '#FF0000')
+        self.assertEqual(two_sided.get('border-right-width'), '1pt')
+        self.assertEqual(two_sided.get('border-left-style'), 'dashed')
+        self.assertEqual(two_sided.get('border-left-color'), '#0000FF')
+        self.assertEqual(two_sided.get('border-left-width'), '2pt')
+
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering
 
@@ -914,13 +953,43 @@ class TestStyles(BaseTest):
         <w:num w:numId="1"><w:abstractNumId w:val="0"/>
         <w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride>
         <w:lvlOverride w:ilvl="1"><w:startOverride w:val="7"/></w:lvlOverride>
-        <w:lvlOverride><w:lvl w:ilvl="2"><w:start w:val="3"/><w:numFmt w:val="upperRoman"/></w:lvl></w:lvlOverride>
+        <w:lvlOverride><w:lvl w:ilvl="2"><w:start w:val="3"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%3."/></w:lvl></w:lvlOverride>
         </w:num></w:numbering>''')
         numbering = Numbering(self.namespace)
         styles = cast('Styles', SimpleNamespace(numbering_style_links={}))  # only numbering_style_links is used
         numbering(root, styles, {})
         self.assertEqual(numbering.starts['1'], {0: 5, 1: 7, 2: 3})
         self.assertEqual(numbering.instances['1'].levels[2].fmt, 'upper-roman')
+
+    def test_numbering_override_replaces_level(self) -> None:
+        from calibre.ebooks.docx.numbering import Numbering
+
+        w = self.namespace.namespaces['w']
+        root = etree.fromstring(f'''<w:numbering xmlns:w="{w}">
+        <w:abstractNum w:abstractNumId="0">
+        <w:lvl w:ilvl="0"><w:start w:val="5"/><w:numFmt w:val="decimal"/><w:lvlRestart w:val="0"/><w:pStyle w:val="S"/><w:suff w:val="space"/><w:lvlText w:val="%1)"/></w:lvl>
+        <w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/><w:lvlPicBulletId w:val="0"/></w:lvl>
+        <w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/><w:lvlText w:val="%3)"/></w:lvl>
+        <w:lvl w:ilvl="3"><w:numFmt w:val="decimal"/></w:lvl>
+        <w:lvl w:ilvl="4"><w:lvlText w:val="(%5)"/></w:lvl>
+        </w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/>
+        <w:lvlOverride w:ilvl="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="*"/></w:lvl></w:lvlOverride>
+        <w:lvlOverride w:ilvl="1"><w:lvl w:ilvl="1"><w:lvlText w:val="%2."/></w:lvl></w:lvlOverride>
+        <w:lvlOverride w:ilvl="2"><w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/></w:lvl></w:lvlOverride>
+        </w:num></w:numbering>''')
+        numbering = Numbering(self.namespace)
+        styles = cast('Styles', SimpleNamespace(numbering_style_links={}))
+        numbering(root, styles, {})
+        bullet, number, unlabelled, no_text, no_format = (numbering.instances['1'].levels[i] for i in range(5))
+        self.assertEqual((bullet.is_numbered, bullet.num_template, bullet.bullet_template), (False, None, '*'))
+        self.assertEqual((bullet.start, bullet.restart, bullet.para_link, bullet.suffix), (0, 0, 'S', 'tab'))
+        self.assertEqual((number.is_numbered, number.fmt, number.bullet_template, number.pic_id), (True, 'decimal', None, None))
+        for level in (unlabelled, no_text):
+            self.assertEqual((level.fmt, level.num_template, level.bullet_template), ('none', None, None))
+        self.assertEqual((no_format.is_numbered, no_format.num_template), (True, '(%5)'))
+        # the instance must not modify the abstract definition
+        self.assertEqual(numbering.definitions['0'].levels[0].bullet_template, None)
 
     def test_list_number_formats(self) -> None:
         from lxml.html import fromstring
@@ -972,9 +1041,9 @@ class TestStyles(BaseTest):
         numbering = convert(levels, ())[0]
         css = [x.css(cast('Images', None), {}, {})['list-style-type'] for x in numbering.instances['1'].levels.values()]
         self.assertEqual(css, ['decimal', 'decimal-leading-zero', 'none', 'lower-alpha'])
-        # An override only changes legal numbering if it specifies it
+        # An override replaces legal numbering along with the rest of the level
         levels = (('upperRoman', '(%1)', ''), ('lowerLetter', '%1.%2', legal))
-        for extra, expected in (('', '1.1'), ('<w:isLgl w:val="0"/>', 'I.a')):
+        for extra, expected in (('', 'I.a'), ('<w:isLgl w:val="0"/>', 'I.a'), (legal, '1.1')):
             override = f'<w:lvlOverride w:ilvl="1">{lvl(1, "lowerLetter", "%1.%2", extra)}</w:lvlOverride>'
             self.assertEqual(numbers(levels, (0, 1), override), ['(I)', expected])
         # Numbers with more than one digit or letter
@@ -1038,6 +1107,36 @@ class TestStyles(BaseTest):
             check(definitions, '1:0 1:1 1:1 2:1 2:1 2:0 2:1 1:1', '1 1.1 1.2 1.1 1.2 2 2.1 2.2')
             # Overrides are ignored for levels that are skipped before being restarted
             check(abstract() + num(2, overrides={0: 3, 1: 5}), '2:2 2:1 2:1', '1.1.1 1.5 1.6')
+
+        def level(i: int, start: int | None = None, extra: str = '') -> str:
+            s = '' if start is None else f'<w:start w:val="{start}"/>'
+            return f'<w:lvl w:ilvl="{i}">{s}<w:numFmt w:val="decimal"/>{extra}<w:lvlText w:val="%{i + 1}"/></w:lvl>'
+
+        def replacing(num_id: int, start: int | None = None, start_override: int | None = None, extra: str = '') -> str:
+            so = '' if start_override is None else f'<w:startOverride w:val="{start_override}"/>'
+            ov = ''.join(f'<w:lvlOverride w:ilvl="{i}">{so}{level(i, start, extra)}</w:lvlOverride>' for i in (0, 1))
+            return f'<w:num w:numId="{num_id}"><w:abstractNumId w:val="0"/>{ov}</w:num>'
+
+        with self.subTest('replaced levels'):
+            base = abstract(starts=(5, 5, 1, 1))
+            items = '1:0 1:1 1:1 1:0 1:1'
+            # The start of a replacing level is used only after a restart
+            check(base + replacing(1, 9), items, '5 9 10 6 9')
+            check(base + replacing(1), items, '5 0 1 6 0')
+            check(base + replacing(1, 9), '1:1 1:0 1:1', '5 10 9')
+            check(base + num(2) + replacing(1, 9), '2:0 1:1 1:1 2:0 1:1', '5 5 6 6 5')
+            # Except with w:startOverride, which it takes precedence over
+            check(base + replacing(1, 9, 3), items, '9 9 10 10 9')
+            check(base + replacing(1, start_override=3), items, '3 3 4 4 3')
+            check(base + replacing(1, start_override=3), '1:1 1:0 1:1', '3 4 3')
+            # A w:startOverride on any level makes all replacing levels use their start
+            one = replacing(1, 9).replace('<w:lvlOverride w:ilvl="1">', '<w:lvlOverride w:ilvl="1"><w:startOverride w:val="3"/>')
+            check(base + one, items, '9 9 10 10 9')
+            check(base + num(2) + one, '2:0 2:0 1:0 1:0 2:0', '5 6 9 10 11')
+            # w:lvlRestart in a replacing level is ignored
+            check(base + replacing(1, 5, extra='<w:lvlRestart w:val="0"/>'), items, '5 5 6 6 5')
+            never = abstract(restarts=('', '0', '', ''), starts=(5, 5, 1, 1))
+            check(never + replacing(1, 5), items, '5 5 6 6 7')
         with self.subTest('separate definitions'):
             check(abstract(0) + abstract(1) + num(1, 0) + num(2, 1), '1:0 2:0 1:0 2:0', '1 1 2 2')
             # A definition linked to a list style is numbered separately from the style
@@ -1809,6 +1908,16 @@ class TestInput(BaseTest):
         assert toc is not None
         self.assertEqual([x.text for x in toc], ['漢字x', 'y'])
         self.assertEqual(len(body.xpath('//rt')), 1)
+
+    def test_last_consecutive_span_run_is_merged(self) -> None:
+        root = self.convert(
+            '<w:p><w:r><w:t xml:space="preserve">x </w:t></w:r>'
+            '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">a </w:t></w:r>'
+            '<w:r><w:rPr><w:b/></w:rPr><w:t>b</w:t></w:r></w:p>'
+        )
+        bold = root.xpath('//*[local-name()="b"]')
+        self.assertEqual(len(bold), 1)
+        self.assertEqual(''.join(bold[0].itertext()), 'a b')
 
     def test_table_vmerge_with_gridspan(self) -> None:
         def tc(text: str = '', span: int = 1, vmerge: str | None = None, hmerge: str | None = None) -> str:
