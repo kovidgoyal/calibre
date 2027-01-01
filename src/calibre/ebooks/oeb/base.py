@@ -1207,6 +1207,7 @@ class Manifest:
         # Ad-hoc attributes set on some items by various plugins
         html_input_href: str  # HTML Input, read by data_as_bytes_or_none()
         html_input_dirpath: str  # HTML Input
+        has_decoded_link_fragments: bool  # HTML Input, read by OEB2HTML
         is_section_start: bool  # MOBI Output
         is_section_end: bool  # MOBI Output
         is_article_start: bool  # MOBI Output

@@ -241,6 +241,8 @@ class HTMLInput(InputFormatPlugin):
             root = item.data
             assert isinstance(root, etree._Element)
             rewrite_links(root, partial(self.resource_adder, base=dpath))
+            # resource_adder() does not URL quote the fragments of links to files
+            item.has_decoded_link_fragments = True
 
         while self.stylesheets_to_process:
             sheet = self.stylesheets_to_process.pop()

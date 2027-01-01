@@ -134,7 +134,9 @@ class OEB2HTML:
             root = data.find(XHTML('body'))
             assert root is not None
             # The body becomes the page wrapper, so both links need its new ID.
-            if body_id := root.get('id'):
+            # If an element inside the body reuses its ID, that element keeps
+            # the ID, so that the output has no duplicate IDs.
+            if (body_id := root.get('id')) and not root.xpath('descendant::*[@id=$x]', x=body_id):
                 self.links[f'{item.href}#{urlquote(body_id)}'] = page_target
             for _elem, _attr, url, _pos in iterlinks(root, find_links_in_css=False):
                 href, fragment = urldefrag(self.absolute_link(item, url.strip()))
@@ -145,7 +147,7 @@ class OEB2HTML:
         # HTML input has already decoded the fragment of a link to another
         # file. Quote that literal ID once before URL normalization.
         path, _sep, fragment = url.partition('#')
-        if path and fragment and getattr(page, 'html_input_href', None):
+        if path and fragment and getattr(page, 'has_decoded_link_fragments', False):
             url = f'{path}#{urlquote(fragment)}'
         # A fragment is an ID. Only the path can contain directory segments.
         path, sep, fragment = urlnormalize(url).partition('#')
@@ -546,6 +548,23 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(len(set(ids)), 5)
             self.assertEqual(refs, [f'#{x}' for x in ids])
             self.assertEqual(targets[2].attrib['aria-labelledby'], f'{ids[0]} {ids[1]}')
+
+        def test_htmlz_body_id_reused_in_body(self) -> None:
+            from calibre.ebooks.oeb.base import XHTML_MIME, OEBBook
+            from calibre.utils.logging import Log
+
+            book = OEBBook(Log())
+            doc = etree.fromstring(f'<html xmlns="{XHTML_NS}"><body id="z"><a href="#z">Link</a><p id="z">Z</p></body></html>')
+            page = book.manifest.add('a', 'a.xhtml', XHTML_MIME, data=doc)
+            book.spine.add(page)
+            converter = OEB2HTML()
+            converter.base_hrefs = [page.href]
+            converter.map_resources(book)
+            ref = converter.rewrite_link('#z', page)
+            converter.rewrite_ids(doc, page)
+            body, p = next(doc.iter(XHTML('body'))), next(doc.iter(XHTML('p')))
+            self.assertEqual(ref, '#' + p.attrib['id'])
+            self.assertNotEqual(body.attrib['id'], p.attrib['id'])
 
         def test_txt_image_reference(self) -> None:
             from unittest.mock import Mock
