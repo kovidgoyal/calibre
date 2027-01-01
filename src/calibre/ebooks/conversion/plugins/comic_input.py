@@ -145,7 +145,7 @@ class ComicInput(InputFormatPlugin):
         from calibre.utils.filenames import is_path_inside, path_from_root
 
         try:
-            fname = path_from_root(tdir, name)
+            fname = path_from_root(tdir, name, ignore_redundant_components=True)
         except ValueError:
             return None
         # Guard against symlinks pointing outside the collection
@@ -175,7 +175,7 @@ class ComicInput(InputFormatPlugin):
                     continue
                 if not title:
                     title = os.path.basename(fname).rpartition('.')[0]
-                if os.access(fname, os.R_OK):
+                if os.path.isfile(fname) and os.access(fname, os.R_OK):
                     comics.append([title, fname])
                 else:
                     self.log.warning(f'The comic {name} listed in comics.txt was not found in the collection, ignoring it')
@@ -406,20 +406,22 @@ def find_tests() -> unittest.TestSuite:
                 buf = io.BytesIO()
                 with zipfile.ZipFile(buf, 'w') as zf:
                     zf.writestr('sub/good.cbz', b'good')
-                    lines = ['sub/good.cbz:Good', f'{outside}:Abs', 'C:/x.cbz', 'C:x.cbz']
+                    lines = ['sub/good.cbz:Good', './sub/good.cbz:Dot', f'{outside}:Abs', 'C:/x.cbz', 'C:x.cbz', './C:/x.cbz', 'sub', './sub']
                     # Path of outside relative to the root of its drive (relpath() fails on
                     # Windows when the CWD drive differs from the temp dir drive)
                     rel_outside = os.path.splitdrive(outside)[1].replace(os.sep, '/').lstrip('/')
                     lines += ['../' * n + rel_outside for n in range(1, 20)]
+                    lines += ['./' + '.././' * n + rel_outside for n in range(1, 20)]
                     zf.writestr('comics.txt', '\n'.join(lines))
                 buf.seek(0)
                 buf.name = 'test.cbc'
                 plugin = ComicInput(None)
                 plugin.log = DevNull()
                 comics = plugin.get_comics_from_collection(buf)
-                self.assertEqual([c[0] for c in comics], ['Good'])
-                with open(comics[0][1], 'rb') as f:
-                    self.assertEqual(f.read(), b'good')
+                self.assertEqual([c[0] for c in comics], ['Good', 'Dot'])
+                for comic in comics:
+                    with open(comic[1], 'rb') as f:
+                        self.assertEqual(f.read(), b'good')
                 shutil.rmtree(os.path.dirname(os.path.dirname(comics[0][1])), ignore_errors=True)
 
         def test_collection_metadata(self) -> None:

@@ -183,6 +183,31 @@ class CHMTest(unittest.TestCase):
             with open(os.path.join(tdir, 'sub', 'Page.html'), 'rb') as f:
                 self.assertIn(b'page', f.read())
 
+    def test_chm_paths_starting_with_dot(self) -> None:
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.ptempfile import TemporaryDirectory
+        from calibre.utils.logging import DevNull
+
+        def text_after_conversion(topics: bytes, files: dict[bytes, bytes]) -> str:
+            system = system_file(topics=topics, home=b'./sub/start.html\0', title=b'Title\0', font=b'Arial,8,0\0', lcid=struct.pack('<I', 0x409))
+            files[b'/sub/start.html'] = b'<html><body><p>start page</p></body></html>'
+            with TemporaryDirectory() as tdir:
+                src, dest = os.path.join(tdir, 'a.chm'), os.path.join(tdir, 'a.txt')
+                with open(src, 'wb') as f:
+                    f.write(build_chm(files, {b'/#SYSTEM': system}))
+                Plumber(src, dest, DevNull()).run()
+                with open(dest, encoding='utf-8') as f:
+                    return f.read()
+
+        # The HHC file is found using the path of the default topic
+        names = (b'one', b'two')
+        item = b'<li><object type="text/sitemap"><param name="Name" value="%b"><param name="Local" value="%b.html"></object></li>'
+        files = {b'/sub/%b.html' % x: b'<html><body><p>page %b</p></body></html>' % x for x in names}
+        files[b'/sub/start.hhc'] = b'<html><body><ul>%b</ul></body></html>' % b''.join(item % (x, x) for x in names)
+        self.assertIn('page two', text_after_conversion(b'\0', files))
+        # There is no usable HHC file, so the default topic is used
+        self.assertIn('start page', text_after_conversion(b'toc.hhc\0', {b'/toc.hhc': b''}))
+
 
 def find_tests() -> unittest.TestSuite:
     return unittest.defaultTestLoader.loadTestsFromTestCase(CHMTest)

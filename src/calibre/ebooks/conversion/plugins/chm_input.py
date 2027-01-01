@@ -67,7 +67,7 @@ class CHMInput(InputFormatPlugin):
                 debug_dump = os.path.join(odi, 'input')
             mainname = self._chmtohtml(tdir, chm_name, no_images, log, debug_dump=debug_dump)
             try:
-                mainpath = path_from_root(tdir, mainname)
+                mainpath = path_from_root(tdir, mainname, ignore_redundant_components=True)
             except ValueError:
                 log.warn(f'The HHC file {mainname!r} is outside the CHM file, ignoring it')
                 mainpath = os.path.join(tdir, '_calibre_missing_.hhc')
@@ -149,7 +149,7 @@ class CHMInput(InputFormatPlugin):
 
             first = self._chm_reader.relpath_to_first_html_file()
             try:
-                return path_from_root(os.path.dirname(hhcpath), first), TOC()
+                return path_from_root(os.path.dirname(hhcpath), first, ignore_redundant_components=True), TOC()
             except ValueError:
                 raise ValueError(f'The default topic {first!r} is outside the CHM file') from None
         hhcdata = hhcdata.decode(encoding)

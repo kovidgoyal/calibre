@@ -699,10 +699,21 @@ def is_path_inside(parent: str, child: str, allow_parent: bool = False, case_sen
     return allow_parent or child != parent
 
 
-def path_from_root(root: str, path: str, allow_root: bool = False, reject_colon: bool = False, case_sensitive: bool = True) -> str:
+def path_from_root(
+    root: str,
+    path: str,
+    allow_root: bool = False,
+    reject_colon: bool = False,
+    case_sensitive: bool = True,
+    ignore_redundant_components: bool = False,
+) -> str:
     """
     Resolve a relative path under root. Raises ValueError for absolute paths,
     drive-qualified paths, traversal components, or paths outside root.
+
+    Use ignore_redundant_components for paths to files read from books, where .
+    and empty components, as in ./images//a.png, are valid and do not change the
+    file referred to. Note that .. is still not allowed.
     """
     if not isinstance(path, str):
         raise ValueError('path must be text')  # ruff: ignore[type-check-without-type-error]
@@ -715,6 +726,14 @@ def path_from_root(root: str, path: str, allow_root: bool = False, reject_colon:
     if os.path.isabs(path) or ntpath.isabs(path) or os.path.splitdrive(path)[0] or ntpath.splitdrive(path)[0]:
         raise ValueError('absolute paths are not allowed')
     parts = path.replace('\\', '/').split('/')
+    if ignore_redundant_components:
+        # ntpath.isabs() is False for paths such as /x and removing components
+        # can uncover a drive, as in ./C:/x
+        rooted = not parts[0]
+        # The last component is kept so that paths to directories, such as x/, are rejected
+        parts = [x for x in parts[:-1] if x not in ('', '.')] + parts[-1:]
+        if rooted or ntpath.splitdrive('/'.join(parts))[0]:
+            raise ValueError('absolute paths are not allowed')
     if any(x in ('', '.', '..') for x in parts):
         raise ValueError('invalid path component')
     ans = os.path.abspath(os.path.join(root, *parts))
