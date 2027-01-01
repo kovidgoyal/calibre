@@ -845,6 +845,7 @@ class AddRemoveTest(BaseTest):
         # test restoring of books
         cache = self.init_cache(cl2)
         cache.set_cover({1: image_from_path(get_image_path('lt.png', allow_user_override=False))})
+        cache.set_field('languages', {1: ()})
         fmtpath = cache.format_abspath(1, 'FMT1')
         bookpath = os.path.dirname(fmtpath)
         cache.set_annotations_for_book(1, 'FMT1', [({'title': 'else', 'type': 'bookmark', 'timestamp': utcnow().isoformat()}, 1)])
@@ -859,6 +860,7 @@ class AddRemoveTest(BaseTest):
             os.remove(os.path.join(bookpath, METADATA_FILE_NAME))
         cache.remove_books((1,))
         cache.move_book_from_trash(1)
+        self.assertEqual(cache.field_for('languages', 1), ())
         b, f = cache.list_trash_entries()
         self.assertEqual(len(b), 0)
         self.assertEqual(len(f), 0)

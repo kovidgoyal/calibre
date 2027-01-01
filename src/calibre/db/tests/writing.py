@@ -421,6 +421,8 @@ class WritingTest(BaseTest):
 
             opf = OPF(BytesIO(raw))
             ae(opf.title, 'xxx')
+            # Book 3 has no language, so none must be written to the backup
+            ae(opf.languages, [])
         finally:
             c.nowf = onowf
 
@@ -490,6 +492,7 @@ class WritingTest(BaseTest):
             ae(sf('title', {1: 'title1', 2: 'title2', 3: 'title3'}), {1, 2, 3})
             ae(sf('authors', {1: 'author1 & author2', 2: 'author1 & author2', 3: 'author1 & author2'}), {1, 2, 3})
             ae(sf('tags', {1: 'tag1', 2: 'tag1,tag2', 3: 'XXX'}), {1, 2, 3})
+            sf('languages', {1: (), 2: ('deu',), 3: ()})
             ae(cache.set_link_map('authors', {'author1': 'link1'}), {1, 2, 3})
             ae(cache.set_link_map('tags', {'XXX': 'YYY', 'tag2': 'link2'}), {2, 3})
             # poll, rather than waiting for the backup thread, which does not
@@ -526,7 +529,7 @@ class WritingTest(BaseTest):
             opf = OPF(BytesIO(raw))
             ae(opf.title, f'title{book_id}')
             ae(opf.authors, ['author1', 'author2'])
-        tested_fields = 'title authors tags'.split()
+        tested_fields = 'title authors tags languages'.split()
         before = {f: cache.all_field_for(f, book_ids) for f in tested_fields}
         lbefore = tuple(cache.get_all_link_maps_for_book(i) for i in book_ids)
         fbefore = read_all_formats()
