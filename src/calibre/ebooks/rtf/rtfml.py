@@ -35,12 +35,12 @@ if TYPE_CHECKING:
 TAGS = {
     'b': '\\b',
     'del': '\\deleted',
-    'h1': '\\s1 \\afs32',
-    'h2': '\\s2 \\afs28',
-    'h3': '\\s3 \\afs28',
-    'h4': '\\s4 \\afs23',
-    'h5': '\\s5 \\afs23',
-    'h6': '\\s6 \\afs21',
+    'h1': '\\s1 \\sb240\\sa120 \\afs32',
+    'h2': '\\s2 \\sb240\\sa120 \\afs28',
+    'h3': '\\s3 \\sb240\\sa120 \\afs28',
+    'h4': '\\s4 \\sb240\\sa120 \\afs23',
+    'h5': '\\s5 \\sb240\\sa120 \\afs23',
+    'h6': '\\s6 \\sb240\\sa120 \\afs21',
     'i': '\\i',
     'li': '\t',
     'p': '\t',
@@ -941,6 +941,16 @@ def find_tests() -> unittest.TestSuite:
             for start, end in (('First', 'Second'), ('Second', 'Third'), ('Third', 'Last')):
                 between = rtf.split(start, 1)[1].split(end, 1)[0]
                 self.assertEqual(len(re.findall(r'\\par(?![a-z])', between)), 1, between)
+
+        def test_rtf_heading_spacing(self) -> None:
+            # Readers do not apply the spacing of the heading styles, so it has
+            # to be present on the heading paragraphs, and only on them
+            rtf = body_of(convert('<html><body><p>First</p><h2>Heading</h2><p>Last</p></body></html>'))
+            before, after = rtf.split('Heading')
+            self.assertIn(r'\sb240\sa120', before.split('First')[1])
+            end_of_heading, following = after.split(r'\pard', 1)
+            self.assertRegex(end_of_heading, r'\\par(?![a-z])')
+            self.assertNotIn(r'\sb240', following)
 
         def test_rtf_hidden_nested_block(self) -> None:
             body = '<div style="text-align:center">First<div><span style="display:none">Hidden</span></div></div><p>Last</p>'
