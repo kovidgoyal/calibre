@@ -487,6 +487,49 @@ def find_tests() -> unittest.TestSuite:
             # shapes that are not pictures
             check('{\\shp{\\*\\shpinst{\\sp{\\sn shapeType}{\\sv 1}}}}')
 
+        def test_shape_text_boxes(self) -> None:
+            def paragraphs(body: str) -> list[tuple[str, str]]:
+                root = safe_xml_fromstring(convert_xml(rtf('1252', body)))
+                return [
+                    (''.join(p.itertext()) + '[pict]' * len(p.xpath('.//*[local-name()="pict"]')), p.getparent().get('align', ''))
+                    for p in root.xpath('//*[local-name()="para"]')
+                ]
+
+            def box(text: str) -> str:
+                fallback = '{\\shprslt{\\*\\do\\dptxbx{\\dptxbxtext\\pard fallback\\par}}}'
+                return '{\\shp{\\*\\shpinst{\\sp{\\sn shapeType}{\\sv 202}}{\\shptxt ' + text + '}}' + fallback + '}'
+
+            def check(body: str, *expected: tuple[str, str]) -> None:
+                self.assertEqual(paragraphs(body), list(expected), body)
+
+            right = box('\\pard\\plain\\qr{box\\par}')
+            # after the anchor paragraph, without changing the formatting of the text
+            check(f'\\qc a{right} b\\par c', ('a b', 'cent'), ('box', 'right'), ('c', 'cent'))
+            # no empty paragraph for a paragraph that only anchors
+            check(f'one\\par\\pard\\qc {right}\\par two', ('one', ''), ('box', 'right'), ('two', 'cent'))
+            # several boxes and nested boxes, at the end of the document
+            check(
+                'a' + box('\\pard one\\par two\\par') + box('\\pard three' + box('\\pard four') + '\\par'),
+                ('a', ''),
+                ('one', ''),
+                ('two', ''),
+                ('three', ''),
+                ('four', ''),
+            )
+            # a picture in a text box, which Word writes without \nonshppict
+            check('a' + box('\\pard{\\*\\shppict{\\pict\\pngblip 00}}b\\par'), ('a', ''), ('b[pict]', ''))
+            # empty text boxes are ignored
+            check('a' + box('\\pard\\par') + 'b', ('ab', ''))
+
+            # the text stays in the table cell or footnote of the anchor
+            def containers(body: str) -> list[str]:
+                root = safe_xml_fromstring(convert_xml(rtf('1252', body)))
+                return [''.join(x.itertext()).strip() for x in root.xpath('//*[local-name()="cell" or local-name()="footnote"]')]
+
+            row = '\\trowd\\cellx1000\\cellx2000\\pard\\intbl a' + right + '\\cell b\\cell\\row\\pard c'
+            self.assertEqual(containers(row), ['abox', 'b'])
+            self.assertEqual(containers('a{\\footnote\\pard note' + right + '}z'), ['notebox'])
+
         def test_code_pages_without_table(self) -> None:
             for code_page, codec, text in (
                 ('932', 'cp932', '日本語の文章'),
