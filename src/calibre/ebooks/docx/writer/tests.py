@@ -651,6 +651,12 @@ class TestStyles(BaseTest):
         )
         styles.cascade({p: p.findall(self.namespace.expand('w:r'))})
         self.assertEqual(styles.body_font_size, '14pt')
+        # Only elements get classes, not the paragraph mark, which is also resolved
+        p = etree.fromstring(f'<w:p xmlns:w="{w}" calibre_num_id="0:1"><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:p>')
+        styles.run_cache.clear()
+        styles.cascade({p: []})
+        styles.generate_classes()
+        self.assertNotIn('italic', [css.get('font-style') for _, css in styles.classes.values()])
 
     def list_to_html(
         self, lvl_text: str, directions: str, suffix: str = 'tab', content: str = '<w:t>item</w:t>', justification: str = 'left'

@@ -511,8 +511,11 @@ class Styles:
             css = bs.css
             if css:
                 self.register(css, 'block')
-        for bs in self.run_cache.values():
-            css = bs.css
+        for elem, rs in self.run_cache.items():
+            # Paragraph marks are resolved too, but no HTML element uses their styles
+            if self.namespace.is_tag(elem, 'w:pPr'):
+                continue
+            css = rs.css
             if css:
                 self.register(css, 'text')
 
