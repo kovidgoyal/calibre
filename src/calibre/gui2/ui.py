@@ -1892,6 +1892,22 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(parse_calibre_url('calibre://show-note/_/tags/val_AC%2FDC/'), ('show-note', ('_', 'tags', 'val_AC/DC'), {}))
             self.assertIsNone(parse_calibre_url('file:///x'))
 
+        def test_safe_open_url(self) -> None:
+            from unittest.mock import patch
+
+            from calibre.gui2 import safe_open_url
+
+            with patch('calibre.gui2.open_url') as open_url, patch('calibre.gui2.prints'):
+                for name in ('x.exe', 'x.hta', 'x.scr', 'x.lnk', 'x.msi', 'x.MSI', 'x.pdf.lnk', 'x.exe.', 'x.hta%20', 'x.scr%20.%20'):
+                    with self.subTest(name=name):
+                        safe_open_url(f'file:///folder/{name}')
+                        open_url.assert_not_called()
+                for url in ('file:///folder/x.pdf', 'file:///folder/lnk', 'file:///folder.msi/x.txt', 'https://example.com/x.msi'):
+                    with self.subTest(url=url):
+                        open_url.reset_mock()
+                        safe_open_url(url)
+                        open_url.assert_called_once_with(QUrl(url))
+
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestURLScheme)
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestFunctionDispatcher))
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestRequestQueue))

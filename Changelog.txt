@@ -74,6 +74,8 @@
 
 - [security:high] Book details: Fix links in the description or author link of a malicious book being able to run programs on your computer when clicked
 
+- [security:medium] Windows: Do not open .hta, .scr, .lnk and .msi files when clicking links to them, for example, in book descriptions
+
 - [security:medium] calibre:// links: Ask before running searches that use templates
 
 - [security:medium] Linux: Stop other users of the same computer from being able to send commands to calibre

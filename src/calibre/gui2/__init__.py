@@ -2021,8 +2021,9 @@ def safe_open_url(qurl: QUrl | str | bytes) -> None:
         qurl = QUrl(qurl)
     if qurl.scheme() in ('', 'file'):
         path = qurl.toLocalFile()
-        ext = os.path.splitext(path)[-1].lower()[1:]
-        if ext in ('exe', 'com', 'cmd', 'bat', 'sh', 'psh', 'ps1', 'vbs', 'js', 'wsf', 'vba', 'py', 'rb', 'pl', 'app'):
+        # Windows ignores trailing periods and spaces in file names
+        ext = os.path.splitext(path.rstrip('. '))[-1].lower()[1:]
+        if ext in ('exe', 'com', 'cmd', 'bat', 'sh', 'psh', 'ps1', 'vbs', 'js', 'wsf', 'vba', 'py', 'rb', 'pl', 'app', 'hta', 'scr', 'lnk', 'msi'):
             prints('Refusing to open file:', path, file=sys.stderr)
             return
     open_url(qurl)
