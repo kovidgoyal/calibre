@@ -649,10 +649,10 @@ def current_cfi():
     ans = None
     if in_paged_mode():
         for cnum in range(cols_per_screen):
-            left = cnum * (col_and_gap + gap)
+            left = cnum * col_and_gap
             right = left + col_size
             top, bottom = 0, scroll_viewport.height()
-            midx = (right - left) // 2
+            midx = left + (right - left) // 2
             deltax = (right - left) // 24
             deltay = (bottom - top) // 24
             midy = (bottom - top) // 2
