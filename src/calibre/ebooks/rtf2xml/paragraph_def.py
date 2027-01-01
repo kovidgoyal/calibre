@@ -101,6 +101,9 @@ class ParagraphDef:
             'line-space': 'line-spacing',
             'default-ta': 'default-tab',
             'align_____': 'align',
+            'direction_': 'direction',
+            'start-inde': 'start-indent',
+            'end-indent': 'end-indent',
             'widow-cntr': 'widow-control',
             # stylesheet = > ss
             'style-shet': 'stylesheet',
@@ -519,6 +522,11 @@ class ParagraphDef:
         action = self.__after_para_end_dict.get(self.__token_info)
         if action:
             action(line)
+        elif self.__token_info.startswith('cw<pf<direction_') and (line[20:-1] == 'rtl') != (self.__att_val_dict.get('direction') == 'rtl'):
+            # The direction can change without \pard, which keeps the other attributes
+            self.__write_para_def_end_func()
+            self.__att_val_dict['direction'] = line[20:-1]
+            self.__state = 'collect_tokens'
 
     def __continue_block_func(self, line: str) -> None:
         """
@@ -649,6 +657,20 @@ class ParagraphDef:
             that let me know when I have reached this tag. (These markers are
             used for later parsing.)
         """
+        vals, orig = self.__att_val_dict, self.__att_val_dict.copy()
+        if vals.get('direction') == 'rtl':
+            # \lin and \rin are the start and end of the line in all files. \li is the left
+            # side in files from Word, but the start in files from LibreOffice, which always
+            # have \lin. Files from WordPad have only \li and \ri, as left and right side.
+            start, end = vals.get('start-indent'), vals.get('end-indent')
+            if not start and not end:
+                start, end = vals.get('right-indent'), vals.get('left-indent')
+            if start or end:
+                vals['left-indent'], vals['right-indent'] = start or '0', end or '0'
+        else:
+            vals.pop('direction', None)
+        for x in ('start-indent', 'end-indent'):  # must not make a different style
+            vals.pop(x, None)
         self.__get_num_of_style()
         table = self.__att_val_dict.get('in-table')
         if table:
@@ -692,6 +714,8 @@ class ParagraphDef:
         if 'caps' in keys:
             value = self.__att_val_dict['caps']
             self.__write_obj.write(f'mi<mk<caps______<{value}\n')
+        # The next paragraph can use these values in the other direction
+        self.__att_val_dict = orig
 
     def __empty_table_element_func(self, line: str) -> None:
         self.__write_obj.write('mi<mk<in-table__\n')

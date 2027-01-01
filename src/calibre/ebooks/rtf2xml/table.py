@@ -359,6 +359,8 @@ class Table:
             self.__row_dict['left-row-position'] = position
         elif self.__token_info == 'cw<tb<row-header':
             self.__row_dict['header'] = 'true'
+        elif self.__token_info == 'cw<tb<rtl-row___':
+            self.__row_dict['direction'] = 'rtl'
 
     def __start_cell_func(self, line: str) -> None:
         """
