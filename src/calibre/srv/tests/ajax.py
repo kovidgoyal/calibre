@@ -8,7 +8,7 @@ from compression import zlib
 from functools import partial
 from http.client import BAD_REQUEST, FORBIDDEN, METHOD_NOT_ALLOWED, NOT_FOUND, NOT_MODIFIED, OK
 from io import BytesIO
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from urllib.parse import quote, urlencode
 
 from calibre.constants import config_dir
@@ -26,6 +26,8 @@ from polyglot.binary import as_base64_bytes
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
     from http.client import HTTPConnection, HTTPResponse
+
+    from calibre.ebooks.metadata.book.base import FieldMetadataDict
 
     # The body of a response: decoded JSON for successful JSON responses, raw bytes otherwise
     type ResponseData = bytes | dict | list
@@ -151,6 +153,30 @@ class ContentTest(LibraryBaseTest):
                 for fm in formats.values():
                     self.assertIn('size', fm)
                     self.assertNotIn('path', fm, prefix)
+
+    # }}}
+
+    def test_scripts_removed_from_comments(self) -> None:  # {{{
+        from unittest.mock import Mock
+
+        from calibre.srv.metadata import add_field
+
+        def value(val: str, datatype: str = 'comments', **display: object) -> dict[str, object]:
+            ans: dict[str, object] = {}
+            add_field('#f', Mock(_field_for=Mock(return_value=val)), 1, ans, cast('FieldMetadataDict', {'datatype': datatype, 'display': display}))
+            return ans
+
+        evil = '<p onclick="x()">a<script>x()</script><a href="javascript:x()">b</a><a href="calibre://show-book/_/1">c</a></p>'
+        clean = '<p>a<a>b</a><a href="calibre://show-book/_/1">c</a></p>'
+        self.ae(value(evil), {'#f': clean})
+        self.ae(value(evil, interpret_as='markdown'), {'#f': clean, '#f#markdown#': evil})
+        self.ae(value(evil, 'composite', contains_html=True), {'#f': clean})
+        self.ae(value(evil, 'composite', composite_show_in_comments=True), {'#f': clean})
+        # These are not displayed as HTML
+        for ctype in ('long-text', 'short-text'):
+            self.ae(value(evil, interpret_as=ctype), {'#f': evil})
+        self.ae(value(evil, 'composite'), {'#f': evil})
+        self.ae(value('a & b', 'composite', composite_show_in_comments=True), {'#f': 'a & b'})
 
     # }}}
 

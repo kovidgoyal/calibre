@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2014, Kovid Goyal <kovid at kovidgoyal.net>
 
+import hmac
 import os
+import secrets
 from collections.abc import Iterable
 from contextlib import suppress
 from functools import partial
@@ -19,8 +21,8 @@ from calibre.utils.date import format_date, is_date_undefined
 from calibre.utils.formatter import EvalFormatter
 from calibre.utils.icu import sort_key
 from calibre.utils.localization import _, calibre_langcode_to_name, ngettext
-from calibre.utils.serialize import json_dumps
-from polyglot.binary import as_hex_unicode
+from calibre.utils.serialize import json_dumps, json_loads
+from polyglot.binary import as_hex_unicode, from_hex_bytes
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Container, Iterator
@@ -70,9 +72,42 @@ def get_field_list(mi: Metadata) -> Iterator[tuple[str, bool]]:
         yield field, True
 
 
+# The links generated here are shown alongside HTML and links that come from the
+# book itself, so they are signed to prevent books from forging them. A
+# signature is used rather than a fixed token, so that a link that leaks, for
+# example, via the clipboard, cannot be used to create other links. The links
+# are only ever used in the process that created them.
+internal_link_schemes = frozenset(('action', 'notes'))
+internal_link_key = secrets.token_bytes(32)
+
+
+def internal_link_signature(scheme: str, payload: str) -> str:
+    # payload can be arbitrary text from a forged link, including lone surrogates
+    return hmac.digest(internal_link_key, f'{scheme}:{payload}'.encode('utf-8', 'replace'), 'sha256').hex()
+
+
+def encode_internal_link(scheme: str, data: dict[str, object]) -> str:
+    payload = as_hex_unicode(json_dumps(data))
+    return f'{scheme}:{payload}:{internal_link_signature(scheme, payload)}'
+
+
+def is_internal_link(link: str) -> bool:
+    return link.partition(':')[0].lower() in internal_link_schemes
+
+
+def decode_internal_link(link: str) -> dict[str, object] | None:
+    "Return the data in a link created by encode_internal_link() or None if the link was not created by this process"
+    scheme, _, rest = link.partition(':')
+    payload, _, signature = rest.partition(':')
+    # compare as bytes since compare_digest() does not support non-ASCII strings
+    if scheme not in internal_link_schemes or not hmac.compare_digest(internal_link_signature(scheme, payload).encode(), signature.encode('utf-8', 'replace')):
+        return None
+    return json_loads(from_hex_bytes(payload))
+
+
 def action(main: str, **keys: object) -> str:
     keys['type'] = main
-    return 'action:' + as_hex_unicode(json_dumps(keys))
+    return encode_internal_link('action', keys)
 
 
 def search_action(search_term: str, value: object, **k: object) -> str:
@@ -114,7 +149,7 @@ def cc_search_action_with_data(
 
 
 def notes_action(**keys: object) -> str:
-    return 'notes:' + as_hex_unicode(json_dumps(keys))
+    return encode_internal_link('notes', keys)
 
 
 DEFAULT_AUTHOR_LINK = f'search-{DEFAULT_AUTHOR_SOURCE}'

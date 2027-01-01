@@ -12,7 +12,7 @@ from calibre.constants import config_dir
 from calibre.db.categories import DEFAULT_HIERARCHY_SEPARATOR, Tag, category_display_order, hierarchy_components
 from calibre.db.constants import DATA_FILE_PATTERN, TEMPLATE_ICON_INDICATOR
 from calibre.ebooks.metadata.sources.identify import urls_from_identifiers
-from calibre.library.comments import comments_to_html, markdown
+from calibre.library.comments import comments_to_html, markdown, remove_scripts
 from calibre.library.field_metadata import category_icon_map
 from calibre.utils.config import tweaks
 from calibre.utils.date import UNDEFINED_DATE, isoformat, local_tz
@@ -84,11 +84,16 @@ def add_field(field: str, db: Cache, book_id: int, ans: dict[str, object], field
                 ctype = field_metadata.get('display', {}).get('interpret_as', 'html')
                 if ctype == 'markdown':
                     ans[field + '#markdown#'] = val
-                    val = markdown(cast('str', val))
+                    val = remove_scripts(markdown(cast('str', val)))
                 elif ctype not in passthrough_comment_types:
-                    val = comments_to_html(cast('str', val))
-            elif datatype == 'composite' and field_metadata['display'].get('contains_html'):
-                val = comments_to_html(cast('str', val))
+                    val = remove_scripts(comments_to_html(cast('str', val)))
+            elif datatype == 'composite':
+                display = field_metadata['display']
+                if display.get('contains_html'):
+                    val = remove_scripts(comments_to_html(cast('str', val)))
+                elif display.get('composite_show_in_comments') and '<' in cast('str', val):
+                    # Clients display these as HTML
+                    val = remove_scripts(cast('str', val))
             ans[field] = val
 
 
