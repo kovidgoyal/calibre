@@ -35,18 +35,35 @@ def get_applicable_xe_fields(index: ParsedField, xe_fields: list[XEField], XPath
             xe_fields = [xe for xe in xe_fields if inrange(xe.get('text', ''))]
 
     bmark = index.get('bookmark', None)
-    if bmark is None:
+    if bmark is None or not xe_fields:
         return xe_fields
-    attr = expand('w:name')
-    bookmarks = {b for b in XPath('//w:bookmarkStart')(xe_fields[0]['start_elem']) if b.get(attr, None) == bmark}
-    ancestors = XPath('ancestor::w:bookmarkStart')
+    name_attr = expand('w:name')
+    id_attr = expand('w:id')
+    bm_start = expand('w:bookmarkStart')
+    bm_end = expand('w:bookmarkEnd')
+    starts_by_root: dict[_Element, list[XEField]] = {}
+    for xe in xe_fields:
+        root = xe['start_elem'].getroottree().getroot()
+        starts_by_root.setdefault(root, []).append(xe)
 
-    def contained(xe: XEField) -> bool:
-        # Check if the xe field is contained inside a bookmark with the
-        # specified name
-        return bool(set(ancestors(xe['start_elem'])) & bookmarks)
+    matched_elems: set[_Element] = set()
+    for root, group in starts_by_root.items():
+        targets = {xe['start_elem'] for xe in group}
+        active_ids: set[str] = set()
+        for elem in root.iter():
+            if elem.tag == bm_start:
+                if elem.get(name_attr) == bmark:
+                    bid = elem.get(id_attr)
+                    if bid is not None:
+                        active_ids.add(bid)
+            elif elem.tag == bm_end:
+                bid = elem.get(id_attr)
+                if bid is not None:
+                    active_ids.discard(bid)
+            elif elem in targets and active_ids:
+                matched_elems.add(elem)
 
-    return [xe for xe in xe_fields if contained(xe)]
+    return [xe for xe in xe_fields if xe['start_elem'] in matched_elems]
 
 
 def make_block(expand: Callable[[str], str], style: str | None, parent: _Element, pos: int) -> tuple[_Element, _Element]:
