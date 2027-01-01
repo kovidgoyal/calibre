@@ -1262,6 +1262,11 @@ class Plumber:
         else:
             if not os.path.exists(out_dir):
                 os.makedirs(out_dir)
+            if self.abort_after_input_dump:
+                # The dump is used as a book, so note in it if the language is a guess, see OPF.languages_are_fallback
+                for lang in ret.metadata.language:
+                    if lang.is_fallback:
+                        ret.metadata.add('calibre:fallback_language', lang.value)
             self.dump_oeb(ret, out_dir)
         if self.input_fmt == 'recipe':
             zf = ZipFile(os.path.join(self.opts.debug_pipeline, 'periodical.downloaded_recipe'), 'w')

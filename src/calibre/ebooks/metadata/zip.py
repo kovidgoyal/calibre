@@ -73,6 +73,9 @@ def zip_opf_metadata(opfpath: str, zf: ZipFile) -> Metadata:
         opfpath = getattr(f, 'name', os.getcwd())
         opf = OPF(f, os.path.dirname(opfpath))
     mi = opf.to_book_metadata()
+    if opf.languages_are_fallback:
+        # The language is a guess, as in an archive created by the HTML2ZIP plugin
+        mi.languages = []
     if mi.cover:
         # The working directory is the root of the extracted archive. OPF
         # has resolved the cover relative to the package, including subfolders.
