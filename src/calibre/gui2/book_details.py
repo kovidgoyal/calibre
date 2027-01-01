@@ -3,6 +3,7 @@
 
 import os
 import re
+import sys
 from contextlib import suppress
 from functools import lru_cache, partial
 from math import ceil
@@ -39,12 +40,12 @@ from qt.core import (
     pyqtSignal,
 )
 
-from calibre import fit_image, sanitize_file_name
+from calibre import fit_image, prints, sanitize_file_name
 from calibre.constants import DEBUG, config_dir, ismacos, iswindows
 from calibre.db.constants import DATA_DIR_NAME, DATA_FILE_PATTERN, NO_SEARCH_LINK, RESOURCE_URL_SCHEME
 from calibre.ebooks import BOOK_EXTENSIONS
 from calibre.ebooks.metadata.book.base import Metadata, field_metadata
-from calibre.ebooks.metadata.book.render import mi_to_html
+from calibre.ebooks.metadata.book.render import decode_internal_link, is_internal_link, mi_to_html
 from calibre.ebooks.metadata.search_internet import all_author_searches, all_book_searches, name_for, url_for_author_search, url_for_book_search
 from calibre.gui2 import (
     NO_URL_FORMATTING,
@@ -70,8 +71,6 @@ from calibre.utils.img import blend_image, image_from_x
 from calibre.utils.localization import _, is_rtl, langnames_to_langcodes
 from calibre.utils.resources import get_path as P
 from calibre.utils.search_query_parser import exact_match_search
-from calibre.utils.serialize import json_loads
-from polyglot.binary import from_hex_bytes
 
 
 class InternetSearch(NamedTuple):
@@ -80,6 +79,7 @@ class InternetSearch(NamedTuple):
 
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Callable, Container, Iterable
     from typing import TypedDict
 
@@ -861,27 +861,21 @@ def details_context_menu_event(
     search_menu.setIcon(QIcon.ic('search.png'))
     reindex_fmt_added = False
     if url:
-
-        def get_data() -> ActionData:
-            kind, _, rest = url.partition(':')
-            data = json_loads(from_hex_bytes(rest))
-            data['kind'] = kind
-            return data
-
-        if url.startswith('action:'):
-            data = get_data()
-            search_internet_added = add_item_specific_entries(menu, data, book_info, copy_menu, search_menu)
-            create_copy_links(copy_menu, data)
-            copy_links_added = True
-            reindex_fmt_added = 'reindex_fmt_added' in data
-        elif url.startswith('notes:'):
-            data = get_data()
-            create_copy_links(copy_menu, data)
-            copy_links_added = True
-            search_internet_added = True
-            field = data['field']
-            assert field is not None
-            add_notes_context_menu_actions(menu, view, field, data['value'])
+        if is_internal_link(url):
+            data = cast('ActionData | None', decode_internal_link(url))
+            # Links forged by the book get no entries in the menu
+            if data is not None:
+                data['kind'] = url.partition(':')[0]
+                if data['kind'] == 'action':
+                    search_internet_added = add_item_specific_entries(menu, data, book_info, copy_menu, search_menu)
+                    reindex_fmt_added = 'reindex_fmt_added' in data
+                else:
+                    search_internet_added = True
+                    field = data['field']
+                    assert field is not None
+                    add_notes_context_menu_actions(menu, view, field, data['value'])
+                create_copy_links(copy_menu, data)
+                copy_links_added = True
         elif not url.startswith('#'):
             ac = book_info.copy_link_action
             ac.current_url = url
@@ -1720,7 +1714,13 @@ class BookDetails(DetailsLayout, DropMixin):  # {{{
 
     def handle_click_from_popup(self, link: str, parent: QWidget | None = None) -> None:
         parent = parent or self
-        typ, val = link.partition(':')[::2]
+        typ = link.partition(':')[0]
+        internal_data: ActionData | None = None
+        if is_internal_link(link):
+            internal_data = cast('ActionData | None', decode_internal_link(link))
+            if internal_data is None:
+                prints(f'Ignoring {typ}: link in book details that was not created by calibre', file=sys.stderr)
+                return
         from calibre.gui2.ui import get_gui
 
         db = get_gui(fail_if_absent=True).current_db.new_api
@@ -1747,8 +1747,10 @@ class BookDetails(DetailsLayout, DropMixin):  # {{{
 
                 traceback.print_exc()
 
-        if typ == 'action':
-            data = json_loads(from_hex_bytes(val))
+        if internal_data is None:
+            browse(link)
+        elif typ == 'action':
+            data = internal_data
             if data.get('url') == NO_SEARCH_LINK:
                 return
             dt = data['type']
@@ -1776,8 +1778,8 @@ class BookDetails(DetailsLayout, DropMixin):  # {{{
                 self.open_data_folder.emit(int(data['loc']))
             elif dt == 'devpath':
                 self.view_device_book.emit(data['loc'])
-        elif typ == 'notes':
-            data = json_loads(from_hex_bytes(val))
+        else:
+            data = internal_data
             field = data.get('field')
             # It shouldn't be possible for the field to be invalid or the
             # note not to exist, but ...
@@ -1785,8 +1787,6 @@ class BookDetails(DetailsLayout, DropMixin):  # {{{
                 item_id = data['item_id']
                 if item_id is not None and db.notes_for(field, item_id):
                     return self.show_notes(field, item_id, parent)
-        else:
-            browse(link)
 
     def handle_click(self, link: str) -> None:
         self.handle_click_from_popup(link)
@@ -1840,3 +1840,106 @@ if TYPE_CHECKING:
     DropMixinSelf = BookDetails | DialogBookInfo
 
 # }}}
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from unittest.mock import Mock, patch
+
+    from calibre.ebooks.metadata.book.render import action, notes_action, search_action
+    from calibre.utils.serialize import json_dumps
+    from polyglot.binary import as_hex_unicode
+
+    class TestBookDetailsLinks(unittest.TestCase):
+        def forged_links(self) -> tuple[str, ...]:
+            payload = as_hex_unicode(json_dumps({'type': 'search', 'term': 'template', 'value': 'python:evil'}))
+            genuine = search_action('tags', 'x')
+            signature = genuine.rpartition(':')[-1]
+            return (
+                f'action:{payload}',
+                f'action:{payload}:',
+                f'action:{payload}:{signature}',
+                f'action:{payload}:\xe9\ud800',
+                f'action:{payload}\ud800:{signature}',
+                f'notes:{payload}:{signature}',
+                f'ACTION:{payload}',
+                genuine.replace('action:', 'notes:'),
+                genuine[:-1],
+                'action:',
+                'notes:not hex',
+            )
+
+        def test_book_details_link_signing(self) -> None:
+            for link in (search_action('tags', 'a:b \xe9'), action('format', book_id=1, fmt='EPUB'), notes_action(field='tags', item_id=1)):
+                # links from the text browser make a round trip via QUrl
+                self.assertEqual(QUrl(link).toString(NO_URL_FORMATTING), link)
+                self.assertTrue(is_internal_link(link))
+                self.assertIsNotNone(decode_internal_link(link))
+            self.assertEqual(decode_internal_link(search_action('tags', 'a:b \xe9')), {'type': 'search', 'term': 'tags', 'value': 'a:b \xe9'})
+            for link in self.forged_links():
+                with self.subTest(link=link):
+                    self.assertTrue(is_internal_link(link))
+                    self.assertIsNone(decode_internal_link(link))
+            self.assertFalse(is_internal_link('https://example.com'))
+
+            # Forged links that are actually present in the metadata of a book
+            forged = self.forged_links()[0]
+            mi = Metadata('title', ['author'])
+            mi.comments = f'<p><a href="{forged}">x</a></p>'
+            mi.link_maps = {'authors': {'author': forged}}
+            table, comments = mi_to_html(mi, field_list=[('authors', True), ('comments', True)], default_author_link='search-calibre', for_qt=True)
+            links = re.findall(r'href="([^"]+)"', table + ''.join(comments))
+            self.assertEqual([decode_internal_link(x) is not None for x in links], [True, False, False])
+
+        def test_book_details_forged_link_click(self) -> None:
+            panel = Mock(last_data={})
+            app = Mock()
+            app.keyboardModifiers.return_value = Qt.KeyboardModifier.NoModifier
+
+            def click(link: str) -> None:
+                BookDetails.handle_click_from_popup(panel, link)
+
+            with (
+                patch('calibre.gui2.ui.get_gui'),
+                patch(f'{__name__}.qapplication_or_fail', return_value=app),
+                patch(f'{__name__}.safe_open_url') as open_url,
+                patch(f'{__name__}.prints'),
+            ):
+                for link in self.forged_links():
+                    with self.subTest(link=link):
+                        click(link)
+                        self.assertFalse(panel.mock_calls)
+                        open_url.assert_not_called()
+                click(search_action('tags', 'x'))
+                panel.search_requested.emit.assert_called_once_with('tags:"=x"', '')
+                click(notes_action(field='tags', value='x', item_id=3))
+                panel.show_notes.assert_called_once_with('tags', 3, panel)
+                click('https://example.com')
+                open_url.assert_called_once_with(QUrl('https://example.com'))
+
+        def test_book_details_forged_link_menu(self) -> None:
+            def menu_data(link: str) -> tuple[bool, bool, bool]:
+                view = Mock()
+                view.anchorAt.return_value = link
+                with (
+                    patch('calibre.gui2.ui.get_gui'),
+                    patch(f'{__name__}.QMenu') as menu,
+                    patch(f'{__name__}.QIcon'),
+                    patch(f'{__name__}.create_copy_links'),
+                    patch(f'{__name__}.create_search_internet_menu') as sim,
+                    patch(f'{__name__}.add_item_specific_entries', return_value=False) as item,
+                    patch(f'{__name__}.add_notes_context_menu_actions') as notes,
+                    patch(f'{__name__}.add_link_submenu') as external,
+                ):
+                    menu.return_value.actions.return_value = sim.return_value.actions.return_value = ()
+                    details_context_menu_event(view, Mock(), Mock())
+                return item.called, notes.called, external.called
+
+            for link in self.forged_links():
+                with self.subTest(link=link):
+                    self.assertEqual(menu_data(link), (False, False, False))
+            self.assertEqual(menu_data(search_action('tags', 'x')), (True, False, False))
+            self.assertEqual(menu_data(notes_action(field='tags', value='x', item_id=3)), (False, True, False))
+            self.assertEqual(menu_data('https://example.com'), (False, False, True))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(TestBookDetailsLinks)
