@@ -255,8 +255,11 @@ def load_module(full_name: str, strategy: Strategy = Strategy.download_now, time
         return installed
     try:
         if strategy is Strategy.fast:
-            cached = get_cached_module(full_name)
-            queue_for_download(full_name)
+            try:
+                cached = get_cached_module(full_name)
+            finally:
+                # Even if the cached module is broken, so that it can be replaced by a working one
+                queue_for_download(full_name)
         else:
             cached = download_module(full_name, timeout=timeout, strategy=strategy)
         if cached_is_suitable(cached, installed):
@@ -276,7 +279,8 @@ def find_tests() -> unittest.TestSuite:
         ae = unittest.TestCase.assertEqual
 
         def setUp(self) -> None:
-            global db_path, fetcher
+            global db_path, fetcher, download_queue
+            download_queue = Queue()  # discard downloads queued by other tests
             fd, db_path = tempfile.mkstemp()
             os.close(fd)
             fetcher = self.fetch_module
@@ -348,6 +352,21 @@ def find_tests() -> unittest.TestSuite:
                     m = load_module('calibre.live', strategy=strategy)
                     self.assertEqual(m.module_version, module_version)
             self.ae(self.fetch_counter, 4)
+
+        def test_live_update_of_broken_module(self) -> None:
+            # A cached module that cannot be loaded, for example, because it
+            # imports something not present in this version of calibre, must
+            # not prevent newer versions of it from being downloaded
+            write_to_cache('calibre.live', 'etag', b'module_version = 99998\nimport calibre.does_not_exist')
+            with unittest.mock.patch('calibre.live.report_failure') as report_failure:
+                m = load_module('calibre.live', strategy=Strategy.fast)
+            report_failure.assert_called_once_with('calibre.live')
+            self.ae(m.module_version, module_version)
+            start_worker()
+            stop_worker()
+            self.ae(self.fetch_counter, 1)
+            m = load_module('calibre.live', strategy=Strategy.fast)
+            self.ae(m.module_version, self.fetched_module_version)
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(LiveTest)
 
