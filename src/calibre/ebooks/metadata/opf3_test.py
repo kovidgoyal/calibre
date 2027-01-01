@@ -923,6 +923,29 @@ class TestOPF3(unittest.TestCase):
 
     # }}}
 
+    def test_upgrade_metadata(self) -> None:  # {{{
+        from calibre.ebooks.metadata.opf_2_to_3 import upgrade_metadata
+
+        root = self.get_opf(
+            '<dc:title xml:lang="ja" dir="ltr">T</dc:title><dc:creator xml:lang="en" opf:role="aut">A</dc:creator>'
+            '<dc:source xml:lang="fr">S</dc:source><dc:publisher xml:lang="en_US" dir="up">P</dc:publisher>'
+            '<dc:rights xml:lang="" dir="auto">R</dc:rights><dc:date xml:lang="en" opf:event="publication">2020-01-01</dc:date>'
+            '<dc:identifier xml:lang="en" opf:scheme="isbn">1234</dc:identifier><dc:language xml:lang="en">en</dc:language>'
+        )
+        upgrade_metadata(root)
+        attrs = {x.tag.rpartition('}')[2]: dict(x.attrib) for x in XPath('//opf:metadata/dc:*')(root)}
+        lang = '{http://www.w3.org/XML/1998/namespace}lang'
+        self.ae({lang: 'ja', 'dir': 'ltr', 'id': attrs['title']['id']}, attrs['title'])
+        self.ae({lang: 'en', 'id': attrs['creator']['id']}, attrs['creator'])
+        self.ae({lang: 'fr'}, attrs['source'])
+        self.ae({}, attrs['publisher'])
+        self.ae({lang: '', 'dir': 'auto'}, attrs['rights'])
+        self.ae({}, attrs['date'])
+        self.ae({}, attrs['identifier'])
+        self.ae({}, attrs['language'])
+
+    # }}}
+
 
 # Run tests {{{
 
