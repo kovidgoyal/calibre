@@ -12,7 +12,8 @@ from calibre.utils.localization import _
 if TYPE_CHECKING:
     from optparse import Values
 
-    from calibre.ebooks.oeb.base import OEBBook
+    from calibre.ebooks.oeb.base import Manifest, OEBBook
+    from calibre.ebooks.oeb.stylizer import Stylizer
     from calibre.utils.logging import Log
 
 NEWLINE_TYPES = ['system', 'unix', 'old_mac', 'windows']
@@ -138,6 +139,16 @@ class TXTOutput(OutputFormatPlugin):
             ),
         ),
     }
+
+    def specialize_css_for_output(self, log: Log, opts: Values, item: Manifest.Item, stylizer: Stylizer) -> None:
+        from lxml import etree
+
+        from calibre.ebooks.txt.mathml import replace_math_with_text
+
+        root = item.data
+        assert isinstance(root, etree._Element)  # only called for (X)HTML documents
+        # Done here as the CSS of MathML elements is lost when the CSS is flattened
+        replace_math_with_text(root, stylizer)
 
     def convert(self, oeb_book: OEBBook, output: str, input_plugin: InputFormatPlugin, opts: Values, log: Log) -> None:
         output_path = output

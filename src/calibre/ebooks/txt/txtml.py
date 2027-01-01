@@ -334,6 +334,64 @@ def find_tests() -> unittest.TestSuite:
             lines = [l.strip() for l in convert(html).splitlines() if l.strip()]
             self.assertEqual(lines, ['City Population', 'Example 1000'])
 
+        def test_mathml(self) -> None:
+            def m(body: str, attrs: str = '') -> str:
+                return f'<math xmlns="http://www.w3.org/1998/Math/MathML" {attrs}>{body}</math>'
+
+            def script(tag: str, *children: str) -> str:
+                return f'<{tag}>' + ''.join(f'<mn>{x}</mn>' if x.isdigit() else f'<mi>{x}</mi>' for x in children) + f'</{tag}>'
+
+            half = script('mfrac', '1', '2')
+            katex = '<span><span>{}</span><span aria-hidden="true">x</span></span>'
+            cases = {
+                'The area is ' + m('<mi>A</mi><mo>=</mo><mi>a</mi><mi>b</mi>', 'alttext="A = a b"') + ' square metres.': 'The area is A = a b square metres.',
+                m(f'<semantics>{half}<annotation encoding="application/x-tex">a/b</annotation></semantics>'): 'a/b',
+                m(f'<mi>y</mi><mo>=</mo><semantics>{half}<annotation encoding="application/x-tex">a/b</annotation></semantics>'): 'y = 1/2',
+                'So ' + m('<mi>f</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mn>1</mn>') + '.': 'So f (x) = 1.',
+                m(f'<mn>2</mn>{half}'): '2 1/2',
+                m('<msup><mi>e</mi><mrow><mn>2</mn><mi>x</mi></mrow></msup>'): 'e^(2 x)',
+                m('<msup><mi>x</mi><mn>10</mn></msup>'): 'x^10',
+                m('<msqrt><mn>2</mn><mi>g</mi><mi>h</mi></msqrt>'): '√(2 g h)',
+                m(script('mroot', 'x', '3')): 'x^(1/3)',
+                m(script('msub', 'log', '2') + '<mn>8</mn>'): 'log_2 8',
+                m('<msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><mn>2</mn><mi>x</mi>'): '∫_0^1 2 x',
+                m('<mover><mi>p</mi><mo>^</mo></mover><mi>q</mi>'): 'p\u0302 q',
+                m('<mover><mn>36</mn><mo>―</mo></mover>'): '(36)\u0304',
+                m('<mover><mi>x</mi><mo>\u0302</mo></mover><mi>y</mi>'): 'x\u0302 y',
+                m('<munder><mi>x</mi><mo>―</mo></munder><mi>y</mi>'): 'x\u0332 y',
+                m('<mover><mrow><mi>A</mi><mo>+</mo><mi>B</mi></mrow><mo>¯</mo></mover>'): '(A + B)\u0304',
+                m('<mo>(</mo><mfrac linethickness="0"><mi>n</mi><mi>k</mi></mfrac><mo>)</mo>'): '(n; k)',
+                m('<mi>P</mi><mfenced separators="|"><mi>A</mi><mi>B</mi></mfenced>'): 'P (A|B)',
+                m('<mn>1</mn><mspace width="1em"/><mn>2</mn>'): '1 2',
+                m('<mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts>'): '_6^14 C',
+                m('<mmultiscripts><mi>R</mi><mi>i</mi><none/></mmultiscripts>'): 'R_i',
+                m('<mtable>' + ''.join(f'<mtr><mtd><mn>{i}</mn></mtd><mtd><mn>{i + 1}</mn></mtd></mtr>' for i in (1, 3)) + '</mtable>'): '1, 2; 3, 4',
+                m('<mtable><mtr><mtd><mi>x</mi></mtd><mtd><mo>=</mo><mn>1</mn></mtd></mtr></mtable>'): 'x = 1',
+                m('<munderover><mo>∑</mo><mi>n</mi><mrow/></munderover><mi>x</mi>'): '∑_n x',
+                'Let ' + katex.format(m('<mi>x</mi>')) + ' be.': 'Let x be.',
+                'SVG ' + katex.format(m('<mi>x</mi>')).replace('>x</span>', '><svg xmlns="http://www.w3.org/2000/svg"><title>x</title></svg></span>'): 'SVG x',
+                'Copy ' + katex.format(m('<mi>y</mi>')).replace('aria-hidden="true"', 'aria-hidden="true" class="hide"') + ' hidden': 'Copy y hidden',
+                '<span><span aria-hidden="true">*</span> star <span>' + m('<mi>x</mi>') + '</span></span>': '* star x',
+                '<span><span>where ' + m('<mi>y</mi>') + '</span><span aria-hidden="true">#</span></span>': 'where y#',
+                '<span>' + m('<mi>y</mi>') + '</span> <span aria-hidden="true">#</span>': 'y #',
+                'Inline ' + m('<mi>x</mi>', 'style="display: none"') + 'style': 'Inline style',
+                'Hidden ' + m('<mi>x</mi>', 'class="hide"') + 'formula': 'Hidden formula',
+            }
+            html = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><style>.hide {{ display: none }}</style></head><body>{}</body></html>'
+            html = html.format(
+                ''.join(f'<p>{x}</p>' for x in cases)
+                + '<p>Before'
+                + m('<mi>y</mi>', 'display="block"')
+                + 'after</p><ol><li>one'
+                + m('<mi>y</mi>', 'display="block"')
+                + 'item</li></ol>'
+            )
+            for fmt in ('plain', 'markdown', 'textile'):
+                with self.subTest(fmt=fmt):
+                    text = convert(html, ('txt_output_formatting', fmt, 3)).replace('\\', '').replace('==', '')
+                    lines = [l.strip().removeprefix('p. ') for l in text.splitlines() if l.strip()]
+                    self.assertEqual(lines, [*cases.values(), 'Before', 'y', 'after', {'plain': '', 'markdown': '1. ', 'textile': '# '}[fmt] + 'one y item'])
+
         def test_txt_plus_after_tab(self) -> None:
             html = '<html><body><p>+358 123</p><p>A&#9;+ B</p></body></html>'
             for recs in ((), (('remove_paragraph_spacing', True, 3),)):
