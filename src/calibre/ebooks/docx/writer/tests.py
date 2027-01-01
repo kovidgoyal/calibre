@@ -658,6 +658,12 @@ class TestStyles(BaseTest):
         styles.generate_classes()
         self.assertNotIn('italic', [css.get('font-style') for _, css in styles.classes.values()])
 
+        # In a right-to-left paragraph the number has the complex script size
+        mark = '<w:bidi/><w:rPr><w:sz w:val="48"/><w:szCs w:val="32"/></w:rPr>'
+        p = etree.fromstring(f'<w:p xmlns:w="{w}" calibre_num_id="0:1"><w:pPr>{mark}</w:pPr><w:r>{size.format(28)}</w:r><w:r>{size.format(20)}</w:r></w:p>')
+        styles.cascade({p: p.findall(self.namespace.expand('w:r'))})
+        self.assertEqual(styles.body_font_size, '16pt')
+
     def list_to_html(
         self, lvl_text: str, directions: str, suffix: str = 'tab', content: str = '<w:t>item</w:t>', justification: str = 'left'
     ) -> etree._Element:

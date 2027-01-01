@@ -419,9 +419,14 @@ class Styles:
                 # have no font or size of their own would inherit it, so not for them.
                 for pPr in self.namespace.XPath('./w:pPr')(p):
                     mark = self.resolve_run(pPr)
-                    for prop in ('font_family', 'font_size'):
+                    size = mark.font_size
+                    # In a right-to-left paragraph Word uses the complex script size for the number,
+                    # even if the mark is not right-to-left. Digits keep the normal font, however.
+                    if block_style.bidi is True and mark.cs_font_size is not inherit:
+                        size = mark.cs_font_size
+                    for prop, val in (('font_family', mark.font_family), ('font_size', size)):
                         if all(getattr(s, prop) is not inherit for s in char_styles) and getattr(block_style, prop) is inherit:
-                            setattr(block_style, prop, getattr(mark, prop))
+                            setattr(block_style, prop, val)
             for s in char_styles:
                 if s.text_decoration == 'none':
                     # The default text decoration is 'none'
