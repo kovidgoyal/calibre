@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2018, Kovid Goyal <kovid at kovidgoyal.net>
 
+import re
 from typing import TYPE_CHECKING
 
 from lxml import etree
@@ -26,11 +27,21 @@ from calibre.ebooks.metadata.opf3 import (
     set_user_metadata3,
 )
 from calibre.ebooks.metadata.utils import parse_opf, pretty_print_opf
+from calibre.ebooks.oeb.base import XML
 
 if TYPE_CHECKING:
     from lxml.etree import _Element
 
     from calibre.ebooks.metadata.opf3 import Prefixes, Refines
+
+
+# The DC elements that EPUB 3 allows the xml:lang and dir attributes on, as
+# accepted by epubcheck
+I18N_DC_TAGS = frozenset(map(DC, ('title', 'creator', 'contributor', 'subject', 'description', 'publisher', 'rights', 'coverage', 'relation', 'source')))
+XML_LANG = XML('lang')
+# EPUB 3 requires xml:lang to be empty or a well formed language tag
+# (xsd:language), EPUB 2 allowed any text
+is_valid_lang_tag = re.compile(r'[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*').fullmatch
 
 
 class Data:
@@ -200,9 +211,15 @@ def upgrade_cover(root: _Element, data: Data) -> None:
 
 def remove_invalid_attrs_in_dc_metadata(root: _Element, data: Data) -> None:
     for tag in XPath('//*[namespace-uri() = "{}"]'.format(DC('')[1:-1]))(root):
-        for k in tuple(tag.attrib):
-            if k != 'id':
-                del tag.attrib[k]
+        i18n = tag.tag in I18N_DC_TAGS
+        for k, v in tuple(tag.attrib.items()):
+            if k == 'id':
+                continue
+            if i18n and k == XML_LANG and (not v or is_valid_lang_tag(v)):
+                continue
+            if i18n and k == 'dir' and v in ('ltr', 'rtl', 'auto'):
+                continue
+            del tag.attrib[k]
 
 
 def upgrade_metadata(root: _Element) -> None:
