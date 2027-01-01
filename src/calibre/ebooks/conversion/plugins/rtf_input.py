@@ -856,6 +856,12 @@ def find_tests() -> unittest.TestSuite:
             directions, css = convert('\\pard\\rtlpar\\qc a\\par\\ltrpar b\\par c\\par\\rtlpar d\\par')
             self.assertEqual(directions, [('div', 'rtl'), ('div', 'ltr'), ('div', 'rtl')])
             self.assertEqual(css.count('text-align: center'), 2)
+            # and after cells and rows
+            directions, _ = convert(
+                '\\trowd\\cellx2000\\cellx4000\\pard\\intbl\\rtlpar a\\cell \\ltrpar b\\cell\\row \\pard\\rtlpar c\\par'
+                '\\trowd\\cellx2000\\pard\\intbl\\rtlpar d\\cell\\row \\ltrpar e\\par'
+            )
+            self.assertEqual([d for tag, d in directions if tag == 'div'], ['rtl', 'ltr', 'rtl', 'rtl', 'ltr'])
             css = convert('\\pard\\li720 a\\par\\rtlpar b\\par\\ltrpar c\\par')[1]
             self.assertNotIn('padding-right:36.00pt', css)
             # Left-to-right is the default and does not make another style

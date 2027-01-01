@@ -468,6 +468,9 @@ class ParagraphDef:
         elif action:
             action(line)
         else:
+            if self.__token_info == 'cw<pf<direction_':
+                # The direction can change without \pard, for example after a cell
+                self.__att_val_dict['direction'] = line[20:-1]
             self.__write_obj.write(line)
 
     def __in_paragraphs_func(self, line: str) -> None:
