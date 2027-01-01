@@ -609,6 +609,7 @@ class TestStyles(BaseTest):
 
     def test_complex_script_formatting(self) -> None:
         from calibre.ebooks.docx.fonts import Family, Fonts
+        from calibre.ebooks.docx.settings import Settings
         from calibre.ebooks.docx.styles import Styles
         from calibre.ebooks.docx.tables import Tables
         from calibre.ebooks.docx.theme import Theme
@@ -616,7 +617,7 @@ class TestStyles(BaseTest):
         w, a = self.namespace.namespaces['w'], self.namespace.namespaces['a']
         styles = Styles(self.namespace, Tables(self.namespace))
         styles.theme, styles.fonts = Theme(self.namespace), Fonts(self.namespace)
-        for name in ('Latin', 'Complex', 'Minor', 'Naskh', 'David'):
+        for name in ('Latin', 'Complex', 'Minor', 'Naskh', 'David', 'Times New Roman'):
             font = etree.fromstring(f'<w:font xmlns:w="{w}" w:name="{name}"/>')
             styles.fonts.fonts[name] = Family(font, {}, self.namespace.XPath, self.namespace.get)
 
@@ -636,13 +637,17 @@ class TestStyles(BaseTest):
             ('', 'he-IL', 'David'),
             ('Complex', 'ar-SA', 'Naskh'),
             ('Complex', 'xx', 'Complex'),
-            ('', '', 'Minor'),
+            ('', '', 'Times New Roman'),
         ):
             theme = f'<a:t xmlns:a="{a}"><a:fontScheme><a:minorFont>{fonts.format(cs)}</a:minorFont></a:fontScheme></a:t>'
             styles.theme(etree.fromstring(theme), lang)
             rpr = '<w:sz w:val="20"/><w:rtl/><w:rFonts w:ascii="Latin" w:cstheme="{}"/>'
             self.assertEqual(resolve(rpr.format('minorBidi'))[-1], expected)
             self.assertEqual(resolve(rpr.format('minorHAnsi'))[-1], 'Minor')
+
+        settings = Settings(self.namespace)
+        settings(etree.fromstring(f'<w:settings xmlns:w="{w}"><w:themeFontLang w:val="en-US" w:bidi="he-IL"/></w:settings>'))
+        self.assertEqual(settings.bidi_lang, 'he-IL')
 
         # The number of a list item is formatted like the paragraph mark, even when the runs differ
         size = '<w:rPr><w:sz w:val="{}"/></w:rPr>'

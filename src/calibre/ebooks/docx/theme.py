@@ -41,8 +41,8 @@ class Theme:
         if ff.startswith('|'):
             ff = ff[1:-1]
             major = ff.startswith('major')
-            cs_font = self.major_cs_font if major else self.minor_cs_font
-            if ff.endswith('Bidi') and cs_font:
-                return cs_font
+            if ff.endswith('Bidi'):
+                # Word uses Times New Roman if the theme has no complex script font
+                return (self.major_cs_font if major else self.minor_cs_font) or 'Times New Roman'
             ff = self.major_latin_font if major else self.minor_latin_font
         return ff

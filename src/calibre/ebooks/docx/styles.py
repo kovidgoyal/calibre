@@ -368,7 +368,8 @@ class Styles:
                 setattr(ans, attr, self.run_val(parent_styles, direct_formatting, attr))
 
             if ans.rtl is True or ans.cs is True:
-                # Word uses only the complex script formatting for these runs
+                # Word uses only the complex script formatting for these runs. Unlike Word, fall back
+                # to the normal size and font, for files that specify no complex script ones.
                 ans.b, ans.i = ans.bCs, ans.iCs
                 if ans.cs_font_size is not inherit:
                     ans.font_size = ans.cs_font_size
