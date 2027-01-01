@@ -174,6 +174,7 @@ class Level:
 
         for lr in XPath('./w:numFmt[@w:val]')(lvl):
             self.num_fmt = val = get(lr, 'w:val', 'decimal')
+            self.num_template = self.bullet_template = None
             if val == 'bullet':
                 self.is_numbered = False
                 cs = self.character_style

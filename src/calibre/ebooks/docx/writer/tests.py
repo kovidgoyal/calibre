@@ -957,6 +957,31 @@ class TestStyles(BaseTest):
         self.assertEqual(numbering.starts['1'], {0: 5, 1: 7, 2: 3})
         self.assertEqual(numbering.instances['1'].levels[2].fmt, 'upper-roman')
 
+    def test_numbering_override_clears_stale_template(self) -> None:
+        from calibre.ebooks.docx.numbering import Numbering
+
+        w = self.namespace.namespaces['w']
+        root = etree.fromstring(f'''<w:numbering xmlns:w="{w}">
+        <w:abstractNum w:abstractNumId="0">
+        <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/></w:lvl>
+        <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl>
+        </w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/>
+        <w:lvlOverride w:ilvl="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="*"/></w:lvl></w:lvlOverride>
+        <w:lvlOverride w:ilvl="1"><w:lvl w:ilvl="1"><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:lvlOverride>
+        </w:num></w:numbering>''')
+        numbering = Numbering(self.namespace)
+        styles = cast('Styles', SimpleNamespace(numbering_style_links={}))
+        numbering(root, styles, {})
+        lvl0 = numbering.instances['1'].levels[0]
+        self.assertFalse(lvl0.is_numbered)
+        self.assertIsNone(lvl0.num_template)
+        self.assertEqual(lvl0.bullet_template, '*')
+        lvl1 = numbering.instances['1'].levels[1]
+        self.assertTrue(lvl1.is_numbered)
+        self.assertIsNone(lvl1.bullet_template)
+        self.assertIsNone(lvl1.num_template)
+
     def test_list_number_formats(self) -> None:
         from lxml.html import fromstring
 
