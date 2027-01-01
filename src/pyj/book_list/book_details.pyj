@@ -1355,9 +1355,15 @@ def on_progress(container_id, book_id, loaded, total, xhr):
         update_status_widget(container, loaded, total)
 
 
+def close_data_files_panel(container_id):
+    # The user could have left while waiting for the server
+    if panel_is_shown(container_id):
+        back()
+
+
 def data_files_submitted(container_id, book_id, library_id, end_type, xhr, ev):
     if end_type is 'abort':
-        back()
+        close_data_files_panel(container_id)
         return
     if end_type is not 'load':
         error_dialog(_('Failed to upload files to server'), _(
@@ -1374,15 +1380,15 @@ def data_files_submitted(container_id, book_id, library_id, end_type, xhr, ev):
     if res.error:
         error_dialog(_('Could not upload data files for book'), _('There was an error: ') + res.error)
     else:
-        back()
+        close_data_files_panel(container_id)
 
 
 def submit_data_files(top_container_id, container_id, book_id, library_id, added):
     c = document.getElementById(container_id)
-    clear(c)
-    c.appendChild(E.div(style='margin: 1ex 1rem', _('Uploading changes to server, please wait...')))
-    w = upload_status_widget()
-    c.appendChild(w)
+    if c:
+        clear(c)
+        c.appendChild(E.div(style='margin: 1ex 1rem', _('Uploading changes to server, please wait...')))
+        c.appendChild(upload_status_widget())
     ajax_send(
         f'data-files/upload/{book_id}/{library_id}', added,
         data_files_submitted.bind(None, container_id, book_id, library_id), on_progress.bind(None, container_id, book_id))
@@ -1482,7 +1488,7 @@ def rebuild_data_files_list(container_id, book_id, relpath_being_deleted):
 
 def data_file_deleted(container_id, book_id, library_id, relpath, end_type, xhr, ev):
     if end_type is 'abort':
-        back()
+        close_data_files_panel(container_id)
         return
     if end_type is not 'load':
         error_dialog(_('Failed to delete data file from server'), _(
