@@ -288,10 +288,10 @@ def get_comic_book_info(d: ComicBookInfo, mi: Metadata, series_index: str = 'vol
             setattr(mi, x, y)
     tags = d.get('tags', [])
     if tags:
-        mi.tags = tags
+        mi.tags = [tag for tag in tags if tag is not None]
     authors: list[str] = []
     for credit in d.get('credits', []):
-        if credit.get('role', '') in ('Writer', 'Artist', 'Cartoonist', 'Creator'):
+        if credit and credit.get('role', '') in ('Writer', 'Artist', 'Cartoonist', 'Creator'):
             x = credit.get('person', '')
             if x:
                 x = ' '.join(reversed(x.split(', ')))
@@ -322,7 +322,9 @@ def parse_comic_comment(comment: str | bytes, series_index: str = 'volume') -> M
     from calibre.ebooks.metadata import MetaInformation
 
     mi = MetaInformation(None, None)
-    m = json.loads(comment)
+    # A missing field can also be encoded as null. Keep the other credits
+    # and metadata, including a numeric rating of zero.
+    m = json.loads(comment, object_hook=lambda d: {k: v for k, v in d.items() if v is not None})
     if isinstance(m, dict):
         for cat in m:
             if cat.startswith('ComicBookInfo'):

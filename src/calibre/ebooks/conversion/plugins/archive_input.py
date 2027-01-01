@@ -42,6 +42,25 @@ def find_tests() -> unittest.TestSuite:
     from calibre.utils.zipfile import ZipFile
 
     class ArchiveInputTest(unittest.TestCase):
+        def test_comic_metadata_null_fields(self) -> None:
+            import json
+
+            from calibre.ebooks.metadata.archive import get_comic_metadata, parse_comic_comment
+
+            info = {'title': 'Book', 'series': None, 'publisher': None, 'rating': None, 'credits': None, 'tags': [None, 'Adventure']}
+            buf = io.BytesIO()
+            with ZipFile(buf, 'w') as zf:
+                zf.writestr('1.jpg', b'page')
+                zf.comment = json.dumps({'ComicBookInfo/1.0': info}).encode()
+            buf.seek(0)
+            mi = get_comic_metadata(buf, 'cbz')
+            self.assertEqual(mi.title, 'Book')
+            self.assertEqual(mi.tags, ['Adventure'])
+            self.assertIsNone(mi.rating)
+            info = {'title': None, 'publisher': 'Press', 'rating': 0, 'credits': [None, {'role': 'Writer', 'person': 'Doe, June'}]}
+            mi = parse_comic_comment(json.dumps({'ComicBookInfo/1.0': info}))
+            self.assertEqual((mi.publisher, mi.rating, mi.authors), ('Press', 0, ['June Doe']))
+
         def test_comic_archive_detection(self) -> None:
             from calibre.ebooks.metadata.archive import is_comic
 
