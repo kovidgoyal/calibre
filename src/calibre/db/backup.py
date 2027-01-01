@@ -110,7 +110,7 @@ class MetadataBackup(Thread):
         self.wait(self.scheduling_interval)
 
         try:
-            raw = metadata_to_opf(mi)
+            raw = metadata_to_opf(mi, default_lang='und')
         except Exception:
             prints('Failed to convert to opf for id:', book_id)
             traceback.print_exc()

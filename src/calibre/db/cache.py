@@ -2667,7 +2667,7 @@ class Cache:
                     callback(book_id, mi, False)
                 continue
             try:
-                raw = metadata_to_opf(mi)
+                raw = metadata_to_opf(mi, default_lang='und')
                 self._write_backup(book_id, raw)
             except Exception:
                 prints('Failed to write backup metadata for id:', book_id)
@@ -3292,7 +3292,7 @@ class Cache:
                 # ensure metadata.opf is written and up-to-date so we can restore the book
                 try:
                     mi = self._metadata_as_object_for_dump(book_id)
-                    raw = metadata_to_opf(mi)
+                    raw = metadata_to_opf(mi, default_lang='und')
                     self.backend.write_backup(path, raw)
                 except Exception:
                     traceback.print_exc()
