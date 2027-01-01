@@ -308,16 +308,19 @@ class Structure(BaseTest):
 
         # Conversion replaces them with pages containing the image
         out = os.path.join(self.tdir, 'out.epub')
-        Plumber(str(path), out, c.log).run()
+        plumber = Plumber(str(path), out, c.log)
+        plumber.merge_ui_recommendations([('no_default_epub_cover', True, 3)])  # generating a cover needs a QApplication
+        plumber.run()
         self.assertFalse(outside.with_suffix('.xhtml').exists())
         c = get_container(out, tdir=os.path.join(self.tdir, 'out'), tweak_mode=True)
         self.assertEqual(['a.xhtml', 'page.xhtml', 'large.xhtml', 'no_ns.xhtml'], [name for name, _ in c.spine_names if name != 'titlepage.xhtml'])
         self.assertEqual(['a.xhtml', 'page.xhtml'], [x.dest for x in get_toc(c)])
         self.assertEqual(['page.xhtml'], c.parsed('a.xhtml').xpath('//*[local-name()="a"]/@href'))
-        self.assertEqual(['page.svg'], c.parsed('page.xhtml').xpath('//*[local-name()="img"]/@src'))
+        self.assertEqual(['page-1.svg'], c.parsed('page.xhtml').xpath('//*[local-name()="img"]/@src'))
         # An <img> tag does not load the files used by an SVG image, so they are embedded
         image, font = f'data:image/png;base64,{b64(b"image")}', f';base64,{b64(b"font")}'
-        page = c.parsed('page.svg')
+        self.assertFalse(c.exists('page.svg'))  # replaced by a copy and not used elsewhere
+        page = c.parsed('page-1.svg')
         self.assertEqual([image, '../outside.png', 'a%00.png'], page.xpath('//@*[local-name()="href"]'))
         page_css, print_css, own_css = page.xpath('//*[local-name()="style"]')
         self.assertIn(image, page_css.text)
@@ -325,9 +328,45 @@ class Structure(BaseTest):
         self.assertIn(font, own_css.text)
         self.assertIn(b64(b'@import "b.css"; .b { fill: blue }'), own_css.text)
         self.assertEqual(['bé'], page.xpath('//*[local-name()="text"]/text()'))
-        self.assertEqual([image], c.parsed('no_ns.svg').xpath('//@*[local-name()="href"]'))
-        self.assertIn(f'xlink:href="{image}"', c.raw_data('no_ns.svg'))
+        self.assertEqual([image], c.parsed('no_ns-1.svg').xpath('//@*[local-name()="href"]'))
+        self.assertIn(f'xlink:href="{image}"', c.raw_data('no_ns-1.svg'))
         self.assertEqual(['large.png'], c.parsed('large.svg').xpath('//@*[local-name()="href"]'))
+
+    def test_svg_embedding_limits(self) -> None:
+        from base64 import standard_b64decode
+        from pathlib import Path
+
+        from calibre.ebooks.oeb.spine_fallback import MAX_EMBED_DEPTH, SVGTooLarge, prepare_svg_for_img_tag
+        from calibre.utils.xml_parse import safe_xml_fromstring
+
+        book_dir = Path(self.tdir) / 'svg-limits'
+        book_dir.mkdir()
+
+        def svg(body: str) -> str:
+            return f'<svg xmlns="http://www.w3.org/2000/svg">{body}</svg>'
+
+        def prepare(body: str, **kw: int) -> str:
+            root = safe_xml_fromstring(svg(body))
+            prepare_svg_for_img_tag(root, str(book_dir / 'page.svg'), str(book_dir), **kw)
+            return root[0].get('href') or root[0].text or ''
+
+        # Stylesheets that each import the next one twice expand exponentially
+        for i in range(MAX_EMBED_DEPTH):
+            (book_dir / f'{i}.css').write_text(f'@import "{i + 1}.css"; @import url({i + 1}.css);')
+        with self.assertRaises(SVGTooLarge):
+            prepare('<style>@import "0.css";</style>', max_size=1024 * 1024)
+        (book_dir / 'image.png').write_bytes(bytes(10000))
+        with self.assertRaises(SVGTooLarge):
+            prepare('<image href="image.png"/>' * 10, max_size=100000)
+        # A long chain does not overflow the stack
+        for i in range(500):
+            (book_dir / f'chain{i}.css').write_text(f'@import "chain{i + 1}.css";')
+        self.assertIn('data:text/css', prepare('<style>@import "chain0.css";</style>'))
+        # The files used by nested SVG images are embedded as well
+        (book_dir / 'nested.svg').write_text(svg('<image href="image.png"/><image href="page.svg"/>'))
+        nested = safe_xml_fromstring(standard_b64decode(prepare('<image href="nested.svg"/>').partition(',')[2]))
+        self.assertTrue((nested[0].get('href') or '').startswith('data:image/png'))
+        self.assertEqual('page.svg', nested[1].get('href'))
 
     def test_special_characters_in_file_names(self) -> None:
         from calibre.constants import iswindows

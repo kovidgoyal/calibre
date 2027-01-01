@@ -428,10 +428,17 @@ class EPUBInput(InputFormatPlugin):
         hrefs in the OPF relative to the current directory."""
         from lxml import etree
 
-        from calibre.ebooks.chardet import xml_to_unicode
         from calibre.ebooks.oeb.base import SVG, SVG_MIME, urlunquote
-        from calibre.ebooks.oeb.spine_fallback import can_wrap, html_fallback, image_page_href, image_page_html, needs_replacement, prepare_svg_for_img_tag
-        from calibre.utils.cleantext import clean_xml_chars
+        from calibre.ebooks.oeb.spine_fallback import (
+            SVGTooLarge,
+            can_wrap,
+            html_fallback,
+            image_page_href,
+            image_page_html,
+            needs_replacement,
+            parse_svg,
+            prepare_svg_for_img_tag,
+        )
         from calibre.utils.filenames import is_existing_subpath
         from calibre.utils.xml_parse import safe_xml_fromstring
 
@@ -455,7 +462,18 @@ class EPUBInput(InputFormatPlugin):
         def href_exists(href: str) -> bool:
             return href.lower() in used_hrefs or os.path.lexists(urlunquote(href))
 
-        id_counter = 0
+        def add_manifest_item(after: _Element, base_id: str, href: str, media_type: str) -> str:
+            item_id, c = base_id, 0
+            while item_id in manifest_by_id:
+                c += 1
+                item_id = f'{base_id}{c}'
+            new_item = after.makeelement(after.tag, attrib={'id': item_id, 'href': href, 'media-type': media_type})
+            new_item.tail = after.tail
+            after.addnext(new_item)
+            manifest_by_id[item_id] = new_item
+            used_hrefs.add(href.lower())
+            return item_id
+
         replaced: dict[str, str] = {}
         for itemref, item in to_replace:
             item_id = itemref.get('idref') or ''
@@ -475,6 +493,7 @@ class EPUBInput(InputFormatPlugin):
             if not can_wrap(media_type, wrap_svg) or not href or href.startswith(('/', '../')) or ':' in href:
                 log.warn(f'The spine item {href} is not an HTML document and has no usable HTML fallback')
                 continue
+            image_href = href
             if media_type.lower() == SVG_MIME:
                 path = urlunquote(href)
                 try:
@@ -482,38 +501,30 @@ class EPUBInput(InputFormatPlugin):
                         log.warn(f'The SVG image {href} in the spine is not in the book')
                         continue
                     with open(path, 'rb') as f:
-                        svg = safe_xml_fromstring(
-                            clean_xml_chars(xml_to_unicode(f.read(), strip_encoding_pats=True, assume_utf8=True, resolve_entities=True)[0])
-                        )
+                        svg = parse_svg(f.read())
                 except (LookupError, OSError, SyntaxError, ValueError) as err:
                     log.warn(f'Failed to read the SVG image {href} in the spine with error: {err}')
                     continue
                 if svg is None or svg.tag != SVG('svg'):
                     log.warn(f'The spine item {href} is not an SVG image')
                     continue
-                if prepare_svg_for_img_tag(svg, path, os.getcwd()):
-                    raw = etree.tostring(svg, encoding='utf-8', xml_declaration=True, with_tail=False)
-                    try:
-                        safe_xml_fromstring(raw, recover=False)
-                    except SyntaxError:  # the parser limits the size of attributes and text
-                        log.warn(f'The files used by the SVG image {href} are too large to embed in it')
-                    else:
-                        with open(path, 'wb') as f:
+                try:
+                    if prepare_svg_for_img_tag(svg, path, os.getcwd()):
+                        raw = etree.tostring(svg, encoding='utf-8', xml_declaration=True, with_tail=False)
+                        safe_xml_fromstring(raw, recover=False)  # the parser limits the size of attributes and text
+                        # Use a copy as the original could also be used elsewhere in the book, where links in it work
+                        image_href = image_page_href(href, href_exists, '.svg')
+                        with open(urlunquote(image_href), 'wb') as f:
                             f.write(raw)
+                        add_manifest_item(item, 'calibre_svg_image', image_href, SVG_MIME)
+                except SVGTooLarge, SyntaxError:
+                    log.warn(f'The files used by the SVG image {href} are too large to embed in it')
             page_href = image_page_href(href, href_exists)
-            used_hrefs.add(page_href.lower())
-            basename = posixpath.basename(href)
-            html = image_page_html(basename, title=urlunquote(posixpath.splitext(basename)[0]))
+            title = urlunquote(posixpath.splitext(posixpath.basename(href))[0])
+            html = image_page_html(posixpath.basename(image_href), title=title)
             with open(urlunquote(page_href), 'wb') as f:
                 f.write(html.encode('utf-8'))
-            page_id = 'calibre_image_page'
-            while page_id in manifest_by_id:
-                id_counter += 1
-                page_id = f'calibre_image_page{id_counter}'
-            page_item = item.makeelement(item.tag, attrib={'id': page_id, 'href': page_href, 'media-type': 'application/xhtml+xml'})
-            page_item.tail = item.tail
-            item.addnext(page_item)
-            manifest_by_id[page_id] = page_item
+            page_id = add_manifest_item(item, 'calibre_image_page', page_href, 'application/xhtml+xml')
             # Use the fallback mechanism to record the replacement so that links to the image can be redirected
             item.set('fallback', page_id)
             itemref.set('idref', page_id)
