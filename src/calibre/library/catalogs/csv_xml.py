@@ -182,8 +182,8 @@ class CSV_XML(CatalogPlugin):
                         elif field == 'tags':
                             item = ', '.join(cast('list[str]', item))
                         elif field == 'isbn':
-                            # Could be 9, 10 or 13 digits, with hyphens, possibly ending in 'X'
-                            item = '{}'.format(re.sub(r'[^\dX-]', '', cast('str', item)))
+                            # Keep hyphens and either case of the ISBN-10 check digit.
+                            item = re.sub(r'[^\dXx-]', '', cast('str', item))
                         elif fm.get(field, {}).get('datatype') == 'datetime':
                             item = isoformat(cast('datetime', item), as_utc=False)
                         elif fm.get(field, {}).get('datatype', None) == 'rating' and item:
