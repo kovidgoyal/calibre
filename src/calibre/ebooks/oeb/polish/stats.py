@@ -253,7 +253,7 @@ class StatsCollector:
                         cssdict[prop.name] = component_text(value[0])
                     elif prop.name == 'src':
                         for url in iter_urls(rule.style):
-                            fname = container.href_to_name(url, sheet_name)
+                            fname = container.href_to_name(url, base_name)
                             if container.has_name(fname):
                                 cssdict['src'] = fname
                                 break
