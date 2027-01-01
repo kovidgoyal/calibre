@@ -613,13 +613,25 @@ def read_book_producers(root: _Element, prefixes: Prefixes, refines: Refines) ->
 
 def set_book_producers(root: _Element, prefixes: Prefixes, refines: Refines, producers: Iterable[str | None]) -> None:
     for item in XPath('./opf:metadata/dc:contributor')(root):
-        props = properties_for_id_with_scheme(item.get('id'), prefixes, refines)
-        opf_role = item.get(OPF('role'))
-        if not opf_role and not props.get('role'):
-            continue  # A contributor with no role is not a book producer
-        if (opf_role and opf_role.lower() != 'bkp') or (props.get('role') and not is_relators_role(props, 'bkp')):
+        item_id = item.get('id')
+        props = properties_for_id_with_scheme(item_id, prefixes, refines)
+        opf_role = (item.get(OPF('role')) or '').lower()
+        roles = props.get('role', [])
+        # Must match what read_book_producers() considers a producer
+        if not (is_relators_role(props, 'bkp') if roles else opf_role == 'bkp'):
             continue
-        remove_element(item, refines)
+        is_bkp = [is_relators_role(defaultdict(list, role=[role]), 'bkp') for role in roles]
+        if all(is_bkp) and opf_role in ('', 'bkp'):
+            remove_element(item, refines)
+            continue
+        # The contributor has other roles as well, remove only the producer role
+        if opf_role == 'bkp':
+            del item.attrib[OPF('role')]
+        role_metas = [m for m in refines[item_id] if m.get('property') == 'role' and metadata_text(m)]
+        for meta, remove in zip(role_metas, is_bkp):
+            if remove:
+                refines[item_id].remove(meta)
+                remove_element(meta, refines)
     metadata = XPath('./opf:metadata')(root)[0]
     for bkp in producers:
         if bkp:

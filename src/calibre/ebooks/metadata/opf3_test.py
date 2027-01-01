@@ -372,6 +372,15 @@ class TestOPF3(unittest.TestCase):
         self.ae(['A. Designer'], XPath('//dc:contributor/text()')(root))
         self.ae(['Designer, A.'], XPath('//opf:meta[@refines="#artist"]/text()')(root))
 
+        # A producer with other roles as well keeps those and is no longer a producer
+        role = '<meta refines="#x" property="role" scheme="marc:relators">{}</meta>'
+        for attr, refined_roles in (('', ('ill', 'bkp')), ('opf:role="bkp"', ('bkp', 'ill')), ('opf:role="ill"', ('bkp',))):
+            with self.subTest(attr=attr, refined_roles=refined_roles):
+                root = self.get_opf(f'<dc:contributor id="x" {attr}>A</dc:contributor>' + ''.join(map(role.format, refined_roles)))
+                self.ae(['New tool'], st(root, ['New tool']))
+                self.ae(['A', 'New tool'], XPath('//dc:contributor/text()')(root))
+                self.ae([r for r in refined_roles if r != 'bkp'], XPath('//opf:meta[@refines="#x"]/text()')(root))
+
     # }}}
 
     def test_dates(self) -> None:  # {{{
