@@ -902,6 +902,41 @@ class TestStyles(BaseTest):
         # the separate attributes take precedence over w:val
         self.assertEqual(look('w:val="04A0" w:firstRow="0" w:lastRow="1"'), 0x4C0)
 
+    def test_bidi_table_borders_swapped(self) -> None:
+        from calibre.ebooks.docx.tables import CellStyle, Table
+
+        w = self.namespace.namespaces['w']
+        styles = cast('Styles', SimpleNamespace(get=lambda style_id: None))
+        tbl = etree.fromstring(
+            f'<w:tbl xmlns:w="{w}"><w:tblPr><w:bidiVisual/></w:tblPr><w:tr>'
+            '<w:tc><w:tcPr><w:tcBorders>'
+            '<w:left w:val="single" w:sz="8" w:space="6" w:color="FF0000"/>'
+            '</w:tcBorders></w:tcPr><w:p/></w:tc>'
+            '<w:tc><w:tcPr><w:tcBorders>'
+            '<w:left w:val="single" w:sz="8" w:color="FF0000"/>'
+            '<w:right w:val="dashed" w:sz="16" w:color="0000FF"/>'
+            '</w:tcBorders></w:tcPr><w:p/></w:tc>'
+            '</w:tr></w:tbl>'
+        )
+        table = Table(self.namespace, tbl, styles, {})
+        one_sided, two_sided = [x.css for x in table.style_map.values() if isinstance(x, CellStyle)]
+
+        self.assertEqual(one_sided.get('border-right-style'), 'solid')
+        self.assertEqual(one_sided.get('border-right-color'), '#FF0000')
+        self.assertEqual(one_sided.get('border-right-width'), '1pt')
+        self.assertNotIn('border-left-style', one_sided)
+        self.assertNotIn('border-left-color', one_sided)
+        self.assertNotIn('border-left-width', one_sided)
+        self.assertEqual(one_sided.get('padding-right'), '6pt')
+        self.assertEqual(one_sided.get('padding-left'), '5.75pt')
+
+        self.assertEqual(two_sided.get('border-right-style'), 'solid')
+        self.assertEqual(two_sided.get('border-right-color'), '#FF0000')
+        self.assertEqual(two_sided.get('border-right-width'), '1pt')
+        self.assertEqual(two_sided.get('border-left-style'), 'dashed')
+        self.assertEqual(two_sided.get('border-left-color'), '#0000FF')
+        self.assertEqual(two_sided.get('border-left-width'), '2pt')
+
     def test_numbering_overrides(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering
 

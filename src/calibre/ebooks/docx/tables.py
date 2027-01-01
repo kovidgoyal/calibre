@@ -237,11 +237,12 @@ class Style:
                 c[f'padding-{x}'] = f'{val:.3g}pt'
         if self.is_bidi:
             for a in ('padding-%s', 'border-%s-style', 'border-%s-color', 'border-%s-width'):
-                l, r = c.get(a % 'left'), c.get(a % 'right')
+                left, right = a % 'left', a % 'right'
+                l, r = c.pop(left, None), c.pop(right, None)
                 if l is not None:
-                    c[a % 'right'] = l
+                    c[right] = l
                 if r is not None:
-                    c[a % 'left'] = r
+                    c[left] = r
         return c
 
 
