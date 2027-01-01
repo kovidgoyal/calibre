@@ -74,4 +74,30 @@ def find_tests() -> unittest.TestSuite:
             mi = get_metadata(io.BytesIO(b'Title\n\n\nA & B, C, and D && E\n'))
             self.assertEqual(mi.authors, ['A', 'B', 'C', 'D & E'])
 
+        def test_txt_import_with_images_language(self) -> None:
+            from unittest.mock import patch
+
+            from calibre.customize.builtins import TXT2TXTZ
+            from calibre.ebooks.metadata.extz import get_metadata as get_txtz_metadata
+            from calibre.ptempfile import TemporaryDirectory
+
+            def imported_languages() -> list[str]:
+                path = TXT2TXTZ(None).run(os.path.join(tdir, 'book.md'))
+                self.assertTrue(path.endswith('.txtz'))
+                with open(path, 'rb') as f:
+                    return get_txtz_metadata(f).languages
+
+            # Pin the interface language, as in the C locale it is not a language and so the bug is not seen
+            with TemporaryDirectory() as tdir, patch('calibre.ebooks.metadata.opf2.get_lang', return_value='de'):
+                for name, data in {'book.md': b'![x](a.png)', 'a.png': b'x'}.items():
+                    with open(os.path.join(tdir, name), 'wb') as f:
+                        f.write(data)
+                self.assertEqual(imported_languages(), [])
+                with open(os.path.join(tdir, 'metadata.opf'), 'w') as f:
+                    f.write(
+                        '<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                        '<dc:title>Title</dc:title><dc:language>fr</dc:language></metadata></package>'
+                    )
+                self.assertEqual(imported_languages(), ['fra'])
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)

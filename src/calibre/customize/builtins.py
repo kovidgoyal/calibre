@@ -102,7 +102,7 @@ class TXT2TXTZ(FileTypePlugin):
 
                 with open(path_to_ebook, 'rb') as ebf:
                     mi = get_metadata(ebf)
-                opf = metadata_to_opf(mi)
+                opf = metadata_to_opf(mi, default_lang='und')
                 txtz.writestr('metadata.opf', opf, zipfile.ZIP_DEFLATED)
             # images
             for image in images:
