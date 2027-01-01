@@ -131,6 +131,8 @@ class TestICU(unittest.TestCase):
             "pat o'brien": "Pat O'Brien",
             'pat o’brien': 'Pat O’Brien',
             'PAT O’BRIEN': 'Pat O’Brien',
+            "cross the o's": "Cross the O's",
+            'dot the l’s': 'Dot the L’s',
             'don’t, “iPhone”': 'Don’t, “iPhone”',
             '¿dónde estás? ¡aquí!': '¿Dónde Estás? ¡Aquí!',
         }.items():

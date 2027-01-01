@@ -28,7 +28,8 @@ SMALL_FIRST = re.compile(rf'^([{PUNCT}]*)({SMALL})\b', re.IGNORECASE | re.UNICOD
 SMALL_LAST = re.compile(rf'\b({SMALL})[{PUNCT}]?$', re.IGNORECASE | re.UNICODE)
 SMALL_AFTER_NUM = re.compile(r'(\d+\s+)(a|an|the)\b', re.IGNORECASE | re.UNICODE)
 SUBPHRASE = re.compile(rf'([:.;?!][ ])({SMALL})')
-APOS_SECOND = re.compile(r"^[dol]{1}['‘’]{1}[a-z]+$", re.IGNORECASE)
+# Two or more letters after the apostrophe, so as to not match plurals such as o's
+APOS_SECOND = re.compile(r"^[dol]{1}['‘’]{1}[a-z]{2,}$", re.IGNORECASE)
 UC_INITIALS = re.compile(r'^(?:[A-Z]{1}\.{1}|[A-Z]{1}\.{1}[A-Z]{1})+$')
 
 _lang = None
