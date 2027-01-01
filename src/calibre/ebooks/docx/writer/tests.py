@@ -1041,9 +1041,9 @@ class TestStyles(BaseTest):
         numbering = convert(levels, ())[0]
         css = [x.css(cast('Images', None), {}, {})['list-style-type'] for x in numbering.instances['1'].levels.values()]
         self.assertEqual(css, ['decimal', 'decimal-leading-zero', 'none', 'lower-alpha'])
-        # An override only changes legal numbering if it specifies it
+        # An override replaces legal numbering along with the rest of the level
         levels = (('upperRoman', '(%1)', ''), ('lowerLetter', '%1.%2', legal))
-        for extra, expected in (('', '1.1'), ('<w:isLgl w:val="0"/>', 'I.a')):
+        for extra, expected in (('', 'I.a'), ('<w:isLgl w:val="0"/>', 'I.a'), (legal, '1.1')):
             override = f'<w:lvlOverride w:ilvl="1">{lvl(1, "lowerLetter", "%1.%2", extra)}</w:lvlOverride>'
             self.assertEqual(numbers(levels, (0, 1), override), ['(I)', expected])
         # Numbers with more than one digit or letter

@@ -354,7 +354,6 @@ class Numbering:
                     level = Level(self.namespace)
                     if alvl is not None:
                         level.start, level.restart, level.para_link = alvl.start, alvl.restart, alvl.para_link
-                        level.is_legal = alvl.is_legal
                     level.read_from_xml(lvl)
                     if ilvl is not None:
                         nd.levels[ilvl] = level
