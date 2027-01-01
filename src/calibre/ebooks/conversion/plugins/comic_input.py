@@ -157,6 +157,9 @@ class ComicInput(InputFormatPlugin):
         from calibre.ebooks.metadata.archive import parse_comics_txt
         from calibre.libunzip import extract as zipextract
 
+        def is_readable_file(path: str) -> bool:
+            return os.path.isfile(path) and os.access(path, os.R_OK)
+
         tdir = PersistentTemporaryDirectory('_comic_collection')
         zipextract(stream, tdir)
         comics = []
@@ -167,7 +170,7 @@ class ComicInput(InputFormatPlugin):
                 raw = f.read()
             for name, title in parse_comics_txt(raw):
                 fname = self.resolve_collection_path(tdir, name)
-                if fname is None or not os.access(fname, os.R_OK):
+                if fname is None or not is_readable_file(fname):
                     # For backwards compatibility, also accept names with # replaced by _
                     fname = self.resolve_collection_path(tdir, name.replace('#', '_'))
                 if fname is None:
@@ -175,7 +178,7 @@ class ComicInput(InputFormatPlugin):
                     continue
                 if not title:
                     title = os.path.basename(fname).rpartition('.')[0]
-                if os.path.isfile(fname) and os.access(fname, os.R_OK):
+                if is_readable_file(fname):
                     comics.append([title, fname])
                 else:
                     self.log.warning(f'The comic {name} listed in comics.txt was not found in the collection, ignoring it')
@@ -406,7 +409,10 @@ def find_tests() -> unittest.TestSuite:
                 buf = io.BytesIO()
                 with zipfile.ZipFile(buf, 'w') as zf:
                     zf.writestr('sub/good.cbz', b'good')
-                    lines = ['sub/good.cbz:Good', './sub/good.cbz:Dot', f'{outside}:Abs', 'C:/x.cbz', 'C:x.cbz', './C:/x.cbz', 'sub', './sub']
+                    # A folder with the listed name must not prevent the name with # replaced by _ from being used
+                    zf.writestr('a#1.cbz/x', b'')
+                    zf.writestr('a_1.cbz', b'good')
+                    lines = ['sub/good.cbz:Good', './sub/good.cbz:Dot', f'{outside}:Abs', 'C:/x.cbz', 'C:x.cbz', './C:/x.cbz', 'sub', './sub', 'a#1.cbz:Hash']
                     # Path of outside relative to the root of its drive (relpath() fails on
                     # Windows when the CWD drive differs from the temp dir drive)
                     rel_outside = os.path.splitdrive(outside)[1].replace(os.sep, '/').lstrip('/')
@@ -418,7 +424,7 @@ def find_tests() -> unittest.TestSuite:
                 plugin = ComicInput(None)
                 plugin.log = DevNull()
                 comics = plugin.get_comics_from_collection(buf)
-                self.assertEqual([c[0] for c in comics], ['Good', 'Dot'])
+                self.assertEqual([c[0] for c in comics], ['Good', 'Dot', 'Hash'])
                 for comic in comics:
                     with open(comic[1], 'rb') as f:
                         self.assertEqual(f.read(), b'good')
@@ -477,6 +483,10 @@ def find_tests() -> unittest.TestSuite:
                 (b'missing.cbz\none.cbz', 'one.cbz'),
                 (b'a#1.cbz', 'a_1.cbz'),
                 (b'sub\\one.cbz', 'sub/one.cbz'),
+                (b'./one.cbz', 'one.cbz'),
+                (b'.\\sub\\.\\one.cbz', 'sub/one.cbz'),
+                (b'./sub//a#1.cbz', 'sub/a_1.cbz'),
+                (b'one.cbz', './one.cbz'),
             ):
                 with self.subTest(comics_txt=txt):
                     mi = read(zipped({'comics.txt': txt, member: cbz}))

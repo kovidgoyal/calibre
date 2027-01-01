@@ -228,13 +228,20 @@ def parse_comics_txt(raw: bytes) -> Iterator[tuple[str, str]]:
 
 def first_comic_in_collection(raw_comics_txt: bytes, member_names: Iterable[str]) -> str:
     """Return the name of the archive member for the first comic listed in comics.txt that is present in the collection"""
-    members = frozenset(member_names)
-    for name, title in parse_comics_txt(raw_comics_txt):
+
+    def normalize(name: str) -> str:
+        # Remove . and empty components, except that absolute paths are left
+        # as is, since they do not refer to files in the collection
         name = name.replace('\\', '/')
+        return name if name.startswith('/') else '/'.join(x for x in name.split('/') if x not in ('', '.'))
+
+    members = {normalize(x): x for x in member_names if not x.endswith('/')}
+    for name, title in parse_comics_txt(raw_comics_txt):
+        name = normalize(name)
         # For backwards compatibility, also accept names with # replaced by _
         for candidate in (name, name.replace('#', '_')):
             if candidate in members:
-                return candidate
+                return members[candidate]
     raise ValueError('No comic listed in comics.txt was found in the comic collection')
 
 
