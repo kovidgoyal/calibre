@@ -761,6 +761,11 @@ class CatalogTest(BaseTest):
         cache.set_field('sort', {1: 'Zed'})
         first = catalog('--fields', 'title', '--citation-template', '{title_sort}')[0]
         self.assertEqual(first[0], 'Zed')
+        # Characters that are special in LaTeX are escaped
+        cache.set_field('title', {1: 'The $100 Book: 2^10 in C:\\Temp'})
+        first = catalog('--fields', 'title', '--citation-template', '{title}')[0]
+        self.assertIn('title = "The \\$100 Book: 2{\\char`\\^}10 in C:{\\textbackslash}Temp"', first)
+        self.assertEqual(first[0], 'The100Book:210inC:Temp')
         # A book without a published date is not a valid @book entry
         cache.set_field('publisher', {1: 'P', 2: 'P'})
         for entry_type, expected in (('mixed', ['book', 'misc']), ('book', ['book'])):

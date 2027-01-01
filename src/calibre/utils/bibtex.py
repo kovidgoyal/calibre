@@ -2551,9 +2551,9 @@ class BibTeX:
         self.ascii_bibtex = True
         # This substitution is based on the description of cite key restrictions at
         # http://bibdesk.sourceforge.net/manual/BibDesk%20Help_2.html
-        self.invalid_cit = re.compile(r'[ "@\',\#}{~%&$^]')
+        self.invalid_cit = re.compile(r'[ "@\',\#}{~%&$^\\]')
         self.upper = re.compile('[' + string.ascii_uppercase + ']')
-        self.escape = re.compile(r'[#&%_]')
+        self.escape = re.compile(r'[#$&%_]')
 
     def ValidateCitationKey(self, text: str) -> str:
         """
@@ -2579,8 +2579,9 @@ class BibTeX:
         """
         Latex escaping some (not all) special characters
         """
-        text = text.replace('\\', '\\\\')
+        text = text.replace('\\', '{\\textbackslash}')
         text = text.replace('~', '{\\char`\\~}')  # TILDE
+        text = text.replace('^', '{\\char`\\^}')  # CIRCUMFLEX
         return self.escape.sub(lambda m: f'\\{m.group()}', text)
 
     # Calibre functions: Option to go to official ASCII Bibtex or unofficial UTF-8
