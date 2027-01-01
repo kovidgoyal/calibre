@@ -137,6 +137,7 @@ class Notes:
         self.resources_dir = os.path.join(self.notes_dir, 'resources')
         self.backup_dir = os.path.join(self.notes_dir, 'backup')
         self.retired_dir = os.path.join(self.notes_dir, 'retired')
+        self.obsolete_dir = os.path.join(self.notes_dir, 'obsolete')
         self.staging_dir = os.path.join(self.notes_dir, 'staged')
         if not os.path.exists(self.notes_dir):
             os.makedirs(self.notes_dir, exist_ok=True)
@@ -184,10 +185,11 @@ class Notes:
 
     def rename_field(self, conn: Connection, old_field_name: str, new_field_name: str) -> None:
         conn.execute('UPDATE notes_db.notes SET colname=? WHERE colname=?', (new_field_name, old_field_name))
-        old_backup = make_long_path_useable(os.path.join(self.backup_dir, old_field_name))
-        new_backup = make_long_path_useable(os.path.join(self.backup_dir, new_field_name))
-        if os.path.exists(old_backup) and not os.path.exists(new_backup):
-            os.rename(old_backup, new_backup)
+        for base in (self.backup_dir, self.obsolete_dir):
+            old_dir = make_long_path_useable(os.path.join(base, old_field_name))
+            new_dir = make_long_path_useable(os.path.join(base, new_field_name))
+            if os.path.exists(old_dir) and not os.path.exists(new_dir):
+                os.rename(old_dir, new_dir)
 
     def delete_field(self, conn: Connection, field_name: str) -> None:
         note_ids = conn.get('SELECT id from notes_db.notes WHERE colname=?', (field_name,))
@@ -320,6 +322,7 @@ class Notes:
     def set_backup_for(self, field_name: str, item_id: int, item_value: str, marked_up_text: str, searchable_text: str, resource_hashes: Iterable[str]) -> None:
         path = make_long_path_useable(os.path.join(self.backup_dir, field_name, str(item_id)))
         self.makedirs(os.path.dirname(path))
+        self.remove_file(self.obsolete_marker_for(field_name, item_id))
         self.prepare_write(path)
         with open(path, 'wb') as f:
             f.write(marked_up_text.encode('utf-8'))
@@ -329,6 +332,28 @@ class Notes:
             f.write('\n'.join(resource_hashes).encode('utf-8'))
             f.write(SEP)
             f.write(item_value.encode('utf-8'))
+
+    def obsolete_marker_for(self, field_name: str, item_id: int) -> str:
+        return make_long_path_useable(os.path.join(self.obsolete_dir, field_name, str(item_id)))
+
+    def mark_backup_as_obsolete(self, field_name: str, item_id: int) -> None:
+        # For a backup that has been retired but could not be removed, so that restore() ignores it
+        path = make_long_path_useable(os.path.join(self.backup_dir, field_name, str(item_id)))
+        marker = self.obsolete_marker_for(field_name, item_id)
+        try:
+            with open(path, 'rb') as f:
+                digest = hash_data(f.read())
+            self.makedirs(os.path.dirname(marker))
+            self.prepare_write(marker)
+            with open(marker, 'w') as m:
+                m.write(digest)
+        except OSError:
+            traceback.print_exc()
+
+    def is_backup_obsolete(self, field_name: str, item_id: int, raw: bytes) -> bool:
+        with suppress(OSError), open(self.obsolete_marker_for(field_name, item_id)) as m:
+            return m.read() == hash_data(raw)
+        return False
 
     def path_to_retired_dir_for_item(self, field_name: str, item_id: int | None, item_value: str | None) -> str:
         key = icu_lower(item_value or '')
@@ -346,6 +371,7 @@ class Notes:
                 # Another program, such as a file syncing service, can prevent
                 # the file from being moved, while it can still be read
                 shutil.copyfile(path, doc_path)
+                self.mark_backup_as_obsolete(field_name, item_id)
             self.add_retired_metadata(destdir, resources, note_id)
             self.trim_retired_dir()
 
@@ -734,6 +760,7 @@ class Notes:
 
         add_dir(self.backup_dir)
         add_dir(self.resources_dir)
+        add_dir(self.obsolete_dir)
 
     def vacuum(self, conn: Connection) -> None:
         conn.execute('VACUUM notes_db')
@@ -771,6 +798,7 @@ class Notes:
         # backups and remove them before restoring any notes, otherwise set_note() could overwrite unread backups and
         # obsolete backups would be restored again by the next rebuild.
         entries = []
+        obsolete: list[tuple[str, str]] = []
         for field, item_ids in items.items():
             for old_item_id in item_ids:
                 path = os.path.join(self.backup_dir, field, str(old_item_id))
@@ -780,6 +808,11 @@ class Notes:
                         st = os.stat(f.fileno())
                 except OSError as e:
                     errors.append(_('Failed to read from document for {path} with error: {error}').format(path=f'{field}:{old_item_id}', error=e))
+                    i += 1
+                    report_progress('', i)
+                    continue
+                if self.is_backup_obsolete(field, old_item_id, raw):
+                    obsolete.append((path, self.obsolete_marker_for(field, old_item_id)))
                     i += 1
                     report_progress('', i)
                     continue
@@ -798,6 +831,12 @@ class Notes:
                 entries.append((field, path, raw, st, doc, searchable_text, frozenset(res.splitlines()), old_item_val))
         for entry in entries:
             remove_with_retry(entry[1])
+        for path, marker in obsolete:
+            with suppress(OSError):
+                remove_with_retry(path)
+            # a backup that is still locked keeps its marker
+            if not os.path.exists(make_long_path_useable(path)):
+                remove_with_retry(marker)
         # If there are multiple backups for an item, as left behind by older versions of calibre, the newest one wins
         entries.sort(key=lambda entry: entry[3].st_mtime)
 

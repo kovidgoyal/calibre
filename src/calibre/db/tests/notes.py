@@ -333,6 +333,41 @@ def test_restoring_books_when_notes_are_still_locked(self: NotesTest) -> None:
         self.ae(cache.notes_for(field, item_id), f'notes for {item}')
 
 
+def test_stale_note_backups_are_not_restored(self: NotesTest) -> None:
+    cache, notes = self.create_notes_db()
+    notes.max_retired_items = 10
+
+    def set_note(doc: str) -> int:
+        item_id = cache.get_item_id('series', 'A Series')
+        cache.set_notes_for('series', item_id, doc)
+        return item_id
+
+    def remove_book_with_locked_note() -> None:
+        with patch.object(notes, 'move_file', side_effect=PermissionError('locked')), redirect_stderr(StringIO()):
+            cache.remove_books((1,))
+
+    def restore_notes() -> str:
+        # the pages scan thread also uses the database
+        with cache.write_lock:
+            cache.backend.restore_notes(lambda *a: None)
+        return cache.notes_for('series', cache.get_item_id('series', 'A Series'))
+
+    cache.set_field('series', {1: 'A Series'})
+    old_id = set_note('notes')
+    remove_book_with_locked_note()
+    # take over the id, so that the item gets a new one when the book is restored
+    cache.set_field('series', {2: 'Another Series'})
+    cache.move_book_from_trash(1)
+    self.assertNotEqual(set_note(''), old_id)
+    self.ae(restore_notes(), '')
+
+    # a backup that is written again is not stale, even if its contents are unchanged
+    set_note('notes')
+    remove_book_with_locked_note()
+    cache.move_book_from_trash(1)
+    self.ae(restore_notes(), 'notes')
+
+
 def test_rename_and_delete_custom_column(self: NotesTest) -> None:
     cache, notes = self.create_notes_db()
     doc = 'notes for a custom column item'
@@ -517,6 +552,9 @@ class NotesTest(BaseTest):
         test_removing_books_retires_notes(self)
         test_removing_books_when_notes_are_locked(self)
         test_restoring_books_when_notes_are_still_locked(self)
+
+    def test_stale_note_backups_are_not_restored(self) -> None:
+        test_stale_note_backups_are_not_restored(self)
 
     def test_notes_restore(self) -> None:
         test_notes_restore(self)
