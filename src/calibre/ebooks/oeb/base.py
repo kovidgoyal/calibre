@@ -1945,7 +1945,7 @@ class TOC:
 
     def to_opf1(self, tour: etree._Element) -> etree._Element:
         for node in self.nodes:
-            element(tour, 'site', attrib={'title': node.title, 'href': unquote_opf_href(node.href)})
+            element(tour, 'site', attrib={'title': node.title, 'href': unquote_opf_href(node.href or '')})
             node.to_opf1(tour)
         return tour
 

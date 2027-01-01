@@ -391,7 +391,9 @@ class Structure(BaseTest):
         c.dirty(c.opf_name)
         src, dest = os.path.join(self.tdir, 'special.epub'), os.path.join(self.tdir, 'out.epub')
         c.commit(src)
-        Plumber(src, dest, c.log).run()
+        plumber = Plumber(src, dest, c.log)
+        plumber.merge_ui_recommendations([('no_default_epub_cover', True, 3)])  # generating a cover needs a QApplication
+        plumber.run()
 
         c = get_container(dest, tdir=os.path.join(self.tdir, 'out'), tweak_mode=True)
         self.assertEqual(['index.xhtml', *names], [name for name, _ in c.spine_names if name != 'titlepage.xhtml'])
@@ -422,7 +424,8 @@ class Structure(BaseTest):
             with open(src, 'wb') as f:
                 f.write(create_epub(manifest, spine, guide, meta_cover, ver).getvalue())
             plumber = Plumber(src, dest, default_log)
-            plumber.merge_ui_recommendations([('epub_version', str(ver), 3)])
+            # generating a cover needs a QApplication
+            plumber.merge_ui_recommendations([('epub_version', str(ver), 3), ('no_default_epub_cover', True, 3)])
             plumber.input_plugin.for_viewer = False  # plugins are shared and other tests use the viewer
             plumber.run()
             return get_container(dest, tdir=dest + '-files', tweak_mode=True)
