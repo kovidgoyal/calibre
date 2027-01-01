@@ -648,7 +648,10 @@ def current_cfi():
     # null if it could not be calculated.
     ans = None
     if in_paged_mode():
-        for cnum in range(cols_per_screen):
+        cols = list(range(cols_per_screen))
+        if scroll_viewport.rtl and scroll_viewport.horizontal_writing_mode:
+            cols.reverse()  # the first page is at the right edge
+        for cnum in cols:
             left = cnum * col_and_gap
             right = left + col_size
             top, bottom = 0, scroll_viewport.height()
