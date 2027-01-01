@@ -520,6 +520,27 @@ def is_relators_role(props: SchemedProperties, q: str) -> bool:
     return False
 
 
+def remove_role(item: _Element, role: str, prefixes: Prefixes, refines: Refines) -> bool:
+    """
+    Remove role from item, if item has other roles as well. Return False, leaving item unchanged, if it has no other roles,
+    in which case the caller should remove the whole item.
+    """
+    item_id = item.get('id')
+    props = properties_for_id_with_scheme(item_id, prefixes, refines)
+    matches = [is_relators_role(defaultdict(list, role=[r]), role) for r in props.get('role', [])]
+    opf_role = (item.get(OPF('role')) or '').lower()
+    if all(matches) and opf_role in ('', role):
+        return False
+    if opf_role == role:
+        del item.attrib[OPF('role')]
+    role_metas = [m for m in refines[item_id] if m.get('property') == 'role' and metadata_text(m)]
+    for meta, matched in zip(role_metas, matches):
+        if matched:
+            refines[item_id].remove(meta)
+            remove_element(meta, refines)
+    return True
+
+
 def read_authors(root: _Element, prefixes: Prefixes, refines: Refines) -> list[Author]:
     roled_authors: list[Author] = []
     unroled_authors: list[Author] = []
@@ -571,21 +592,34 @@ def set_authors(root: _Element, prefixes: Prefixes, refines: Refines, authors: I
     for role in ('aut', 'edt'):
         for item in XPath('./opf:metadata/dc:creator')(root):
             props = properties_for_id_with_scheme(item.get('id'), prefixes, refines)
-            opf_role = item.get(OPF('role'))
-            if (opf_role and opf_role.lower() != role) or (props.get('role') and not is_relators_role(props, role)):
-                continue
-            removals.append(item)
+            opf_role = (item.get(OPF('role')) or '').lower()
+            # Must match what read_authors() considers to have this role
+            if is_relators_role(props, role) if props.get('role') else opf_role in ('', role):
+                removals.append(item)
         if removals:
             break
+    # Creators that have other roles as well, such as illustrator, must be kept
+    kept: dict[str, _Element] = {}
     for item in removals:
-        remove_element(item, refines)
+        if remove_role(item, role, prefixes, refines):
+            kept.setdefault(normalize_whitespace(metadata_text(item)), item)
+        else:
+            remove_element(item, refines)
     metadata = XPath('./opf:metadata')(root)[0]
     for author in authors:
         if author.name:
-            a = metadata.makeelement(DC('creator'))
+            a = kept.pop(normalize_whitespace(author.name), None)
+            if a is None:
+                a = metadata.makeelement(DC('creator'))
             aid = ensure_id(a)
-            a.text = author.name
-            metadata.append(a)
+            # Remove the old author specific data from a re-used element
+            a.attrib.pop(OPF('file-as'), None)
+            for m in tuple(refines.get(aid, ())):
+                if m.get('property') in ('file-as', 'display-seq'):
+                    refines[aid].remove(m)
+                    remove_element(m, refines)
+            set_metadata_text(a, author.name)
+            metadata.append(a)  # this moves a re-used element, preserving the order of authors
             m = metadata.makeelement(OPF('meta'), attrib={'refines': '#' + aid, 'property': 'role', 'scheme': 'marc:relators'})
             m.text = 'aut'
             metadata.append(m)
@@ -613,25 +647,13 @@ def read_book_producers(root: _Element, prefixes: Prefixes, refines: Refines) ->
 
 def set_book_producers(root: _Element, prefixes: Prefixes, refines: Refines, producers: Iterable[str | None]) -> None:
     for item in XPath('./opf:metadata/dc:contributor')(root):
-        item_id = item.get('id')
-        props = properties_for_id_with_scheme(item_id, prefixes, refines)
+        props = properties_for_id_with_scheme(item.get('id'), prefixes, refines)
         opf_role = (item.get(OPF('role')) or '').lower()
-        roles = props.get('role', [])
         # Must match what read_book_producers() considers a producer
-        if not (is_relators_role(props, 'bkp') if roles else opf_role == 'bkp'):
+        if not (is_relators_role(props, 'bkp') if props.get('role') else opf_role == 'bkp'):
             continue
-        is_bkp = [is_relators_role(defaultdict(list, role=[role]), 'bkp') for role in roles]
-        if all(is_bkp) and opf_role in ('', 'bkp'):
+        if not remove_role(item, 'bkp', prefixes, refines):
             remove_element(item, refines)
-            continue
-        # The contributor has other roles as well, remove only the producer role
-        if opf_role == 'bkp':
-            del item.attrib[OPF('role')]
-        role_metas = [m for m in refines[item_id] if m.get('property') == 'role' and metadata_text(m)]
-        for meta, remove in zip(role_metas, is_bkp):
-            if remove:
-                refines[item_id].remove(meta)
-                remove_element(meta, refines)
     metadata = XPath('./opf:metadata')(root)[0]
     for bkp in producers:
         if bkp:

@@ -340,6 +340,25 @@ class TestOPF3(unittest.TestCase):
         )
         self.ae([Author('a b', None)], rl(root))
 
+        # Other roles of a creator are preserved, without listing an author twice
+        def roles(root: _Element) -> list[tuple[str | None, list[str]]]:
+            refines = read_refines(root)
+            return [(c.text, [m.text or '' for m in refines[c.get('id') or ''] if m.get('property') == 'role']) for c in XPath('//dc:creator')(root)]
+
+        role = '<meta refines="#x" property="role" scheme="marc:relators">{}</meta>'
+        for attr, refined_roles, other in (
+            ('', ('aut', 'ill'), 'ill'),
+            ('opf:role="aut"', ('ill', 'aut'), 'ill'),
+            ('', ('edt', 'ill'), 'ill'),
+            ('opf:role="ill"', ('aut',), None),
+        ):
+            for name in ('A', 'B'):
+                with self.subTest(attr=attr, refined_roles=refined_roles, name=name):
+                    root = self.get_opf(f'<dc:creator id="x" {attr}>A</dc:creator>' + ''.join(map(role.format, refined_roles)))
+                    self.ae([Author(name, None)], st(root, [Author(name, None)]))
+                    old = [other] if other else []
+                    self.ae([('A', [*old, 'aut'])] if name == 'A' else [('A', old), ('B', ['aut'])], roles(root))
+
     # }}}
 
     def test_book_producer(self) -> None:  # {{{
