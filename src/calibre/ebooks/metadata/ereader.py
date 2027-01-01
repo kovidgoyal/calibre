@@ -122,17 +122,33 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
 
     # Create a metadata record for the file if one does not already exist
     if not hr.has_metadata:
-        sections += [b'', b'MeTaInFo\x00']
-        last_data = len(sections) - 1
+        # Dropbook's trailing text sizes and marker are not image records.
+        # Keep them after the new metadata, where the reader expects them.
+        marker = b'MeTaInFo\x00'
+        metadata_offset = hr.last_data_offset
+        tail_size = len(sections) - metadata_offset
+        has_trailer = (
+            0 < hr.non_text_offset <= metadata_offset
+            and hr.metadata_offset == metadata_offset
+            and sections[-1] == marker
+            and (tail_size == 1 or (tail_size == 2 and len(sections[-2]) == 2 * hr.num_text_pages))
+        )
+        if not has_trailer:
+            metadata_offset = len(sections)
+            sections.append(marker)
+        sections.insert(metadata_offset, b'')
+        last_data = metadata_offset + 1
         header = bytearray(sections[0])
 
-        for i in range(0, 132, 2):
+        # Only the section offsets can use the end of the data as a sentinel.
+        # Other words include the compression, encoding and text page boundary.
+        for i in (32, 36, 38, 40, 42, 48, 50):
             (val,) = struct.unpack('>H', header[i : i + 2])
             if val >= hr.last_data_offset:
                 header[i : i + 2] = struct.pack('>H', last_data)
 
         header[24:26] = struct.pack('>H', 1)  # Set has metadata
-        header[44:46] = struct.pack('>H', last_data - 1)  # Set location of metadata
+        header[44:46] = struct.pack('>H', metadata_offset)  # Set location of metadata
         header[52:54] = struct.pack('>H', last_data)  # Ensure last data offset is updated
         sections[0] = bytes(header)
         hr = HeaderRecord(sections[0])
