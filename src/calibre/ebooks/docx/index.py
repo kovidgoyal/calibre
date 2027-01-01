@@ -37,33 +37,22 @@ def get_applicable_xe_fields(index: ParsedField, xe_fields: list[XEField], XPath
     bmark = index.get('bookmark', None)
     if bmark is None or not xe_fields:
         return xe_fields
-    name_attr = expand('w:name')
-    id_attr = expand('w:id')
-    bm_start = expand('w:bookmarkStart')
-    bm_end = expand('w:bookmarkEnd')
-    starts_by_root: dict[_Element, list[XEField]] = {}
-    for xe in xe_fields:
-        root = xe['start_elem'].getroottree().getroot()
-        starts_by_root.setdefault(root, []).append(xe)
+    name_attr, id_attr = expand('w:name'), expand('w:id')
+    bm_start, bm_end, fld_char = expand('w:bookmarkStart'), expand('w:bookmarkEnd'), expand('w:fldChar')
+    wanted = bmark.casefold()  # Word ignores the case of bookmark names
+    active_ids: set[str | None] = set()
+    inside: set[_Element] = set()
+    # Bookmarks are pairs of empty elements, so walk the document in order
+    for elem in xe_fields[0]['start_elem'].getroottree().getroot().iter(bm_start, bm_end, fld_char):
+        if elem.tag == bm_start:
+            if elem.get(name_attr, '').casefold() == wanted:
+                active_ids.add(elem.get(id_attr))
+        elif elem.tag == bm_end:
+            active_ids.discard(elem.get(id_attr))
+        elif active_ids:
+            inside.add(elem)
 
-    matched_elems: set[_Element] = set()
-    for root, group in starts_by_root.items():
-        targets = {xe['start_elem'] for xe in group}
-        active_ids: set[str] = set()
-        for elem in root.iter():
-            if elem.tag == bm_start:
-                if elem.get(name_attr) == bmark:
-                    bid = elem.get(id_attr)
-                    if bid is not None:
-                        active_ids.add(bid)
-            elif elem.tag == bm_end:
-                bid = elem.get(id_attr)
-                if bid is not None:
-                    active_ids.discard(bid)
-            elif elem in targets and active_ids:
-                matched_elems.add(elem)
-
-    return [xe for xe in xe_fields if xe['start_elem'] in matched_elems]
+    return [xe for xe in xe_fields if xe['start_elem'] in inside]
 
 
 def make_block(expand: Callable[[str], str], style: str | None, parent: _Element, pos: int) -> tuple[_Element, _Element]:

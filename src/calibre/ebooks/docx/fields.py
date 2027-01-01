@@ -407,6 +407,7 @@ def test_parse_fields(return_tests: bool = False) -> unittest.TestSuite | None:
 
             self.assertEqual(selected({'bookmark': 'ch1'}), ['xe-in-p1', 'xe-in-both', 'xe-in-tbl', 'xe-in-p2'])
             self.assertEqual(selected({'bookmark': 'inner'}), ['xe-in-both'])
+            self.assertEqual(selected({'bookmark': 'INNER'}), ['xe-in-both'])
             self.assertEqual(selected({'bookmark': 'missing'}), [])
             self.assertEqual(selected({'bookmark': 'ch1'}, []), [])
             self.assertEqual(selected({'bookmark': 'ch1', 'entry-type': 'other'}), [])
