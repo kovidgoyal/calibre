@@ -27,6 +27,106 @@
 # - title by author
 # }}}
 
+{{{ 9.22.0 2027-01-01
+
+:: new features
+
+- Happy new year to everyone!
+
+- [major] calibre now warns you when a newer version fixes a serious security problem
+
+  Critical fixes are announced in a popup window and other important ones with a link at the bottom of the main window.
+  This happens even if you have turned off new version notifications.
+
+- Content server: Full text search results now show up to three matching passages per book and can be sorted by title, page count, etc.
+
+  Clicking a passage opens the book at that exact place. Searching large books is also much faster.
+
+- RTF files: Conversion to RTF now keeps tables, lists and links, and conversion from RTF now keeps lists and merged table cells
+
+- [2193463] Support EPUB books that use pictures directly as pages, which previously failed to open or lost the pictures when converted
+
+- Add a button to quickly reverse the sort order of the book list. It can be added to the search bar in Preferences->Interface->Toolbars & menus
+
+- Content server: Allow using the login from a "reverse proxy" server, for people who run the Content server behind one
+
+- [2193606] Tag browser: Allow your own icons to have different versions for light and dark mode
+
+- Content server: Close popup windows by clicking outside them
+
+- [2194252] Content server: Allow opening search results in a new tab
+
+- Content server: Allow removing individual entries from the search history
+
+- Add support for the Vivlio Light e-reader and newer Kobo firmware
+
+- [2193489] Templates: Add functions to work with the separator used by hierarchical categories
+
+- Connect/share: Allow assigning a keyboard shortcut to emailing books to your default email address
+
+:: bug fixes
+
+- [security:high] Fix several ways a malicious book file could run programs, read or write files on your computer, or use up all its memory
+
+- [security:high] Content server: Fix several ways that people given access to the server could run programs on, or read files from, the computer running it
+
+- [security:high 2194403 2194410] Content server: Fix other security problems, including malicious book descriptions running scripts in your web browser and ways to get around the block on repeated wrong passwords
+
+- [security:medium] calibre:// links: Ask before running searches that use templates
+
+- [security:medium] Linux: Stop other users of the same computer from being able to send commands to calibre
+
+- Windows: Fix upgrading calibre removing its icon from the taskbar
+
+- E-book viewer: Fix highlights and bookmarks sometimes being lost, for example when switching books quickly or having the same book open twice
+
+- Keep your highlights and bookmarks when merging book records, and do not overwrite bookmarks that have the same name when copying books between libraries
+
+- E-book viewer: Fix an error when opening books that have highlights
+
+- Fix garbled or damaged looking text, with missing lines of pixels, on some computers, mainly running Windows
+
+- Fix calibre crashing when opening a damaged library, and no longer report a library that is merely busy as damaged
+
+- Fix calibre sometimes never finishing quitting if it was still working with your e-reader
+
+- [2193562] E-book viewer: Fix the clock showing the wrong time in Manitoba
+
+- Searching: Fix searches such as date:today, and Virtual libraries that use them, not updating when the day changes
+
+- Kobo: Fix downloading books from the Content server on devices with the newest firmware, and problems with text and chapter order when converting books back from Kobo's format
+
+- Content server: Fix several problems when editing book details, such as changes being ignored or a book file being deleted by mistake
+
+- Fix several problems with dragging and dropping files and pictures, including from web browsers
+
+- Conversion: Fix text very rarely being lost or garbled when large books are split into pieces
+
+- Word (DOCX) files: Many fixes, especially for numbered lists, tables, right-to-left languages such as Arabic and Hebrew, and Japanese pronunciation guides
+
+- Converting to plain text, Markdown, FB2 and other formats: Fix many cases of lost text, broken tables and wrong formatting
+
+- Fix Chinese, Japanese, Greek, Hebrew, Arabic and Georgian text being broken into short lines, garbled or wrongly capitalized in various places
+
+- Reading and saving book details: Many fixes for lost or wrong authors, titles, tags, series and comments in various file formats
+
+- Comic files: Fix the wrong picture being used as the cover
+
+- [2194357] Fix the series name being lost when adding PDF files from the command line
+
+- Fix saving books with very long titles to disk failing on Linux
+
+- [2193381] Content server: Fix the random book changing to a different one unexpectedly
+
+- [2193598] Cover grid: Fix small icons on the corners of covers not lining up with the cover edges
+
+- [2193984] PDF Input: Fix lines of text not being joined into paragraphs in some cropped PDF files
+
+:: improved recipes
+- Discover Magazine
+- Reuters
+}}}
+
 {{{ 9.21.0 2026-12-18
 
 :: new features
