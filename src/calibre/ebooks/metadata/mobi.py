@@ -609,6 +609,14 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(o.title, 'New title')
             self.assertEqual(o.tags, ['Alpha', 'Beta'])
 
+        def test_mobi_metadata_empty_subjects(self) -> None:
+            # Empty entries in a subject record must not become tags
+            from calibre.ebooks.mobi.reader.headers import EXTHHeader
+
+            subjects = b'Alpha; ;Beta;'
+            exth = b'EXTH' + pack('>LLLL', len(subjects) + 20, 1, 105, len(subjects) + 8) + subjects
+            self.assertEqual(EXTHHeader(exth, 'utf-8', 'Title').mi.tags, ['Alpha', 'Beta'])
+
         def test_mobi_metadata_clear(self) -> None:
             mi = Metadata('New title', ['A B'])
             # Null fields keep the values in the book without apply_null

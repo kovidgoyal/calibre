@@ -145,7 +145,8 @@ class EXTHHeader:  # {{{
         elif idx == 105:
             if not self.mi.tags:
                 self.mi.tags = []
-            self.mi.tags.extend([x.strip() for x in clean_xml_chars(self.decode(content)).split(';')])
+            tags = (x.strip() for x in clean_xml_chars(self.decode(content)).split(';'))
+            self.mi.tags.extend(x for x in tags if x)
             self.mi.tags = uniq(self.mi.tags)
         elif idx == 106:
             try:
