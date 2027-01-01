@@ -276,6 +276,20 @@ class WritingTest(BaseTest):
 
     # }}}
 
+    def test_zero_ratings_removed_on_load(self) -> None:
+        "Zero ratings stored by older versions in custom columns are removed when loading"
+        library_path = self.cloned_library
+        db = self.init_cache(library_path)
+        num = db.field_metadata['#rating']['colnum']
+        db.set_field('#rating', {1: None})
+        db.backend.execute(f'INSERT INTO custom_column_{num}(value) VALUES (0)')
+        db.backend.execute(f'INSERT INTO books_custom_column_{num}_link(book, value) VALUES (1, last_insert_rowid())')
+        db.close()
+        db = self.init_cache(library_path)
+        self.assertIsNone(db.field_for('#rating', 1))
+        self.assertFalse(tuple(db.backend.execute(f'SELECT id FROM custom_column_{num} WHERE value=0')))
+        self.assertFalse(tuple(db.backend.execute(f'SELECT id FROM books_custom_column_{num}_link WHERE book=1')))
+
     def test_many_many_basic(self) -> None:  # {{{
         "Test the different code paths for writing to a many-many field"
         cl = self.cloned_library

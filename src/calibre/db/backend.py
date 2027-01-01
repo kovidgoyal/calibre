@@ -1323,7 +1323,8 @@ class DB:
                 if metadata['is_multiple']:
                     tables[label] = ManyToManyTable(label, metadata, link_table=link_table)
                 else:
-                    tables[label] = ManyToOneTable(label, metadata, link_table=link_table)
+                    table_class = RatingTable if metadata['datatype'] == 'rating' else ManyToOneTable
+                    tables[label] = table_class(label, metadata, link_table=link_table)
                     if metadata['datatype'] == 'series':
                         # Create series index table
                         label += '_index'

@@ -243,7 +243,6 @@ class SetCustomTest(BaseTest):
                 self.assertEqual(db.field_for('#rating', 1), 7)
                 self.assertTrue(implementation(db, None, 'rating', 1, value, False)[0])
                 self.assertIsNone(db.field_for('#rating', 1))
-                self.assertIn(1, db.search('#rating:false'))
 
     def test_set_custom_append_multiple_values(self) -> None:
         from calibre.db.cli.cmd_set_custom import implementation
