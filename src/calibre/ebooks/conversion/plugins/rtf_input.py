@@ -444,6 +444,49 @@ def find_tests() -> unittest.TestSuite:
         return ''.join(root.xpath('//*[local-name()="para"]//text()')).strip()
 
     class RTFInputTest(unittest.TestCase):
+        def test_shape_pictures(self) -> None:
+            def pictures(body: str) -> list[str]:
+                with TemporaryDirectory() as tdir, CurrentDir(tdir):
+                    with open('input.rtf', 'w') as f:
+                        f.write(rtf('1252', body))
+                    plugin = RTFInput(None)
+                    plugin.opts = Values({'input_encoding': None, 'debug_pipeline': None})
+                    root = safe_xml_fromstring(plugin.generate_xml('input.rtf'))
+                    self.assertEqual(''.join(root.xpath('//*[local-name()="para"]//text()')).strip(), 'ab', body)
+                    found: list[str] = []
+                    if os.path.exists(picts := os.path.join('input_rtf_pict_dir', 'picts.rtf')):
+                        with open(picts) as f:
+                            found = re.findall(r'\{\\pict\s*([0-9a-f]+)', f.read())
+                    self.assertEqual(len(root.xpath('//*[local-name()="pict"]')), len(found), body)
+                    return found
+
+            # the data of the pictures identifies them
+            def pict(data: str, blip: str = 'jpegblip') -> str:
+                return f'{{\\pict{{\\*\\blipuid ff}}\\{blip} {data}}}'
+
+            def shape(picture: str, fallback: str = '', word: str = 'shp') -> str:
+                inst = '{\\*\\shpinst\\shpleft0 {\\sp{\\sn shapeType}{\\sv 75}}{\\sp{\\sn pib}{\\sv ' + picture + '}}}'
+                if fallback:
+                    inst += '{\\shprslt\\par\\pard ' + fallback + '\\par}'
+                return f'{{\\{word}{inst}}}'
+
+            def check(shapes: str, *expected: str) -> None:
+                self.assertEqual(pictures(f'a{shapes}b'), list(expected), shapes)
+
+            fallback = pict('0f', 'wmetafile8')
+            # floating pictures without and with the fallback written by Word
+            check(shape(pict('01')), '01')
+            check(shape(pict('01', 'pngblip'), fallback), '01')
+            check(shape(pict('01')) + shape(pict('02')), '01', '02')
+            # a group of shapes
+            group = '{\\shpgrp{\\*\\shpinst ' + shape(pict('01')) + shape(pict('02')) + '}{\\shprslt ' + fallback + '}}'
+            check(group, '01', '02')
+            # the fallback is preferred to metafiles, when present
+            check(shape(pict('01', 'emfblip')), '01')
+            check(shape(pict('01', 'emfblip'), fallback), '0f')
+            # shapes that are not pictures
+            check('{\\shp{\\*\\shpinst{\\sp{\\sn shapeType}{\\sv 1}}}}')
+
         def test_code_pages_without_table(self) -> None:
             for code_page, codec, text in (
                 ('932', 'cp932', '日本語の文章'),
