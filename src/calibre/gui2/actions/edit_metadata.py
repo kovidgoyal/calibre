@@ -474,7 +474,7 @@ class EditMetadataAction(InterfaceActionWithLibraryDrop):
                         mi.cover, mi.cover_data = None, (None, None)
                         if opf is not None:
                             with open(opf, 'wb') as f:
-                                f.write(metadata_to_opf(mi))
+                                f.write(metadata_to_opf(mi, default_lang='und'))
                         if cfile and cov:
                             shutil.copyfile(cfile, cov)
                             os.remove(cfile)

@@ -84,6 +84,21 @@ class TestFetchEbookMetadata(unittest.TestCase):
 
 
 class TestSourceUtilities(unittest.TestCase):
+    def test_no_language_in_result(self) -> None:
+        "A result without a language must not get the language of the user interface"
+        from io import BytesIO
+
+        from calibre.ebooks.metadata.opf2 import OPF
+        from calibre.ebooks.metadata.sources import worker
+
+        results = [Metadata('Title', ['Author']), Metadata('Titel', ['Autor'])]
+        results[1].languages = ['deu']
+        for r in results:
+            r.has_cached_cover_url = False
+        with patch.object(worker, 'identify', return_value=results), patch.object(worker, 'patch_plugins'):
+            opfs = worker.single_identify('Title', ['Author'], {})[0]
+        self.assertEqual([OPF(BytesIO(raw)).to_book_metadata().languages for raw in opfs], [[], ['deu']])
+
     def test_title_tokens(self) -> None:
         source = FakeSource(None)
         title = 'The Moon, Stars: Night! (2020)'

@@ -127,7 +127,7 @@ def single_identify(
         hccu = r.has_cached_cover_url
         assert isinstance(hccu, bool)  # set by identify()
         has_cached_cover_url.append(hccu)
-    return [metadata_to_opf(r) for r in results], has_cached_cover_url, dump_caches(), log.dump()
+    return [metadata_to_opf(r, default_lang='und') for r in results], has_cached_cover_url, dump_caches(), log.dump()
 
 
 @shutdown_webengine_workers
