@@ -266,14 +266,15 @@ class ListState:
         # The (num_id, level) pairs whose start override must no longer be applied
         self.started: set[tuple[str, int]] = set()
 
-    def enter(self, num_id: str, ilvl: int, starts: Mapping[int, int], unoverridden_starts: Mapping[int, int]) -> None:
+    def enter(self, num_id: str, ilvl: int, starts: Mapping[int, int], unoverridden_starts: Mapping[int, int], initial_starts: Mapping[int, int]) -> None:
         "Set the numbers of a paragraph at level ilvl of the list instance num_id"
         if ilvl in unoverridden_starts and (num_id, ilvl) not in self.started:
             self.values[ilvl] = starts[ilvl]
             # This also uses up the start overrides of all higher levels
             self.started.update((num_id, x) for x in range(ilvl))
         elif ilvl not in self.values:
-            self.values[ilvl] = self.restarts.get(ilvl, starts[ilvl])
+            # Word ignores the start of an overriding level until the level restarts
+            self.values[ilvl] = self.restarts.get(ilvl, initial_starts.get(ilvl, 0))
         self.started.add((num_id, ilvl))
         # A skipped level is shown with its starting number, which is thereby used up
         for x, start in starts.items():
@@ -306,6 +307,8 @@ class Numbering:
         self.starts: dict[str | None, dict[int, int]] = {}
         # For the levels with a start override, their starting number without it
         self.unoverridden_starts: dict[str | None, dict[int, int]] = {}
+        # The starting numbers of the levels in the definition of each instance
+        self.initial_starts: dict[str | None, dict[int, int]] = {}
         self.pic_map: dict[str | None, str | None] = {}
 
     def __call__(self, root: _Element, styles: Styles, rid_map: dict[str, str]) -> None:
@@ -330,6 +333,7 @@ class Numbering:
         def create_instance(n: _Element, definition: NumberingDefinition) -> NumberingDefinition:
             nd = definition.copy()
             start_overrides: dict[int | None, int] = {}
+            replaced: dict[int, bool] = {}  # the replaced levels, and whether they specify a start
             for lo in XPath('./w:lvlOverride')(n):
                 try:
                     ilvl = int(get(lo, 'w:ilvl', ''))
@@ -349,19 +353,27 @@ class Numbering:
                         except ValueError, TypeError:
                             pass
                     alvl = nd.levels.get(ilvl, None) if ilvl is not None else None
-                    # An overriding level replaces the formatting of the level,
-                    # but Word keeps its start, restart and paragraph style link
+                    # An overriding level replaces the whole level, but Word
+                    # keeps its restart and paragraph style link
                     level = Level(self.namespace)
                     if alvl is not None:
-                        level.start, level.restart, level.para_link = alvl.start, alvl.restart, alvl.para_link
+                        level.para_link = alvl.para_link
                     level.read_from_xml(lvl)
+                    if alvl is not None:
+                        level.restart = alvl.restart  # Word ignores w:lvlRestart in overrides
                     if ilvl is not None:
+                        replaced[ilvl] = bool(XPath('./w:start[@w:val]')(lvl))
                         nd.levels[ilvl] = level
             unoverridden = self.unoverridden_starts[get(n, 'w:numId')] = {}
             for ilvl, so in start_overrides.items():
-                if ilvl is not None and ilvl in nd.levels:
-                    unoverridden[ilvl] = nd.levels[ilvl].start
+                # Word prefers the start of a replacing level to w:startOverride
+                if ilvl is not None and ilvl in nd.levels and not replaced.get(ilvl):
+                    unoverridden[ilvl] = so if ilvl in replaced else nd.levels[ilvl].start
                     nd.levels[ilvl].start = so
+            if start_overrides:
+                # Word then treats the starts of all replacing levels as overrides
+                unoverridden.update({ilvl: nd.levels[ilvl].start for ilvl, has_start in replaced.items() if has_start})
+            self.initial_starts[get(n, 'w:numId')] = {ilvl: level.start for ilvl, level in definition.levels.items()}
             return nd
 
         next_pass: dict[str | None, tuple[str | None, _Element]] = {}
@@ -423,7 +435,7 @@ class Numbering:
                 lvl = d.levels.get(ilvl, None)
                 if lvl is not None:
                     state = self.lists[d.abstract_numbering_definition_id]
-                    state.enter(num_id, ilvl, self.starts[num_id], self.unoverridden_starts[num_id])
+                    state.enter(num_id, ilvl, self.starts[num_id], self.unoverridden_starts[num_id], self.initial_starts[num_id])
                     counter = state.values
                     p.tag = 'li'
                     p.set('value', f'{counter[ilvl]}')

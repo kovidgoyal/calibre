@@ -983,7 +983,7 @@ class TestStyles(BaseTest):
         numbering(root, styles, {})
         bullet, number, unlabelled, no_text, no_format = (numbering.instances['1'].levels[i] for i in range(5))
         self.assertEqual((bullet.is_numbered, bullet.num_template, bullet.bullet_template), (False, None, '*'))
-        self.assertEqual((bullet.start, bullet.restart, bullet.para_link, bullet.suffix), (5, 0, 'S', 'tab'))
+        self.assertEqual((bullet.start, bullet.restart, bullet.para_link, bullet.suffix), (0, 0, 'S', 'tab'))
         self.assertEqual((number.is_numbered, number.fmt, number.bullet_template, number.pic_id), (True, 'decimal', None, None))
         for level in (unlabelled, no_text):
             self.assertEqual((level.fmt, level.num_template, level.bullet_template), ('none', None, None))
@@ -1107,6 +1107,36 @@ class TestStyles(BaseTest):
             check(definitions, '1:0 1:1 1:1 2:1 2:1 2:0 2:1 1:1', '1 1.1 1.2 1.1 1.2 2 2.1 2.2')
             # Overrides are ignored for levels that are skipped before being restarted
             check(abstract() + num(2, overrides={0: 3, 1: 5}), '2:2 2:1 2:1', '1.1.1 1.5 1.6')
+
+        def level(i: int, start: int | None = None, extra: str = '') -> str:
+            s = '' if start is None else f'<w:start w:val="{start}"/>'
+            return f'<w:lvl w:ilvl="{i}">{s}<w:numFmt w:val="decimal"/>{extra}<w:lvlText w:val="%{i + 1}"/></w:lvl>'
+
+        def replacing(num_id: int, start: int | None = None, start_override: int | None = None, extra: str = '') -> str:
+            so = '' if start_override is None else f'<w:startOverride w:val="{start_override}"/>'
+            ov = ''.join(f'<w:lvlOverride w:ilvl="{i}">{so}{level(i, start, extra)}</w:lvlOverride>' for i in (0, 1))
+            return f'<w:num w:numId="{num_id}"><w:abstractNumId w:val="0"/>{ov}</w:num>'
+
+        with self.subTest('replaced levels'):
+            base = abstract(starts=(5, 5, 1, 1))
+            items = '1:0 1:1 1:1 1:0 1:1'
+            # The start of a replacing level is used only after a restart
+            check(base + replacing(1, 9), items, '5 9 10 6 9')
+            check(base + replacing(1), items, '5 0 1 6 0')
+            check(base + replacing(1, 9), '1:1 1:0 1:1', '5 10 9')
+            check(base + num(2) + replacing(1, 9), '2:0 1:1 1:1 2:0 1:1', '5 5 6 6 5')
+            # Except with w:startOverride, which it takes precedence over
+            check(base + replacing(1, 9, 3), items, '9 9 10 10 9')
+            check(base + replacing(1, start_override=3), items, '3 3 4 4 3')
+            check(base + replacing(1, start_override=3), '1:1 1:0 1:1', '3 4 3')
+            # A w:startOverride on any level makes all replacing levels use their start
+            one = replacing(1, 9).replace('<w:lvlOverride w:ilvl="1">', '<w:lvlOverride w:ilvl="1"><w:startOverride w:val="3"/>')
+            check(base + one, items, '9 9 10 10 9')
+            check(base + num(2) + one, '2:0 2:0 1:0 1:0 2:0', '5 6 9 10 11')
+            # w:lvlRestart in a replacing level is ignored
+            check(base + replacing(1, 5, extra='<w:lvlRestart w:val="0"/>'), items, '5 5 6 6 5')
+            never = abstract(restarts=('', '0', '', ''), starts=(5, 5, 1, 1))
+            check(never + replacing(1, 5), items, '5 5 6 6 7')
         with self.subTest('separate definitions'):
             check(abstract(0) + abstract(1) + num(1, 0) + num(2, 1), '1:0 2:0 1:0 2:0', '1 1 2 2')
             # A definition linked to a list style is numbered separately from the style
