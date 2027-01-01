@@ -360,6 +360,18 @@ class TestOPF3(unittest.TestCase):
         self.ae(['c d'], rl(root))
         self.ae(['12'], st(root, ['12']))
 
+        # Changing the book producer must not remove a contributor without a role.
+        root = self.get_opf(
+            '<dc:contributor id="artist">A. Designer</dc:contributor>'
+            '<meta refines="#artist" property="file-as">Designer, A.</meta>'
+            '<dc:contributor id="producer">Old tool</dc:contributor>'
+            '<meta refines="#producer" property="role" scheme="marc:relators">bkp</meta>'
+        )
+        self.ae(['New tool'], st(root, ['New tool']))
+        self.ae([], st(root, []))
+        self.ae(['A. Designer'], XPath('//dc:contributor/text()')(root))
+        self.ae(['Designer, A.'], XPath('//opf:meta[@refines="#artist"]/text()')(root))
+
     # }}}
 
     def test_dates(self) -> None:  # {{{
