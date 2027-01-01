@@ -226,12 +226,13 @@ def title_sort(title: str, order: str | None = None, lang: str | None = None) ->
             pass
         else:
             if prep:
-                title = title[len(prep) :] + ', ' + prep
-                if title[0] in quote_pairs:
+                title = title[len(prep) :]
+                if title and title[0] in quote_pairs:
                     q = title[0]
                     title = title[1:]
                     if title and title[-1] in quote_pairs[q]:
                         title = title[:-1]
+                title += ', ' + prep
     return title.strip()
 
 
