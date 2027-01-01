@@ -613,9 +613,12 @@ def find_tests() -> unittest.TestSuite:
             # single byte characters in a multibyte font in a document with a
             # single byte code page are converted as before
             self.assertEqual(convert(rtf('1252', "caf\\'e9 na\\'efve", fonts, deff=0)), 'café naïve')
-            # single byte fonts in documents with a single byte code page are
-            # converted with the code page of the document, as before
-            self.assertEqual(convert(rtf('1252', "{\\f2 \\'e9}", fonts)), 'é')
+            # fonts for a script use their code page in single byte documents
+            # too, unlike Latin fonts
+            self.assertEqual(convert(rtf('1252', "{\\f2 \\'e9} {\\f1 \\'e9}", fonts)), 'й é')
+            self.assertEqual(convert(rtf('1251', "{\\f1 \\'e9}", fonts)), 'й')
+            hebrew = '{\\f0\\fswiss\\fcharset177 Arial;}'
+            self.assertEqual(convert(rtf('1252', hex_escapes('שלום', 'cp1255'), hebrew)), 'שלום')
             # UTF-8 documents with Latin fonts
             self.assertEqual(convert(rtf('65001', "caf\\'c3\\'a9 \\'e2\\'82\\'ac", '{\\f0\\fswiss\\fcharset0 Helvetica;}')), 'café €')
             # fonts with the same name and different code pages

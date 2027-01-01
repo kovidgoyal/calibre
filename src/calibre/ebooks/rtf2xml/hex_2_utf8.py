@@ -352,17 +352,22 @@ class Hex2Utf8:
         """
         Use the code page of a font, if it has one, for its text.
 
+        As in Word, the code page of a font for a particular script, such as
+        Hebrew or Russian, applies in single byte documents too. Word writes
+        such text with the code page of the system in \\ansicpg. Fonts with
+        \\fcharset0 are also used for the text of other code pages, so that of
+        the document applies to them.
+
         Writers do not agree on whether the code page of the document or of
         the font applies when only one of them has multibyte characters: Word
         writes the double byte characters of the document code page in runs of
         a \\fcharset0 font and UTF-8 writers use \\fcharset0 fonts. So in that
         case a lead byte starts a multibyte character only when the trail
         bytes are hex escapes too, otherwise the bytes are single byte
-        characters of the single byte code page. This also keeps the text of
-        single byte documents with East Asian fonts converted as before.
+        characters of the single byte code page.
         """
         doc = self.__doc_code_page
-        if code_page is None or code_page == doc or not (lead_bytes(code_page) or lead_bytes(doc)):
+        if code_page is None or (code_page == '1252' and not lead_bytes(doc)):
             code_page = doc
         if bool(lead_bytes(code_page)) == bool(lead_bytes(doc)):
             multibyte, single_byte, self.__text_trail_bytes = code_page, code_page, True
