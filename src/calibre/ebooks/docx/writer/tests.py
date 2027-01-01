@@ -731,9 +731,16 @@ class TestStyles(BaseTest):
         root = self.list_to_html('%1)', 'l', content='<w:tab/><w:t>item</w:t>')
         self.assertEqual(len(root.xpath('//body/div/div//span[@class="tab"]')), 1)
 
-    def test_drop_cap_direction(self) -> None:
-        for ppr, side, padding in (('', 'left', 'right'), ('<w:bidi/>', 'right', 'left')):
-            frame_pr = '<w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>'
+    def test_drop_cap_side(self) -> None:
+        # The side depends only on w:xAlign, as in Word
+        for ppr, align, side, padding in (
+            ('', '', 'left', 'right'),
+            ('<w:bidi/>', '', 'left', 'right'),
+            ('<w:bidi/>', 'right', 'right', 'left'),
+            ('', 'right', 'right', 'left'),
+        ):
+            x_align = f' w:xAlign="{align}"' if align else ''
+            frame_pr = f'<w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"{x_align}/>'
             body = f'<w:p><w:pPr>{frame_pr}{ppr}</w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>bc</w:t></w:r></w:p>'
             root = self.docx_to_html(body, '')
             css = root.xpath('//body/div')[0].get('class')

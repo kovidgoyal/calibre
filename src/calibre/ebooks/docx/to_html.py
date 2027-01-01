@@ -886,7 +886,7 @@ class Convert:
             idx = parent.index(paras[0])
             frame = DIV(*paras)
             parent.insert(idx, frame)
-            self.framed_map[frame] = css = style.css(self.page_map[self.object_map[paras[0]]], paras[0].get('dir') == 'rtl')
+            self.framed_map[frame] = css = style.css(self.page_map[self.object_map[paras[0]]])
             self.styles.register(css, 'frame')
 
         if not self.block_runs:
