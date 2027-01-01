@@ -202,7 +202,8 @@ def get_adapter(name: str, metadata: FieldMetadataEntry) -> Callable[..., object
     elif dt == 'rating':
 
         def ans(x: str | bytes | int | float | None) -> int | None:
-            return None if x in {None, 0} else min(10, max(0, adapt_number(int, x)))  # ty: ignore[invalid-argument-type]
+            rating = adapt_number(int, x)
+            return None if rating is None or rating <= 0 else min(10, int(rating))
 
     elif dt == 'enumeration':
         ans = single_text
