@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2014, Kovid Goyal <kovid at kovidgoyal.net>
 
-from operator import itemgetter
 from typing import TYPE_CHECKING, cast
 
 from lxml import etree
@@ -30,7 +29,7 @@ def get_applicable_xe_fields(index: ParsedField, xe_fields: list[XEField], XPath
         if sl and el:
 
             def inrange(text: str) -> bool:
-                return sl <= text[0] <= el
+                return bool(text) and sl <= text[0] <= el
 
             xe_fields = [xe for xe in xe_fields if inrange(xe.get('text', ''))]
 
@@ -179,14 +178,14 @@ def process_index(
         return [], []
 
     if heading_text is not None:
-        groups = partition_by_first_letter(xe_fields, key=itemgetter('text'))
+        groups = partition_by_first_letter(xe_fields, key=lambda x: x.get('text', ''))
         items: list[str | XEField] = []
         for key, fields in groups.items():
             items.append(key), items.extend(fields)
         if styles:
             heading_style = styles[0]
     else:
-        items = sorted(xe_fields, key=lambda x: sort_key(x['text']))
+        items = sorted(xe_fields, key=lambda x: sort_key(x.get('text', '')))
 
     hyperlinks: list[tuple[str, _Element]] = []
     blocks: list[_Element] = []
