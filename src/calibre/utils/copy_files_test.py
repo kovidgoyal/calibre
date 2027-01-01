@@ -91,6 +91,40 @@ class TestCopyFiles(unittest.TestCase):
             path_from_root(root, 'name:with-colon.txt', reject_colon=True)
         with self.assertRaises(ValueError):
             path_from_root(root, 123)  # ty: ignore[invalid-argument-type]
+        for q in ('./data/file.txt', '././data/file.txt', 'data/./file.txt', 'data//file.txt', './/data/file.txt', '.\\data\\.\\file.txt'):
+            self.ae(path_from_root(root, q, ignore_redundant_components=True), good)
+            with self.assertRaises(ValueError):
+                path_from_root(root, q)
+        for bad in (
+            '.',
+            './',
+            'data/',
+            './data/.',
+            '..',
+            './..',
+            '../Root sibling/file.txt',
+            './../Root sibling/file.txt',
+            '.././Root sibling/file.txt',
+            './/..//Root sibling/file.txt',
+            'data/./../..',
+            'data/./../../Root sibling/file.txt',
+            'data/../file.txt',
+            '.\\..\\Root sibling\\file.txt',
+            'data\\.\\..\\..\\Root sibling\\file.txt',
+            '/tmp/x',
+            '//tmp/x',
+            '/./tmp/x',
+            '\\x',
+            '\\\\server\\share\\x',
+            'C:/x',
+            'C:x',
+            './C:/x',
+            './C:x',
+            './/C:\\x',
+            '.\\C:\\x',
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                path_from_root(root, bad, ignore_redundant_components=True)
 
     def test_pread_all(self) -> None:
         from calibre_extensions.speedup import pread_all

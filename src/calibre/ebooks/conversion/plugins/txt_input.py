@@ -642,6 +642,15 @@ def find_tests() -> unittest.TestSuite:
                 outside = os.path.join(tdir, 'outside.png')
                 txt = f'![a](img/a.png) ![b](../outside.png) ![c](img/../../outside.png) ![d]({outside})'
                 self.assertEqual(get_images_from_polyglot_text(txt, base, 'md'), {'img/a.png'})
+                txt = f'![a](./img/a.png) ![a](img//a.png) ![a](img/a.png) ![b](./../outside.png) ![c](./img/./../../outside.png) ![d](./{outside})'
+                self.assertEqual(get_images_from_polyglot_text(txt, base, 'md'), {'img/a.png'})
+                txt = '!./img/a.png! !./../outside.png! !img/./../../outside.png!'
+                self.assertEqual(get_images_from_polyglot_text(txt, base, 'textile'), {'img/a.png'})
+                try:
+                    os.symlink(tdir, os.path.join(base, 'link'), target_is_directory=True)
+                except OSError, NotImplementedError:
+                    return  # creating symlinks is unavailable
+                self.assertEqual(get_images_from_polyglot_text('![a](link/outside.png) ![b](./link/./outside.png)', base, 'md'), set())
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TXTInputTest)
 
