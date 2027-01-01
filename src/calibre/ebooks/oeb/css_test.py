@@ -435,6 +435,29 @@ class FontsTest(unittest.TestCase):
         )
         self.assertEqual(html.count('<dd>'), 1)
 
+    def test_odt_fill_image(self) -> None:
+        from odf.draw import FillImage, Frame
+        from odf.odf2xhtml import ODF2XHTML
+        from odf.opendocument import OpenDocumentText
+        from odf.style import GraphicProperties, Style
+        from odf.text import P
+
+        def convert(fill: str, name: str) -> str:
+            doc = OpenDocumentText()
+            doc.styles.addElement(FillImage(name='image', href='Pictures/i.png'))
+            style = Style(name='frame', family='graphic')
+            style.addElement(GraphicProperties(fill=fill, fillimagename=name))
+            doc.automaticstyles.addElement(style)
+            para = P()
+            para.addElement(Frame(stylename=style))
+            doc.text.addElement(para)
+            return ODF2XHTML().odf2xhtml(doc)
+
+        for fill in ('none', 'bitmap'):
+            self.assertNotIn('url(', convert(fill, 'missing'))
+        self.assertNotIn('url(', convert('none', 'image'))
+        self.assertIn("url('Pictures/i.png')", convert('bitmap', 'image'))
+
 
 class HelpersTest(unittest.TestCase):
     def test_html_attribute_color(self) -> None:
