@@ -295,8 +295,12 @@ class Notes:
         '''.format(','.join(repeat('(?)', len(resources_to_potentially_remove))))
         for (x,) in conn.execute(stmt, resources_to_potentially_remove):
             p = self.path_for_resource(x)
-            self.remove_file(p)
-            self.remove_file(p + METADATA_EXT)
+            for q in (p, p + METADATA_EXT):
+                try:
+                    self.remove_file(q)
+                except OSError:
+                    # An unused file that is left behind is harmless
+                    traceback.print_exc()
 
     def note_id_for(self, conn: Connection, field_name: str, item_id: int) -> int | None:
         return conn.get('SELECT id FROM notes_db.notes WHERE item=? AND colname=?', (item_id, field_name), all=False)  # ty: ignore[invalid-explicit-return]
@@ -335,7 +339,13 @@ class Notes:
         if os.path.exists(path):
             destdir = make_long_path_useable(self.path_to_retired_dir_for_item(field_name, item_id, item_value))
             self.makedirs(destdir)
-            self.move_file(path, os.path.join(destdir, DOC_NAME))
+            doc_path = os.path.join(destdir, DOC_NAME)
+            try:
+                self.move_file(path, doc_path)
+            except OSError:
+                # Another program, such as a file syncing service, can prevent
+                # the file from being moved, while it can still be read
+                shutil.copyfile(path, doc_path)
             self.add_retired_metadata(destdir, resources, note_id)
             self.trim_retired_dir()
 

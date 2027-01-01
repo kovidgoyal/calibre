@@ -398,9 +398,9 @@ class ManyToOneTable(Table):
                             clean[item_id] = val
         if clean:
             if self.supports_notes:
-                # Retire the notes, so that they come back if the items do, for
-                # example, when the books are restored from the trash
-                db.clear_notes_for_category_items(self.name, clean)
+                # The notes come back if the items do, for example, when the
+                # books are restored from the trash
+                db.retire_notes_of_removed_items(self.name, clean)
             db.executemany('DELETE FROM {} WHERE id=?'.format(self.metadata['table']), [(x,) for x in clean])
         return set(clean)
 
@@ -549,7 +549,9 @@ class ManyToManyTable(ManyToOneTable):
                         if val is not null:
                             clean[item_id] = val
         if clean and self.do_clean_on_remove:
-            db.delete_category_items(self.name, self.metadata['table'], clean)  # ty: ignore[invalid-argument-type]
+            if self.supports_notes:
+                db.retire_notes_of_removed_items(self.name, clean)
+            db.executemany('DELETE FROM {} WHERE id=?'.format(self.metadata['table']), [(x,) for x in clean])
         return set(clean)
 
     def remove_items(self, item_ids: Collection[int], db: DB, restrict_to_book_ids: AbstractSet[int] | None = None) -> set[int]:

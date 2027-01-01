@@ -6,8 +6,11 @@ import os
 import shutil
 import tempfile
 import time
+from contextlib import redirect_stderr
+from io import StringIO
 from operator import itemgetter
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 from calibre.db.tests.base import BaseTest
 from calibre.utils.resources import get_image_path
@@ -277,6 +280,36 @@ def test_removing_books_retires_notes(self: NotesTest) -> None:
                 self.ae(json.load(f), {'name': f'{field}.jpg'})
 
 
+def test_removing_books_when_notes_are_locked(self: NotesTest) -> None:
+    cache, notes = self.create_notes_db()
+    notes.max_retired_items = 10
+    items = {'series': 'A Series', 'tags': 'A Tag'}
+    cache.set_field('series', {1: 'A Series'})
+    cache.set_field('tags', {1: ('A Tag',)})
+    for field, item in items.items():
+        h = cache.add_notes_resource(f'resource for {item}'.encode(), f'{field}.jpg')
+        cache.set_notes_for(field, cache.get_item_id(field, item), f'notes for {item}', resource_hashes=(h,))
+
+    def remove_and_restore(method: str) -> dict[str, str]:
+        with patch.object(notes, method, side_effect=PermissionError('locked')) as m, redirect_stderr(StringIO()):
+            cache.remove_books((1,))
+        self.assertGreaterEqual(m.call_count, len(items))
+        # the book must be removed completely
+        self.assertNotIn(1, cache.all_book_ids())
+        for field, item in items.items():
+            self.assertNotIn(item, cache.all_field_names(field))
+        cache.move_book_from_trash(1)
+        self.ae(cache.field_for('series', 1), 'A Series')
+        self.ae(cache.field_for('tags', 1), ('A Tag',))
+        return {field: cache.notes_for(field, cache.get_item_id(field, item)) for field, item in items.items()}
+
+    # a note whose file cannot be moved is copied and resources that cannot be removed are left behind
+    for method in ('move_file', 'remove_file'):
+        self.ae(remove_and_restore(method), {field: f'notes for {item}' for field, item in items.items()})
+    # a note that cannot be retired at all is lost, but the book is not
+    self.ae(remove_and_restore('retire_entry'), dict.fromkeys(items, ''))
+
+
 def test_rename_and_delete_custom_column(self: NotesTest) -> None:
     cache, notes = self.create_notes_db()
     doc = 'notes for a custom column item'
@@ -459,6 +492,7 @@ class NotesTest(BaseTest):
 
     def test_removing_books_retires_notes(self) -> None:
         test_removing_books_retires_notes(self)
+        test_removing_books_when_notes_are_locked(self)
 
     def test_notes_restore(self) -> None:
         test_notes_restore(self)
