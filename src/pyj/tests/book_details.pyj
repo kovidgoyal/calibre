@@ -1,0 +1,61 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2027, calibre contributors
+from __python__ import hash_literals
+
+from book_list.book_details import book_action_url, handle_book_action_message, is_valid_book_details_action
+from testing import assert_equal, assert_false, assert_true, test
+
+
+@test
+def book_action_urls_keep_library_id_before_fragment():
+    url = book_action_url('/send/{book_id}?mode=fast#complete', 42, 'main')
+    assert_equal(url, '/send/42?mode=fast&library_id=main#complete')
+    assert_equal(book_action_url('/send/{book_id}/{library_id}', 42, 'my/library'), '/send/42/my%2Flibrary?library_id=my/library')
+
+
+@test
+def book_details_action_validation_rejects_unsafe_urls_and_invalid_fields():
+    assert_true(is_valid_book_details_action({
+        'label': 'Send book', 'url': '/send/{book_id}', 'icon': 'send', 'tooltip': 'Send',
+    }))
+    assert_false(is_valid_book_details_action({'label': 'bad', 'url': '//example.com'}))
+    assert_false(is_valid_book_details_action({'label': 42, 'url': '/send'}))
+    assert_false(is_valid_book_details_action({'label': 'bad', 'url': '/send', 'enabled': 'yes'}))
+
+
+@test
+def book_action_messages_require_same_origin_iframe_and_support_close_refresh():
+    iframe = document.createElement('iframe')
+    iframe_ref = {'contentWindow': iframe.contentWindow}
+    calls = {'closed': 0, 'refreshed': 0}
+
+    def close_modal():
+        calls.closed += 1
+
+    def refresh():
+        calls.refreshed += 1
+
+    frame = iframe.contentWindow
+    valid_origin = window.location.origin
+    close_event = {
+        'source': frame, 'origin': valid_origin,
+        'data': {'type': 'calibre-book-details-action', 'action': 'close'},
+    }
+    assert_equal(handle_book_action_message(close_event, iframe_ref, close_modal, refresh), 'closed')
+    assert_equal(calls.closed, 1)
+
+    refresh_event = {
+        'source': frame, 'origin': valid_origin,
+        'data': {'type': 'calibre-book-details-action', 'action': 'refresh'},
+    }
+    assert_equal(handle_book_action_message(refresh_event, iframe_ref, close_modal, refresh), 'refreshed')
+    assert_equal(calls.refreshed, 1)
+
+    foreign_origin = {
+        'source': frame, 'origin': 'https://example.com',
+        'data': {'type': 'calibre-book-details-action', 'action': 'close'},
+    }
+    assert_equal(handle_book_action_message(foreign_origin, iframe_ref, close_modal, refresh), None)
+    assert_equal(calls.closed, 1)
+    assert_equal(handle_book_action_message(close_event, {'contentWindow': Object()}, close_modal, refresh), None)
+    assert_equal(calls.closed, 1)

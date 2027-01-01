@@ -355,6 +355,7 @@ default_interface_data = {
     'custom_list_template': None,
     'num_per_page': 50,
     'lang_code_for_user_manual': '',
+    'book_details_actions': [],
 }
 
 

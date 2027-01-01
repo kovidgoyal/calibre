@@ -2,10 +2,10 @@
 # License: GPLv3 Copyright: 2026, calibre contributors
 
 from typing import TYPE_CHECKING, Never
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from calibre.srv.routes import endpoint
-from calibre.srv.tests.base import BaseTest, TestServer
+from calibre.srv.tests.base import BaseTest, LibraryBaseTest, TestServer
 
 if TYPE_CHECKING:
     from calibre.srv.handler import Context
@@ -15,28 +15,11 @@ if TYPE_CHECKING:
 
 class TestContentServerPlugin(BaseTest):
     def test_default_book_details_actions(self) -> None:
-        from calibre.customize import ContentServerPlugin
+        from calibre.customize import BookAction, ContentServerPlugin
 
-        self.assertEqual(ContentServerPlugin(None).book_details_actions(42), ())
-
-    def test_book_details_actions_are_aggregated(self) -> None:
-        from calibre.srv.ajax import book_actions
-
-        actions = [{'label': 'Test action', 'url': '/test/action/42'}]
-
-        class TestPlugin:
-            name = 'Test Content Plugin'
-
-            def book_details_actions(self, book_id: int) -> list[dict[str, object]]:
-                return actions
-
-        ctx, rd, db = Mock(), Mock(), Mock()
-        ctx.has_id.return_value = True
-        with (
-            patch('calibre.srv.ajax.get_db', return_value=db),
-            patch('calibre.customize.ui.content_server_plugins', return_value=(TestPlugin(),)),
-        ):
-            self.assertEqual(book_actions(ctx, rd, 42, 'library'), actions)
+        self.assertEqual(ContentServerPlugin(None).book_details_actions(Mock(), Mock()), ())
+        action = BookAction('Test', '/test/{book_id}/{library_id}', 'send', 'Test action')
+        self.assertEqual(action.url, '/test/{book_id}/{library_id}')
 
     def test_basic_endpoint_registration(self) -> None:
         from calibre.customize import ContentServerPlugin
@@ -92,6 +75,131 @@ class TestContentServerPlugin(BaseTest):
         self.assertTrue(eps[0].auth_required)
         self.assertFalse(eps[1].auth_required)
         self.assertEqual(eps[2].types, {'x': int})
+
+
+class TestBookDetailsActions(LibraryBaseTest):
+    def test_interface_data_serializes_actions_with_prefix_and_ignores_bad_plugins(self) -> None:
+        import json
+        from typing import cast
+
+        from calibre.customize import BookAction, ContentServerPlugin
+        from calibre.customize.ui import _initialized_plugins
+
+        class GoodPlugin(ContentServerPlugin):
+            name = 'Test Book Details Actions'
+
+            def book_details_actions(self, ctx: 'Context', rd: 'RequestData') -> tuple[BookAction, ...]:
+                self.got_context = ctx is not None
+                self.got_request_data = rd is not None
+                return (BookAction('Test action', '/test/{book_id}/{library_id}', 'send'),)
+
+        class BrokenPlugin(ContentServerPlugin):
+            name = 'Test Broken Book Details Actions'
+
+            def book_details_actions(self, ctx: 'Context', rd: 'RequestData') -> tuple[BookAction, ...]:
+                return (
+                    BookAction('Valid action from plugin', '/valid/{book_id}'),
+                    BookAction(cast(str, object()), '/not-json-safe/{book_id}'),
+                )
+
+        class RaisingPlugin(ContentServerPlugin):
+            name = 'Test Raising Book Details Actions'
+
+            def book_details_actions(self, ctx: 'Context', rd: 'RequestData') -> tuple[BookAction, ...]:
+                raise RuntimeError('plugin action declaration failed')
+
+        good, bad, raising = GoodPlugin(None), BrokenPlugin(None), RaisingPlugin(None)
+        original_plugins = list(_initialized_plugins)
+        _initialized_plugins[:] = [raising, bad, good]
+        try:
+            with self.create_server(url_prefix='/calibre') as server:
+                conn = server.connect()
+                conn.request('GET', '/calibre/interface-data/update')
+                response = conn.getresponse()
+                raw_body = response.read()
+                self.assertEqual(response.status, 200)
+                self.assertTrue(good.got_context)
+                self.assertTrue(good.got_request_data)
+                body = json.loads(raw_body)
+                self.assertEqual(body['book_details_actions'], [{
+                    'label': 'Valid action from plugin',
+                    'url': '/calibre/valid/{book_id}',
+                    'icon': 'ellipsis-h',
+                    'tooltip': '',
+                    'enabled': True,
+                }, {
+                    'label': 'Test action',
+                    'url': '/calibre/test/{book_id}/{library_id}',
+                    'icon': 'send',
+                    'tooltip': '',
+                    'enabled': True,
+                }])
+                self.assertIsInstance(body, dict)
+        finally:
+            _initialized_plugins[:] = original_plugins
+
+    def test_plugin_action_route_checks_book_access(self) -> None:
+        import os
+        from base64 import standard_b64encode
+        from http.client import NOT_FOUND, OK, UNAUTHORIZED
+
+        from calibre.customize import ContentServerPlugin
+        from calibre.customize.ui import _initialized_plugins
+        from calibre.srv.errors import BookNotFound
+        from calibre.srv.utils import get_db
+
+        class ActionPagePlugin(ContentServerPlugin):
+            name = 'Test Book Action Page'
+
+            def content_server_endpoints(self) -> list[RouteFunction]:
+                @endpoint('/test-book-action/{book_id}/{library_id}', types={'book_id': int})
+                def action_page(ctx: Context, rd: RequestData, book_id: int, library_id: str) -> str:
+                    db = get_db(ctx, rd, library_id)
+                    if not ctx.has_id(rd, db, book_id):
+                        raise BookNotFound(book_id, db)
+                    return 'ok'
+
+                return [action_page]
+
+        plugin = ActionPagePlugin(None)
+        original_plugins = list(_initialized_plugins)
+        _initialized_plugins.append(plugin)
+        try:
+            with self.create_server(auth=True, auth_mode='basic') as server:
+                ctx = server.handler.router.ctx
+                self.assertIsNotNone(ctx)
+                assert ctx is not None
+                db = ctx.library_broker.get(None)
+                self.assertIsNotNone(db)
+                assert db is not None
+                ctx.user_manager.add_user(
+                    'limited', 'test',
+                    restriction={'library_restrictions': {os.path.basename(self.library_path): 'id:1'}},
+                )
+                conn = server.connect()
+                auth = b'Basic ' + standard_b64encode(b'limited:test')
+
+                def status_for(book_id: int, authenticated: bool = True) -> int:
+                    headers = {'Authorization': auth.decode('ascii')} if authenticated else {}
+                    conn.request('GET', f'/test-book-action/{book_id}/{db.server_library_id}', headers=headers)
+                    response = conn.getresponse()
+                    status = response.status
+                    response.read()
+                    return status
+
+                self.assertEqual(status_for(1), OK)
+                self.assertEqual(status_for(3), NOT_FOUND)
+                self.assertEqual(status_for(1, authenticated=False), UNAUTHORIZED)
+        finally:
+            _initialized_plugins[:] = original_plugins
+
+    def test_removed_per_book_action_endpoint_is_not_routed(self) -> None:
+        from http.client import NOT_FOUND
+
+        with self.create_server() as server:
+            conn = server.connect()
+            conn.request('GET', '/ajax/book-actions/1')
+            self.assertEqual(conn.getresponse().status, NOT_FOUND)
 
 
 class TestPluginDiscovery(BaseTest):

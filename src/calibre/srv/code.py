@@ -13,7 +13,8 @@ from typing import IO, TYPE_CHECKING, Never, cast
 
 from calibre import as_unicode
 from calibre.constants import in_develop_mode
-from calibre.customize.ui import available_input_formats
+from calibre.customize import BookAction
+from calibre.customize.ui import available_input_formats, content_server_plugins
 from calibre.db.categories import category_display_order
 from calibre.db.utils import current_day
 from calibre.db.view import sanitize_sort_field_name
@@ -242,6 +243,34 @@ def recently_read_by_user(ctx: Context, rd: RequestData, username: str, library_
     return tuple(x for x in last_read_cache().get_recently_read(username) if book_exists(x))
 
 
+def book_details_actions(ctx: Context, rd: RequestData) -> list[dict[str, object]]:
+    ans: list[dict[str, object]] = []
+    prefix = rd.opts.url_prefix or ''
+    for plugin in content_server_plugins():
+        try:
+            for action in plugin.book_details_actions(ctx, rd):
+                if not isinstance(action, BookAction):
+                    if ctx.log is not None:
+                        ctx.log.error(f'Invalid book details action from {plugin.name}: {action!r}')
+                    continue
+                if (not isinstance(action.label, str) or not isinstance(action.url, str) or
+                        not action.url.startswith('/') or action.url.startswith('//')):
+                    if ctx.log is not None:
+                        ctx.log.error(f'Invalid book details action from {plugin.name}: {action!r}')
+                    continue
+                ans.append({
+                    'label': action.label,
+                    'url': prefix + action.url,
+                    'icon': action.icon if isinstance(action.icon, str) else 'ellipsis-h',
+                    'tooltip': action.tooltip if isinstance(action.tooltip, str) else '',
+                    'enabled': action.enabled if isinstance(action.enabled, bool) else True,
+                })
+        except Exception:
+            if ctx.log is not None:
+                ctx.log.exception(f'Failed to get book details actions from {plugin.name}')
+    return ans
+
+
 def basic_interface_data(ctx: Context, rd: RequestData) -> dict:
     ans: dict = {
         'username': rd.username,
@@ -262,6 +291,7 @@ def basic_interface_data(ctx: Context, rd: RequestData) -> dict:
         'donate_link': localize_website_link('https://calibre-ebook.com/donate'),
         'lang_code_for_user_manual': lang_code_for_user_manual(),
         'default_author_link': resolve_default_author_link(cast('str | None', get_gpref('default_author_link'))),
+        'book_details_actions': book_details_actions(ctx, rd),
     }
     ans['library_map'], ans['default_library_id'] = ctx.library_info(rd)
     ans['metadata_writable_library_ids'] = ctx.metadata_writable_library_ids(rd, ans['library_map'])

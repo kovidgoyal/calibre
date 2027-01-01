@@ -129,7 +129,11 @@ def init_ui():
 
 
 def install_data_and_init_ui(raw_data):
-    data = JSON.parse(raw_data)
+    try:
+        data = JSON.parse(raw_data)
+    except Exception as err:
+        console.error('Could not parse initial content server interface data:', err)
+        raise
     update_interface_data(data)
     update_recently_read_by_user(data.recently_read_by_user)
     interface_data = get_interface_data()
@@ -180,13 +184,19 @@ def do_update_interface_data():
         url += '/' + thash
     ajax(url, def (end_type, xhr, ev):
         if end_type is 'load':
-            data = JSON.parse(xhr.responseText)
+            try:
+                data = JSON.parse(xhr.responseText)
+            except Exception as err:
+                console.error('Could not parse updated content server interface data:', err)
+                return
             update_interface_data(data)
             update_recently_read_by_user(data.recently_read_by_user)
             if data.translations?:
                 get_translations(data.translations)
                 install(data.translations)
         else:
+            if end_type is not 'abort':
+                console.error('Could not update content server interface data:', end_type, xhr.error_html)
             update_recently_read_by_user()
     ).send()
 

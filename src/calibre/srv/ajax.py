@@ -225,22 +225,6 @@ def book(ctx: Context, rd: RequestData, book_id: str | int | None, library_id: s
     return data
 
 
-@endpoint('/ajax/book-actions/{book_id}/{library_id=None}', postprocess=json, types={'book_id': int})
-def book_actions(ctx: Context, rd: RequestData, book_id: int, library_id: str | None) -> list[dict[str, object]]:
-    db = get_db(ctx, rd, library_id)
-    if not ctx.has_id(rd, db, book_id):
-        raise BookNotFound(book_id, db)
-    from calibre.customize.ui import content_server_plugins
-
-    ans = []
-    for plugin in content_server_plugins():
-        try:
-            ans.extend(plugin.book_details_actions(book_id))
-        except Exception:
-            ctx.log.exception(f'Failed to get book details actions from {plugin.name}')
-    return ans
-
-
 @endpoint('/ajax/books/{library_id=None}', postprocess=json)
 def books(ctx: Context, rd: RequestData, library_id: str | None) -> dict[int | None, dict | None]:
     """
