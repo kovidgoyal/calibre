@@ -941,7 +941,7 @@ class LibraryDatabase2(LibraryDatabase, SchemaUpgrade, CustomColumns):
                     callback(book_id, mi, False)
                 continue
             try:
-                raw = metadata_to_opf(mi)
+                raw = metadata_to_opf(mi, default_lang='und')
                 with open(path, 'wb') as f:
                     f.write(raw)
                 if remove_from_dirtied:

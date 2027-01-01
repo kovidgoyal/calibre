@@ -112,7 +112,7 @@ class MetadataBackup(Thread):  # {{{
             # until some scheduling event happens. The sleep makes such an event
             time.sleep(0.1)
             try:
-                raw = metadata_to_opf(mi)
+                raw = metadata_to_opf(mi, default_lang='und')
             except Exception:
                 prints('Failed to convert to opf for id:', id_)
                 traceback.print_exc()
