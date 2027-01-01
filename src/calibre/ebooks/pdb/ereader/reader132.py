@@ -96,6 +96,10 @@ class Reader132(FormatReader):
         if number < self.header_record.image_data_offset or number > self.header_record.image_data_offset + self.header_record.num_image_pages - 1:
             return 'empty', b''
         data = self.section_data(number)
+        # The images are counted as all records before the metadata, which can
+        # also include sidebar and footnote records
+        if not data.startswith(b'PNG '):
+            return '', b''
         name = data[4 : 4 + 32].strip(b'\x00').decode(self.encoding or 'cp1252')
         img = data[62:]
         return name, img

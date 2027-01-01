@@ -129,7 +129,6 @@ def set_metadata(stream: IO[bytes], mi: Metadata) -> None:
         tail_size = len(sections) - metadata_offset
         has_trailer = (
             0 < hr.non_text_offset <= metadata_offset
-            and hr.metadata_offset == metadata_offset
             and sections[-1] == marker
             and (tail_size == 1 or (tail_size == 2 and len(sections[-2]) == 2 * hr.num_text_pages))
         )

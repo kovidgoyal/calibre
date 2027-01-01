@@ -327,21 +327,49 @@ def find_tests() -> unittest.TestSuite:
             from calibre.ebooks.pdb.ereader.reader132 import HeaderRecord
             from calibre.ebooks.pdb.header import PdbHeaderReader
 
-            header = bytearray(132)
-            for pos, value in ((0, 10), (12, 2), (20, 1), (40, 2), (44, 3), (52, 3)):
-                struct.pack_into('>H', header, pos, value)
             sizes, marker = struct.pack('>H', 5), b'MeTaInFo\x00'
-            records = (bytes(header), zlib.compress(b'Hello'), b'PNG ' + bytes(64), sizes, marker)
+            # The metadata offset of a book without metadata can be anything
+            for unused_metadata_offset in (3, 0):
+                with self.subTest(unused_metadata_offset=unused_metadata_offset):
+                    header = bytearray(132)
+                    for pos, value in ((0, 10), (12, 2), (20, 1), (40, 2), (44, unused_metadata_offset), (52, 3)):
+                        struct.pack_into('>H', header, pos, value)
+                    records = (bytes(header), zlib.compress(b'Hello'), b'PNG ' + bytes(64), sizes, marker)
+                    stream = io.BytesIO()
+                    PdbHeaderBuilder(IDENTITY, 'Book').build_header([len(r) for r in records], stream)
+                    stream.write(b''.join(records))
+                    stream.seek(0)
+                    set_metadata(stream, MetaInformation('Title', ['Author']))
+                    book = PdbHeaderReader(stream)
+                    updated = HeaderRecord(book.section_data(0))
+                    self.assertEqual((updated.image_data_offset, updated.num_image_pages), (2, 1))
+                    self.assertEqual((updated.metadata_offset, updated.last_data_offset), (3, 4))
+                    self.assertEqual((book.section_data(4), book.section_data(5)), (sizes, marker))
+
+        def test_ereader_non_image_records_before_metadata(self) -> None:
+            from pathlib import Path
+            from tempfile import TemporaryDirectory
+            from types import SimpleNamespace
+            from typing import cast
+
+            from calibre.ebooks.pdb.ereader.reader132 import Reader132
+            from calibre.ebooks.pdb.header import PdbHeaderReader
+
+            header = bytearray(132)
+            # Text, one image, then a footnote index and a footnote
+            for pos, value in ((0, 10), (12, 2), (20, 1), (28, 2), (40, 2), (44, 5), (48, 3), (52, 6)):
+                struct.pack_into('>H', header, pos, value)
+            image = (b'PNG ' + b'a.png'.ljust(32, b'\x00')).ljust(62, b'\x00') + b'data'
+            records = (bytes(header), zlib.compress(b'Hello'), image, b'fn1\x00', zlib.compress(b'A footnote'), b'Title\x00')
             stream = io.BytesIO()
             PdbHeaderBuilder(IDENTITY, 'Book').build_header([len(r) for r in records], stream)
             stream.write(b''.join(records))
             stream.seek(0)
-            set_metadata(stream, MetaInformation('Title', ['Author']))
-            book = PdbHeaderReader(stream)
-            updated = HeaderRecord(book.section_data(0))
-            self.assertEqual((updated.image_data_offset, updated.num_image_pages), (2, 1))
-            self.assertEqual((updated.metadata_offset, updated.last_data_offset), (3, 4))
-            self.assertEqual((book.section_data(4), book.section_data(5)), (sizes, marker))
+            reader = Reader132(PdbHeaderReader(stream), stream, Log(), cast('Values', SimpleNamespace(input_encoding=None)))
+            with TemporaryDirectory() as tdir:
+                reader.extract_content(tdir)
+                self.assertEqual([x.name for x in Path(tdir, 'images').iterdir()], ['a.png'])
+                self.assertIn('A footnote', Path(tdir, 'index.html').read_text(encoding='utf-8'))
 
         def test_ereader_metadata(self) -> None:
             from calibre.ebooks.metadata import MetaInformation
