@@ -28,7 +28,7 @@ from date import format_date
 from dom import (
     add_extra_css, build_rule, clear, ensure_id, set_link_action, svgicon, unique_id
 )
-from file_uploads import update_status_widget, upload_files_widget, upload_status_widget
+from file_uploads import read_uploaded_file, update_status_widget, upload_files_widget, upload_status_widget
 from modals import create_custom_dialog, error_dialog, question_dialog, set_modal_busy, warning_dialog
 from read_book.touch import (
     copy_touch, install_handlers, interpret_single_gesture, touch_id, update_touch
@@ -1416,17 +1416,14 @@ def files_added(check_existing, top_container_id, book_id, library_id, container
                         back()
             )
 
+    def on_read():
+        for entry in added:
+            if not entry.data_url:
+                return
+        submit_data_files(top_container_id, container_id, book_id, library_id, added)
+
     for file in files:
-        data = {'name': file.name, 'size': file.size, 'type': file.type, 'data_url': None}
-        added.push(data)
-        r = FileReader()
-        r.onload = def (evt):
-            data.data_url = evt.target.result
-            for entry in added:
-                if not entry.data_url:
-                    return
-            submit_data_files(top_container_id, container_id, book_id, library_id, added)
-        r.readAsDataURL(file)
+        added.push(read_uploaded_file(file, on_read))
 
 
 def upload_data_file(container_id, book_id):

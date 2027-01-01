@@ -1,0 +1,36 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2027, Kovid Goyal <kovid at kovidgoyal.net>
+from __python__ import bound_methods, hash_literals
+
+from file_uploads import read_uploaded_file
+from testing import assert_equal, test
+
+
+@test
+def files_read_at_the_same_time_keep_their_own_data():
+    orig = window.FileReader
+    readers = []
+    completed = []
+
+    def fake_file_reader():
+        ans = {}
+
+        def read(file):
+            ans.file = file
+
+        ans.readAsDataURL = read
+        readers.push(ans)
+        return ans
+
+    def on_read():
+        completed.push(True)
+
+    window.FileReader = fake_file_reader
+    try:
+        files = [read_uploaded_file({'name': name}, on_read) for name in ['a', 'b']]
+    finally:
+        window.FileReader = orig
+    for r in readers:
+        r.onload({'target': {'result': 'data of ' + r.file.name}})
+    assert_equal([x.data_url for x in files], ['data of a', 'data of b'])
+    assert_equal(completed.length, 2)
