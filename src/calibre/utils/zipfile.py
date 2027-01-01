@@ -774,6 +774,21 @@ class ZipExtFile(io.BufferedIOBase):
         return raw
 
 
+def relative_member_name(name: str, splitdrive: Callable[[str], tuple[str, str]] = os.path.splitdrive) -> str:
+    """
+    Turn the name of a member, using / as the separator, into a relative path
+    without drive, . or .. components, so that joining it to a folder cannot
+    escape that folder.
+    """
+    while True:
+        name = '/'.join(x for x in name.split('/') if x not in {'', os.path.curdir, os.path.pardir})
+        # Removing components can expose a drive, as in ../C:/x
+        drive, rest = splitdrive(name)
+        if not drive:
+            return name
+        name = rest
+
+
 class ZipFile:
     '''Class with methods to open, read, write, close, list and update zip files.
 
@@ -1220,9 +1235,7 @@ class ZipFile:
         fname = member.filename
         if isinstance(fname, bytes):
             fname = fname.decode()
-        fname = fname.replace(os.sep, '/')
-        fname = os.path.splitdrive(fname)[1]
-        fname = '/'.join(x for x in fname.split('/') if x not in {'', os.path.curdir, os.path.pardir})
+        fname = relative_member_name(fname.replace(os.sep, '/'))
         if not fname:
             raise BadZipfile(f'The member {member.filename!r} has an invalid name')
 
@@ -1879,6 +1892,22 @@ def main(args: list[str] | None = None) -> None:
 def find_tests() -> unittest.TestSuite:
     import unittest
 
+    class TestMemberNames(unittest.TestCase):
+        def test_member_cannot_escape(self) -> None:
+            import ntpath
+
+            for name, expected in {
+                'a/./b': 'a/b',
+                '/../a': 'a',
+                'C:/a/b': 'a/b',
+                '../C:/a/b': 'a/b',
+                './/C:a': 'a',
+                'C:D:/a': 'a',
+                'C:../C:/../a': 'a',
+                '../C:': '',
+            }.items():
+                self.assertEqual(relative_member_name(name, ntpath.splitdrive), expected, name)
+
     class TestZipFileSafeReplace(unittest.TestCase):
         def setUp(self) -> None:
             import shutil
@@ -2032,7 +2061,8 @@ def find_tests() -> unittest.TestSuite:
                 self.assertGreater(z.getinfo('replaced').date_time, old_date)
                 self.assertEqual([z.read(i) for i in z.infolist() if i.filename == 'dup'], [b'first', b'changed'])
 
-    return unittest.defaultTestLoader.loadTestsFromTestCase(TestZipFileSafeReplace)
+    load = unittest.defaultTestLoader.loadTestsFromTestCase
+    return unittest.TestSuite((load(TestMemberNames), load(TestZipFileSafeReplace)))
 
 
 if __name__ == '__main__':
