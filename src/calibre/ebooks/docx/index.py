@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2014, Kovid Goyal <kovid at kovidgoyal.net>
 
+from operator import itemgetter
 from typing import TYPE_CHECKING, cast
 
 from lxml import etree
@@ -20,18 +21,19 @@ if TYPE_CHECKING:
 
 def get_applicable_xe_fields(index: ParsedField, xe_fields: list[XEField], XPath: XPathFunc, expand: Callable[[str], str]) -> list[XEField]:
     iet = index.get('entry-type', None)
-    xe_fields = [xe for xe in xe_fields if xe.get('entry-type', None) == iet]
+    # Like Word, ignore entries that have no text
+    xe_fields = [xe for xe in xe_fields if xe.get('entry-type', None) == iet and xe.get('text', '').strip()]
 
     lr = index.get('letter-range', None)
     if lr is not None:
         sl, el = lr.partition('-')[0::2]
-        sl, el = sl.strip(), el.strip()
+        sl, el = sl.strip().casefold(), el.strip().casefold()  # Word ignores case
         if sl and el:
 
             def inrange(text: str) -> bool:
-                return bool(text) and sl <= text[0] <= el
+                return sl <= text[0].casefold() <= el
 
-            xe_fields = [xe for xe in xe_fields if inrange(xe.get('text', ''))]
+            xe_fields = [xe for xe in xe_fields if inrange(xe['text'])]
 
     bmark = index.get('bookmark', None)
     if bmark is None or not xe_fields:
@@ -178,14 +180,14 @@ def process_index(
         return [], []
 
     if heading_text is not None:
-        groups = partition_by_first_letter(xe_fields, key=lambda x: x.get('text', ''))
+        groups = partition_by_first_letter(xe_fields, key=itemgetter('text'))
         items: list[str | XEField] = []
         for key, fields in groups.items():
             items.append(key), items.extend(fields)
         if styles:
             heading_style = styles[0]
     else:
-        items = sorted(xe_fields, key=lambda x: sort_key(x.get('text', '')))
+        items = sorted(xe_fields, key=lambda x: sort_key(x['text']))
 
     hyperlinks: list[tuple[str, _Element]] = []
     blocks: list[_Element] = []

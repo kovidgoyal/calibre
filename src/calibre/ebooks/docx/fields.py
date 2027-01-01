@@ -412,55 +412,23 @@ def test_parse_fields(return_tests: bool = False) -> unittest.TestSuite | None:
             self.assertEqual(selected({'bookmark': 'ch1'}, []), [])
             self.assertEqual(selected({'bookmark': 'ch1', 'entry-type': 'other'}), [])
 
-        def test_index_empty_xe_text(self) -> None:
+        def test_index_entry_text(self) -> None:
             from lxml import etree
 
-            from calibre.ebooks.docx.index import get_applicable_xe_fields, process_index
+            from calibre.ebooks.docx.index import get_applicable_xe_fields
             from calibre.ebooks.docx.names import DOCXNamespace
-            from calibre.utils.logging import Log
 
             ns = DOCXNamespace()
-            w = ns.namespaces['w']
-            doc = etree.fromstring(f'''
-            <w:document xmlns:w="{w}">
-              <w:body>
-                <w:p>
-                  <w:r><w:fldChar w:fldCharType="begin"/></w:r>
-                  <w:r><w:t>cached</w:t></w:r>
-                  <w:r><w:fldChar w:fldCharType="end"/></w:r>
-                </w:p>
-              </w:body>
-            </w:document>
-            ''')
-            fld_chars = ns.XPath('//w:fldChar')(doc)
-            xe_fields: list[XEField] = [
-                {'anchor': 'a1', 'start_elem': fld_chars[0]},
-                {'text': '', 'anchor': 'a2', 'start_elem': fld_chars[0]},
-                {'text': 'Beta', 'anchor': 'a3', 'start_elem': fld_chars[0]},
-                {'text': 'Delta', 'anchor': 'a4', 'start_elem': fld_chars[0]},
-            ]
-            selected = get_applicable_xe_fields({'letter-range': 'A-C'}, xe_fields, ns.XPath, ns.expand)
-            self.assertEqual([xe.get('text') for xe in selected], ['Beta'])
+            elem = etree.fromstring('<x/>')
+            xe_fields: list[XEField] = [{'anchor': '', 'start_elem': elem}]
+            xe_fields += [{'text': x, 'anchor': '', 'start_elem': elem} for x in ('', ' ', 'apple', 'Beta', 'Delta')]
 
-            indices: tuple[ParsedField, ...] = ({}, {'heading': 'A'})
-            for idx in indices:
-                tree = etree.fromstring(f'''
-                <w:document xmlns:w="{w}">
-                  <w:body>
-                    <w:p>
-                      <w:r><w:fldChar w:fldCharType="begin"/></w:r>
-                      <w:r><w:t>cached</w:t></w:r>
-                      <w:r><w:fldChar w:fldCharType="end"/></w:r>
-                    </w:p>
-                  </w:body>
-                </w:document>
-                ''')
-                fc = ns.XPath('//w:fldChar')(tree)
-                field = Field(fc[0])
-                field.end = fc[1]
-                hyperlinks, blocks = process_index(field, idx, xe_fields, Log(), ns.XPath, ns.expand)
-                self.assertEqual(len(blocks), 4)
-                self.assertEqual({anchor for anchor, _ in hyperlinks}, {'a1', 'a2', 'a3', 'a4'})
+            def selected(idx: ParsedField) -> list[str]:
+                return [xe['text'] for xe in get_applicable_xe_fields(idx, xe_fields, ns.XPath, ns.expand)]
+
+            self.assertEqual(selected({}), ['apple', 'Beta', 'Delta'])
+            self.assertEqual(selected({'letter-range': 'A-C'}), ['apple', 'Beta'])
+            self.assertEqual(selected({'letter-range': 'b-d'}), ['Beta', 'Delta'])
 
     suite = unittest.TestLoader().loadTestsFromTestCase(TestParseFields)
     if return_tests:
