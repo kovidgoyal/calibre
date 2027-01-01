@@ -949,7 +949,7 @@ class TestStyles(BaseTest):
         <w:num w:numId="1"><w:abstractNumId w:val="0"/>
         <w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride>
         <w:lvlOverride w:ilvl="1"><w:startOverride w:val="7"/></w:lvlOverride>
-        <w:lvlOverride><w:lvl w:ilvl="2"><w:start w:val="3"/><w:numFmt w:val="upperRoman"/></w:lvl></w:lvlOverride>
+        <w:lvlOverride><w:lvl w:ilvl="2"><w:start w:val="3"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%3."/></w:lvl></w:lvlOverride>
         </w:num></w:numbering>''')
         numbering = Numbering(self.namespace)
         styles = cast('Styles', SimpleNamespace(numbering_style_links={}))  # only numbering_style_links is used
@@ -957,30 +957,35 @@ class TestStyles(BaseTest):
         self.assertEqual(numbering.starts['1'], {0: 5, 1: 7, 2: 3})
         self.assertEqual(numbering.instances['1'].levels[2].fmt, 'upper-roman')
 
-    def test_numbering_override_clears_stale_template(self) -> None:
+    def test_numbering_override_replaces_level(self) -> None:
         from calibre.ebooks.docx.numbering import Numbering
 
         w = self.namespace.namespaces['w']
         root = etree.fromstring(f'''<w:numbering xmlns:w="{w}">
         <w:abstractNum w:abstractNumId="0">
-        <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/></w:lvl>
-        <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl>
+        <w:lvl w:ilvl="0"><w:start w:val="5"/><w:numFmt w:val="decimal"/><w:lvlRestart w:val="0"/><w:pStyle w:val="S"/><w:suff w:val="space"/><w:lvlText w:val="%1)"/></w:lvl>
+        <w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/><w:lvlPicBulletId w:val="0"/></w:lvl>
+        <w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/><w:lvlText w:val="%3)"/></w:lvl>
+        <w:lvl w:ilvl="3"><w:numFmt w:val="decimal"/></w:lvl>
+        <w:lvl w:ilvl="4"><w:lvlText w:val="(%5)"/></w:lvl>
         </w:abstractNum>
         <w:num w:numId="1"><w:abstractNumId w:val="0"/>
         <w:lvlOverride w:ilvl="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="*"/></w:lvl></w:lvlOverride>
-        <w:lvlOverride w:ilvl="1"><w:lvl w:ilvl="1"><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:lvlOverride>
+        <w:lvlOverride w:ilvl="1"><w:lvl w:ilvl="1"><w:lvlText w:val="%2."/></w:lvl></w:lvlOverride>
+        <w:lvlOverride w:ilvl="2"><w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/></w:lvl></w:lvlOverride>
         </w:num></w:numbering>''')
         numbering = Numbering(self.namespace)
         styles = cast('Styles', SimpleNamespace(numbering_style_links={}))
         numbering(root, styles, {})
-        lvl0 = numbering.instances['1'].levels[0]
-        self.assertFalse(lvl0.is_numbered)
-        self.assertIsNone(lvl0.num_template)
-        self.assertEqual(lvl0.bullet_template, '*')
-        lvl1 = numbering.instances['1'].levels[1]
-        self.assertTrue(lvl1.is_numbered)
-        self.assertIsNone(lvl1.bullet_template)
-        self.assertIsNone(lvl1.num_template)
+        bullet, number, unlabelled, no_text, no_format = (numbering.instances['1'].levels[i] for i in range(5))
+        self.assertEqual((bullet.is_numbered, bullet.num_template, bullet.bullet_template), (False, None, '*'))
+        self.assertEqual((bullet.start, bullet.restart, bullet.para_link, bullet.suffix), (5, 0, 'S', 'tab'))
+        self.assertEqual((number.is_numbered, number.fmt, number.bullet_template, number.pic_id), (True, 'decimal', None, None))
+        for level in (unlabelled, no_text):
+            self.assertEqual((level.fmt, level.num_template, level.bullet_template), ('none', None, None))
+        self.assertEqual((no_format.is_numbered, no_format.num_template), (True, '(%5)'))
+        # the instance must not modify the abstract definition
+        self.assertEqual(numbering.definitions['0'].levels[0].bullet_template, None)
 
     def test_list_number_formats(self) -> None:
         from lxml.html import fromstring
