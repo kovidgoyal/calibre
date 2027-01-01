@@ -155,6 +155,19 @@ def add_xe(xe: XEField, t: _Element, expand: Callable[[str], str]) -> tuple[str,
     return xe['anchor'], run
 
 
+def heading_for_group(template: str, letter: str) -> str:
+    """
+    The heading Word creates for the group of entries starting with letter from
+    the text of the \\h switch, in which the letter A stands for the group letter.
+    """
+    first = next((i for i, c in enumerate(template) if c.isalpha()), None)
+    if first is None:
+        return template
+    if template[first] not in 'aA':
+        return ''  # Word creates a blank line
+    return ''.join(letter if i == first or c == 'A' else c for i, c in enumerate(template))
+
+
 def process_index(
     field: Field, index: ParsedField, xe_fields: list[XEField], log: Log, XPath: XPathFunc, expand: Callable[[str], str]
 ) -> tuple[list[tuple[str, _Element]], list[_Element]]:
@@ -179,7 +192,7 @@ def process_index(
     if start_pos is None:
         return [], []
 
-    if heading_text is not None:
+    if heading_text:
         groups = partition_by_first_letter(xe_fields, key=itemgetter('text'))
         items: list[str | XEField] = []
         for key, fields in groups.items():
@@ -196,11 +209,8 @@ def process_index(
         style = heading_style if is_heading else None
         p, t = make_block(expand, style, *start_pos)
         if is_heading:
-            # items only contains headings when heading_text is not None
-            text = cast('str', heading_text)
-            if text.lower().startswith('a'):
-                text = cast('str', item) + text[1:]
-            t.text = text
+            # items only contains headings when heading_text is not empty
+            t.text = heading_for_group(cast('str', heading_text), cast('str', item))
         else:
             hyperlinks.append(add_xe(item, t, expand))
             blocks.append(p)

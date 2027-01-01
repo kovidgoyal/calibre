@@ -430,6 +430,26 @@ def test_parse_fields(return_tests: bool = False) -> unittest.TestSuite | None:
             self.assertEqual(selected({'letter-range': 'A-C'}), ['apple', 'Beta'])
             self.assertEqual(selected({'letter-range': 'b-d'}), ['Beta', 'Delta'])
 
+        def test_index_heading(self) -> None:
+            from calibre.ebooks.docx.index import heading_for_group
+
+            # The expected headings are what Microsoft Word creates for the letter B
+            for template, expected in {
+                'A': 'B',
+                'a': 'B',
+                '-A-': '-B-',
+                '[a]': '[B]',
+                'Aa': 'Ba',
+                'aA': 'BB',
+                'aba': 'Bba',
+                'A to A': 'B to B',
+                '1 A': '1 B',
+                '--': '--',
+                'B': '',
+                'Section A': '',
+            }.items():
+                self.assertEqual(heading_for_group(template, 'B'), expected, template)
+
     suite = unittest.TestLoader().loadTestsFromTestCase(TestParseFields)
     if return_tests:
         return suite
