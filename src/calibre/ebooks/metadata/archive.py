@@ -3,6 +3,7 @@
 
 import codecs
 import io
+import math
 import os
 from contextlib import closing
 from posixpath import basename
@@ -12,35 +13,9 @@ from calibre.customize import FileTypePlugin
 from calibre.utils.localization import _, canonicalize_lang
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
-    from typing import TypedDict
+    from collections.abc import Iterable, Iterator, Mapping
 
     from calibre.ebooks.metadata.book.base import Metadata
-
-    class ComicBookInfoCredit(TypedDict, total=False):
-        person: str
-        role: str
-        primary: bool
-
-    class ComicBookInfo(TypedDict, total=False):
-        """See https://code.google.com/archive/p/comicbookinfo/wikis/Example.wiki"""
-
-        series: str
-        title: str
-        publisher: str
-        publicationMonth: int
-        publicationYear: int
-        issue: int
-        numberOfIssues: int
-        volume: int
-        numberOfVolumes: int
-        rating: float
-        genre: str
-        language: str
-        country: str
-        credits: list[ComicBookInfoCredit]
-        tags: list[str]
-        comments: str
 
 
 def is_comic(list_of_names: Iterable[str]) -> bool:
@@ -263,52 +238,77 @@ def first_comic_in_collection(raw_comics_txt: bytes, member_names: Iterable[str]
     raise ValueError('No comic listed in comics.txt was found in the comic collection')
 
 
-def get_comic_book_info(d: ComicBookInfo, mi: Metadata, series_index: str = 'volume') -> None:
+def comic_text(value: object) -> str:
+    # The values in a comic comment can be of any type, numbers are common
+    # for things such as titles
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return ''
+
+
+def comic_number(value: object) -> float | None:
+    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+        try:
+            ans = float(value)
+        except ValueError, OverflowError:
+            return None
+        if math.isfinite(ans):
+            return ans
+    return None
+
+
+def get_comic_book_info(d: Mapping[str, object], mi: Metadata, series_index: str = 'volume') -> None:
     # See http://code.google.com/p/comicbookinfo/wiki/Example
-    series = d.get('series', '')
-    if series.strip():
+    series = comic_text(d.get('series'))
+    if series:
         mi.series = series
-        si = d.get(series_index, None)
+        si = d.get(series_index)
         if si is None:
-            si = d.get('issue' if series_index == 'volume' else 'volume', None)
+            si = d.get('issue' if series_index == 'volume' else 'volume')
         if si is not None:
-            try:
-                mi.series_index = float(si)
-            except Exception:
-                mi.series_index = 1
-    if d.get('language', None):
-        lang = canonicalize_lang(d.get('language'))
-        if lang:
-            mi.languages = [lang]
-    if d.get('rating', -1) > -1:
-        mi.rating = d['rating']
+            index = comic_number(si)
+            mi.series_index = 1 if index is None else index
+    lang = canonicalize_lang(comic_text(d.get('language')))
+    if lang:
+        mi.languages = [lang]
+    rating = comic_number(d.get('rating'))
+    if rating is not None and rating > -1:
+        mi.rating = rating
     for x in ('title', 'publisher'):
-        y = d.get(x, '').strip()
+        y = comic_text(d.get(x))
         if y:
             setattr(mi, x, y)
-    tags = d.get('tags', [])
-    if tags:
-        mi.tags = [tag for tag in tags if tag is not None]
+    tags = d.get('tags')
+    if isinstance(tags, str):
+        tags = tags.split(',')
+    if isinstance(tags, list):
+        tags = [t for t in map(comic_text, tags) if t]
+        if tags:
+            mi.tags = tags
     authors: list[str] = []
-    for credit in d.get('credits', []):
-        if credit and credit.get('role', '') in ('Writer', 'Artist', 'Cartoonist', 'Creator'):
-            x = credit.get('person', '')
+    credits = d.get('credits')
+    for credit in credits if isinstance(credits, list) else ():
+        if isinstance(credit, dict) and credit.get('role') in ('Writer', 'Artist', 'Cartoonist', 'Creator'):
+            x = comic_text(credit.get('person'))
             if x:
                 x = ' '.join(reversed(x.split(', ')))
                 authors.append(x)
     if authors:
         mi.authors = authors
-    comments = d.get('comments', '')
-    if comments and comments.strip():
-        mi.comments = comments.strip()
-    pubm, puby = d.get('publicationMonth', None), d.get('publicationYear', None)
+    comments = comic_text(d.get('comments'))
+    if comments:
+        mi.comments = comments
+    puby = comic_number(d.get('publicationYear'))
     if puby is not None:
         from datetime import date
 
         from calibre.utils.date import parse_only_date
 
+        pubm = comic_number(d.get('publicationMonth'))
         try:
-            dt = date(puby, 6 if pubm is None else pubm, 15)
+            dt = date(int(puby), 6 if pubm is None else int(pubm), 15)
             dt = parse_only_date(str(dt))
             mi.pubdate = dt
         except Exception:
@@ -322,13 +322,12 @@ def parse_comic_comment(comment: str | bytes, series_index: str = 'volume') -> M
     from calibre.ebooks.metadata import MetaInformation
 
     mi = MetaInformation(None, None)
-    # A missing field can also be encoded as null. Keep the other credits
-    # and metadata, including a numeric rating of zero.
-    m = json.loads(comment, object_hook=lambda d: {k: v for k, v in d.items() if v is not None})
+    m = json.loads(comment)
     if isinstance(m, dict):
         for cat in m:
             if cat.startswith('ComicBookInfo'):
-                get_comic_book_info(m[cat], mi, series_index=series_index)
+                if isinstance(m[cat], dict):
+                    get_comic_book_info(m[cat], mi, series_index=series_index)
                 break
     return mi
 

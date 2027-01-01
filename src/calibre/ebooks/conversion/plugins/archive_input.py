@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import unittest
 
+    from calibre.ebooks.metadata.book.base import Metadata
+
 
 def path_in_archive_root(root: str, path: str) -> str | None:
     "Resolve a path from archive metadata, returning None if it leaves root."
@@ -60,6 +62,40 @@ def find_tests() -> unittest.TestSuite:
             info = {'title': None, 'publisher': 'Press', 'rating': 0, 'credits': [None, {'role': 'Writer', 'person': 'Doe, June'}]}
             mi = parse_comic_comment(json.dumps({'ComicBookInfo/1.0': info}))
             self.assertEqual((mi.publisher, mi.rating, mi.authors), ('Press', 0, ['June Doe']))
+
+        def test_comic_metadata_wrong_types(self) -> None:
+            import json
+
+            from calibre.ebooks.metadata.archive import parse_comic_comment
+
+            def parse(info: object) -> Metadata:
+                return parse_comic_comment(json.dumps({'ComicBookInfo/1.0': info}))
+
+            mi = parse({
+                'title': 1984,
+                'series': 5,
+                'volume': '2',
+                'rating': '4',
+                'tags': 'One, Two',
+                'publisher': ['x'],
+                'language': 3,
+                'comments': {},
+                'credits': ['x', {'role': [], 'person': 'A'}, {'role': 'Writer', 'person': 7}],
+                'publicationYear': '2001',
+                'publicationMonth': '2',
+            })
+            self.assertEqual((mi.title, mi.series, mi.series_index, mi.rating), ('1984', '5', 2, 4))
+            self.assertEqual((mi.tags, mi.authors, mi.languages), (['One', 'Two'], ['7'], []))
+            self.assertEqual((mi.publisher, mi.comments), (None, None))
+            assert mi.pubdate is not None
+            self.assertEqual((mi.pubdate.year, mi.pubdate.month), (2001, 2))
+            for bad in ('x', True, [], {}, float('inf'), 10**400):
+                with self.subTest(bad=bad):
+                    mi = parse({'title': 'T', 'rating': bad, 'tags': bad if bad != 'x' else 1, 'credits': bad, 'publicationYear': bad})
+                    self.assertEqual((mi.title, mi.rating, mi.tags), ('T', None, []))
+            for info in ('x', 1, [1]):
+                with self.subTest(info=info):
+                    self.assertTrue(parse(info).is_null('title'))
 
         def test_comic_archive_detection(self) -> None:
             from calibre.ebooks.metadata.archive import is_comic
