@@ -368,6 +368,31 @@ class Structure(BaseTest):
         self.assertTrue((nested[0].get('href') or '').startswith('data:image/png'))
         self.assertEqual('page.svg', nested[1].get('href'))
 
+    def test_image_cover_in_spine(self) -> None:
+        from calibre.ebooks.conversion.plumber import Plumber
+
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><a href="a.xhtml"><rect width="4" height="3"/></a></svg>'
+        html = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>{}</body></html>'
+        png = P('blank.png', data=True)
+
+        def convert(ver: int, name: str, data: str | bytes, meta_cover: str | None) -> Container:
+            n = next(counter)
+            src, dest = (os.path.join(self.tdir, f'{n}-{x}.epub') for x in ('src', 'dest'))
+            manifest = [cmi(name, data), cmi('a.xhtml', html.format('<p>text</p>')), cmi('raster.png', png)]
+            with open(src, 'wb') as f:
+                f.write(create_epub(manifest, (name, 'a.xhtml'), [(name, 'cover', 'Cover')], meta_cover, ver).getvalue())
+            plumber = Plumber(src, dest, default_log)
+            plumber.run()
+            return get_container(dest, tdir=dest + '-files', tweak_mode=True)
+
+        for ver in (2, 3):
+            # A raster cover is specified for the SVG image, as rendering it needs a QApplication
+            for name, data, meta_cover, expected in (('c.svg', svg, 'raster.png', 'raster.png'), ('c.png', png, None, 'c.png')):
+                with self.subTest(ver=ver, name=name):
+                    c = convert(ver, name, data, meta_cover)
+                    self.assertEqual(['titlepage.xhtml', 'a.xhtml'], [x for x, _ in c.spine_names])
+                    self.assertEqual([expected], c.parsed('titlepage.xhtml').xpath('//*[local-name()="image"]/@*[local-name()="href"]'))
+
     def test_special_characters_in_file_names(self) -> None:
         from calibre.constants import iswindows
         from calibre.ebooks.conversion.plumber import Plumber

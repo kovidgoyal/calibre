@@ -124,6 +124,7 @@ class EPUBInput(InputFormatPlugin):
         """If there is a reference to the cover/titlepage via manifest properties, convert to
         entries in the <guide> so that the rest of the pipeline picks it up."""
         from calibre.ebooks.metadata.opf3 import items_with_property
+        from calibre.ebooks.oeb.spine_fallback import can_wrap
         from calibre.utils.localization import __
 
         removed = guide_titlepage_href = guide_titlepage_id = None
@@ -140,6 +141,9 @@ class EPUBInput(InputFormatPlugin):
                 idref = spine[0].get('idref', '')
                 for x in opf.itermanifest():
                     if x.get('id') == idref and x.get('href') == guide_cover:
+                        if not self.for_viewer and can_wrap(x.get('media-type') or '', wrap_svg=True):
+                            # The cover is an image, not an HTML titlepage
+                            return self.rationalize_cover2(opf, log)
                         guide_titlepage_href = guide_cover
                         guide_titlepage_id = idref
                         break
@@ -175,6 +179,7 @@ class EPUBInput(InputFormatPlugin):
         cover and at most one entry with type="titlepage" that points to an
         HTML titlepage.'''
         from calibre.ebooks.oeb.base import OPF
+        from calibre.ebooks.oeb.spine_fallback import can_wrap
         from calibre.utils.localization import __
 
         removed = None
@@ -209,7 +214,10 @@ class EPUBInput(InputFormatPlugin):
         elem = [x for x in manifest if x.get('id', '') == idref]
         if not elem or elem[0].get('href', None) != guide_cover:
             return
-        log('Found HTML cover', guide_cover)
+        cover_type = elem[0].get('media-type') or ''
+        # An image cannot be used as an HTML titlepage
+        is_image = not self.for_viewer and can_wrap(cover_type, wrap_svg=True)
+        log('Found image cover in spine' if is_image else 'Found HTML cover', guide_cover)
 
         # Remove from spine as covers must be treated
         # specially
@@ -237,6 +245,8 @@ class EPUBInput(InputFormatPlugin):
 
         # Search for a raster cover identified in the OPF
         raster_cover = opf.raster_cover
+        if raster_cover is None and is_image and can_wrap(cover_type):
+            raster_cover = guide_cover
 
         # Set the cover guide entry
         assert guide_elem is not None
@@ -258,7 +268,8 @@ class EPUBInput(InputFormatPlugin):
                         f.write(renderer)
 
         # Set the titlepage guide entry
-        self.set_guide_type(opf, 'titlepage', guide_cover, __('Cover page'))
+        if not is_image:
+            self.set_guide_type(opf, 'titlepage', guide_cover, __('Cover page'))
         return removed
 
     def find_opf(self) -> str | None:
