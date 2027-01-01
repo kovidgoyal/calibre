@@ -90,6 +90,21 @@ class PolishActionsTest(BaseTest):
         self.assertNotIn('<manifest><item', self.raw(c, c.opf_name))
         self.assertTrue(any(x.startswith('Fixed') for x in report), report)
 
+    def test_imported_font_face(self) -> None:
+        from calibre.ebooks.oeb.polish.stats import StatsCollector
+
+        page = html('<p>Hello</p>').replace('</head>', '<link rel="stylesheet" href="styles/main.css"/></head>')
+        c = self.create_epub([
+            cmi('index.xhtml', page),
+            cmi('styles/main.css', '@import "../fonts/faces.css"; p { font-family: Book }'),
+            cmi('fonts/faces.css', '@font-face { font-family: Book; src: url(Regular.otf) }'),
+            cmi('fonts/Regular.otf', b'used'),
+            cmi('styles/Regular.otf', b'unused'),
+        ])
+        stats = StatsCollector(c, do_embed=True)
+        self.assertEqual(stats.font_stats, {'fonts/Regular.otf': set('Hello')})
+        self.assertEqual(stats.font_rule_map['index.xhtml'][0]['src'], 'fonts/Regular.otf')
+
     def test_subset_after_smarten_punctuation(self) -> None:
         # Characters added by smartening punctuation must be in the subset font
         c = self.create_epub([
