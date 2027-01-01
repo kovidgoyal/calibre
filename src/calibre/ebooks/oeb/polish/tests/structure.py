@@ -672,7 +672,9 @@ class Structure(BaseTest):
         c.add_file(
             'xxx/nav.html',
             b'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
-            b'<body><nav epub:type="landmarks"><ol><li><a epub:type="x" href="../xxx.html#moo">XXX </a></li>'
+            b'<body><nav epub:type="toc" id="toc"><ol><li><a href="../a.html">A</a></li></ol></nav>'
+            b'<nav epub:type="landmarks"><ol><li><a epub:type="x" href="../xxx.html#moo">XXX </a></li>'
+            b'<li><a epub:type="toc" href="#toc">Contents</a></li>'
             b'<li><a href="../a.html"> YYY </a></li>'
             b'</ol></nav></body></html>',
             process_manifest_item=lambda item: item.set('properties', 'nav'),
@@ -680,6 +682,7 @@ class Structure(BaseTest):
         self.assertEqual(
             [
                 {'dest': 'xxx.html', 'frag': 'moo', 'type': 'x', 'title': 'XXX'},
+                {'dest': 'xxx/nav.html', 'frag': 'toc', 'type': 'toc', 'title': 'Contents'},
                 {'dest': 'a.html', 'frag': '', 'type': '', 'title': 'YYY'},
             ],
             get_landmarks(c),
