@@ -12,9 +12,22 @@ from urllib.parse import urldefrag
 from xml.sax.saxutils import escape
 
 from kgcss import Stylesheet, parse_style, replace_urls
-from lxml import etree, html
+from lxml import etree
 
-from calibre.ebooks.oeb.base import OEB_IMAGES, SVG_NS, XHTML, XHTML_NS, XLINK, barename, iter_srcset, namespace, rewrite_idrefs, rewrite_links, urlnormalize
+from calibre.ebooks.oeb.base import (
+    OEB_IMAGES,
+    SVG_NS,
+    XHTML,
+    XHTML_NS,
+    barename,
+    iter_srcset,
+    iterlinks,
+    namespace,
+    rewrite_idrefs,
+    rewrite_links,
+    urlnormalize,
+    urlquote,
+)
 from calibre.ebooks.oeb.stylizer import Stylizer
 from calibre.utils.localization import _
 from calibre.utils.logging import default_log
@@ -115,31 +128,33 @@ class OEB2HTML:
                 self.fonts[item.href] = fname
 
         for item in oeb_book.spine:
-            self.get_link_id(item.href)
+            page_target = self.get_link_id(item.href)
             data = item.data
             assert isinstance(data, etree._Element)  # spine items are parsed (X)HTML documents
             root = data.find(XHTML('body'))
             assert root is not None
-            link_attrs = set(html.defs.link_attrs)  # type: ignore
-            link_attrs.add(XLINK('href'))
-            for el in root.iter():
-                attribs = el.attrib
-                try:
-                    if not isinstance(el.tag, (str, bytes)):
-                        continue
-                except Exception:
-                    continue
-                for attr in attribs:
-                    if attr in link_attrs:
-                        href = item.abshref(attribs[attr])
-                        href, id = urldefrag(href)
-                        if href in self.base_hrefs:
-                            self.get_link_id(href, id)
+            # The body becomes the page wrapper, so both links need its new ID.
+            if body_id := root.get('id'):
+                self.links[f'{item.href}#{urlquote(body_id)}'] = page_target
+            for _elem, _attr, url, _pos in iterlinks(root, find_links_in_css=False):
+                href, fragment = urldefrag(self.absolute_link(item, url.strip()))
+                if href in self.base_hrefs:
+                    self.get_link_id(href, fragment)
+
+    def absolute_link(self, page: Manifest.Item, url: str) -> str:
+        # HTML input has already decoded the fragment of a link to another
+        # file. Quote that literal ID once before URL normalization.
+        path, _sep, fragment = url.partition('#')
+        if path and fragment and getattr(page, 'html_input_href', None):
+            url = f'{path}#{urlquote(fragment)}'
+        # A fragment is an ID. Only the path can contain directory segments.
+        path, sep, fragment = urlnormalize(url).partition('#')
+        return page.abshref(path) + sep + fragment
 
     def rewrite_link(self, url: str, page: Manifest.Item | None = None) -> str:
         if not page:
             return url
-        return self.map_absolute_link(page.abshref(urlnormalize(url))) or url
+        return self.map_absolute_link(self.absolute_link(page, url)) or url
 
     def set_missing_image_sources(self, root: _Element, page: Manifest.Item) -> None:
         # Text output can use one image per tag. Pick the largest packaged candidate before
@@ -174,8 +189,10 @@ class OEB2HTML:
                 el.attrib['id'] = self.get_link_id(page.href)[1:]
                 continue
             if 'id' in el.attrib:
-                el.attrib['id'] = self.get_link_id(page.href, el.attrib['id'])[1:]
-        rewrite_idrefs(root, lambda eid: self.links.get(f'{page.href}#{eid}', '#' + eid)[1:])
+                # The URL fragments in the link map are quoted, while IDs and
+                # ID references are literal strings (including any percent signs).
+                el.attrib['id'] = self.get_link_id(page.href, urlquote(el.attrib['id']))[1:]
+        rewrite_idrefs(root, lambda eid: self.links.get(f'{page.href}#{urlquote(eid)}', '#' + eid)[1:])
 
     def get_css(self, oeb_book: OEBBook) -> str:
         css = ''
@@ -471,6 +488,65 @@ def find_tests() -> unittest.TestSuite:
     import unittest
 
     class OEB2HTMLTest(unittest.TestCase):
+        def test_htmlz_literal_percent_in_html_link(self) -> None:
+            from pathlib import Path
+            from tempfile import TemporaryDirectory
+            from zipfile import ZipFile
+
+            from lxml import html
+
+            from calibre.ebooks.conversion.plumber import Plumber
+            from calibre.utils.logging import DevNull
+
+            with TemporaryDirectory() as tdir:
+                src, other, dest = (Path(tdir) / x for x in ('a.html', 'b.html', 'book.htmlz'))
+                src.write_text('<html><body><a href="b.html#note%253a1">Link</a><a href="b.html#x%5Cy">Other</a></body></html>', encoding='utf-8')
+                other.write_text(
+                    r'<html><body><p id="note:1">First</p><p id="note%3a1">Second</p><p id="x/y">Slash</p><p id="x\y">Backslash</p></body></html>',
+                    encoding='utf-8',
+                )
+                Plumber(str(src), str(dest), DevNull()).run()
+                with ZipFile(dest) as archive:
+                    root = html.fromstring(archive.read('index.html'))
+                for label, target in (('Link', 'Second'), ('Other', 'Backslash')):
+                    (link,) = root.xpath('//a[normalize-space(.)=$label]/@href', label=label)
+                    (dest_id,) = root.xpath('//p[normalize-space(.)=$target]/@id', target=target)
+                    self.assertEqual(link, '#' + dest_id)
+
+        def test_htmlz_fragment_links(self) -> None:
+            from calibre.ebooks.oeb.base import XHTML_MIME, OEBBook
+            from calibre.utils.logging import Log
+
+            book = OEBBook(Log())
+            pages = (
+                (
+                    '<object href="http://[">Fallback</object>'
+                    '<a href="b.xhtml#note%3A1">Note</a><a href="b.xhtml#%E9%9B%AA">Snow</a><a href="b.xhtml#note%253A1">Literal</a>'
+                    '<a href="b.xhtml#part%2Fone">Single</a><a href="b.xhtml#part%2F%2Fone">Double</a>'
+                ),
+                (
+                    '<p id="note:1">Note</p><p id="雪">Snow</p><p id="note%3A1" aria-labelledby="note:1 雪">Literal</p>'
+                    '<p id="part/one">Single</p><p id="part//one">Double</p>'
+                ),
+            )
+            for name, body in zip(('a', 'b'), pages):
+                doc = etree.fromstring(f'<html xmlns="{XHTML_NS}"><body id="chapter:{name}">{body}</body></html>')
+                book.spine.add(book.manifest.add(name, f'Text/{name}.xhtml', XHTML_MIME, data=doc))
+            first, second = book.spine
+            converter = OEB2HTML()
+            converter.base_hrefs = [x.href for x in book.spine]
+            converter.map_resources(book)
+            src, dest = first.data, second.data
+            assert isinstance(src, etree._Element) and isinstance(dest, etree._Element)
+            refs = [converter.rewrite_link(a.attrib['href'], first) for a in src.iter(XHTML('a'))]
+            self.assertEqual(converter.rewrite_link('b.xhtml#chapter%3Ab', first), converter.rewrite_link('b.xhtml', first))
+            converter.rewrite_ids(dest, second)
+            targets = list(dest.iter(XHTML('p')))
+            ids = [p.attrib['id'] for p in targets]
+            self.assertEqual(len(set(ids)), 5)
+            self.assertEqual(refs, [f'#{x}' for x in ids])
+            self.assertEqual(targets[2].attrib['aria-labelledby'], f'{ids[0]} {ids[1]}')
+
         def test_txt_image_reference(self) -> None:
             from unittest.mock import Mock
 
