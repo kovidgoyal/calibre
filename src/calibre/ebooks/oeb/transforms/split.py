@@ -20,11 +20,10 @@ from lxml import etree
 from lxml.etree import XPath as _XPath
 
 from calibre import as_unicode
-from calibre.ebooks.oeb.base import OEB_STYLES, XHTML, XHTML_MIME, rewrite_links, urldefrag, urlnormalize
+from calibre.ebooks.oeb.base import OEB_STYLES, XHTML, XHTML_MIME, rewrite_links, unquote_opf_href, urldefrag, urlnormalize
 from calibre.ebooks.oeb.base import XPNSMAP as NAMESPACES
 from calibre.ebooks.oeb.polish.split import add_text, do_split, split_at_body_children
 from calibre.utils.localization import _
-from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -347,7 +346,7 @@ class Split:
             nhref = anchor_map[frag or None]
             nhref = self.current_item.relhref(nhref)
             if frag:
-                nhref = '#'.join((unquote(nhref), frag))
+                nhref = '#'.join((unquote_opf_href(nhref), frag))
 
             return nhref
         return url

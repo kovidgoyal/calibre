@@ -5,11 +5,10 @@ import textwrap
 from typing import TYPE_CHECKING, cast
 from xml.sax.saxutils import escape as xml_escape
 
-from calibre import guess_type
+from calibre import guess_type, prepare_string_for_xml
 from calibre.utils.imghdr import identify
 from calibre.utils.localization import lang_as_bcp47
 from calibre.utils.xml_parse import safe_xml_fromstring
-from polyglot.urllib import unquote
 
 if TYPE_CHECKING:
     from optparse import Values
@@ -158,7 +157,7 @@ class CoverManager:
         return -1, -1
 
     def insert_cover(self) -> None:
-        from calibre.ebooks.oeb.base import urldefrag
+        from calibre.ebooks.oeb.base import unquote_opf_href, urldefrag
 
         g, m = self.oeb.guide, self.oeb.manifest
         item = None
@@ -182,7 +181,7 @@ class CoverManager:
             if href is not None:
                 templ = self.non_svg_template if self.no_svg_cover else self.svg_template
                 title = str(self.oeb.metadata.title[0]) if self.oeb.metadata.title else ''
-                tp = self.fill_metadata(templ, title, self.book_language(self.oeb)) % unquote(href)
+                tp = self.fill_metadata(templ, title, self.book_language(self.oeb)) % prepare_string_for_xml(unquote_opf_href(href), True)
                 id, href = m.generate('titlepage', 'titlepage.xhtml')
                 item = m.add(id, href, cast('str', guess_type('t.xhtml')[0]), data=safe_xml_fromstring(tp))
         else:

@@ -113,6 +113,13 @@ class EPUBInput(InputFormatPlugin):
             guide.append(t)
             return t
 
+    def without_fragment(self, opf: OPF, href: str) -> str:
+        """The OPF class unquotes hrefs, so a # in an href is not a fragment
+        if it is in the name of a file in the manifest."""
+        if '#' not in href or any(x.get('href') == href for x in opf.itermanifest()):
+            return href
+        return href.rpartition('#')[0]
+
     def rationalize_cover3(self, opf: OPF, log: Log) -> str | None:
         """If there is a reference to the cover/titlepage via manifest properties, convert to
         entries in the <guide> so that the rest of the pipeline picks it up."""
@@ -125,7 +132,7 @@ class EPUBInput(InputFormatPlugin):
         guide_cover, guide_elem = None, None
         for guide_elem in opf.iterguide():
             if guide_elem.get('type', '').lower() == 'cover':
-                guide_cover = guide_elem.get('href', '').partition('#')[0]
+                guide_cover = self.without_fragment(opf, guide_elem.get('href', ''))
                 break
         if guide_cover:
             spine = list(opf.iterspine())
@@ -144,7 +151,7 @@ class EPUBInput(InputFormatPlugin):
         for item in items_with_property(opf.root, 'calibre:title-page'):
             tid, href = item.get('id'), item.get('href')
             if href and tid:
-                titlepage_id, titlepage_href = tid, href.partition('#')[0]
+                titlepage_id, titlepage_href = tid, href
                 break
         if titlepage_href is None:
             titlepage_href, titlepage_id = guide_titlepage_href, guide_titlepage_id
@@ -176,7 +183,7 @@ class EPUBInput(InputFormatPlugin):
         guide_cover, guide_elem = None, None
         for guide_elem in opf.iterguide():
             if guide_elem.get('type', '').lower() == 'cover':
-                guide_cover = guide_elem.get('href', '').partition('#')[0]
+                guide_cover = self.without_fragment(opf, guide_elem.get('href', ''))
                 break
         if not guide_cover:
             raster_cover = opf.raster_cover
@@ -288,6 +295,7 @@ class EPUBInput(InputFormatPlugin):
         from calibre import walk
         from calibre.ebooks import DRMError
         from calibre.ebooks.metadata.opf2 import OPF
+        from calibre.ebooks.oeb.base import urlquote
         from calibre.utils.zipfile import ZipFile
 
         is_kepub = file_ext.lower() == 'kepub'
@@ -339,6 +347,7 @@ class EPUBInput(InputFormatPlugin):
         f = self.rationalize_cover3 if opf.package_version >= 3.0 else self.rationalize_cover2
         self.removed_cover = f(opf, log)
         if self.removed_cover:
+            self.removed_cover = urlquote(self.removed_cover)  # it is compared with quoted hrefs
             self.removed_items_to_ignore = (self.removed_cover,)
         epub3_nav = opf.epub3_nav
         if epub3_nav is not None:
@@ -370,6 +379,7 @@ class EPUBInput(InputFormatPlugin):
                     not_for_spine.add(id_)
                     y.set('media-type', 'application/font')
 
+        self.quote_hrefs(opf)
         self.replace_non_html_spine_items(opf, manifest_by_id, log)
 
         seen = set()
@@ -387,6 +397,25 @@ class EPUBInput(InputFormatPlugin):
             nopf.write(opf.render())
 
         return os.path.abspath('content.opf')
+
+    def quote_hrefs(self, opf: OPF) -> None:
+        """The OPF class unquotes hrefs, turning them into file paths. Quote the
+        characters that are special in an href again, so that, for example, a #
+        in a file name is not read as the start of a fragment."""
+        from calibre.ebooks.oeb.base import unquote_opf_href, urlquote
+
+        def quote(path: str) -> str:
+            return unquote_opf_href(urlquote(path.replace(os.sep, '/')))
+
+        for elem in opf.iterguide():
+            href = elem.get('href', '')
+            path = self.without_fragment(opf, href)
+            if os.path.isfile(path):  # hrefs created from EPUB 3 landmarks are already quoted
+                elem.set('href', quote(path) + href[len(path) :])
+        for elem in opf.itermanifest():
+            href = elem.get('href', '')
+            if os.path.isfile(href) and not os.path.isabs(href):  # it could also be a URL
+                elem.set('href', quote(href))
 
     def replace_non_html_spine_items(self, opf: OPF, manifest_by_id: dict[str, _Element], log: Log) -> None:
         """Replace spine items that are not HTML documents, such as images,
@@ -487,7 +516,7 @@ class EPUBInput(InputFormatPlugin):
         from calibre.ebooks.oeb.polish.upgrade import guide_type_for_epubtype
 
         et = f'{{{EPUB_NS}}}type'
-        base = os.path.relpath(os.path.dirname(os.path.abspath(nav_path))).replace(os.sep, '/')
+        base = urlquote(os.path.relpath(os.path.dirname(os.path.abspath(nav_path))).replace(os.sep, '/'))
         nav_href = urlquote(os.path.basename(nav_path))
         seen: dict[str, int] = {}
         for nav in navs_of_type(root, 'landmarks'):
@@ -501,7 +530,7 @@ class EPUBInput(InputFormatPlugin):
                     continue
                 path, frag = href.partition('#')[::2]
                 path = posixpath.normpath(posixpath.join(base, path or nav_href))
-                if path == getattr(self, 'removed_cover', None):
+                if urlquote(urlunquote(path)) == getattr(self, 'removed_cover', None):
                     continue
                 if not os.path.isfile(urlunquote(path)):
                     log.warn(f'Ignoring landmark of type {gtype} pointing to missing file: {href}')
@@ -520,7 +549,7 @@ class EPUBInput(InputFormatPlugin):
         from lxml import etree
 
         from calibre.ebooks.chardet import xml_to_unicode
-        from calibre.ebooks.oeb.base import NCX, NCX_MIME, XHTML, serialize, urlnormalize, urlunquote
+        from calibre.ebooks.oeb.base import NCX, NCX_MIME, XHTML, serialize, urlquote, urlunquote
         from calibre.ebooks.oeb.polish.parsing import parse
         from calibre.ebooks.oeb.polish.toc import first_child, navs_of_type
         from calibre.utils.filenames import is_existing_subpath
@@ -536,7 +565,7 @@ class EPUBInput(InputFormatPlugin):
         self.landmarks_to_guide(root, nav_path, opf, log)
         ncx = safe_xml_fromstring('<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="eng"><navMap/></ncx>')
         navmap = ncx[0]
-        bn = os.path.basename(nav_path)
+        bn = urlquote(os.path.basename(nav_path))
 
         def add_from_li(li: _Element, parent: _Element) -> _Element:
             href = text = None
@@ -579,7 +608,7 @@ class EPUBInput(InputFormatPlugin):
         ncx_id = opf.create_manifest_item(ncx_href, NCX_MIME, append=True).get('id')
         for spine in opf.root.xpath('//*[local-name()="spine"]'):
             spine.set('toc', ncx_id)
-        opts.epub3_nav_href = urlnormalize(os.path.relpath(nav_path).replace(os.sep, '/'))
+        opts.epub3_nav_href = urlquote(os.path.relpath(nav_path).replace(os.sep, '/'))
         opts.epub3_nav_parsed = root
         if getattr(self, 'removed_cover', None):
             changed = False
@@ -587,7 +616,7 @@ class EPUBInput(InputFormatPlugin):
             for elem in root.xpath('//*[@href]'):
                 href, frag = elem.get('href').partition('#')[::2]
                 link_path = os.path.relpath(os.path.join(base_path, urlunquote(href)), base_path)
-                abs_href = urlnormalize(link_path)
+                abs_href = urlquote(link_path.replace(os.sep, '/'))
                 if abs_href == self.removed_cover:
                     changed = True
                     elem.set('data-calibre-removed-titlepage', '1')

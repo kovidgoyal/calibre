@@ -963,14 +963,14 @@ def restore_nav_ids(container: Container, root: _Element, tocname: str, nav: _El
 
 def ensure_container_has_nav(container: Container, lang: str | None = None, previous_nav: PreviousNav | None = None) -> tuple[str, _Element]:
     tocname = find_existing_nav_toc(container)
+    nav_name = None
     if previous_nav is not None:
         nav_name = container.href_to_name(previous_nav[0])
         if nav_name and container.exists(nav_name):
             tocname = nav_name
             container.apply_unique_properties(tocname, 'nav')
     if tocname is None:
-        name = previous_nav[0] if previous_nav is not None else 'nav.xhtml'
-        item = container.generate_item(name, id_prefix='nav')
+        item = container.generate_item(nav_name or 'nav.xhtml', id_prefix='nav')
         item.set('properties', 'nav')
         # the href was created from a valid name so it always maps back to a name
         tocname = cast('str', container.href_to_name(item.get('href'), base=container.opf_name))
