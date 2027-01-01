@@ -1116,7 +1116,8 @@ class TagsView(QTreeView):  # {{{
                     # the possibility of renaming that item.
                     if fm['datatype'] != 'composite' and (tag.is_editable or tag.is_hierarchical) and key != 'search':
                         # Add the 'rename' items to both interior and leaf nodes
-                        if fm['datatype'] != 'enumeration':
+                        # Ratings are numbers, so they cannot be renamed
+                        if fm['datatype'] not in ('enumeration', 'rating'):
                             if self._model.get_in_vl():
                                 self.context_menu.addAction(
                                     self.rename_icon,
@@ -1157,7 +1158,7 @@ class TagsView(QTreeView):  # {{{
                             )
                             assert _link_ac is not None
                             _link_ac.setIcon(QIcon.ic('insert-link.png'))
-                        elif self.db.new_api.has_link_map(key):
+                        elif fm['datatype'] != 'rating' and self.db.new_api.has_link_map(key):
                             self.context_menu.addAction(
                                 _('Edit link for %s') % display_name(tag),
                                 partial(
@@ -1400,7 +1401,7 @@ class TagsView(QTreeView):  # {{{
 
                 # Offer specific editors for tags/series/publishers/saved searches
                 self.context_menu.addSeparator()
-                if key in ['tags', 'publisher', 'series'] or (fm['is_custom'] and fm['datatype'] != 'composite'):
+                if key in ['tags', 'publisher', 'series'] or (fm['is_custom'] and fm['datatype'] not in ('composite', 'rating')):
                     if tag_item.type == TagTreeItem.CATEGORY and tag_item.temporary:
                         ac = self.context_menu.addAction(
                             _('Manage %s') % category,

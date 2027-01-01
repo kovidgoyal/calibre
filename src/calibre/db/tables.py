@@ -372,14 +372,19 @@ class ManyToOneTable(Table):
                 res = ((unserialize(name), iid) for name, iid in res)
             ans.update(res)
             return ans
+
+        def key(x: object) -> object:
+            # Not all items are strings, for example, ratings are numbers
+            return icu_lower(x) if isinstance(x, str) else x
+
         if len(item_names) == 1:
-            q = icu_lower(item_names[0])
+            q = key(item_names[0])
             for iid, name in self.id_map.items():
-                if icu_lower(name) == q:
+                if key(name) == q:
                     return {item_names[0]: iid}
             return {item_names[0]: None}
-        rmap = {icu_lower(v) if isinstance(v, str) else v: k for k, v in self.id_map.items()}
-        return {name: rmap.get(icu_lower(name) if isinstance(name, str) else name) for name in item_names}
+        rmap = {key(v): k for k, v in self.id_map.items()}
+        return {name: rmap.get(key(name)) for name in item_names}
 
     def remove_books(self, book_ids: Iterable[int], db: DB) -> set[int]:
         clean = {}
@@ -484,6 +489,9 @@ class ManyToOneTable(Table):
 
 class RatingTable(ManyToOneTable):
     supports_notes = False
+
+    def rename_item(self, item_id: int, new_name: str, db: DB) -> tuple[set[int], int]:
+        raise NotImplementedError('Cannot rename ratings')
 
     def read_id_maps(self, db: DB) -> None:
         ManyToOneTable.read_id_maps(self, db)

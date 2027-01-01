@@ -64,7 +64,7 @@ class TagBrowserMixin:  # {{{
 
         # Get the custom categories
         cust_cats = [x[0] for x in find_categories(fm) if fm.is_custom_field(x[0])]
-        cust_cats = [c for c in cust_cats if fm[c]['datatype'] != 'composite']
+        cust_cats = [c for c in cust_cats if fm[c]['datatype'] not in ('composite', 'rating')]
 
         m = menu
         m.clear()

@@ -726,6 +726,10 @@ class WritingTest(BaseTest):
         self.assertEqual(cache.remove_items('#series', (s,)), {1})
         # Ratings are numbers and do not support notes
         cache.set_field('#rating', {1: 4, 2: 8, 3: 8})
+        self.assertEqual(cache.get_item_id('#rating', 8), cache.get_item_ids('#rating', (8, 4))[8])
+        cache.set_link_map('#rating', {8: 'eight'})
+        self.assertEqual(cache.get_link_map('#rating'), {8: 'eight'})
+        self.assertRaises(NotImplementedError, cache.rename_items, '#rating', {cache.get_item_id('#rating', 8): '6'})
         r = {v: k for k, v in cache.get_id_map('#rating').items()}[8]
         self.assertEqual(cache.remove_items('#rating', (r,)), {2, 3})
 

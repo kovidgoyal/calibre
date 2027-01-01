@@ -2160,6 +2160,9 @@ class TagsModel(QAbstractItemModel):  # {{{
                 assert flags_db is not None
                 fm = flags_db.metadata_for_field(category)
                 assert fm is not None
+                if fm['datatype'] == 'rating':
+                    # Prevent in place editing, for example, with the F2 key
+                    ans &= ~Qt.ItemFlag.ItemIsEditable
                 if category in ('tags', 'series', 'authors', 'rating', 'publisher', 'languages', 'formats') or (
                     fm['is_custom'] and fm['datatype'] in ['text', 'rating', 'series', 'enumeration']
                 ):
