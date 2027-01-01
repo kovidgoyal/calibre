@@ -294,6 +294,55 @@ def find_tests() -> unittest.TestSuite:
         return stream
 
     class EreaderWriterTest(unittest.TestCase):
+        def test_add_ereader_metadata(self) -> None:
+            from calibre.ebooks.metadata import MetaInformation
+            from calibre.ebooks.metadata.ereader import get_metadata, set_metadata
+            from calibre.ebooks.pdb.header import PdbHeaderReader
+
+            # One compressed text page, no metadata. Unused section offsets
+            # point to the end of the data, just past the text.
+            header = bytearray(132)
+            for pos, value in ((0, 10), (6, 25152), (12, 2), (34, 2560)):
+                struct.pack_into('>H', header, pos, value)
+            for pos in (32, 36, 38, 40, 42, 44, 48, 50, 52):
+                struct.pack_into('>H', header, pos, 2)
+            text = zlib.compress(b'Hello world')
+            stream = io.BytesIO()
+            PdbHeaderBuilder(IDENTITY, 'Book').build_header([len(header), len(text)], stream)
+            stream.write(header)
+            stream.write(text)
+            stream.seek(0)
+            set_metadata(stream, MetaInformation('New title', ['A. Writer']))
+            mi = get_metadata(stream, extract_cover=False)
+            self.assertEqual((mi.title, mi.authors), ('New title', ['A. Writer']))
+            book = PdbHeaderReader(stream)
+            updated = book.section_data(0)
+            self.assertEqual(updated[:24], header[:24])
+            self.assertEqual(updated[34:36], header[34:36])
+            self.assertEqual(zlib.decompress(book.section_data(1)), b'Hello world')
+
+        def test_add_ereader_metadata_before_trailer(self) -> None:
+            from calibre.ebooks.metadata import MetaInformation
+            from calibre.ebooks.metadata.ereader import set_metadata
+            from calibre.ebooks.pdb.ereader.reader132 import HeaderRecord
+            from calibre.ebooks.pdb.header import PdbHeaderReader
+
+            header = bytearray(132)
+            for pos, value in ((0, 10), (12, 2), (20, 1), (40, 2), (44, 3), (52, 3)):
+                struct.pack_into('>H', header, pos, value)
+            sizes, marker = struct.pack('>H', 5), b'MeTaInFo\x00'
+            records = (bytes(header), zlib.compress(b'Hello'), b'PNG ' + bytes(64), sizes, marker)
+            stream = io.BytesIO()
+            PdbHeaderBuilder(IDENTITY, 'Book').build_header([len(r) for r in records], stream)
+            stream.write(b''.join(records))
+            stream.seek(0)
+            set_metadata(stream, MetaInformation('Title', ['Author']))
+            book = PdbHeaderReader(stream)
+            updated = HeaderRecord(book.section_data(0))
+            self.assertEqual((updated.image_data_offset, updated.num_image_pages), (2, 1))
+            self.assertEqual((updated.metadata_offset, updated.last_data_offset), (3, 4))
+            self.assertEqual((book.section_data(4), book.section_data(5)), (sizes, marker))
+
         def test_ereader_metadata(self) -> None:
             from calibre.ebooks.metadata import MetaInformation
             from calibre.ebooks.metadata.ereader import get_metadata, set_metadata
