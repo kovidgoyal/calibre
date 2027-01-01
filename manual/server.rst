@@ -615,7 +615,7 @@ For Caddy with HTTP Basic authentication (versions of Caddy older than 2.8 call 
 .. _reverse-proxy-auth-apps:
 
 Applications that cannot log in to the reverse proxy
-''''''''''''''''''''''''''''''''''''''''''''''''''''''''
+________________________________________________________
 
 Some methods of authentication, such as single sign-on using a login page in the browser, do not work with OPDS
 applications. In that case, give such applications a separate hostname, on which the reverse proxy does no
