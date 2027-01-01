@@ -749,6 +749,37 @@ class TestStyles(BaseTest):
             self.assertIn(f'float: {side}', rule.group(1))
             self.assertIn(f'padding-{padding}: 0.2em', rule.group(1))
 
+    def test_index_field(self) -> None:
+        def run(text: str) -> str:
+            return f'<w:r><w:t>{text}</w:t></w:r>'
+
+        def fld(kind: str) -> str:
+            return f'<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>'
+
+        def instr(text: str) -> str:
+            return f'<w:r><w:instrText>{text}</w:instrText></w:r>'
+
+        def p(content: str) -> str:
+            return f'<w:p>{content}</w:p>'
+
+        def texts(*paragraphs: str, instructions: str = 'INDEX \\c "1"') -> list[str]:
+            xe = p(run('word') + fld('begin') + instr('XE "entry"') + fld('end'))
+            body = ''.join(paragraphs).replace('BEGIN', fld('begin') + instr(instructions) + fld('separate')).replace('END', fld('end'))
+            root = self.docx_to_html(xe + body, '')
+            return [t for x in root.xpath('//body/*') if (t := ''.join(x.itertext()).strip())]
+
+        # The layout Word uses, with and without text around the field
+        self.assertEqual(texts(p('BEGIN' + run('old1')), p(run('old2')), p('END')), ['word', 'entry'])
+        self.assertEqual(texts(p(run('a') + 'BEGIN' + run('old1')), p('END' + run('z'))), ['word', 'a', 'entry', 'z'])
+        # The whole field in a single paragraph
+        self.assertEqual(texts(p('BEGIN' + run('old') + 'END')), ['word', 'entry'])
+        self.assertEqual(texts(p(run('a') + 'BEGIN' + run('old') + 'END')), ['word', 'a', 'entry'])
+        self.assertEqual(texts(p('BEGIN' + run('old') + 'END' + run('z'))), ['word', 'entry', 'z'])
+        simple = f'<w:fldSimple w:instr="INDEX \\c 1">{run("old")}</w:fldSimple>'
+        self.assertEqual(texts(p(simple)), ['word', 'entry'])
+        # With no matching entries, what Word generated is kept
+        self.assertEqual(texts(p('BEGIN' + run('none')), p('END'), instructions='INDEX \\b missing'), ['word', 'none'])
+
     def test_rtl_toc_levels(self) -> None:
         from lxml.html.builder import A
 
