@@ -303,11 +303,34 @@ def test_removing_books_when_notes_are_locked(self: NotesTest) -> None:
         self.ae(cache.field_for('tags', 1), ('A Tag',))
         return {field: cache.notes_for(field, cache.get_item_id(field, item)) for field, item in items.items()}
 
-    # a note whose file cannot be moved is copied and resources that cannot be removed are left behind
+    # a note whose file cannot be moved is copied and resources that cannot be removed are left behind.
+    # remove_file() only raises on Windows, when another program has the file open.
     for method in ('move_file', 'remove_file'):
         self.ae(remove_and_restore(method), {field: f'notes for {item}' for field, item in items.items()})
     # a note that cannot be retired at all is lost, but the book is not
     self.ae(remove_and_restore('retire_entry'), dict.fromkeys(items, ''))
+
+
+def test_restoring_books_when_notes_are_still_locked(self: NotesTest) -> None:
+    cache, notes = self.create_notes_db()
+    notes.max_retired_items = 10
+    items = {'series': 'A Series', 'tags': 'A Tag'}
+    cache.set_field('series', {1: 'A Series'})
+    cache.set_field('tags', {1: ('A Tag',)})
+    for field, item in items.items():
+        cache.set_notes_for(field, cache.get_item_id(field, item), f'notes for {item}')
+    cache.remove_books((1,))
+    # the note cannot be restored, as its file cannot be written
+    with patch.object(notes, 'set_backup_for', side_effect=PermissionError('locked')), redirect_stderr(StringIO()):
+        cache.move_book_from_trash(1)
+    self.ae(cache.field_for('series', 1), 'A Series')
+    self.ae(cache.field_for('tags', 1), ('A Tag',))
+    # the notes remain retired, so that they can be restored later
+    for field, item in items.items():
+        item_id = cache.get_item_id(field, item)
+        self.ae(cache.notes_for(field, item_id), '')
+        cache.unretire_note_for(field, item_id)
+        self.ae(cache.notes_for(field, item_id), f'notes for {item}')
 
 
 def test_rename_and_delete_custom_column(self: NotesTest) -> None:
@@ -493,6 +516,7 @@ class NotesTest(BaseTest):
     def test_removing_books_retires_notes(self) -> None:
         test_removing_books_retires_notes(self)
         test_removing_books_when_notes_are_locked(self)
+        test_restoring_books_when_notes_are_still_locked(self)
 
     def test_notes_restore(self) -> None:
         test_notes_restore(self)

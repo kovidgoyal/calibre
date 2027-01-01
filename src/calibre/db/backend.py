@@ -1438,7 +1438,20 @@ class DB:
             yield from self.notes.resources_used_by(conn, note_id)
 
     def unretire_note(self, field: str, item_id: int, item_val: str) -> int:
-        return self.notes.unretire(self.conn, field, item_id, item_val)
+        """
+        Restore the retired note, if any, of a newly created item. A note that
+        cannot be restored, for example, because its file is locked, remains
+        retired and must not abort the creation of the item.
+        """
+        import traceback
+
+        try:
+            with self.notes.file_transaction(), self.conn:
+                return self.notes.unretire(self.conn, field, item_id, item_val)
+        except Exception:
+            prints(f'Failed to restore the note for {item_val!r} in {field}', file=sys.stderr)
+            traceback.print_exc()
+        return -1
 
     def search_notes(
         self,
