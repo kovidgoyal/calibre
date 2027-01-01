@@ -252,7 +252,7 @@ class RTFMLizer:
         self.list_definitions: list[ListDefinition] = []
         # The \ls value of an override is its position, starting at one
         self.list_overrides: list[ListOverride] = []
-        # The number of paragraphs started with paragraph_format()
+        # Track paragraph changes across nested blocks and their formatting groups.
         self.paragraph_count = 0
 
     def note_content(self, text: str) -> None:
@@ -651,7 +651,8 @@ class RTFMLizer:
 
         # Are we in a paragraph block?
         is_nested_block = False
-        if tag in BLOCK_TAGS or tag in TABLE_BLOCK_TAGS or style['display'] in BLOCK_STYLES:
+        # A line break already emits its own RTF control, even when styled as a block.
+        if tag not in SINGLE_TAGS and (tag in BLOCK_TAGS or tag in TABLE_BLOCK_TAGS or style['display'] in BLOCK_STYLES):
             if 'block' in tag_stack:
                 is_nested_block = True
                 text += self.nested_block_break()
@@ -743,9 +744,13 @@ class RTFMLizer:
                     # an item can have more paragraphs after this one
                     text += (self.nested_block_break() if tag in BLOCK_TAGS else '') + '}'
                 elif tag in BLOCK_TAGS:
-                    # Avoid an empty paragraph if the paragraph was already
-                    # ended by a nested block element
-                    text += r'\pard\plain\hyphpar}' if self.nested_break_pending else r'\par\pard\plain\hyphpar}'
+                    # A child block or another style group may already have
+                    # ended this paragraph. Siblings get their own count.
+                    ended = self.nested_break_pending or self.paragraph_count != paragraph_count
+                    if not ended or self.para_has_content or self.para_has_spacing:
+                        text += r'\par'
+                        self.paragraph_count += 1
+                    text += r'\pard\plain\hyphpar}'
                     self.para_has_content = self.para_has_spacing = False
                 else:
                     text += '}'
@@ -926,6 +931,32 @@ def find_tests() -> unittest.TestSuite:
         return [x.strip() for x in body.splitlines() if x.strip()]
 
     class RTFOutputTest(unittest.TestCase):
+        def test_rtf_styled_paragraph_breaks(self) -> None:
+            body = (
+                '<p style="text-align: center">First</p>'
+                '<p style="font-weight: bold; font-style: italic">Second</p>'
+                '<div style="text-align: right"><p>Third</p></div><p>Last</p>'
+            )
+            rtf = body_of(convert(f'<html><body>{body}</body></html>'))
+            for start, end in (('First', 'Second'), ('Second', 'Third'), ('Third', 'Last')):
+                between = rtf.split(start, 1)[1].split(end, 1)[0]
+                self.assertEqual(len(re.findall(r'\\par(?![a-z])', between)), 1, between)
+
+        def test_rtf_hidden_nested_block(self) -> None:
+            body = '<div style="text-align:center">First<div><span style="display:none">Hidden</span></div></div><p>Last</p>'
+            rtf = body_of(convert(f'<html><body>{body}</body></html>'))
+            self.assertNotIn('Hidden', rtf)
+            self.assertEqual(len(re.findall(r'\\par(?![a-z])', rtf.split('First')[1].split('Last')[0])), 1)
+
+        def test_rtf_explicit_spacing(self) -> None:
+            for spacer in ('<p></p>', '<p> </p>', '<p>&#160;</p>', '<div style="height:1em;text-align:center"> </div>'):
+                with self.subTest(spacer=spacer):
+                    rtf = body_of(convert(f'<html><body><p>First<br/>Second</p>{spacer}<p>Last</p></body></html>'))
+                    before, after = rtf.split('Second')
+                    self.assertIn(r'\line ', before)
+                    self.assertNotRegex(before, r'\\par(?![a-z])')
+                    self.assertEqual(len(re.findall(r'\\par(?![a-z])', after.split('Last')[0])), 2)
+
         def test_rtf_nested_blocks(self) -> None:
             html = '<html><body><ul><li>foo<ul><li>bar</li></ul></li><li>baz</li></ul><ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul></body></html>'
             rtf = convert(html)
