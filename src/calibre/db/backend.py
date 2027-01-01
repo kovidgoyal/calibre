@@ -1357,6 +1357,23 @@ class DB:
         for item_id, item_val in item_map.items():
             self.notes.set_note(self.conn, field_name, item_id, item_val or '')
 
+    def retire_notes_of_removed_items(self, field_name: str, item_map: Mapping[int, str | None]) -> None:
+        """
+        Retire the notes of items that are no longer used because books were
+        removed. The books are already gone, so a note that cannot be retired,
+        for example, because its file is locked, must not abort the removal.
+        """
+        import traceback
+
+        for item_id, item_val in item_map.items():
+            if self.notes.note_id_for(self.conn, field_name, item_id) is not None:
+                try:
+                    with self.notes.file_transaction(), self.conn:
+                        self.notes.set_note(self.conn, field_name, item_id, item_val or '')
+                except Exception:
+                    prints(f'Failed to keep the note for {item_val!r} in {field_name}', file=sys.stderr)
+                    traceback.print_exc()
+
     def delete_category_items(
         self, field_name: str, table_name: str, item_map: Mapping[int, str | None], link_table_name: str = '', link_col_name: str = ''
     ) -> None:
