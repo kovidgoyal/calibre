@@ -724,8 +724,14 @@ class WritingTest(BaseTest):
         smap = cache.get_id_map('#series')
         s = {v: k for k, v in smap.items()}['My Series Two']
         self.assertEqual(cache.remove_items('#series', (s,)), {1})
+        # Ratings are numbers and do not support notes
+        cache.set_field('#rating', {1: 4, 2: 8, 3: 8})
+        r = {v: k for k, v in cache.get_id_map('#rating').items()}[8]
+        self.assertEqual(cache.remove_items('#rating', (r,)), {2, 3})
 
         for c in (cache, self.init_cache()):
+            self.assertEqual(set(c.get_id_map('#rating').values()), {4})
+            self.assertEqual({bid: c.field_for('#rating', bid) for bid in (1, 2, 3)}, {1: 4, 2: None, 3: None})
             self.assertFalse(c.get_id_map('tags'))
             self.assertFalse(c.all_field_names('tags'))
             for bid in c.all_book_ids():
