@@ -1377,7 +1377,8 @@ class DB:
     def delete_category_items(
         self, field_name: str, table_name: str, item_map: Mapping[int, str | None], link_table_name: str = '', link_col_name: str = ''
     ) -> None:
-        self.clear_notes_for_category_items(field_name, item_map)
+        if self.tables[field_name].supports_notes:
+            self.clear_notes_for_category_items(field_name, item_map)
         bindings = tuple((x,) for x in item_map)
         if link_table_name and link_col_name:
             self.executemany(f'DELETE FROM {link_table_name} WHERE {link_col_name}=?', bindings)
