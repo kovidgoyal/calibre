@@ -400,21 +400,24 @@ def css_data(container: Container, book_locale: DictionaryLocale, result_data: d
 
     rule_map: defaultdict[CSSRule, defaultdict[str, list[MatchLocation]]] = defaultdict(lambda: defaultdict(list))
 
-    def rules_in_sheet(sheet: list[SheetItem]) -> Iterator[CSSRule]:
-        for rule in sheet:
-            if isinstance(rule, CSSRule):
-                yield rule
-            else:  # @import rule
-                isheet = importable_sheets.get(rule)
-                if isheet is not None:
-                    yield from rules_in_sheet(isheet)
-
-    def sheets_for_html(name: str, root: _Element) -> Iterator[list[SheetItem]]:
+    def rules_for_html(name: str, root: _Element, inline_sheets: list[list[SheetItem]]) -> Iterator[CSSRule]:
+        # Count a rule's matches only once per document, even if the sheet is
+        # reached by several links or imports, including circular imports.
+        seen: set[str] = set()
+        pending: list[SheetItem] = []
         for href in link_path(root):
-            tname = safe_href_to_name(container, href, name)
-            sheet = importable_sheets.get(tname)
-            if sheet is not None:
-                yield sheet
+            if tname := safe_href_to_name(container, href, name):
+                pending.append(tname)
+        pending.extend(chain.from_iterable(inline_sheets))
+        pending.reverse()
+        while pending:
+            item = pending.pop()
+            if isinstance(item, CSSRule):
+                yield item
+            elif item not in seen:
+                seen.add(item)
+                if sheet := importable_sheets.get(item):
+                    pending.extend(reversed(sheet))
 
     tt_cache: dict[_Element, str] = {}
 
@@ -478,9 +481,8 @@ def css_data(container: Container, book_locale: DictionaryLocale, result_data: d
                 cmap[cls][elem] = []
         # quirks_mode keeps the case-insensitive matching of ids and classes of css_selectors
         select = Select(root, ignore_inappropriate_pseudo_classes=True, quirks_mode=True)
-        for sheet in chain(sheets_for_html(name, root), inline_sheets):
-            for rule in rules_in_sheet(sheet):
-                rule_map[rule][name].extend(matches_for_selector(rule.selector, select, cmap, rule))
+        for rule in rules_for_html(name, root, inline_sheets):
+            rule_map[rule][name].extend(matches_for_selector(rule.selector, select, cmap, rule))
         for cls, elem_map in cmap.items():
             class_elements = class_map[cls][name]
             for elem, usage in elem_map.items():
