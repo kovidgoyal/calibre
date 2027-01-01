@@ -1183,6 +1183,12 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ai.prefs import find_tests
 
         a(find_tests())
+        from calibre.ai.rs256 import find_tests
+
+        a(find_tests())
+        from calibre.ai.oauth import find_tests
+
+        a(find_tests())
         from calibre.gui2.cyoa.data import find_tests
 
         a(find_tests())
