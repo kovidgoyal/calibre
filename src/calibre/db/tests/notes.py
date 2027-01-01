@@ -243,6 +243,32 @@ def test_cache_api(self: NotesTest) -> None:
         self.ae(sorted(res, key=itemgetter('name')), sorted(res2, key=itemgetter('name')))
 
 
+def test_removing_books_retires_notes(self: NotesTest) -> None:
+    cache, notes = self.create_notes_db()
+    notes.max_retired_items = 10
+    cache.set_field('series', {1: 'A Series', 2: 'A Series'})
+    cache.set_field('publisher', {1: 'A Publisher'})
+    cache.set_field('rating', {1: 6})
+    docs = {'series': 'notes for a series', 'publisher': 'notes for a publisher'}
+    resources = {}
+    for field, doc in docs.items():
+        resources[field] = frozenset({cache.add_notes_resource(f'resource for {field}'.encode(), f'{field}.jpg')})
+        cache.set_notes_for(field, cache.get_item_id(field, f'A {field.capitalize()}'), doc, resource_hashes=resources[field])
+    # an item that is still used by another book keeps its notes
+    cache.remove_books((2,))
+    self.assertFalse(os.listdir(notes.retired_dir))
+    cache.remove_books((1,))
+    self.ae(cache.get_all_items_that_have_notes(), {})
+    self.ae(len(os.listdir(notes.retired_dir)), len(docs))
+    # restoring the book from the trash brings back the notes
+    cache.move_book_from_trash(1)
+    for field, doc in docs.items():
+        item_id = cache.get_item_id(field, f'A {field.capitalize()}')
+        self.ae(cache.notes_for(field, item_id), doc)
+        self.ae(cache.notes_resources_used_by(field, item_id), resources[field])
+    self.assertFalse(os.listdir(notes.retired_dir))
+
+
 def test_rename_and_delete_custom_column(self: NotesTest) -> None:
     cache, notes = self.create_notes_db()
     doc = 'notes for a custom column item'
@@ -422,6 +448,9 @@ class NotesTest(BaseTest):
         test_notes_api(self)
         test_rename_and_delete_custom_column(self)
         test_rollback_restores_note_files(self)
+
+    def test_removing_books_retires_notes(self) -> None:
+        test_removing_books_retires_notes(self)
 
     def test_notes_restore(self) -> None:
         test_notes_restore(self)

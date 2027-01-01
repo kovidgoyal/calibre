@@ -382,23 +382,27 @@ class ManyToOneTable(Table):
         return {name: rmap.get(icu_lower(name) if isinstance(name, str) else name) for name in item_names}
 
     def remove_books(self, book_ids: Iterable[int], db: DB) -> set[int]:
-        clean = set()
+        clean = {}
         for book_id in book_ids:
             item_id = self.book_col_map.pop(book_id, None)
             if item_id is not None:
                 try:
                     self.col_book_map[item_id].discard(book_id)
                 except KeyError:
-                    if self.id_map.pop(item_id, null) is not null:
-                        clean.add(item_id)
+                    if (val := self.id_map.pop(item_id, null)) is not null:
+                        clean[item_id] = val
                 else:
                     if not self.col_book_map[item_id]:
                         del self.col_book_map[item_id]
-                        if self.id_map.pop(item_id, null) is not null:
-                            clean.add(item_id)
+                        if (val := self.id_map.pop(item_id, null)) is not null:
+                            clean[item_id] = val
         if clean:
+            if self.supports_notes:
+                # Retire the notes, so that they come back if the items do, for
+                # example, when the books are restored from the trash
+                db.clear_notes_for_category_items(self.name, clean)
             db.executemany('DELETE FROM {} WHERE id=?'.format(self.metadata['table']), [(x,) for x in clean])
-        return clean
+        return set(clean)
 
     def remove_items(self, item_ids: Collection[int], db: DB, restrict_to_book_ids: AbstractSet[int] | None = None) -> set[int]:
         affected_books = set()
