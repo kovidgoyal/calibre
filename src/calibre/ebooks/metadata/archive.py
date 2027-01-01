@@ -228,13 +228,15 @@ def parse_comics_txt(raw: bytes) -> Iterator[tuple[str, str]]:
 
 def first_comic_in_collection(raw_comics_txt: bytes, member_names: Iterable[str]) -> str:
     """Return the name of the archive member for the first comic listed in comics.txt that is present in the collection"""
-    members = frozenset(member_names)
+    from calibre.utils.filenames import normalize_archive_name
+
+    members = {normalize_archive_name(x): x for x in member_names if not x.endswith('/')}
     for name, title in parse_comics_txt(raw_comics_txt):
-        name = name.replace('\\', '/')
+        name = normalize_archive_name(name)
         # For backwards compatibility, also accept names with # replaced by _
         for candidate in (name, name.replace('#', '_')):
             if candidate in members:
-                return candidate
+                return members[candidate]
     raise ValueError('No comic listed in comics.txt was found in the comic collection')
 
 

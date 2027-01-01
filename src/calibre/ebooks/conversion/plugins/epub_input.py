@@ -10,6 +10,7 @@ from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation
 from calibre.utils.localization import _
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from lxml.etree import _Element
@@ -292,10 +293,10 @@ class EPUBInput(InputFormatPlugin):
                     if not path:
                         continue
                     try:
-                        path = path_from_root(os.getcwd(), path)
+                        path = path_from_root(os.getcwd(), path, ignore_redundant_components=True)
                     except ValueError:
                         continue
-                    if is_existing_subpath(path, os.getcwd()):
+                    if os.path.isfile(path) and is_existing_subpath(path, os.getcwd()):
                         return path
         except Exception:
             import traceback
@@ -691,3 +692,37 @@ class EPUBInput(InputFormatPlugin):
             if cover_toc_item is not None and cover_toc_item not in spine:
                 # ad-hoc attribute, read via getattr() in plumber.py and oeb/transforms/cover.py
                 oeb.toc.item_that_refers_to_cover = cover_toc_item
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre import CurrentDir
+    from calibre.ptempfile import TemporaryDirectory
+
+    class EPUBInputTest(unittest.TestCase):
+        def test_opf_path_in_container(self) -> None:
+            with TemporaryDirectory() as tdir:
+                book = os.path.join(tdir, 'book')
+                for path in ('book/META-INF', 'book/OEBPS'):
+                    os.makedirs(os.path.join(tdir, path))
+                for path in ('outside.opf', 'book/OEBPS/content.opf'):
+                    with open(os.path.join(tdir, path), 'wb') as f:
+                        f.write(b'<package/>')
+
+                def find_opf(full_path: str) -> str | None:
+                    with open('META-INF/container.xml', 'w', encoding='utf-8') as f:
+                        f.write(f'<container><rootfiles><rootfile full-path="{full_path}" media-type="application/oebps-package+xml"/></rootfiles></container>')
+                    ans = EPUBInput(None).find_opf()
+                    return None if ans is None else os.path.relpath(ans, os.getcwd()).replace(os.sep, '/')
+
+                with CurrentDir(book):
+                    for q in ('OEBPS/content.opf', './OEBPS/content.opf', 'OEBPS/./content.opf', 'OEBPS//content.opf'):
+                        with self.subTest(path=q):
+                            self.assertEqual(find_opf(q), 'OEBPS/content.opf')
+                    outside = os.path.join(tdir, 'outside.opf')
+                    for q in ('../outside.opf', './../outside.opf', 'OEBPS/./../../outside.opf', outside, './' + outside, 'OEBPS', './OEBPS', './OEBPS/'):
+                        with self.subTest(path=q):
+                            self.assertIsNone(find_opf(q))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(EPUBInputTest)

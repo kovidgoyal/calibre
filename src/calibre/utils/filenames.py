@@ -699,10 +699,21 @@ def is_path_inside(parent: str, child: str, allow_parent: bool = False, case_sen
     return allow_parent or child != parent
 
 
-def path_from_root(root: str, path: str, allow_root: bool = False, reject_colon: bool = False, case_sensitive: bool = True) -> str:
+def path_from_root(
+    root: str,
+    path: str,
+    allow_root: bool = False,
+    reject_colon: bool = False,
+    case_sensitive: bool = True,
+    ignore_redundant_components: bool = False,
+) -> str:
     """
     Resolve a relative path under root. Raises ValueError for absolute paths,
     drive-qualified paths, traversal components, or paths outside root.
+
+    Use ignore_redundant_components for paths to files read from books, where .
+    and empty components, as in ./images//a.png, are valid and do not change the
+    file referred to. Note that .. is still not allowed.
     """
     if not isinstance(path, str):
         raise ValueError('path must be text')  # ruff: ignore[type-check-without-type-error]
@@ -715,12 +726,34 @@ def path_from_root(root: str, path: str, allow_root: bool = False, reject_colon:
     if os.path.isabs(path) or ntpath.isabs(path) or os.path.splitdrive(path)[0] or ntpath.splitdrive(path)[0]:
         raise ValueError('absolute paths are not allowed')
     parts = path.replace('\\', '/').split('/')
+    if ignore_redundant_components:
+        # ntpath.isabs() is False for paths such as /x and removing components
+        # can uncover a drive, as in ./C:/x
+        rooted = not parts[0]
+        # The last component is kept so that paths to directories, such as x/, are rejected
+        parts = [x for x in parts[:-1] if x not in ('', '.')] + parts[-1:]
+        if rooted or ntpath.splitdrive('/'.join(parts))[0]:
+            raise ValueError('absolute paths are not allowed')
     if any(x in ('', '.', '..') for x in parts):
         raise ValueError('invalid path component')
     ans = os.path.abspath(os.path.join(root, *parts))
     if not is_path_inside(root, ans, allow_parent=allow_root, case_sensitive=case_sensitive):
         raise ValueError('path is outside root')
     return ans
+
+
+def normalize_archive_name(name: str) -> str:
+    """
+    Remove . and empty components from the path to a file in an archive, so that
+    it can be compared with the names of the files in the archive. Absolute paths
+    and .. components are left as is, since they are not valid in such paths.
+    """
+    name = name.replace('\\', '/')
+    if name.startswith('/'):
+        return name
+    # The last component is kept so that paths to directories, such as x/, remain distinct
+    *parents, last = name.split('/')
+    return '/'.join([x for x in parents if x not in ('', '.')] + [last])
 
 
 def is_existing_subpath(child: str, parent: str) -> bool:

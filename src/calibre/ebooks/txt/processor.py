@@ -455,15 +455,16 @@ def get_images_from_polyglot_text(txt: str, base_dir: str = '', file_ext: str = 
         # Only allow images inside base_dir, to prevent malicious text files
         # from reading arbitrary files
         try:
-            fullpath = path_from_root(base_dir, path)
+            fullpath = path_from_root(base_dir, path, ignore_redundant_components=True)
         except ValueError:
             return
-        # The caller reads the image from os.path.join(base_dir, path) so
-        # ensure that is the same file that was checked
+        # Ignore paths that the filesystem resolves differently, such as those
+        # with backslashes on Unix
         if fullpath != os.path.abspath(os.path.join(base_dir, path)):
             return
         if os.path.isfile(fullpath) and is_existing_subpath(fullpath, base_dir):
-            images.add(path)
+            # The same image can be referred to in different ways, such as a.png and ./a.png
+            images.add(os.path.relpath(fullpath, base_dir).replace(os.sep, '/'))
 
     if file_ext in ('txt', 'text', 'textile'):
         # Textile

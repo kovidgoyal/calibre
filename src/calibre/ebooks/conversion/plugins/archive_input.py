@@ -20,7 +20,7 @@ def path_in_archive_root(root: str, path: str) -> str | None:
             return os.path.abspath(path)
     else:
         try:
-            return path_from_root(root, path)
+            return path_from_root(root, path, ignore_redundant_components=True)
         except ValueError:
             pass
 
@@ -161,12 +161,15 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(archive_file_data(root, 'images/cover.jpg'), ('cover.jpg', b'cover'))
                 self.assertEqual(archive_file_data(root, os.path.join(root, 'images', 'cover.jpg')), ('cover.jpg', b'cover'))
                 self.assertEqual(archive_file_data(root, r'images\cover.jpg'), ('cover.jpg', b'cover'))
+                self.assertEqual(archive_file_data(root, './images//cover.jpg'), ('cover.jpg', b'cover'))
                 for path in (
                     'images/missing.jpg',
                     '../' + os.path.basename(sibling) + '/cover.jpg',
+                    './../' + os.path.basename(sibling) + '/cover.jpg',
                     '/cover.jpg',
                     'C:/cover.jpg',
                     'C:cover.jpg',
+                    './C:/cover.jpg',
                 ):
                     self.assertIsNone(archive_file_data(root, path))
 

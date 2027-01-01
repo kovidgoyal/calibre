@@ -67,7 +67,7 @@ class CHMInput(InputFormatPlugin):
                 debug_dump = os.path.join(odi, 'input')
             mainname = self._chmtohtml(tdir, chm_name, no_images, log, debug_dump=debug_dump)
             try:
-                mainpath = path_from_root(tdir, mainname)
+                mainpath = path_from_root(tdir, mainname, ignore_redundant_components=True)
             except ValueError:
                 log.warn(f'The HHC file {mainname!r} is outside the CHM file, ignoring it')
                 mainpath = os.path.join(tdir, '_calibre_missing_.hhc')
@@ -89,7 +89,7 @@ class CHMInput(InputFormatPlugin):
             uenc = encoding
             if os.path.abspath(mainpath) in self._chm_reader.re_encoded_files:
                 uenc = 'utf-8'
-            htmlpath, toc = self._create_html_root(mainpath, log, uenc)
+            htmlpath, toc = self._create_html_root(mainpath, log, uenc, tdir)
             self._chm_reader.close()
             oeb = self._create_oebbook_html(htmlpath, tdir, options, log, metadata)
             options.debug_pipeline = odi
@@ -133,7 +133,7 @@ class CHMInput(InputFormatPlugin):
         oeb = htmlinput.create_oebbook(htmlpath, basedir, opts, log, mi)
         return oeb
 
-    def _create_html_root(self, hhcpath: str, log: Log, encoding: str) -> tuple[str, TOC]:
+    def _create_html_root(self, hhcpath: str, log: Log, encoding: str, basedir: str) -> tuple[str, TOC]:
         from lxml import html
 
         from calibre.ebooks.chardet import xml_to_unicode
@@ -149,7 +149,7 @@ class CHMInput(InputFormatPlugin):
 
             first = self._chm_reader.relpath_to_first_html_file()
             try:
-                return path_from_root(os.path.dirname(hhcpath), first), TOC()
+                return path_from_root(basedir, first, ignore_redundant_components=True), TOC()
             except ValueError:
                 raise ValueError(f'The default topic {first!r} is outside the CHM file') from None
         hhcdata = hhcdata.decode(encoding)

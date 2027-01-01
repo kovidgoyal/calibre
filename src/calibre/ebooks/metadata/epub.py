@@ -14,7 +14,7 @@ from calibre.ebooks.metadata.opf import get_metadata as get_metadata_from_opf
 from calibre.ebooks.metadata.opf import set_metadata as set_metadata_opf
 from calibre.ebooks.metadata.opf2 import OPF
 from calibre.ptempfile import TemporaryDirectory
-from calibre.utils.filenames import is_existing_subpath
+from calibre.utils.filenames import is_existing_subpath, normalize_archive_name
 from calibre.utils.imghdr import what as what_image_type
 from calibre.utils.localunzip import LocalZipFile
 from calibre.utils.xml_parse import safe_xml_fromstring
@@ -55,9 +55,12 @@ class Container(dict):
                 raise EPubException('<rootfile/> element malformed')
 
             if file_exists and not file_exists(fp):
-                # Some Kobo epubs have multiple rootfile entries, but only one
-                # exists.  Ignore the ones that don't exist.
-                continue
+                # The path can have redundant components, as in ./OEBPS/content.opf
+                fp = normalize_archive_name(fp)
+                if not file_exists(fp):
+                    # Some Kobo epubs have multiple rootfile entries, but only one
+                    # exists.  Ignore the ones that don't exist.
+                    continue
             if mt not in self:
                 self[mt] = fp
 
@@ -397,6 +400,9 @@ def find_tests() -> unittest.TestSuite:
                     ('OPS/content.opf',),
                     ('missing.opf', 'OPS/content.opf'),
                     ('OPS/content.opf', 'missing.opf'),
+                    ('./OPS/content.opf',),
+                    ('./missing.opf', 'OPS/.//content.opf'),
+                    ('../OPS/content.opf', '/OPS/content.opf', './OPS/content.opf'),
                 ):
                     files = {OCF.CONTAINER_PATH: container_xml(*paths), 'OPS/content.opf': opf}
                     for damaged, stream in make_epubs(files, compression):
@@ -509,21 +515,24 @@ def find_tests() -> unittest.TestSuite:
             old = image_to_data(create_canvas(16, 16, 'red'), fmt='JPEG')
             new = image_to_data(create_canvas(16, 16, 'green'), fmt='JPEG')
             path = 'OPS/content.opf'
-            for href, cover in (
-                ('../images/cover.jpg', 'images/cover.jpg'),
-                ('./cover.jpg', 'OPS/cover.jpg'),
-                ('../../images/cover.jpg', 'images/cover.jpg'),
-                ('/images/cover.jpg', 'images/cover.jpg'),
+            for href, cover, full_path in (
+                ('../images/cover.jpg', 'images/cover.jpg', path),
+                ('./cover.jpg', 'OPS/cover.jpg', path),
+                ('../../images/cover.jpg', 'images/cover.jpg', path),
+                ('/images/cover.jpg', 'images/cover.jpg', path),
+                ('cover.jpg', 'OPS/cover.jpg', './' + path),
             ):
                 item = f'<item id="c" href="{href}" media-type="image/jpeg"/>'
                 package = opf.replace(b'</metadata><manifest/>', f'<meta name="cover" content="c"/></metadata><manifest>{item}</manifest>'.encode())
-                files = {OCF.CONTAINER_PATH: container_xml(path), path: package, cover: old, 'other.jpg': old}
+                files = {OCF.CONTAINER_PATH: container_xml(full_path), path: package, cover: old, 'other.jpg': old}
                 for damaged, stream in make_epubs(files, ZIP_DEFLATED):
-                    with self.subTest(href=href, damaged=damaged):
+                    with self.subTest(href=href, full_path=full_path, damaged=damaged):
                         mi = Metadata('Cover test', ['Test Author'])
                         mi.cover_data = ('jpg', new)
                         set_metadata(stream, mi)
-                        self.assertEqual(get_metadata(stream).cover_data, ('jpg', new))
+                        updated = get_metadata(stream)
+                        self.assertEqual(updated.title, 'Cover test')
+                        self.assertEqual(updated.cover_data, ('jpg', new))
                         with ZipFile(stream, 'r') as zf:
                             self.assertCountEqual(zf.namelist(), ['mimetype', *files])
                             self.assertEqual(zf.read('other.jpg'), old)
