@@ -1810,6 +1810,16 @@ class TestInput(BaseTest):
         self.assertEqual([x.text for x in toc], ['漢字x', 'y'])
         self.assertEqual(len(body.xpath('//rt')), 1)
 
+    def test_last_consecutive_span_run_is_merged(self) -> None:
+        root = self.convert(
+            '<w:p><w:r><w:t xml:space="preserve">x </w:t></w:r>'
+            '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">a </w:t></w:r>'
+            '<w:r><w:rPr><w:b/></w:rPr><w:t>b</w:t></w:r></w:p>'
+        )
+        bold = root.xpath('//*[local-name()="b"]')
+        self.assertEqual(len(bold), 1)
+        self.assertEqual(''.join(bold[0].itertext()), 'a b')
+
     def test_table_vmerge_with_gridspan(self) -> None:
         def tc(text: str = '', span: int = 1, vmerge: str | None = None, hmerge: str | None = None) -> str:
             props = f'<w:gridSpan w:val="{span}"/>' if span > 1 else ''
