@@ -44,8 +44,8 @@ def get_metadata(f: IO[bytes]) -> Metadata:
     if buf[4:] == b'ftypLRX2':
         offset = 0
         while True:
-            size = word_be(buf[:4])
-            if size < 8:  # a damaged box size would loop forever
+            # A truncated file gives a short header, a damaged box size would loop forever
+            if len(buf) < 8 or (size := word_be(buf[:4])) < 8:
                 raise ValueError('Not a valid LRX file')
             offset += size
             try:
@@ -133,5 +133,8 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(mi.languages, ['en'])
             # A box size of zero must not cause an infinite loop
             self.assertRaises(ValueError, get_metadata, Damaged(lrx_book(0)))
+            # The file ends before, or in the middle of, the next box header
+            for end in (16, 18):
+                self.assertRaises(ValueError, get_metadata, Damaged(lrx_book()[:end]))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
