@@ -386,6 +386,27 @@ class PolishActionsTest(BaseTest):
         self.assertEqual((new.anchor.text, old.anchor.text, both.anchor.text), ('Chapter', 'Chapter', 'Preferred'))
         self.assertFalse(missing.ok)
 
+    def test_report_stylesheet_imports(self) -> None:
+        from calibre.ebooks.oeb.polish.report import ClassEntry, css_data
+        from calibre.spell import parse_lang_code
+
+        page = html('<p class="lead">Text</p>').replace('</head>', '<link rel="stylesheet" href="a.css"/><style>@import "c.css";</style></head>')
+        c = self.create_epub([
+            cmi('one.xhtml', page),
+            cmi('two.xhtml', page),
+            cmi('a.css', '@import "b.css"; p { margin: 0 }'),
+            cmi('b.css', '@import "a.css"; .lead { color: red }'),
+            cmi('c.css', '@import "b.css"; body { color: gray }'),
+        ])
+        data: dict[str, object] = {}
+        entries = css_data(c, parse_lang_code('en'), data)
+        self.assertEqual([(entry.rule.selector, entry.count) for entry in entries], [('.lead', 2), ('p', 2), ('body', 2)])
+        for entry in entries:
+            self.assertEqual({match.file_name for match in entry.matched_files}, {'one.xhtml', 'two.xhtml'})
+        classes = data['classes']
+        assert isinstance(classes, list)
+        self.assertEqual([(entry.cls, entry.num_of_matches) for entry in classes if isinstance(entry, ClassEntry)], [('lead', 2)])
+
     def test_report_image_usage_count(self) -> None:
         from calibre.ebooks.oeb.polish.report import images_data
 
