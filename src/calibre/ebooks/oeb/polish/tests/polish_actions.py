@@ -105,6 +105,24 @@ class PolishActionsTest(BaseTest):
         self.assertEqual(stats.font_stats, {'fonts/Regular.otf': set('Hello')})
         self.assertEqual(stats.font_rule_map['index.xhtml'][0]['src'], 'fonts/Regular.otf')
 
+    def test_embed_keeps_used_characters(self) -> None:
+        # Files that use an already embedded font without linking to its
+        # @font-face rule must not lose the characters used elsewhere
+        from calibre.ebooks.oeb.polish.embed import embed_all_fonts
+        from calibre.ebooks.oeb.polish.stats import StatsCollector
+
+        linked = html('<p style="font-family: Book">abc</p>').replace('</head>', '<link rel="stylesheet" href="s.css"/></head>')
+        c = self.create_epub([
+            cmi('a.xhtml', linked),
+            cmi('b.xhtml', html('<p style="font-family: Book">de</p>')),
+            cmi('c.xhtml', html('<p style="font-family: Book">fg</p>')),
+            cmi('s.css', '@font-face { font-family: Book; src: url(X.otf) }'),
+            cmi('X.otf', b'xxx'),
+        ])
+        stats = StatsCollector(c, do_embed=True)
+        self.assertTrue(embed_all_fonts(c, stats, lambda msg: None))
+        self.assertEqual(stats.font_stats, {'X.otf': set('abcdefg')})
+
     def test_subset_after_smarten_punctuation(self) -> None:
         # Characters added by smartening punctuation must be in the subset font
         c = self.create_epub([

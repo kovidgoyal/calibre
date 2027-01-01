@@ -250,7 +250,8 @@ def embed_all_fonts(container: Container, stats: StatsCollector, report: Report)
                         rules.append(rule)
                         nrules[key] = rule
                         modified.add(name)
-                        stats.font_stats[rule['name']] = font['text']
+                        # The rule can be for a font file that is already in use
+                        stats.font_stats.setdefault(rule['name'], set()).update(font['text'])
                 else:
                     # This font was previously embedded by this code, update its stats
                     stats.font_stats[rule['name']] |= font['text']
