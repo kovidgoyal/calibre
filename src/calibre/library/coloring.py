@@ -10,6 +10,7 @@ from calibre.utils.localization import _
 from polyglot.binary import as_hex_unicode, from_hex_bytes
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Iterator
 
     from calibre.library.field_metadata import FieldMetadata
@@ -18,6 +19,20 @@ if TYPE_CHECKING:
     type Condition = tuple[str, str, str]
 
 color_row_key = '*row'
+
+
+def template_string(val: str) -> str:
+    """
+    Return an expression for the string val in the template language, whose
+    string constants have no escapes, so they cannot contain the quote they are
+    in or end with a backslash.
+    """
+    if not val.endswith('\\'):
+        for q in '"\'':
+            if q not in val:
+                return q + val + q
+    parts = ("'\"'" if x == '"' else "character('backslash')" if x == '\\' else f'"{x}"' for x in re.split(r'(["\\])', val) if x)
+    return f'strcat({", ".join(parts)})'
 
 
 class Rule:  # {{{
@@ -73,14 +88,14 @@ class Rule:  # {{{
                     {sig}
                     test(and(
                              {conditions}
-                        ), '{color}', '');
-                    ''').format(sig=self.signature, conditions=conditions, color=self.color)
+                        ), {color}, '');
+                    ''').format(sig=self.signature, conditions=conditions, color=template_string(self.color))
         else:
             return dedent('''\
                     program:
                     {sig}
-                    test({conditions}, '{color}', '');
-                    ''').format(sig=self.signature, conditions=conditions, color=self.color)
+                    test({conditions}, {color}, '');
+                    ''').format(sig=self.signature, conditions=conditions, color=template_string(self.color))
 
     def apply_condition(self, condition: Condition) -> str | None:
         col, action, val = condition
@@ -113,8 +128,8 @@ class Rule:  # {{{
 
     def identifiers_condition(self, col: str, action: str, val: str) -> str:
         if action == 'has id':
-            return f"identifier_in_list(field('identifiers'), '{val}', '1', '')"
-        return f"identifier_in_list(field('identifiers'), '{val}', '', '1')"
+            return f"identifier_in_list(field('identifiers'), {template_string(val)}, '1', '')"
+        return f"identifier_in_list(field('identifiers'), {template_string(val)}, '', '1')"
 
     def ondevice_condition(self, col: str, action: str, val: str) -> str | None:
         if action == 'is set':
@@ -194,13 +209,13 @@ class Rule:  # {{{
         if action == 'is not set':
             return f'!${col}'
         if action == 'has':
-            return f"str_in_list(field('{col}'), '{sep}', \"{val}\", '1', '')"
+            return f"str_in_list(field('{col}'), '{sep}', {template_string(val)}, '1', '')"
         if action == 'does not have':
-            return f"str_in_list(field('{col}'), '{sep}', \"{val}\", '', '1')"
+            return f"str_in_list(field('{col}'), '{sep}', {template_string(val)}, '', '1')"
         if action == 'has pattern':
-            return f"in_list(field('{col}'), '{sep}', \"{val}\", '1', '')"
+            return f"in_list(field('{col}'), '{sep}', {template_string(val)}, '1', '')"
         if action == 'does not have pattern':
-            return f"in_list(field('{col}'), '{sep}', \"{val}\", '', '1')"
+            return f"in_list(field('{col}'), '{sep}', {template_string(val)}, '', '1')"
 
     def text_condition(self, col: str, action: str, val: str) -> str | None:
         if action == 'is set':
@@ -208,17 +223,17 @@ class Rule:  # {{{
         if action == 'is not set':
             return f'!${col}'
         if action == 'is':
-            return f"strcmp(field('{col}'), \"{val}\", '', '1', '')"
+            return f"strcmp(field('{col}'), {template_string(val)}, '', '1', '')"
         if action == 'is not':
-            return f"strcmp(field('{col}'), \"{val}\", '1', '', '1')"
+            return f"strcmp(field('{col}'), {template_string(val)}, '1', '', '1')"
         if action == 'matches pattern':
-            return f"contains(field('{col}'), \"{val}\", '1', '')"
+            return f"contains(field('{col}'), {template_string(val)}, '1', '')"
         if action == 'does not match pattern':
-            return f"contains(field('{col}'), \"{val}\", '', '1')"
+            return f"contains(field('{col}'), {template_string(val)}, '', '1')"
         if action == 'contains':
-            return f"contains(field('{col}'), \"{re.escape(val)}\", '1', '')"
+            return f"contains(field('{col}'), {template_string(re.escape(val))}, '1', '')"
         if action == 'does not contain':
-            return f"contains(field('{col}'), \"{re.escape(val)}\", '', '1')"
+            return f"contains(field('{col}'), {template_string(re.escape(val))}, '', '1')"
 
 
 # }}}
@@ -292,3 +307,37 @@ def migrate_old_rule(fm: FieldMetadata, template: str) -> list[str | None]:
                 rules.append(r.template)
         return rules
     return [template]
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre.ebooks.metadata.book.base import Metadata
+    from calibre.ebooks.metadata.book.formatter import SafeFormat
+    from calibre.library.field_metadata import FieldMetadata
+
+    class Test(unittest.TestCase):
+        def test_rule_values_with_quotes(self) -> None:
+            fm = FieldMetadata()
+
+            def apply(color: str, col: str, action: str, val: str, **fields: object) -> str:
+                r = Rule(fm, color)
+                r.add_condition(col, action, val)
+                mi = Metadata(str(fields.pop('title', 'x')), ['A'])
+                for k, v in fields.items():
+                    setattr(mi, k, v)
+                template = r.template
+                assert template is not None
+                return SafeFormat().safe_format(template, mi, 'ERROR', mi)
+
+            for val in ('The "Best" Book', "It's \"Best\"", 'C:\\', 'A\\"B', '"\'\\'):
+                for action in ('is', 'contains'):
+                    self.assertEqual(apply('red', 'title', action, val, title=val), 'red', (action, val))
+                self.assertEqual(apply('red', 'title', 'is not', val, title=val), '', val)
+                self.assertEqual(apply('red', 'tags', 'has', val, tags=[val, 'x']), 'red', val)
+            self.assertEqual(apply('red', 'title', 'matches pattern', '^"B', title='"Best"'), 'red')
+            self.assertEqual(apply('red', 'tags', 'has pattern', '^"B', tags=['"Best"']), 'red')
+            self.assertEqual(apply("it's.png", 'title', 'is set', '', title='T'), "it's.png")
+            self.assertEqual(apply('red', 'identifiers', 'has id', "x'y", identifiers={"x'y": '1'}), 'red')
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
