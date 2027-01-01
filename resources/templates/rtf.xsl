@@ -384,17 +384,20 @@
            <xsl:call-template name="direction">
                <xsl:with-param name="from" select="(.//rtf:paragraph-definition)[1]"/>
            </xsl:call-template>
-           <!-- Browsers align items like their list. Items in the other direction also need room for their number. -->
+           <!-- Browsers align items like their list. Items in the other direction have to inherit
+                the alignment instead, and need room for their number. -->
            <xsl:if test="$has-rtl">
                <xsl:variable name="rtl" select="(.//rtf:paragraph-definition)[1]/@direction='rtl'"/>
-               <xsl:variable name="side"><xsl:choose><xsl:when test="$rtl">right</xsl:when><xsl:otherwise>left</xsl:otherwise></xsl:choose></xsl:variable>
-               <xsl:attribute name="style">
-                   <xsl:text>text-align: </xsl:text>
-                   <xsl:value-of select="$side"/>
-                   <xsl:if test="$rtl != boolean((..//rtf:paragraph-definition)[1]/@direction='rtl')">
-                       <xsl:value-of select="concat('; margin-', $side, ': 2.5em')"/>
-                   </xsl:if>
-               </xsl:attribute>
+               <xsl:if test="$rtl != boolean((..//rtf:paragraph-definition)[1]/@direction='rtl')">
+                   <xsl:attribute name="style">
+                       <xsl:text>text-align: inherit; margin-</xsl:text>
+                       <xsl:choose>
+                           <xsl:when test="$rtl">right</xsl:when>
+                           <xsl:otherwise>left</xsl:otherwise>
+                       </xsl:choose>
+                       <xsl:text>: 2.5em</xsl:text>
+                   </xsl:attribute>
+               </xsl:if>
            </xsl:if>
            <xsl:apply-templates/>
        </xsl:element>

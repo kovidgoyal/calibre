@@ -823,6 +823,8 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(html('\\pard\\plain{\\listtext 1.\\tab}\\ilvl0\\ls1\\li720{a}\\par'), f'<ol>{items("a")}</ol>')
 
         def test_right_to_left(self) -> None:
+            item_styles: list[str | None] = []
+
             def convert(body: str) -> tuple[list[tuple[str, str | None]], str]:
                 with TemporaryDirectory() as tdir, CurrentDir(tdir):
                     with open('input.rtf', 'w') as f:
@@ -833,7 +835,8 @@ def find_tests() -> unittest.TestSuite:
                         root = safe_xml_fromstring(f.read())
                         css = f2.read()
                 tags = {'ul', 'li', 'table', 'div'}
-                elems = root.xpath('//*[local-name()="body"]/*')[0].iterdescendants()
+                elems = list(root.xpath('//*[local-name()="body"]/*')[0].iterdescendants())
+                item_styles[:] = [x.get('style') for x in elems if etree.QName(x).localname == 'li']
                 return [(tag, x.get('dir')) for x in elems if (tag := etree.QName(x).localname) in tags], css
 
             # Word writes the left side as \li, LibreOffice the start of the line
@@ -858,6 +861,8 @@ def find_tests() -> unittest.TestSuite:
             )
             self.assertEqual(directions[:5], [('ul', 'rtl'), ('li', 'rtl'), ('div', 'rtl'), ('li', 'ltr'), ('div', 'ltr')])
             self.assertIn('border-right-width: 4', css)
+            # Only items in the other direction than their list override how browsers align them
+            self.assertEqual(item_styles, [None, 'text-align: inherit; margin-left: 2.5em'])
             # The direction changes without \pard
             directions, css = convert('\\pard\\rtlpar\\qc a\\par\\ltrpar b\\par c\\par\\rtlpar d\\par')
             self.assertEqual(directions, [('div', 'rtl'), ('div', 'ltr'), ('div', 'rtl')])
