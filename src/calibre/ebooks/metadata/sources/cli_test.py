@@ -3,10 +3,13 @@
 
 import os
 import unittest
+from io import BytesIO
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from calibre.ebooks.metadata.book.base import Metadata
+from calibre.ebooks.metadata.opf2 import OPF
+from calibre.ebooks.metadata.sources import worker
 from calibre.ebooks.metadata.sources.base import Source
 from calibre.ptempfile import TemporaryDirectory
 from calibre.utils.img import create_canvas, image_to_data
@@ -86,16 +89,16 @@ class TestFetchEbookMetadata(unittest.TestCase):
 class TestSourceUtilities(unittest.TestCase):
     def test_no_language_in_result(self) -> None:
         "A result without a language must not get the language of the user interface"
-        from io import BytesIO
-
-        from calibre.ebooks.metadata.opf2 import OPF
-        from calibre.ebooks.metadata.sources import worker
-
         results = [Metadata('Title', ['Author']), Metadata('Titel', ['Autor'])]
         results[1].languages = ['deu']
         for r in results:
             r.has_cached_cover_url = False
-        with patch.object(worker, 'identify', return_value=results), patch.object(worker, 'patch_plugins'):
+        # Pin the interface language, as in the C locale it is not a language and so the bug is not seen
+        with (
+            patch('calibre.ebooks.metadata.opf2.get_lang', return_value='de'),
+            patch.object(worker, 'identify', return_value=results),
+            patch.object(worker, 'patch_plugins'),
+        ):
             opfs = worker.single_identify('Title', ['Author'], {})[0]
         self.assertEqual([OPF(BytesIO(raw)).to_book_metadata().languages for raw in opfs], [[], ['deu']])
 
