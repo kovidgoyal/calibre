@@ -624,6 +624,24 @@ class RestoreDatabaseTest(BaseTest):
 
 
 class CatalogTest(BaseTest):
+    def test_catalog_csv_isbn(self) -> None:
+        from calibre.db.cli.cmd_catalog import main, option_parser
+        from calibre.db.cli.main import get_parser
+
+        db = self.init_legacy()
+        db.new_api.set_field('identifiers', {1: {'isbn': '0-8044-2957-x'}, 2: {'isbn': '080442957X'}})
+
+        class DBCtx(StubDBCtx):
+            @property
+            def db(self) -> LibraryDatabase:
+                return db
+
+        dest = os.path.join(self.mkdtemp(), 'catalog.csv')
+        opts, args = option_parser(get_parser, [dest]).parse_args([dest, '--ids', '1,2', '--fields', 'id,isbn'])
+        self.assertEqual(main(opts, args, DBCtx()), 0)
+        with open(dest, encoding='utf-8-sig', newline='') as f:
+            self.assertEqual({row['id']: row['isbn'] for row in csv.DictReader(f)}, {'1': '0-8044-2957-x', '2': '080442957X'})
+
     def test_catalog_custom_columns(self) -> None:
         from calibre.db.cli.cmd_catalog import main, option_parser
         from calibre.db.cli.main import get_parser
