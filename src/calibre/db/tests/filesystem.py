@@ -523,6 +523,7 @@ class FilesystemTest(BaseTest):
     def test_open_damaged_or_locked_database(self) -> None:
         import apsw
 
+        from calibre.constants import plugins
         from calibre.db.backend import DB, Connection
 
         path = os.path.join(self.library_path, 'metadata.db')
@@ -535,6 +536,11 @@ class FilesystemTest(BaseTest):
                 Connection(path).close()
             finally:
                 t.join()
+        # One that stays locked must not be reported as damaged
+        with closing(apsw.Connection(path)) as other:
+            other.execute('BEGIN EXCLUSIVE')
+            with patch.object(Connection, 'BUSY_TIMEOUT', 10):
+                self.assertRaises(apsw.BusyError, Connection, path)
         # A damaged database must raise an error that leads to an offer to
         # repair it, not crash
         with open(path, 'r+b') as f:
@@ -551,6 +557,10 @@ class FilesystemTest(BaseTest):
             with self.assertRaisesRegex(apsw.Error, 'not a database'):
                 DB(self.library_path)
         self.assertEqual(len(closed), 1)
+        # Loading the extension must also fail without crashing
+        with closing(apsw.Connection(path)) as conn:
+            with self.assertRaisesRegex(apsw.ExtensionLoadingError, 'not a database'):
+                plugins.load_apsw_extension(conn, 'sqlite_extension')
 
     def test_find_books_in_directory(self) -> None:
         from calibre.db.adding import compile_rule, find_books_in_directory

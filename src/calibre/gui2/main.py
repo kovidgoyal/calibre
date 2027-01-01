@@ -396,6 +396,14 @@ class GuiRunner(QObject):
         timed_print('Initializing db...')
         try:
             db = LibraryDatabase(self.library_path)
+        except apsw.BusyError:
+            self.show_error(
+                _('Library is locked'),
+                _('The library database at %s is locked by another program. Close that program and start calibre again.')
+                % force_unicode(self.library_path, filesystem_encoding),
+                det_msg=traceback.format_exc(),
+            )
+            self.initialization_failed()
         except apsw.Error:
             with self.app:
                 self.hide_splash_screen()

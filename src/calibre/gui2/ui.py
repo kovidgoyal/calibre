@@ -1253,6 +1253,20 @@ class Main(
             if db is None:
                 try:
                     db = LibraryDatabase(newloc, default_prefs=default_prefs)
+                except apsw.BusyError:
+                    if not allow_rebuild:
+                        raise
+                    import traceback
+
+                    error_dialog(
+                        self,
+                        _('Library is locked'),
+                        _('The library database at %s is locked by another program. Close that program and try again.')
+                        % force_unicode(newloc, filesystem_encoding),
+                        det_msg=traceback.format_exc(),
+                        show=True,
+                    )
+                    return
                 except apsw.Error:
                     if not allow_rebuild:
                         raise

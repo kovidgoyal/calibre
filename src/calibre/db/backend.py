@@ -547,9 +547,13 @@ class Connection(apsw.Connection):  # {{{
 
         set_ui_language(bcp47_locale_name())
         super().__init__(path)
-        # Loading the extension reads the database, which can be locked
+        # The database can be locked by another program
         self.setbusytimeout(self.BUSY_TIMEOUT)
         try:
+            # Loading the extension reads the database, but reports all failures
+            # as ExtensionLoadingError. Read first, so that a locked database
+            # raises BusyError and is not mistaken for a damaged one.
+            self.execute('PRAGMA schema_version').fetchall()
             plugins.load_apsw_extension(self, 'sqlite_extension')
         except Exception:
             # Repairing the database fails on Windows if it is still open
