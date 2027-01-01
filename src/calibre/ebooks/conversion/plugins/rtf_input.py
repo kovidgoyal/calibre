@@ -443,23 +443,23 @@ def find_tests() -> unittest.TestSuite:
         root = safe_xml_fromstring(convert_xml(rtf, input_encoding))
         return ''.join(root.xpath('//*[local-name()="para"]//text()')).strip()
 
+    def pictures(test: unittest.TestCase, body: str) -> list[str]:
+        with TemporaryDirectory() as tdir, CurrentDir(tdir):
+            with open('input.rtf', 'w') as f:
+                f.write(rtf('1252', body))
+            plugin = RTFInput(None)
+            plugin.opts = Values({'input_encoding': None, 'debug_pipeline': None})
+            root = safe_xml_fromstring(plugin.generate_xml('input.rtf'))
+            test.assertEqual(''.join(root.xpath('//*[local-name()="para"]//text()')).strip(), 'ab', body)
+            found: list[str] = []
+            if os.path.exists(picts := os.path.join('input_rtf_pict_dir', 'picts.rtf')):
+                with open(picts) as f:
+                    found = re.findall(r'\{\\pict\s*([0-9a-f]+)', f.read())
+            test.assertEqual(len(root.xpath('//*[local-name()="pict"]')), len(found), body)
+            return found
+
     class RTFInputTest(unittest.TestCase):
         def test_shape_pictures(self) -> None:
-            def pictures(body: str) -> list[str]:
-                with TemporaryDirectory() as tdir, CurrentDir(tdir):
-                    with open('input.rtf', 'w') as f:
-                        f.write(rtf('1252', body))
-                    plugin = RTFInput(None)
-                    plugin.opts = Values({'input_encoding': None, 'debug_pipeline': None})
-                    root = safe_xml_fromstring(plugin.generate_xml('input.rtf'))
-                    self.assertEqual(''.join(root.xpath('//*[local-name()="para"]//text()')).strip(), 'ab', body)
-                    found: list[str] = []
-                    if os.path.exists(picts := os.path.join('input_rtf_pict_dir', 'picts.rtf')):
-                        with open(picts) as f:
-                            found = re.findall(r'\{\\pict\s*([0-9a-f]+)', f.read())
-                    self.assertEqual(len(root.xpath('//*[local-name()="pict"]')), len(found), body)
-                    return found
-
             # the data of the pictures identifies them
             def pict(data: str, blip: str = 'jpegblip') -> str:
                 return f'{{\\pict{{\\*\\blipuid ff}}\\{blip} {data}}}'
@@ -471,7 +471,7 @@ def find_tests() -> unittest.TestSuite:
                 return f'{{\\{word}{inst}}}'
 
             def check(shapes: str, *expected: str) -> None:
-                self.assertEqual(pictures(f'a{shapes}b'), list(expected), shapes)
+                self.assertEqual(pictures(self, f'a{shapes}b'), list(expected), shapes)
 
             fallback = pict('0f', 'wmetafile8')
             # floating pictures without and with the fallback written by Word
@@ -529,6 +529,23 @@ def find_tests() -> unittest.TestSuite:
             row = '\\trowd\\cellx1000\\cellx2000\\pard\\intbl a' + right + '\\cell b\\cell\\row\\pard c'
             self.assertEqual(containers(row), ['abox', 'b'])
             self.assertEqual(containers('a{\\footnote\\pard note' + right + '}z'), ['notebox'])
+
+        def test_shppict(self) -> None:
+            def check(picture: str, *expected: str) -> None:
+                self.assertEqual(pictures(self, f'a{picture}b'), list(expected), picture)
+
+            def shppict(data: str, blip: str = 'pngblip') -> str:
+                return f'{{\\*\\shppict{{\\pict{{\\*\\picprop}}\\{blip} {data}}}}}'
+
+            copy = '{\\nonshppict{\\pict\\wmetafile8 0f}}'
+            # as written by calibre
+            check(shppict('01'), '01')
+            # as written by Word
+            check(shppict('01') + copy + shppict('02', 'jpegblip') + copy, '01', '02')
+            # the copy is preferred to metafiles, when present
+            check(shppict('01', 'emfblip'), '01')
+            check(shppict('01', 'emfblip') + copy, '0f')
+            check(copy, '0f')
 
         def test_code_pages_without_table(self) -> None:
             for code_page, codec, text in (

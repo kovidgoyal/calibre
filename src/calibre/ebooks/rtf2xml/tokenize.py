@@ -14,7 +14,7 @@ import os
 import re
 
 from calibre.ebooks.rtf2xml import copy
-from calibre.ebooks.rtf2xml.shapes import process_shapes
+from calibre.ebooks.rtf2xml.shapes import process_shapes_and_pictures
 from calibre.ptempfile import better_mktemp
 from calibre.utils.mreplace import MReplace
 
@@ -219,7 +219,7 @@ class Tokenize:
         tokens = map(self.__unicode_process, tokens)
         # remove empty items created by removing \uc
         tokens = list(filter(lambda x: len(x) > 0, tokens))
-        tokens = process_shapes(tokens)
+        tokens = process_shapes_and_pictures(tokens)
 
         # write
         with open_for_write(self.__write_to) as write_obj:

@@ -40,20 +40,39 @@ def group_end(tokens: list[str], start: int) -> int:
     return len(tokens)
 
 
+def is_group_of(tokens: list[str], start: int, *words: str) -> bool:
+    """Whether the group starting at start begins with the specified words"""
+    head = tokens[start : start + len(words) + 1]
+    return len(head) > len(words) and head[0] == '\\{' and all(x.rstrip() == w for x, w in zip(head[1:], words))
+
+
+def prefer_shppict(tokens: list[str]) -> list[str]:
+    """
+    Pictures are written as {\\*\\shppict ...}, optionally followed by a copy for
+    old software, usually of lower quality, as {\\nonshppict ...}. The former
+    would be ignored because of the \\*, so remove it and the copy.
+    """
+    ans: list[str] = []
+    done = 0
+    for i in range(len(tokens)):
+        if i < done or not is_group_of(tokens, i, '\\*', '\\shppict'):
+            continue
+        end = group_end(tokens, i)
+        has_copy = is_group_of(tokens, end, '\\nonshppict')
+        # Metafiles may not be renderable, so prefer the copy for them
+        if has_copy and not any(x.rstrip() in RASTER_BLIPS for x in tokens[i:end]):
+            continue
+        ans += tokens[done : i + 1]
+        ans += tokens[i + 2 : end]
+        done = group_end(tokens, end) if has_copy else end
+    ans += tokens[done:]
+    return ans
+
+
 def is_content(token: str) -> bool:
     if token.startswith('\\'):
         return CONTENT_WORDS.match(token.rstrip()) is not None
     return bool(token.strip())
-
-
-def keep_pictures(text_box: list[str]) -> list[str]:
-    """
-    The \\*\\shppict group is ignored when parsing, in favor of the \\nonshppict
-    group that Word writes after it, except in text boxes, so unignore it there
-    """
-    if any(x.rstrip() == '\\nonshppict' for x in text_box):
-        return text_box
-    return [x for i, x in enumerate(text_box) if x != '\\*' or text_box[i + 1].rstrip() != '\\shppict']
 
 
 def pictures_for_shape(shape: list[str]) -> list[str]:
@@ -71,7 +90,7 @@ def pictures_for_shape(shape: list[str]) -> list[str]:
         elif word == '\\shptxt':
             # the group starts at the bracket before this control word
             end = group_end(shape, i - 1)
-            text = keep_pictures(extract_shapes(shape[i + 1 : end - 1]))
+            text = extract_shapes(shape[i + 1 : end - 1])
             if any(map(is_content, text)):
                 text_boxes += ['\\{', TEXT_BOX, *text, '\\}']
             i = end
@@ -204,8 +223,8 @@ def place_text_boxes(tokens: list[str]) -> list[str]:
     return ans
 
 
-def process_shapes(tokens: list[str]) -> list[str]:
-    tokens = extract_shapes(tokens)
+def process_shapes_and_pictures(tokens: list[str]) -> list[str]:
+    tokens = extract_shapes(prefer_shppict(tokens))
     if TEXT_BOX in tokens:
         tokens = place_text_boxes(tokens)
     return tokens
