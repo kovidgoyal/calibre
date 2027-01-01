@@ -742,6 +742,20 @@ def path_from_root(
     return ans
 
 
+def normalize_archive_name(name: str) -> str:
+    """
+    Remove . and empty components from the path to a file in an archive, so that
+    it can be compared with the names of the files in the archive. Absolute paths
+    and .. components are left as is, since they are not valid in such paths.
+    """
+    name = name.replace('\\', '/')
+    if name.startswith('/'):
+        return name
+    # The last component is kept so that paths to directories, such as x/, remain distinct
+    *parents, last = name.split('/')
+    return '/'.join([x for x in parents if x not in ('', '.')] + [last])
+
+
 def is_existing_subpath(child: str, parent: str) -> bool:
     "Check if child is under parent. If either child or parent dont exist, returns False."
     try:
