@@ -392,18 +392,26 @@ class EPUBInput(InputFormatPlugin):
         """Replace spine items that are not HTML documents, such as images,
         with their HTML fallback, or a generated page displaying the image if
         there is no fallback. EPUB 3 allows such spine items, however, the rest
-        of calibre only supports HTML documents in the spine. Hyperlinks and
-        Table of Contents entries are redirected to the replacements using the
-        manifest fallback, see spine_redirects(). Must be run with the
+        of calibre only supports HTML documents in the spine, except for the
+        viewer, which also supports SVG images. Hyperlinks and Table of
+        Contents entries are redirected to the replacements using the manifest
+        fallback, see spine_redirects(). Must be run with the
         hrefs in the OPF relative to the current directory."""
-        from calibre.ebooks.oeb.base import urlunquote
-        from calibre.ebooks.oeb.spine_fallback import can_wrap, html_fallback, image_page_href, image_page_html, needs_replacement
+        from lxml import etree
 
+        from calibre.ebooks.chardet import xml_to_unicode
+        from calibre.ebooks.oeb.base import SVG, SVG_MIME, urlunquote
+        from calibre.ebooks.oeb.spine_fallback import can_wrap, html_fallback, image_page_href, image_page_html, needs_replacement, prepare_svg_for_img_tag
+        from calibre.utils.cleantext import clean_xml_chars
+        from calibre.utils.filenames import is_existing_subpath
+        from calibre.utils.xml_parse import safe_xml_fromstring
+
+        wrap_svg = not self.for_viewer
         spine = opf.iterspine()
         to_replace: list[tuple[_Element, _Element]] = []
         for itemref in spine:
             item = manifest_by_id.get(itemref.get('idref') or '')
-            if item is not None and needs_replacement(item.get('media-type') or '', bool(item.get('fallback'))):
+            if item is not None and needs_replacement(item.get('media-type') or '', bool(item.get('fallback')), wrap_svg):
                 to_replace.append((itemref, item))
         if not to_replace:
             return
@@ -435,9 +443,34 @@ class EPUBInput(InputFormatPlugin):
                 replaced[item_id] = fallback_id
                 continue
             # The fallback, if any, is already in the spine, so wrap the image instead
-            if not can_wrap(media_type) or not href or href.startswith(('/', '../')) or ':' in href:
+            if not can_wrap(media_type, wrap_svg) or not href or href.startswith(('/', '../')) or ':' in href:
                 log.warn(f'The spine item {href} is not an HTML document and has no usable HTML fallback')
                 continue
+            if media_type.lower() == SVG_MIME:
+                path = urlunquote(href)
+                try:
+                    if not is_existing_subpath(path, os.getcwd()):
+                        log.warn(f'The SVG image {href} in the spine is not in the book')
+                        continue
+                    with open(path, 'rb') as f:
+                        svg = safe_xml_fromstring(
+                            clean_xml_chars(xml_to_unicode(f.read(), strip_encoding_pats=True, assume_utf8=True, resolve_entities=True)[0])
+                        )
+                except (LookupError, OSError, SyntaxError, ValueError) as err:
+                    log.warn(f'Failed to read the SVG image {href} in the spine with error: {err}')
+                    continue
+                if svg is None or svg.tag != SVG('svg'):
+                    log.warn(f'The spine item {href} is not an SVG image')
+                    continue
+                if prepare_svg_for_img_tag(svg, path, os.getcwd()):
+                    raw = etree.tostring(svg, encoding='utf-8', xml_declaration=True, with_tail=False)
+                    try:
+                        safe_xml_fromstring(raw, recover=False)
+                    except SyntaxError:  # the parser limits the size of attributes and text
+                        log.warn(f'The files used by the SVG image {href} are too large to embed in it')
+                    else:
+                        with open(path, 'wb') as f:
+                            f.write(raw)
             page_href = image_page_href(href, href_exists)
             used_hrefs.add(page_href.lower())
             basename = posixpath.basename(href)
