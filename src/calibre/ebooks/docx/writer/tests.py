@@ -607,6 +607,51 @@ class TestStyles(BaseTest):
         style = styles.resolve_paragraph(p)
         self.assertEqual((style.margin_left, style.margin_right), ('36pt', '12pt'))
 
+    def test_complex_script_formatting(self) -> None:
+        from calibre.ebooks.docx.fonts import Family, Fonts
+        from calibre.ebooks.docx.styles import Styles
+        from calibre.ebooks.docx.tables import Tables
+        from calibre.ebooks.docx.theme import Theme
+
+        w, a = self.namespace.namespaces['w'], self.namespace.namespaces['a']
+        styles = Styles(self.namespace, Tables(self.namespace))
+        styles.theme, styles.fonts = Theme(self.namespace), Fonts(self.namespace)
+        for name in ('Latin', 'Complex', 'Minor', 'Naskh', 'David'):
+            font = etree.fromstring(f'<w:font xmlns:w="{w}" w:name="{name}"/>')
+            styles.fonts.fonts[name] = Family(font, {}, self.namespace.XPath, self.namespace.get)
+
+        def resolve(rpr: str) -> tuple[object, ...]:
+            style = styles.resolve_run(etree.fromstring(f'<w:r xmlns:w="{w}"><w:rPr>{rpr}</w:rPr></w:r>'))
+            return style.b, style.i, style.font_size, str(style.font_family).split('"')[1]
+
+        rpr = '<w:rFonts w:ascii="Latin" w:cs="Complex"/><w:b/><w:iCs/><w:sz w:val="20"/><w:szCs w:val="40"/>'
+        self.assertEqual(resolve(rpr), (True, False, 10, 'Latin'))
+        for prop in ('<w:rtl/>', '<w:cs/>'):
+            self.assertEqual(resolve(rpr + prop), (False, True, 20, 'Complex'))
+        self.assertEqual(resolve('<w:rFonts w:ascii="Latin"/><w:bCs/><w:sz w:val="20"/><w:rtl/>'), (True, False, 10, 'Latin'))
+
+        fonts = '<a:latin typeface="Minor"/><a:cs typeface="{}"/><a:font script="Arab" typeface="Naskh"/><a:font script="Hebr" typeface="David"/>'
+        for cs, lang, expected in (
+            ('', 'ar-SA', 'Naskh'),
+            ('', 'he-IL', 'David'),
+            ('Complex', 'ar-SA', 'Naskh'),
+            ('Complex', 'xx', 'Complex'),
+            ('', '', 'Minor'),
+        ):
+            theme = f'<a:t xmlns:a="{a}"><a:fontScheme><a:minorFont>{fonts.format(cs)}</a:minorFont></a:fontScheme></a:t>'
+            styles.theme(etree.fromstring(theme), lang)
+            rpr = '<w:sz w:val="20"/><w:rtl/><w:rFonts w:ascii="Latin" w:cstheme="{}"/>'
+            self.assertEqual(resolve(rpr.format('minorBidi'))[-1], expected)
+            self.assertEqual(resolve(rpr.format('minorHAnsi'))[-1], 'Minor')
+
+        # The number of a list item is formatted like the paragraph mark, even when the runs differ
+        size = '<w:rPr><w:sz w:val="{}"/></w:rPr>'
+        p = etree.fromstring(
+            f'<w:p xmlns:w="{w}" calibre_num_id="0:1"><w:pPr>{size.format(28)}</w:pPr><w:r>{size.format(28)}</w:r><w:r>{size.format(20)}</w:r></w:p>'
+        )
+        styles.cascade({p: p.findall(self.namespace.expand('w:r'))})
+        self.assertEqual(styles.body_font_size, '14pt')
+
     def list_to_html(
         self, lvl_text: str, directions: str, suffix: str = 'tab', content: str = '<w:t>item</w:t>', justification: str = 'left'
     ) -> etree._Element:

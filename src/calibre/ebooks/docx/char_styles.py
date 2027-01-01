@@ -191,7 +191,7 @@ def read_font(parent: _Element, dest: RunStyle, XPath: XPathFunc, get: AttrGette
 def read_font_cs(parent: _Element, dest: RunStyle, XPath: XPathFunc, get: AttrGetter) -> None:
     ff = inherit
     for col in XPath('./w:rFonts')(parent):
-        val = get(col, 'w:csTheme')
+        val = get(col, 'w:cstheme')
         if val:
             val = f'|{val}|'
         else:
@@ -199,10 +199,10 @@ def read_font_cs(parent: _Element, dest: RunStyle, XPath: XPathFunc, get: AttrGe
         if val:
             ff = val
     dest.cs_font_family = ff
-    for col in XPath('./w:szCS[@w:val]')(parent):
+    for col in XPath('./w:szCs[@w:val]')(parent):
         val = simple_float(get(col, 'w:val'), 0.5)
         if val is not None:
-            dest.font_size = val
+            dest.cs_font_size = val
             return
     dest.cs_font_size = inherit
 
