@@ -511,7 +511,7 @@ class Stylizer:
             else:
                 for elem in matches:
                     self.style(elem)._update_cssdict(cssdict)
-        styled = xpath(tree, '//h:*[@style]')
+        styled = xpath(tree, '/descendant::h:*[@style]')
         assert is_element_list(styled)
         for elem in styled:
             self.style(elem)._apply_style_attr(url_replacer=item.abshref)
