@@ -615,6 +615,8 @@ def set_book_producers(root: _Element, prefixes: Prefixes, refines: Refines, pro
     for item in XPath('./opf:metadata/dc:contributor')(root):
         props = properties_for_id_with_scheme(item.get('id'), prefixes, refines)
         opf_role = item.get(OPF('role'))
+        if not opf_role and not props.get('role'):
+            continue  # A contributor with no role is not a book producer
         if (opf_role and opf_role.lower() != 'bkp') or (props.get('role') and not is_relators_role(props, 'bkp')):
             continue
         remove_element(item, refines)
