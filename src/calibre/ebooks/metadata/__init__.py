@@ -207,17 +207,31 @@ quote_pairs = {
 }
 
 
+def remove_surrounding_quotes(title: str) -> str:
+    '''
+    Remove a quote at the start of title, along with the matching quote at the end, if any. The quote at
+    the end is kept when it belongs to a second quoted part, as in: "A" and "B"
+    '''
+    if not title or title[0] not in quote_pairs:
+        return title
+    q = title[0]
+    title = title[1:]
+    if title and title[-1] in quote_pairs[q]:
+        inner = title[:-1]
+        closers = ''.join(quote_pairs[q])
+        # A closing quote followed by another opening quote. Quotes between letters are apostrophes.
+        if not re.search(rf'[{closers}](?!\w).*(?<!\w){q}(?=\w)', inner):
+            title = inner
+    return title
+
+
 def title_sort(title: str, order: str | None = None, lang: str | None = None) -> str:
     if order is None:
         order = tweaks['title_series_sorting']
     title = title.strip()
     if order == 'strictly_alphabetic':
         return title
-    if title and title[0] in quote_pairs:
-        q = title[0]
-        title = title[1:]
-        if title and title[-1] in quote_pairs[q]:
-            title = title[:-1]
+    title = remove_surrounding_quotes(title)
     match = get_title_sort_pat(lang).search(title)
     if match:
         try:
@@ -226,13 +240,7 @@ def title_sort(title: str, order: str | None = None, lang: str | None = None) ->
             pass
         else:
             if prep:
-                title = title[len(prep) :]
-                if title and title[0] in quote_pairs:
-                    q = title[0]
-                    title = title[1:]
-                    if title and title[-1] in quote_pairs[q]:
-                        title = title[:-1]
-                title += ', ' + prep
+                title = remove_surrounding_quotes(title[len(prep) :]) + ', ' + prep
     return title.strip()
 
 

@@ -129,6 +129,12 @@ class TestTitleSort(unittest.TestCase):
         # No closing quote at the end
         t('The "Great" Gatsby', 'Great" Gatsby, The')
         t("The 'Burbs", 'Burbs, The')
+        # The quote at the end belongs to a second quoted part
+        t('The "A" and "B"', 'A" and "B", The')
+        t('“A” and “B”', 'A” and “B”')
+        # Apostrophes and nested quotes do not count as a second quoted part
+        t("The 'Cat's Cradle'", "Cat's Cradle, The")
+        t('"The "Genius""', 'Genius, The')
         t('The "Genius"', 'The "Genius"', order='strictly_alphabetic')
 
 
