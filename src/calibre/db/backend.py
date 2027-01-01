@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 import uuid
-from contextlib import closing, suppress
+from contextlib import closing, contextmanager, suppress
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, cast, overload
 
@@ -789,48 +789,64 @@ class DB:
             os.makedirs(os.path.dirname(self.dbpath))
 
         self._conn: Connection | None = None
-        if self.user_version == 0:
-            self.initialize_database()
+        with self.close_connection_on_error():
+            if self.user_version == 0:
+                self.initialize_database()
 
-        if not os.path.exists(self.library_path):
-            os.makedirs(self.library_path)
-        self.is_case_sensitive = is_case_sensitive(self.library_path)
-        self.is_fat_filesystem = is_fat_filesystem(self.library_path)
+            if not os.path.exists(self.library_path):
+                os.makedirs(self.library_path)
+            self.is_case_sensitive = is_case_sensitive(self.library_path)
+            self.is_fat_filesystem = is_fat_filesystem(self.library_path)
 
-        SchemaUpgrade(self, self.library_path, self.field_metadata)
+            SchemaUpgrade(self, self.library_path, self.field_metadata)
 
-        # Guarantee that the library_id is set
-        self.library_id  # ruff: ignore[useless-expression]
+            # Guarantee that the library_id is set
+            self.library_id  # ruff: ignore[useless-expression]
 
-        # Fix legacy triggers and columns
-        self.execute('''
-        DROP TRIGGER IF EXISTS author_insert_trg;
-        CREATE TEMP TRIGGER author_insert_trg
-            AFTER INSERT ON authors
-            BEGIN
-            UPDATE authors SET sort=author_to_author_sort(NEW.name) WHERE id=NEW.id;
-        END;
-        DROP TRIGGER IF EXISTS author_update_trg;
-        CREATE TEMP TRIGGER author_update_trg
-            BEFORE UPDATE ON authors
-            BEGIN
-            UPDATE authors SET sort=author_to_author_sort(NEW.name)
-            WHERE id=NEW.id AND name <> NEW.name;
-        END;
-        UPDATE authors SET sort=author_to_author_sort(name) WHERE sort IS NULL;
-        ''')
+            # Fix legacy triggers and columns
+            self.execute('''
+            DROP TRIGGER IF EXISTS author_insert_trg;
+            CREATE TEMP TRIGGER author_insert_trg
+                AFTER INSERT ON authors
+                BEGIN
+                UPDATE authors SET sort=author_to_author_sort(NEW.name) WHERE id=NEW.id;
+            END;
+            DROP TRIGGER IF EXISTS author_update_trg;
+            CREATE TEMP TRIGGER author_update_trg
+                BEFORE UPDATE ON authors
+                BEGIN
+                UPDATE authors SET sort=author_to_author_sort(NEW.name)
+                WHERE id=NEW.id AND name <> NEW.name;
+            END;
+            UPDATE authors SET sort=author_to_author_sort(name) WHERE sort IS NULL;
+            ''')
 
-        # Initialize_prefs must be called before initialize_custom_columns because
-        # icc can set a pref.
-        self.initialize_prefs(default_prefs, restore_all_prefs, progress_callback)
-        self.initialize_custom_columns()
-        self.initialize_tables()
-        self.set_user_template_functions(compile_user_template_functions(self.prefs.get('user_template_functions', [])))
-        if cast('float', self.prefs['last_expired_trash_at']) > 0:
-            self.ensure_trash_dir(during_init=True)
-        if load_user_formatter_functions:
-            set_global_state(self)
-        self.initialize_notes()
+            # Initialize_prefs must be called before initialize_custom_columns because
+            # icc can set a pref.
+            self.initialize_prefs(default_prefs, restore_all_prefs, progress_callback)
+            self.initialize_custom_columns()
+            self.initialize_tables()
+            self.set_user_template_functions(compile_user_template_functions(self.prefs.get('user_template_functions', [])))
+            if cast('float', self.prefs['last_expired_trash_at']) > 0:
+                self.ensure_trash_dir(during_init=True)
+            if load_user_formatter_functions:
+                set_global_state(self)
+            self.initialize_notes()
+
+    @contextmanager
+    def close_connection_on_error(self) -> Generator[None]:
+        """
+        For use while opening a library. An open database cannot be replaced on
+        Windows, which would stop a damaged one from being repaired.
+        """
+        try:
+            yield
+        except Exception:
+            # Not self.close() as that reads from the database
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
+            raise
 
     @property
     def max_number_of_variables(self) -> int:

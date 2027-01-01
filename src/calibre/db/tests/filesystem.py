@@ -4,7 +4,7 @@
 import os
 import time
 import unittest
-from contextlib import closing
+from contextlib import closing, contextmanager
 from io import BytesIO
 from threading import Event, Timer
 from typing import TYPE_CHECKING, Never, Self
@@ -16,7 +16,7 @@ from calibre.db.tests.base import BaseTest
 from calibre.ptempfile import TemporaryDirectory
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Generator, Iterable
 
     from calibre.db.cache import Cache
 
@@ -520,6 +520,32 @@ class FilesystemTest(BaseTest):
                 self.assertRaises(apsw.BusyError, backend._backup_database, path, 'main', busy_timeout=0.2)
                 locker.cursor().execute('ROLLBACK')
 
+    @contextmanager
+    def assert_database_closed(self) -> Generator[None]:
+        import apsw
+
+        from calibre.db.backend import Connection
+
+        closed = []
+
+        def close(conn: Connection, force: bool = False) -> None:
+            closed.append(conn)
+            apsw.Connection.close(conn, force)
+
+        with patch.object(Connection, 'close', close):
+            yield
+        self.assertEqual(len(closed), 1)
+
+    def test_failed_open_closes_database(self) -> None:
+        from calibre.db.backend import DB
+        from calibre.db.cache import Cache
+
+        with self.assert_database_closed(), patch.object(DB, 'initialize_custom_columns', side_effect=ValueError):
+            self.assertRaises(ValueError, DB, self.library_path)
+        cache = Cache(DB(self.library_path, load_user_formatter_functions=False))
+        with self.assert_database_closed(), patch.object(DB, 'read_tables', side_effect=ValueError):
+            self.assertRaises(ValueError, cache.init)
+
     def test_open_damaged_or_locked_database(self) -> None:
         import apsw
 
@@ -547,16 +573,8 @@ class FilesystemTest(BaseTest):
             f.write(b'x' * 1024)
         # The failed connection must be closed, otherwise Windows cannot
         # replace the file when repairing it
-        closed = []
-
-        def close(conn: Connection) -> None:
-            closed.append(conn)
-            apsw.Connection.close(conn)
-
-        with patch.object(Connection, 'close', close):
-            with self.assertRaisesRegex(apsw.Error, 'not a database'):
-                DB(self.library_path)
-        self.assertEqual(len(closed), 1)
+        with self.assert_database_closed(), self.assertRaisesRegex(apsw.Error, 'not a database'):
+            DB(self.library_path)
         # Loading the extension must also fail without crashing
         with closing(apsw.Connection(path)) as conn:
             with self.assertRaisesRegex(apsw.ExtensionLoadingError, 'not a database'):
