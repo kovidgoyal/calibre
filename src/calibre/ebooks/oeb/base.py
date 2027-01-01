@@ -716,6 +716,14 @@ def urlnormalize(href: str) -> str:
     return urlunparse(parts)
 
 
+def unquote_opf_href(href: str) -> str:
+    """Unquote a normalized href for use in an OPF file, leaving quoted the
+    characters that would change its meaning: %, #, :, ; and ?"""
+    path, sep, frag = href.partition('#')
+    path = re.sub(r'%(?=2[35]|3[abf])', '%25', path, flags=re.IGNORECASE)
+    return urlunquote(path) + sep + urlunquote(re.sub(r'%(?=2[35])', '%25', frag))
+
+
 def extract(elem: etree._Element) -> None:
     """
     Removes this element from the tree, including its children and
@@ -1556,7 +1564,7 @@ class Manifest:
                 media_type = OEB_DOC_MIME
             elif media_type in OEB_STYLES:
                 media_type = OEB_CSS_MIME
-            attrib = {'id': item.id, 'href': urlunquote(item.href), 'media-type': media_type}
+            attrib = {'id': item.id, 'href': unquote_opf_href(item.href), 'media-type': media_type}
             if item.fallback:
                 attrib['fallback'] = item.fallback
             element(elem, 'item', attrib=attrib)
@@ -1570,7 +1578,7 @@ class Manifest:
                 media_type = XHTML_MIME
             elif media_type in OEB_STYLES:
                 media_type = CSS_MIME
-            attrib = {'id': item.id, 'href': urlunquote(item.href), 'media-type': media_type}
+            attrib = {'id': item.id, 'href': unquote_opf_href(item.href), 'media-type': media_type}
             if item.fallback:
                 attrib['fallback'] = item.fallback
             element(elem, OPF('item'), attrib=attrib)
@@ -1793,7 +1801,7 @@ class Guide:
     def to_opf1(self, parent: etree._Element | None = None) -> etree._Element:
         elem = element(parent, 'guide')
         for ref in self.refs.values():
-            attrib = {'type': ref.type, 'href': urlunquote(ref.href)}
+            attrib = {'type': ref.type, 'href': unquote_opf_href(ref.href)}
             if ref.title:
                 attrib['title'] = ref.title
             element(elem, 'reference', attrib=attrib)
@@ -1804,7 +1812,7 @@ class Guide:
             return
         elem = element(parent, OPF('guide'))
         for ref in self.refs.values():
-            attrib = {'type': ref.type, 'href': urlunquote(ref.href)}
+            attrib = {'type': ref.type, 'href': unquote_opf_href(ref.href)}
             if ref.title:
                 attrib['title'] = ref.title
             element(elem, OPF('reference'), attrib=attrib)
@@ -1937,7 +1945,7 @@ class TOC:
 
     def to_opf1(self, tour: etree._Element) -> etree._Element:
         for node in self.nodes:
-            element(tour, 'site', attrib={'title': node.title, 'href': urlunquote(node.href)})
+            element(tour, 'site', attrib={'title': node.title, 'href': unquote_opf_href(node.href)})
             node.to_opf1(tour)
         return tour
 

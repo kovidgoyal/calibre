@@ -9,9 +9,10 @@ from itertools import count
 from typing import TYPE_CHECKING
 from zipfile import ZIP_STORED, ZipFile
 
+from calibre import prepare_string_for_xml
 from calibre.ebooks.metadata.book.base import Metadata
 from calibre.ebooks.metadata.opf3 import CALIBRE_PREFIX
-from calibre.ebooks.oeb.base import EPUB, EPUB_NS, OEB_DOCS, XHTML, barename, xml2text
+from calibre.ebooks.oeb.base import EPUB, EPUB_NS, OEB_DOCS, OPF, XHTML, barename, urlquote, xml2text
 from calibre.ebooks.oeb.polish.container import get_container
 from calibre.ebooks.oeb.polish.cover import clean_opf, find_cover_image, find_cover_page, mark_as_cover, mark_as_titlepage
 from calibre.ebooks.oeb.polish.create import create_book
@@ -20,6 +21,8 @@ from calibre.ebooks.oeb.polish.toc import TOC, commit_nav_toc, find_existing_nav
 from calibre.ebooks.oeb.polish.toc import from_xpaths as toc_from_xpaths
 from calibre.ebooks.oeb.polish.upgrade import upgrade_book
 from calibre.ebooks.oeb.polish.utils import guess_type
+from calibre.utils.logging import default_log
+from calibre.utils.resources import get_image_path as P
 
 if TYPE_CHECKING:
     import unittest
@@ -62,7 +65,11 @@ def create_epub(
 ) -> BytesIO:
     mo = []
     for name, data, properties in manifest:
-        mo.append('<item id="{}" href="{}" media-type="{}" {}/>'.format(name, name, guess_type(name), (f'properties="{properties}"' if properties else '')))
+        mo.append(
+            '<item id="{}" href="{}" media-type="{}" {}/>'.format(
+                prepare_string_for_xml(name, True), urlquote(name), guess_type(name), (f'properties="{properties}"' if properties else '')
+            )
+        )
     mo = ''.join(mo)
     metadata = ''
     if meta_cover:
@@ -321,6 +328,97 @@ class Structure(BaseTest):
         self.assertEqual([image], c.parsed('no_ns.svg').xpath('//@*[local-name()="href"]'))
         self.assertIn(f'xlink:href="{image}"', c.raw_data('no_ns.svg'))
         self.assertEqual(['large.png'], c.parsed('large.svg').xpath('//@*[local-name()="href"]'))
+
+    def test_special_characters_in_file_names(self) -> None:
+        from calibre.constants import iswindows
+        from calibre.ebooks.conversion.plumber import Plumber
+
+        def page(body: str) -> str:
+            return f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>{body}</body></html>'
+
+        names = ['a#1.xhtml', 'b%23.xhtml', 'c 1é.xhtml', 'd;1.xhtml']
+        if not iswindows:
+            names += ['e?1.xhtml', 'f:1.xhtml']
+        links = ''.join(f'<p><a href="{urlquote(name)}#x">{i}</a></p>' for i, name in enumerate(names))
+        c = self.create_epub([cmi('index.xhtml', page(links))], guide=[('a%231.xhtml#x', 'text', 'Text'), ('index.xhtml#a:b', 'toc', 'ToC')], ver=2)
+        for i, name in enumerate(names):
+            c.add_file(name, page(f'<p id="x">{i}</p>').encode(), spine_index=i + 1)
+        manifest = c.opf_xpath('//opf:manifest')[0]
+        manifest.append(manifest.makeelement(OPF('item'), {'id': 'remote', 'href': 'http://example.com/p.png', 'media-type': 'image/png'}))
+        spine = c.opf_xpath('//opf:spine')[0]
+        spine.append(spine.makeelement(OPF('itemref'), idref='remote'))
+        # Two manifest items for the same file, with the second one in the spine
+        manifest.insert(0, manifest.makeelement(OPF('item'), {'id': 'duplicate', 'href': urlquote('c 1é.xhtml'), 'media-type': 'application/xhtml+xml'}))
+        c.dirty(c.opf_name)
+        src, dest = os.path.join(self.tdir, 'special.epub'), os.path.join(self.tdir, 'out.epub')
+        c.commit(src)
+        Plumber(src, dest, c.log).run()
+
+        c = get_container(dest, tdir=os.path.join(self.tdir, 'out'), tweak_mode=True)
+        self.assertEqual(['index.xhtml', *names], [name for name, _ in c.spine_names if name != 'titlepage.xhtml'])
+        self.assertEqual(names, [x.dest for x in get_toc(c)])
+        self.assertEqual(names, [c.href_to_name(x, 'index.xhtml') for x in c.parsed('index.xhtml').xpath('//*[local-name()="a"]/@href')])
+        self.assertEqual(['a%231.xhtml#x'], c.opf_xpath('//opf:guide/opf:reference[@type="text"]/@href'))
+        self.assertEqual(['index.xhtml#a:b'], c.opf_xpath('//opf:guide/opf:reference[@type="toc"]/@href'))
+        # Characters that have no special meaning in a URL are not quoted
+        self.assertIn('c 1é.xhtml', c.opf_xpath('//opf:manifest/opf:item/@href'))
+
+    def test_special_characters_in_cover_and_nav_names(self) -> None:
+        from calibre.ebooks.conversion.plumber import Plumber
+
+        def page(body: str) -> str:
+            return (
+                f'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>t</title></head><body>{body}</body></html>'
+            )
+
+        def convert(
+            ver: int,
+            manifest: Sequence[ManifestItem],
+            guide: Sequence[tuple[str, str, str]] = (),
+            meta_cover: str | None = None,
+            spine: Sequence[str] = (),
+        ) -> Container:
+            n = next(counter)
+            src, dest = (os.path.join(self.tdir, f'{n}-{x}.epub') for x in ('src', 'dest'))
+            with open(src, 'wb') as f:
+                f.write(create_epub(manifest, spine, guide, meta_cover, ver).getvalue())
+            plumber = Plumber(src, dest, default_log)
+            plumber.merge_ui_recommendations([('epub_version', str(ver), 3)])
+            plumber.input_plugin.for_viewer = False  # plugins are shared and other tests use the viewer
+            plumber.run()
+            return get_container(dest, tdir=dest + '-files', tweak_mode=True)
+
+        def spine_names(c: Container) -> list[str]:
+            return [name for name, _ in c.spine_names]
+
+        text, image = cmi('a.xhtml', page('<p>text</p>')), cmi('pic#1.png', P('blank.png', data=True))
+        # An image as cover
+        c = convert(2, [text, cmi('p&q#1.png', image[1])], [('p%26q%231.png', 'cover', 'Cover')])
+        self.assertEqual(['titlepage.xhtml', 'a.xhtml'], spine_names(c))
+        self.assertEqual(['p&q%231.png'], c.parsed('titlepage.xhtml').xpath('//*[local-name()="image"]/@*[local-name()="href"]'))
+        # An HTML page as cover
+        for ver in (2, 3):
+            c = convert(ver, [cmi('cover#1.xhtml', page('<p>cover</p>')), text, image], [('cover%231.xhtml', 'cover', 'Cover')], 'pic#1.png')
+            self.assertEqual(['cover#1.xhtml', 'a.xhtml'], spine_names(c))
+        landmarks = '<nav epub:type="landmarks"><ol><li><a epub:type="bodymatter" href="cover%231.xhtml">Start</a></li></ol></nav>'
+        manifest = [cmi('cover#1.xhtml', page('<p>cover</p>')), text, image, cmi('nav.xhtml', page(landmarks), 'nav')]
+        c = convert(3, manifest, [('cover%231.xhtml', 'cover', 'Cover')], 'pic#1.png', ('cover#1.xhtml', 'a.xhtml'))
+        self.assertNotIn('bodymatter', [x['type'] for x in get_landmarks(c)])
+        manifest[0] = cmi('cover(1).xhtml', page('<p>cover</p>'))
+        manifest[-1] = cmi('nav.xhtml', page(landmarks.replace('%231', '(1)')), 'nav')
+        c = convert(3, manifest, [('cover(1).xhtml', 'cover', 'Cover')], 'pic#1.png', ('cover(1).xhtml', 'a.xhtml'))
+        self.assertNotIn('bodymatter', [x['type'] for x in get_landmarks(c)])
+        manifest = [cmi('O#P/a b.xhtml', page('<p>text</p>')), cmi('O#P/nav.xhtml', page(landmarks.replace('cover%231', 'a%20b')), 'nav')]
+        self.assertEqual(['O#P/a b.xhtml'], [x['dest'] for x in get_landmarks(convert(3, manifest, spine=('O#P/a b.xhtml',))) if x['type'] == 'bodymatter'])
+        # Links to a file that is split, and the styles of the nav document
+        nav = '<nav epub:type="toc" style="color: red"><ol><li><a href="b%231.xhtml#two">Two</a></li><li><a href="#x">Nav</a></li></ol></nav>'
+        split = page('<h1>One</h1><p>1</p><h1 id="two" style="page-break-before: always">Two</h1><p>2</p>')
+        link = page('<p><a href="b%231.xhtml#two">two</a></p>')
+        c = convert(3, [cmi('a.xhtml', link), cmi('b#1.xhtml', split), cmi('nav#1.xhtml', page(nav), 'nav')], spine=('a.xhtml', 'b#1.xhtml'))
+        href = c.parsed('a.xhtml').xpath('//*[local-name()="a"]/@href')[0]
+        self.assertEqual('b#1_split_001.xhtml', c.href_to_name(href, 'a.xhtml'))
+        self.assertTrue(c.parsed('nav#1.xhtml').xpath('//*[local-name()="link"]/@href'))
+        self.assertIn('nav#1.xhtml', [x.dest for x in get_toc(c)])
 
     def create_epub(
         self,
