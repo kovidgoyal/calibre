@@ -158,6 +158,8 @@ def cleanup_markup(log: Log, root: HtmlElement, styles: Styles, dest_dir: str, d
                 if len(current_run) > 1:
                     merge_run(current_run)
                 current_run = [span]
+    if len(current_run) > 1:
+        merge_run(current_run)
 
     # Process dir attributes
     class_map = dict(styles.classes.values())
