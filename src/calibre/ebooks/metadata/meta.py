@@ -17,6 +17,7 @@ from calibre.utils.localization import _
 
 if TYPE_CHECKING:
     import re
+    import unittest
     from collections.abc import Callable
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -234,7 +235,7 @@ def metadata_from_filename(
                             t = parts[-1]
                             parts = parts[:-1]
                             parts.insert(0, t)
-                        return ' '.join(parts)
+                        return ' '.join(x.strip() for x in parts).strip()
 
                     mi.authors = [swap(x) for x in mi.authors]
         except IndexError, ValueError:
@@ -341,3 +342,20 @@ def forked_read_metadata(original_path: str, tdir: str) -> None:
     opf = metadata_to_opf(mi, default_lang='und')
     with open(os.path.join(tdir, 'metadata.opf'), 'wb') as f:
         f.write(opf)
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    class MetadataFromFilenameTest(unittest.TestCase):
+        def test_swap_author_names(self) -> None:
+            pat = regex.compile(r'(?P<title>.+) - (?P<author>[^_]+)')
+
+            def authors(name: str) -> list[str]:
+                return metadata_from_filename(name, pat, swap_author_names=True).authors
+
+            self.assertEqual(authors('Title - Smith, John.epub'), ['John Smith'])
+            self.assertEqual(authors('Title - Smith, John & Doe, Jane.epub'), ['John Smith', 'Jane Doe'])
+            self.assertEqual(authors('Title - Smith,John.epub'), ['John Smith'])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(MetadataFromFilenameTest)
