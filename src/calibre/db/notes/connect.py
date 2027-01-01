@@ -586,6 +586,11 @@ class Notes:
                     except apsw.ConstraintError:
                         c += 1
                         name = f'{base_name}-{c}{ext}'
+            elif not os.path.exists(path + METADATA_EXT):
+                # The files of a resource are removed when it is no longer used, but its name remains in the database
+                self.prepare_write(path + METADATA_EXT)
+                with open(path + METADATA_EXT, 'w') as fn:
+                    fn.write(json.dumps({'name': existing_name}))
             break
         else:
             while True:

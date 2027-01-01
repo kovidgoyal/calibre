@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2023, Kovid Goyal <kovid at kovidgoyal.net>
 
+import json
 import os
 import shutil
 import tempfile
@@ -244,6 +245,8 @@ def test_cache_api(self: NotesTest) -> None:
 
 
 def test_removing_books_retires_notes(self: NotesTest) -> None:
+    from calibre.db.notes.connect import METADATA_EXT
+
     cache, notes = self.create_notes_db()
     notes.max_retired_items = 10
     cache.set_field('series', {1: 'A Series', 2: 'A Series'})
@@ -267,6 +270,11 @@ def test_removing_books_retires_notes(self: NotesTest) -> None:
         self.ae(cache.notes_for(field, item_id), doc)
         self.ae(cache.notes_resources_used_by(field, item_id), resources[field])
     self.assertFalse(os.listdir(notes.retired_dir))
+    # the names of the resources must be present on disk as well, they are needed to restore the database
+    for field, hashes in resources.items():
+        for h in hashes:
+            with open(notes.path_for_resource(h) + METADATA_EXT) as f:
+                self.ae(json.load(f), {'name': f'{field}.jpg'})
 
 
 def test_rename_and_delete_custom_column(self: NotesTest) -> None:
