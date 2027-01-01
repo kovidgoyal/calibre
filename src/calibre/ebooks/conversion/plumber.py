@@ -1334,8 +1334,8 @@ class Plumber:
         self.ui_reporter(0.01, _('Converting input to HTML...'))
         ir = CompositeProgressReporter(0.01, 0.34, self.ui_reporter)
         self.input_plugin.report_progress = ir
-        if self.for_regex_wizard:
-            self.input_plugin.for_viewer = True
+        # Plugins are shared, so this could have been set by a previous use of the plugin
+        self.input_plugin.for_viewer = self.for_regex_wizard
         self.output_plugin.specialize_options(self.log, self.opts, self.input_fmt)
         with self.input_plugin:
             ret = self.input_plugin(stream, self.opts, self.input_fmt, self.log, accelerators, tdir)

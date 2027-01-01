@@ -9,12 +9,21 @@ fallback. The code here is shared between the e-book viewer and the conversion
 pipeline for replacing such spine items with HTML documents.
 """
 
+import os
 import posixpath
+from base64 import standard_b64encode
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 
-from calibre import prepare_string_for_xml
-from calibre.ebooks.oeb.base import OEB_DOCS, OEB_RASTER_IMAGES
+from kgcss import replace_urls_in_text
+from lxml import etree
+
+from calibre import guess_type, prepare_string_for_xml
+from calibre.ebooks.oeb.base import CSS_MIME, OEB_DOCS, OEB_RASTER_IMAGES, SVG, SVG_MIME, XHTML, XLINK, XLINK_NS, rewrite_links, urldefrag, urlunquote
+from calibre.ebooks.oeb.polish.utils import OEB_FONTS
+from calibre.utils.cleantext import clean_xml_chars
+from calibre.utils.filenames import is_existing_subpath
 
 #: Maps a manifest id to the (media_type, fallback_id) of the item with that
 #: id, or None if no such item exists
@@ -55,15 +64,15 @@ def html_fallback(item_id: str, lookup: FallbackLookup) -> str | None:
     return None
 
 
-def needs_replacement(media_type: str, has_fallback: bool) -> bool:
+def needs_replacement(media_type: str, has_fallback: bool, wrap_svg: bool = False) -> bool:
     """Whether a spine item of the specified media type should be replaced
     by its HTML fallback or a generated image page."""
+    return media_type.lower() not in OEB_DOCS and (has_fallback or can_wrap(media_type, wrap_svg))
+
+
+def can_wrap(media_type: str, wrap_svg: bool = False) -> bool:
     mt = media_type.lower()
-    return mt not in OEB_DOCS and (has_fallback or mt in OEB_RASTER_IMAGES)
-
-
-def can_wrap(media_type: str) -> bool:
-    return media_type.lower() in OEB_RASTER_IMAGES
+    return mt in OEB_RASTER_IMAGES or (wrap_svg and mt == SVG_MIME)
 
 
 def image_page_href(image_href: str, exists: Callable[[str], bool]) -> str:
@@ -83,6 +92,61 @@ def image_page_html(src: str, title: str = '') -> str:
     """HTML for a page that displays the image at the URL src, scaled to fill
     the screen while preserving its aspect ratio."""
     return IMAGE_PAGE_TEMPLATE.format(src=prepare_string_for_xml(src, True), title=prepare_string_for_xml(title))
+
+
+def prepare_svg_for_img_tag(svg: etree._Element, svg_path: str, book_dir: str) -> bool:
+    """Embed the images, fonts and stylesheets that the SVG image refers to, as
+    they are not loaded when the image is displayed by an <img> tag. Links do
+    not work there either, so remove them. Returns True if the image was changed."""
+    changed = False
+
+    def read(url: str, referrers: tuple[str, ...]) -> tuple[str, bytes] | None:
+        try:
+            href = urldefrag(url.strip())[0]
+            if not href or ':' in href:
+                return None
+            path = os.path.normpath(os.path.join(os.path.dirname(referrers[-1]), urlunquote(href)))
+            mt = guess_type(path)[0]
+            if path in referrers or mt not in {CSS_MIME, SVG_MIME, *OEB_RASTER_IMAGES, *OEB_FONTS} or not is_existing_subpath(path, book_dir):
+                return None
+            with open(path, 'rb') as f:
+                data = f.read()
+        except OSError, ValueError:
+            return None
+        if mt == CSS_MIME:
+            encoding = 'utf-16' if data.startswith((BOM_UTF16_LE, BOM_UTF16_BE)) else 'utf-8-sig'
+            css = clean_xml_chars(data.decode(encoding, 'replace').replace('\f', '\n'))
+            data = replace_urls_in_text(css, lambda u: as_data_url(u, (*referrers, path))).encode()
+        return mt, data
+
+    def as_data_url(url: str, referrers: tuple[str, ...] = (svg_path,)) -> str:
+        nonlocal changed
+        if (ans := read(url, referrers)) is None:
+            return url
+        changed = True
+        charset = ';charset=utf-8' if ans[0] == CSS_MIME else ''
+        return f'data:{ans[0]}{charset};base64,{standard_b64encode(ans[1]).decode()}'
+
+    for elem in svg.iter('*'):
+        if (href := elem.attrib.pop('xlink:href', None)) is not None:  # the xlink namespace is not declared
+            elem.set(XLINK('href'), href)
+            changed = True
+    if changed:
+        etree.cleanup_namespaces(svg, top_nsmap={'xlink': XLINK_NS})  # Qt needs the prefix to be xlink
+    for a in svg.iter(SVG('a'), XHTML('a'), XHTML('area')):
+        for attr in ('href', XLINK('href')):
+            if a.attrib.pop(attr, None) is not None:
+                changed = True
+    rewrite_links(svg, as_data_url)
+    for pi in tuple(svg.itersiblings(etree.ProcessingInstruction, preceding=True)):
+        if pi.target == 'xml-stylesheet' and pi.get('alternate') != 'yes' and (sheet := read(pi.get('href') or '', (svg_path,))) and sheet[0] == CSS_MIME:
+            style = svg.makeelement(SVG('style'), type=CSS_MIME)
+            if media := pi.get('media'):
+                style.set('media', media)
+            style.text = sheet[1].decode()
+            svg.insert(0, style)
+            changed = True
+    return changed
 
 
 def spine_redirects(

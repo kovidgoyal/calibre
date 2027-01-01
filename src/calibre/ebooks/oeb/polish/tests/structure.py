@@ -2,6 +2,7 @@
 # License: GPLv3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
+from base64 import standard_b64encode
 from functools import partial
 from io import BytesIO
 from itertools import count
@@ -226,6 +227,100 @@ class Structure(BaseTest):
         p = oeb.manifest.hrefs['p.xhtml'].data
         self.assertEqual(['b.png', 'fb.xhtml'], p.xpath('//*[local-name()="a"]/@href'))
         self.assertEqual(['b.png'], p.xpath('//*[local-name()="img"]/@src'))
+
+    def test_svg_spine_items(self) -> None:
+        import json
+        from pathlib import Path
+
+        from calibre.ebooks.conversion.plumber import Plumber
+        from calibre.ebooks.oeb.spine_fallback import prepare_svg_for_img_tag
+        from calibre.srv.render_book import render
+        from calibre.utils.xml_parse import safe_xml_fromstring
+
+        def b64(data: bytes) -> str:
+            return standard_b64encode(data).decode()
+
+        def svg(body: str, pis: str = '') -> str:
+            return f'{pis}<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="30">{body}</svg>'
+
+        nav = (
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>'
+            '<li><a href="a.xhtml">A</a></li><li><a href="page.svg">P</a></li></ol></nav></body></html>'
+        )
+        page_svg = svg(
+            '<style>@import "b.css"; text { font-family: url(f.ttf) }</style>'
+            '<image xlink:href="in_page.png" width="40" height="30"/><image href="../outside.png"/><image href="a%00.png"/>'
+            '<a xlink:href="a.xhtml"><text class="t">b&eacute;</text></a>',
+            '<?xml-stylesheet href="css/page.css"?><?xml-stylesheet href="page2.css" media="print"?><?xml-stylesheet href="in_page.png"?>',
+        )
+        c = self.create_epub(
+            [
+                cmi('nav.xhtml', nav, 'nav'),
+                cmi('a.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><a href="page.svg">p</a></body></html>'),
+                cmi('page.svg', page_svg),
+                cmi('css/page.css', '.t { fill: url(../in_page.png) }'),
+                cmi('page2.css', '.p {\ffill: red }'.encode('utf-16')),
+                cmi('b.css', '@import "b.css"; .b { fill: blue }'),
+                cmi('f.ttf', b'font'),
+                cmi('in_page.png', b'image'),
+                cmi('large.svg', svg('<image xlink:href="large.png"/>')),
+                cmi('large.png', bytes(9 * 1024 * 1024)),
+                cmi('bad.svg', '<not-svg/>'),
+                cmi(
+                    'no_ns.svg',
+                    svg('<image xlink:type="simple" xlink:href="in_page.png" style="fill: url(in_page.png) /*&#xffff;*/"/>').replace(
+                        ' xmlns:xlink="http://www.w3.org/1999/xlink"', ''
+                    ),
+                ),
+                cmi('outside.svg', svg('')),
+            ],
+            spine=('a.xhtml', 'page.svg', 'large.svg', 'no_ns.svg', 'bad.svg', 'outside.svg'),
+        )
+        path = Path(self.tdir) / 'spine-svg.epub'
+        c.commit(str(path))
+
+        # The viewer supports SVG images in the spine
+        output = path.with_suffix('')
+        output.mkdir()
+        render(str(path), str(output))
+        manifest = json.loads((output / 'calibre-book-manifest.json').read_bytes())
+        self.assertEqual(['a.xhtml', 'page.svg', 'large.svg', 'no_ns.svg', 'bad.svg', 'outside.svg'], manifest['spine'])
+
+        # Files outside the book are not read
+        book_dir = Path(self.tdir) / 'svg-book'
+        book_dir.mkdir()
+        for x in (book_dir, book_dir.parent):
+            (x / 'image.png').write_bytes(b'image')
+        for href, is_embedded in (('image.png', True), ('../image.png', False)):
+            self.assertIs(is_embedded, prepare_svg_for_img_tag(safe_xml_fromstring(svg(f'<image href="{href}"/>')), str(book_dir / 'a.svg'), str(book_dir)))
+        outside = book_dir / 'outside.svg'
+        outside.write_text(svg(''))
+        c.opf_xpath('//opf:item[@href="outside.svg"]')[0].set('href', outside.as_posix().replace('/', '%252F'))
+        c.dirty(c.opf_name)
+        c.commit(str(path))
+
+        # Conversion replaces them with pages containing the image
+        out = os.path.join(self.tdir, 'out.epub')
+        Plumber(str(path), out, c.log).run()
+        self.assertFalse(outside.with_suffix('.xhtml').exists())
+        c = get_container(out, tdir=os.path.join(self.tdir, 'out'), tweak_mode=True)
+        self.assertEqual(['a.xhtml', 'page.xhtml', 'large.xhtml', 'no_ns.xhtml'], [name for name, _ in c.spine_names if name != 'titlepage.xhtml'])
+        self.assertEqual(['a.xhtml', 'page.xhtml'], [x.dest for x in get_toc(c)])
+        self.assertEqual(['page.xhtml'], c.parsed('a.xhtml').xpath('//*[local-name()="a"]/@href'))
+        self.assertEqual(['page.svg'], c.parsed('page.xhtml').xpath('//*[local-name()="img"]/@src'))
+        # An <img> tag does not load the files used by an SVG image, so they are embedded
+        image, font = f'data:image/png;base64,{b64(b"image")}', f';base64,{b64(b"font")}'
+        page = c.parsed('page.svg')
+        self.assertEqual([image, '../outside.png', 'a%00.png'], page.xpath('//@*[local-name()="href"]'))
+        page_css, print_css, own_css = page.xpath('//*[local-name()="style"]')
+        self.assertIn(image, page_css.text)
+        self.assertEqual(('.p {\nfill: red }', 'print'), (print_css.text, print_css.get('media')))
+        self.assertIn(font, own_css.text)
+        self.assertIn(b64(b'@import "b.css"; .b { fill: blue }'), own_css.text)
+        self.assertEqual(['bé'], page.xpath('//*[local-name()="text"]/text()'))
+        self.assertEqual([image], c.parsed('no_ns.svg').xpath('//@*[local-name()="href"]'))
+        self.assertIn(f'xlink:href="{image}"', c.raw_data('no_ns.svg'))
+        self.assertEqual(['large.png'], c.parsed('large.svg').xpath('//@*[local-name()="href"]'))
 
     def create_epub(
         self,
