@@ -122,6 +122,20 @@ class TestICU(unittest.TestCase):
         # All caps words in otherwise mixed case text are preserved
         self.ae(titlecase('a ᲗᲑ'), 'A ᲗᲑ')
 
+        # Curly quotes and apostrophes are treated the same as straight ones
+        for x, y in {
+            '"the end" of an era': '"The End" of an Era',
+            '“the end” of an era': '“The End” of an Era',
+            '«the end» of an era': '«The End» of an Era',
+            '„a“ is for ‹apple›': '„A“ Is for ‹Apple›',
+            "pat o'brien": "Pat O'Brien",
+            'pat o’brien': 'Pat O’Brien',
+            'PAT O’BRIEN': 'Pat O’Brien',
+            'don’t, “iPhone”': 'Don’t, “iPhone”',
+            '¿dónde estás? ¡aquí!': '¿Dónde Estás? ¡Aquí!',
+        }.items():
+            self.ae(titlecase(x), y)
+
         # Other characters whose title case differs from their upper case
         for x, y in {'ǆa': 'ǅa', 'ﬁsh': 'Fish', 'éa': 'Éa'}.items():
             self.ae(icu.capitalize(x), y)
