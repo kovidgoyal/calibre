@@ -225,7 +225,8 @@ class RTFInput(InputFormatPlugin):
     def merge_cells(self, doc: _Element) -> None:
         """
         Set the colspan and rowspan of table cells from the positions of their
-        right edges and their merge flags, removing the cells merged into others
+        right edges and their merge flags, removing the cells merged into others.
+        Also set the direction of rows.
         """
         for table in doc.xpath('//*[local-name()="table"]'):
             rows: list[list[tuple[float, str, _Element]]] = []
@@ -234,6 +235,8 @@ class RTFInput(InputFormatPlugin):
                 layout: list[str] = []
                 for x in row.xpath('./*[local-name()="row-layout"]'):
                     layout = x.get('cells').split(';')
+                    if direction := x.get('direction'):
+                        row.set('direction', direction)
                     row.remove(x)
                 # Rows whose definition does not match their cells are unchanged
                 if len(layout) != len(cells):
@@ -846,6 +849,9 @@ def find_tests() -> unittest.TestSuite:
                 convert('\\trowd\\rtlrow\\cellx2000\\pard\\rtlpar\\intbl a\\cell\\row \\pard\\rtlpar\\ls1 b\\par')[0],
                 [('table', 'rtl'), ('div', 'rtl'), ('ul', 'rtl'), ('li', 'rtl'), ('div', 'rtl')],
             )
+            # The row can be defined after its cells only
+            directions, _ = convert('\\pard\\intbl\\rtlpar a\\cell{\\trowd\\rtlrow\\cellx2000\\row}')
+            self.assertEqual(directions[0], ('table', 'rtl'))
             # Lists with both directions, and the borders of cells
             directions, css = convert(
                 '\\pard\\rtlpar\\ls1 a\\par \\pard\\ltrpar\\ls1 b\\par \\trowd\\rtlrow\\clbrdrl\\brdrs\\brdrw80\\cellx2000\\pard\\intbl c\\cell\\row'

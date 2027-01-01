@@ -126,15 +126,18 @@ class Table:
         # definition
         self.__layout: list[str] = []
         self.__merge_flags = ''
+        self.__rtl_row = False
 
     def __read_layout(self, line: str) -> None:
         """
-        Collect the cell positions of row definitions. This is independent of
-        the state, as a row can be (re)defined after its cells, in which case
-        the last definition is the one that applies.
+        Collect the cell positions and direction of row definitions. This is
+        independent of the state, as a row can be (re)defined after its cells,
+        in which case the last definition is the one that applies.
         """
         if self.__token_info == 'cw<tb<row-def___':
-            self.__layout, self.__merge_flags = [], ''
+            self.__layout, self.__merge_flags, self.__rtl_row = [], '', False
+        elif self.__token_info == 'cw<tb<rtl-row___':
+            self.__rtl_row = True
         elif self.__token_info in MERGE_FLAGS:
             self.__merge_flags += MERGE_FLAGS[self.__token_info]
         elif self.__token_info == 'cw<tb<cell-posit':
@@ -359,8 +362,6 @@ class Table:
             self.__row_dict['left-row-position'] = position
         elif self.__token_info == 'cw<tb<row-header':
             self.__row_dict['header'] = 'true'
-        elif self.__token_info == 'cw<tb<rtl-row___':
-            self.__row_dict['direction'] = 'rtl'
 
     def __start_cell_func(self, line: str) -> None:
         """
@@ -521,7 +522,8 @@ class Table:
         if len(self.__state) > 1 and self.__state[-1] == 'in_row':
             self.__state.pop()
             if self.__layout:
-                self.__write_obj.write(f'mi<tg<empty-att_<row-layout<cells>{";".join(self.__layout)}\n')
+                direction = '<direction>rtl' if self.__rtl_row else ''
+                self.__write_obj.write(f'mi<tg<empty-att_<row-layout<cells>{";".join(self.__layout)}{direction}\n')
             self.__write_obj.write('mi<tg<close_____<row\n')
         else:
             self.__write_obj.write('mi<tg<empty_____<row\n')
