@@ -442,11 +442,14 @@ class FontsTest(unittest.TestCase):
         from odf.style import GraphicProperties, Style
         from odf.text import P
 
-        def convert(fill: str, name: str) -> str:
+        def convert(fill: str | None, name: str) -> str:
             doc = OpenDocumentText()
             doc.styles.addElement(FillImage(name='image', href='Pictures/i.png'))
             style = Style(name='frame', family='graphic')
-            style.addElement(GraphicProperties(fill=fill, fillimagename=name))
+            props = GraphicProperties(fillimagename=name)
+            if fill is not None:
+                props.setAttribute('fill', fill)
+            style.addElement(props)
             doc.automaticstyles.addElement(style)
             para = P()
             para.addElement(Frame(stylename=style))
@@ -456,7 +459,8 @@ class FontsTest(unittest.TestCase):
         for fill in ('none', 'bitmap'):
             self.assertNotIn('url(', convert(fill, 'missing'))
         self.assertNotIn('url(', convert('none', 'image'))
-        self.assertIn("url('Pictures/i.png')", convert('bitmap', 'image'))
+        for fill in ('bitmap', None):
+            self.assertIn("url('Pictures/i.png')", convert(fill, 'image'))
 
 
 class HelpersTest(unittest.TestCase):
