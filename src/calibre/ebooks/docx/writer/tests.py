@@ -731,6 +731,55 @@ class TestStyles(BaseTest):
         root = self.list_to_html('%1)', 'l', content='<w:tab/><w:t>item</w:t>')
         self.assertEqual(len(root.xpath('//body/div/div//span[@class="tab"]')), 1)
 
+    def test_drop_cap_side(self) -> None:
+        # The side depends only on w:xAlign, as in Word
+        for ppr, align, side, padding in (
+            ('', '', 'left', 'right'),
+            ('<w:bidi/>', '', 'left', 'right'),
+            ('<w:bidi/>', 'right', 'right', 'left'),
+            ('', 'right', 'right', 'left'),
+        ):
+            x_align = f' w:xAlign="{align}"' if align else ''
+            frame_pr = f'<w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"{x_align}/>'
+            body = f'<w:p><w:pPr>{frame_pr}{ppr}</w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>bc</w:t></w:r></w:p>'
+            root = self.docx_to_html(body, '')
+            css = root.xpath('//body/div')[0].get('class')
+            rule = re.search(rf'\.{css} {{([^}}]*)}}', self.output_css)
+            assert rule is not None
+            self.assertIn(f'float: {side}', rule.group(1))
+            self.assertIn(f'padding-{padding}: 0.2em', rule.group(1))
+
+    def test_index_field(self) -> None:
+        def run(text: str) -> str:
+            return f'<w:r><w:t>{text}</w:t></w:r>'
+
+        def fld(kind: str) -> str:
+            return f'<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>'
+
+        def instr(text: str) -> str:
+            return f'<w:r><w:instrText>{text}</w:instrText></w:r>'
+
+        def p(content: str) -> str:
+            return f'<w:p>{content}</w:p>'
+
+        def texts(*paragraphs: str, instructions: str = 'INDEX \\c "1"') -> list[str]:
+            xe = p(run('word') + fld('begin') + instr('XE "entry"') + fld('end'))
+            body = ''.join(paragraphs).replace('BEGIN', fld('begin') + instr(instructions) + fld('separate')).replace('END', fld('end'))
+            root = self.docx_to_html(xe + body, '')
+            return [t for x in root.xpath('//body/*') if (t := ''.join(x.itertext()).strip())]
+
+        # The layout Word uses, with and without text around the field
+        self.assertEqual(texts(p('BEGIN' + run('old1')), p(run('old2')), p('END')), ['word', 'entry'])
+        self.assertEqual(texts(p(run('a') + 'BEGIN' + run('old1')), p('END' + run('z'))), ['word', 'a', 'entry', 'z'])
+        # The whole field in a single paragraph
+        self.assertEqual(texts(p('BEGIN' + run('old') + 'END')), ['word', 'entry'])
+        self.assertEqual(texts(p(run('a') + 'BEGIN' + run('old') + 'END')), ['word', 'a', 'entry'])
+        self.assertEqual(texts(p('BEGIN' + run('old') + 'END' + run('z'))), ['word', 'entry', 'z'])
+        simple = f'<w:fldSimple w:instr="INDEX \\c 1">{run("old")}</w:fldSimple>'
+        self.assertEqual(texts(p(simple)), ['word', 'entry'])
+        # With no matching entries, what Word generated is kept
+        self.assertEqual(texts(p('BEGIN' + run('none')), p('END'), instructions='INDEX \\b missing'), ['word', 'none'])
+
     def test_rtl_toc_levels(self) -> None:
         from lxml.html.builder import A
 

@@ -35,18 +35,24 @@ def get_applicable_xe_fields(index: ParsedField, xe_fields: list[XEField], XPath
             xe_fields = [xe for xe in xe_fields if inrange(xe.get('text', ''))]
 
     bmark = index.get('bookmark', None)
-    if bmark is None:
+    if bmark is None or not xe_fields:
         return xe_fields
-    attr = expand('w:name')
-    bookmarks = {b for b in XPath('//w:bookmarkStart')(xe_fields[0]['start_elem']) if b.get(attr, None) == bmark}
-    ancestors = XPath('ancestor::w:bookmarkStart')
+    name_attr, id_attr = expand('w:name'), expand('w:id')
+    bm_start, bm_end, fld_char = expand('w:bookmarkStart'), expand('w:bookmarkEnd'), expand('w:fldChar')
+    wanted = bmark.casefold()  # Word ignores the case of bookmark names
+    active_ids: set[str | None] = set()
+    inside: set[_Element] = set()
+    # Bookmarks are pairs of empty elements, so walk the document in order
+    for elem in xe_fields[0]['start_elem'].getroottree().getroot().iter(bm_start, bm_end, fld_char):
+        if elem.tag == bm_start:
+            if elem.get(name_attr, '').casefold() == wanted:
+                active_ids.add(elem.get(id_attr))
+        elif elem.tag == bm_end:
+            active_ids.discard(elem.get(id_attr))
+        elif active_ids:
+            inside.add(elem)
 
-    def contained(xe: XEField) -> bool:
-        # Check if the xe field is contained inside a bookmark with the
-        # specified name
-        return bool(set(ancestors(xe['start_elem'])) & bookmarks)
-
-    return [xe for xe in xe_fields if contained(xe)]
+    return [xe for xe in xe_fields if xe['start_elem'] in inside]
 
 
 def make_block(expand: Callable[[str], str], style: str | None, parent: _Element, pos: int) -> tuple[_Element, _Element]:
@@ -64,6 +70,70 @@ def make_block(expand: Callable[[str], str], style: str | None, parent: _Element
     t.set(expand('xml:space'), 'preserve')
     r.append(t)
     return p, t
+
+
+def has_content(run: _Element, expand: Callable[[str], str]) -> bool:
+    ignored = {expand('w:rPr'), expand('w:instrText'), expand('w:fldChar')}
+    return any(child.tag not in ignored for child in run)
+
+
+def remove_element(elem: _Element) -> None:
+    parent = elem.getparent()
+    assert parent is not None  # paragraphs and runs always have a parent
+    parent.remove(elem)
+
+
+def remove_cached_result(field: Field, expand: Callable[[str], str]) -> tuple[_Element, int] | None:
+    """
+    Remove the index Word generated, keeping any other text in the paragraphs
+    the field starts and ends in. Return the position for the new index.
+    """
+    p_tag, r_tag = expand('w:p'), expand('w:r')
+    is_simple = field.start.tag == expand('w:fldSimple')
+    begin = field.start if is_simple else field.start.getparent()
+    assert begin is not None  # fldChar elements are always inside a run
+    first = next(begin.iterancestors(p_tag), None)
+    if first is None:
+        return None
+    parent = first.getparent()
+    assert parent is not None  # paragraphs always have a parent
+    end = None if field.end is None else field.end.getparent()
+
+    # The part of the first paragraph occupied by the field
+    items = list(first.iter(r_tag, expand('w:fldSimple')))
+    start = items.index(begin)
+    if is_simple:
+        inner = set(begin.iter())
+        result, following = [begin], [x for x in items[start + 1 :] if x not in inner]
+    elif end in items:
+        stop = items.index(end)
+        result, following = items[start + 1 : stop], items[stop:]
+    else:
+        result, following = items[start + 1 :], []
+    text_before = any(x.tag == r_tag and has_content(x, expand) for x in items[: start + (0 if is_simple else 1)])
+    text_after = any(has_content(x, expand) for x in following)
+
+    for p in field.contents:
+        if p.tag != p_tag:
+            continue
+        runs = list(p.iter(r_tag))
+        if end in runs:
+            stop = runs.index(end)
+            if any(has_content(x, expand) for x in runs[stop:]):
+                for run in runs[:stop]:
+                    remove_element(run)
+                continue
+        remove_element(p)
+
+    idx = parent.index(first)
+    # A paragraph with section properties cannot be removed without losing the
+    # section break
+    if text_before or text_after or first.find(f'{expand("w:pPr")}/{expand("w:sectPr")}') is not None:
+        for x in result:
+            remove_element(x)
+        return parent, idx + 1 if text_before else idx
+    remove_element(first)
+    return parent, idx
 
 
 def add_xe(xe: XEField, t: _Element, expand: Callable[[str], str]) -> tuple[str, _Element]:
@@ -91,26 +161,23 @@ def process_index(
     We remove all the word generated index markup and replace it with our own
     that is more suitable for an ebook.
     """
+    xe_fields = get_applicable_xe_fields(index, xe_fields, XPath, expand)
+    # With nothing to replace it with, leave the index Word generated alone
+    if not xe_fields:
+        return [], []
+
     styles: list[str] = []
     heading_text = index.get('heading', None)
     heading_style = 'IndexHeading'
-    start_pos: tuple[_Element, int] | None = None
     for elem in field.contents:
-        tag = elem.tag
-        assert isinstance(tag, str)  # contents are selected by element name XPaths
-        if tag.endswith('}p'):
+        if elem.tag == expand('w:p'):
             s = XPath('descendant::pStyle/@w:val')(elem)
             if s:
                 styles.append(s[0])
-            p = elem.getparent()
-            assert p is not None  # paragraphs always have a parent
-            if start_pos is None:
-                start_pos = (p, p.index(elem))
-            p.remove(elem)
-
-    xe_fields = get_applicable_xe_fields(index, xe_fields, XPath, expand)
-    if not xe_fields:
+    start_pos = remove_cached_result(field, expand)
+    if start_pos is None:
         return [], []
+
     if heading_text is not None:
         groups = partition_by_first_letter(xe_fields, key=itemgetter('text'))
         items: list[str | XEField] = []
@@ -126,7 +193,6 @@ def process_index(
     for item in reversed(items):
         is_heading = not isinstance(item, dict)
         style = heading_style if is_heading else None
-        assert start_pos is not None
         p, t = make_block(expand, style, *start_pos)
         if is_heading:
             # items only contains headings when heading_text is not None

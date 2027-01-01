@@ -340,9 +340,12 @@ class Frame:
         ans = {'overflow': 'hidden'}
 
         if is_dropcap:
-            ans['float'] = 'left'
+            # Word decides the side of a drop cap from its alignment alone,
+            # not from the direction of the paragraph
+            right = self.x_align == 'right'
+            ans['float'] = 'right' if right else 'left'
             ans['margin'] = '0'
-            ans['padding-right'] = '0.2em'
+            ans['padding-left' if right else 'padding-right'] = '0.2em'
         else:
             if self.h_rule != 'auto':
                 t = 'min-height' if self.h_rule == 'atLeast' else 'height'

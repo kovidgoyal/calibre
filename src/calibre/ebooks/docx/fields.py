@@ -367,6 +367,51 @@ def test_parse_fields(return_tests: bool = False) -> unittest.TestSuite | None:
             polish_index_markup(None, list(body)[::-1])
             self.assertEqual(len(body), 2)
 
+        def test_index_bookmark_filter(self) -> None:
+            from lxml import etree
+
+            from calibre.ebooks.docx.index import get_applicable_xe_fields
+            from calibre.ebooks.docx.names import DOCXNamespace
+
+            ns = DOCXNamespace()
+            w = ns.namespaces['w']
+            doc = etree.fromstring(f'''
+            <w:document xmlns:w="{w}">
+              <w:body>
+                <w:p>
+                  <w:r><w:fldChar w:id="xe-before" w:fldCharType="begin"/></w:r>
+                </w:p>
+                <w:p>
+                  <w:bookmarkStart w:id="1" w:name="ch1"/>
+                  <w:r><w:fldChar w:id="xe-in-p1" w:fldCharType="begin"/></w:r>
+                  <w:bookmarkStart w:id="2" w:name="inner"/>
+                  <w:r><w:fldChar w:id="xe-in-both" w:fldCharType="begin"/></w:r>
+                  <w:bookmarkEnd w:id="2"/>
+                </w:p>
+                <w:tbl><w:tr><w:tc><w:p>
+                  <w:r><w:fldChar w:id="xe-in-tbl" w:fldCharType="begin"/></w:r>
+                </w:p></w:tc></w:tr></w:tbl>
+                <w:p>
+                  <w:r><w:fldChar w:id="xe-in-p2" w:fldCharType="begin"/></w:r>
+                  <w:bookmarkEnd w:id="1"/>
+                  <w:r><w:fldChar w:id="xe-after" w:fldCharType="begin"/></w:r>
+                </w:p>
+              </w:body>
+            </w:document>
+            ''')
+            id_attr = ns.expand('w:id')
+            xe_fields: list[XEField] = [{'text': elem.get(id_attr, ''), 'anchor': '', 'start_elem': elem} for elem in ns.XPath('//w:fldChar')(doc)]
+
+            def selected(idx: ParsedField, fields: list[XEField] = xe_fields) -> list[str]:
+                return [xe['text'] for xe in get_applicable_xe_fields(idx, fields, ns.XPath, ns.expand)]
+
+            self.assertEqual(selected({'bookmark': 'ch1'}), ['xe-in-p1', 'xe-in-both', 'xe-in-tbl', 'xe-in-p2'])
+            self.assertEqual(selected({'bookmark': 'inner'}), ['xe-in-both'])
+            self.assertEqual(selected({'bookmark': 'INNER'}), ['xe-in-both'])
+            self.assertEqual(selected({'bookmark': 'missing'}), [])
+            self.assertEqual(selected({'bookmark': 'ch1'}, []), [])
+            self.assertEqual(selected({'bookmark': 'ch1', 'entry-type': 'other'}), [])
+
     suite = unittest.TestLoader().loadTestsFromTestCase(TestParseFields)
     if return_tests:
         return suite
