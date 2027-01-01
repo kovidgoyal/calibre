@@ -101,6 +101,9 @@ class ParagraphDef:
             'line-space': 'line-spacing',
             'default-ta': 'default-tab',
             'align_____': 'align',
+            'direction_': 'direction',
+            'start-inde': 'start-indent',
+            'end-indent': 'end-indent',
             'widow-cntr': 'widow-control',
             # stylesheet = > ss
             'style-shet': 'stylesheet',
@@ -465,6 +468,9 @@ class ParagraphDef:
         elif action:
             action(line)
         else:
+            if self.__token_info == 'cw<pf<direction_':
+                # The direction can change without \pard, for example after a cell
+                self.__att_val_dict['direction'] = line[20:-1]
             self.__write_obj.write(line)
 
     def __in_paragraphs_func(self, line: str) -> None:
@@ -519,6 +525,11 @@ class ParagraphDef:
         action = self.__after_para_end_dict.get(self.__token_info)
         if action:
             action(line)
+        elif self.__token_info.startswith('cw<pf<direction_') and (line[20:-1] == 'rtl') != (self.__att_val_dict.get('direction') == 'rtl'):
+            # The direction can change without \pard, which keeps the other attributes
+            self.__write_para_def_end_func()
+            self.__att_val_dict['direction'] = line[20:-1]
+            self.__state = 'collect_tokens'
 
     def __continue_block_func(self, line: str) -> None:
         """
@@ -592,7 +603,31 @@ class ParagraphDef:
         if 'caps' in keys:
             self.__write_obj.write('mi<mk<caps-end__\n')
 
-    def __get_num_of_style(self) -> None:
+    def __values_to_write(self) -> dict[str, str]:
+        """
+        The values of the current paragraph definition, as they are written
+        out. The collected values are not changed, as the next paragraph can
+        use them in the other direction.
+        """
+        values = self.__att_val_dict.copy()
+        # These are only used for right-to-left paragraphs and must not make a
+        # different style
+        start = values.pop('start-indent', None)
+        end = values.pop('end-indent', None)
+        if values.get('direction') != 'rtl':
+            values.pop('direction', None)
+            return values
+        # \lin and \rin are the start and end of the line in all files. \li is the
+        # left side in files from Word, but the start in files from LibreOffice,
+        # which always have \lin. Files from WordPad have only \li and \ri, as
+        # left and right side.
+        if not start and not end:
+            start, end = values.get('right-indent'), values.get('left-indent')
+        if start or end:
+            values['left-indent'], values['right-indent'] = start or '0', end or '0'
+        return values
+
+    def __get_num_of_style(self, values: dict[str, str]) -> None:
         """
         Requires:
             nothing
@@ -606,9 +641,9 @@ class ParagraphDef:
         # when determining uniqueness for a style, ingorne these values, since
         # they don't tell us if the style is unique
         ignore_values = ['style-num', 'nest-level', 'in-table']
-        for k in sorted(self.__att_val_dict):
+        for k in sorted(values):
             if k not in ignore_values:
-                my_string += f'{k}:{self.__att_val_dict[k]}'
+                my_string += f'{k}:{values[k]}'
         if my_string in self.__style_num_strings:
             num = self.__style_num_strings.index(my_string)
             num += 1  # since indexing starts at zero, rather than 1
@@ -617,24 +652,24 @@ class ParagraphDef:
             num = len(self.__style_num_strings)
             new_style = 1
         num = f'{num:04}'
-        self.__att_val_dict['style-num'] = 's' + str(num)
+        values['style-num'] = 's' + str(num)
         if new_style:
-            self.__write_body_styles()
+            self.__write_body_styles(values)
 
-    def __write_body_styles(self) -> None:
+    def __write_body_styles(self, values: dict[str, str]) -> None:
         style_string = ''
         style_string += 'mi<tg<empty-att_<paragraph-style-in-body'
-        style_string += '<name>{}'.format(self.__att_val_dict['name'])
-        style_string += '<style-number>{}'.format(self.__att_val_dict['style-num'])
+        style_string += '<name>{}'.format(values['name'])
+        style_string += '<style-number>{}'.format(values['style-num'])
         tabs_list = ['tabs-left', 'tabs-right', 'tabs-decimal', 'tabs-center', 'tabs-bar', 'tabs']
-        if self.__att_val_dict['tabs'] != '':
-            the_value = self.__att_val_dict['tabs']
+        if values['tabs'] != '':
+            the_value = values['tabs']
             # the_value = the_value[:-1]
             style_string += '<{}>{}'.format('tabs', the_value)
         exclude = frozenset(['name', 'style-num', 'in-table'] + tabs_list)
-        for k in sorted(self.__att_val_dict):
+        for k in sorted(values):
             if k not in exclude:
-                style_string += f'<{k}>{self.__att_val_dict[k]}'
+                style_string += f'<{k}>{values[k]}'
         style_string += '\n'
         self.__body_style_strings.append(style_string)
 
@@ -649,48 +684,49 @@ class ParagraphDef:
             that let me know when I have reached this tag. (These markers are
             used for later parsing.)
         """
-        self.__get_num_of_style()
-        table = self.__att_val_dict.get('in-table')
+        values = self.__values_to_write()
+        self.__get_num_of_style(values)
+        table = values.get('in-table')
         if table:
-            # del self.__att_val_dict['in-table']
+            # del values['in-table']
             self.__write_obj.write('mi<mk<in-table__\n')
         else:
             self.__write_obj.write('mi<mk<not-in-tbl\n')
-        left_indent = self.__att_val_dict.get('left-indent')
+        left_indent = values.get('left-indent')
         if left_indent:
             self.__write_obj.write(f'mi<mk<left_inden<{left_indent}\n')
-        is_list = self.__att_val_dict.get('list-id')
+        is_list = values.get('list-id')
         if is_list:
             self.__write_obj.write(f'mi<mk<list-id___<{is_list}\n')
         else:
             self.__write_obj.write('mi<mk<no-list___\n')
-        self.__write_obj.write('mi<mk<style-name<{}\n'.format(self.__att_val_dict['name']))
+        self.__write_obj.write('mi<mk<style-name<{}\n'.format(values['name']))
         self.__write_obj.write(self.__start_marker)
         self.__write_obj.write('mi<tg<open-att__<paragraph-definition')
-        self.__write_obj.write('<name>{}'.format(self.__att_val_dict['name']))
-        self.__write_obj.write('<style-number>{}'.format(self.__att_val_dict['style-num']))
+        self.__write_obj.write('<name>{}'.format(values['name']))
+        self.__write_obj.write('<style-number>{}'.format(values['style-num']))
         tabs_list = ['tabs-left', 'tabs-right', 'tabs-decimal', 'tabs-center', 'tabs-bar', 'tabs']
         # for tab_item in tabs_list:
-        #     if self.__att_val_dict[tab_item] != '':
-        #         the_value = self.__att_val_dict[tab_item]
+        #     if values[tab_item] != '':
+        #         the_value = values[tab_item]
         #         the_value = the_value[:-1]
         #         self.__write_obj.write('<%s>%s' % (tab_item, the_value))
-        if self.__att_val_dict['tabs'] != '':
-            the_value = self.__att_val_dict['tabs']
+        if values['tabs'] != '':
+            the_value = values['tabs']
             # the_value = the_value[:-1]
             self.__write_obj.write('<{}>{}'.format('tabs', the_value))
-        keys = sorted(self.__att_val_dict)
+        keys = sorted(values)
         exclude = frozenset(['name', 'style-num', 'in-table'] + tabs_list)
         for key in keys:
             if key not in exclude:
-                self.__write_obj.write(f'<{key}>{self.__att_val_dict[key]}')
+                self.__write_obj.write(f'<{key}>{values[key]}')
         self.__write_obj.write('\n')
         self.__write_obj.write(self.__start2_marker)
         if 'font-style' in keys:
-            face = self.__att_val_dict['font-style']
+            face = values['font-style']
             self.__write_obj.write(f'mi<mk<font______<{face}\n')
         if 'caps' in keys:
-            value = self.__att_val_dict['caps']
+            value = values['caps']
             self.__write_obj.write(f'mi<mk<caps______<{value}\n')
 
     def __empty_table_element_func(self, line: str) -> None:

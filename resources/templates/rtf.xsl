@@ -56,10 +56,26 @@
                     <xsl:attribute name="class">
                         <xsl:value-of select="@style-number"/>
                     </xsl:attribute>
+                    <xsl:call-template name="direction"/>
                     <xsl:apply-templates/>
                 </xsl:element>
             </xsl:otherwise>
         </xsl:choose>
+    </xsl:template>
+
+    <!-- Only files with right-to-left text need the direction -->
+    <xsl:variable name="has-rtl" select="boolean(//rtf:*[@direction='rtl'])"/>
+
+    <xsl:template name="direction">
+        <xsl:param name="from" select="."/>
+        <xsl:if test="$has-rtl">
+            <xsl:attribute name="dir">
+                <xsl:choose>
+                    <xsl:when test="$from/@direction='rtl'">rtl</xsl:when>
+                    <xsl:otherwise>ltr</xsl:otherwise>
+                </xsl:choose>
+            </xsl:attribute>
+        </xsl:if>
     </xsl:template>
 
     <xsl:template name = "para">
@@ -236,13 +252,20 @@
             <xsl:value-of select="@space-after"/>
             <xsl:text>pt;</xsl:text>
         </xsl:if>-->
+        <!-- In right-to-left text the left indent is that of the start of the line -->
         <xsl:if test="@left-indent">
-            <xsl:text>padding-left:</xsl:text>
+            <xsl:choose>
+                <xsl:when test="@direction='rtl'">padding-right:</xsl:when>
+                <xsl:otherwise>padding-left:</xsl:otherwise>
+            </xsl:choose>
             <xsl:value-of select="@left-indent"/>
             <xsl:text>pt;</xsl:text>
         </xsl:if>
         <xsl:if test="@right-indent">
-            <xsl:text>padding-right:</xsl:text>
+            <xsl:choose>
+                <xsl:when test="@direction='rtl'">padding-left:</xsl:when>
+                <xsl:otherwise>padding-right:</xsl:otherwise>
+            </xsl:choose>
             <xsl:value-of select="@right-indent"/>
             <xsl:text>pt;</xsl:text>
         </xsl:if>
@@ -338,6 +361,9 @@
        <xsl:template match="rtf:list[@list-type='unordered']">
        <xsl:element name="ul">
            <xsl:copy-of select="@style"/>
+           <xsl:call-template name="direction">
+               <xsl:with-param name="from" select="(.//rtf:paragraph-definition)[1]"/>
+           </xsl:call-template>
            <xsl:apply-templates/>
        </xsl:element>
    </xsl:template>
@@ -345,6 +371,9 @@
    <xsl:template match="rtf:list[@list-type='ordered']">
        <xsl:element name="ol">
            <xsl:copy-of select="@style|@start|@reversed"/>
+           <xsl:call-template name="direction">
+               <xsl:with-param name="from" select="(.//rtf:paragraph-definition)[1]"/>
+           </xsl:call-template>
            <xsl:apply-templates/>
        </xsl:element>
    </xsl:template>
@@ -352,6 +381,24 @@
    <xsl:template match="rtf:item">
        <xsl:element name="li">
            <xsl:copy-of select="@value"/>
+           <xsl:call-template name="direction">
+               <xsl:with-param name="from" select="(.//rtf:paragraph-definition)[1]"/>
+           </xsl:call-template>
+           <!-- Browsers align items like their list. Items in the other direction have to inherit
+                the alignment instead, and need room for their number. -->
+           <xsl:if test="$has-rtl">
+               <xsl:variable name="rtl" select="(.//rtf:paragraph-definition)[1]/@direction='rtl'"/>
+               <xsl:if test="$rtl != boolean((..//rtf:paragraph-definition)[1]/@direction='rtl')">
+                   <xsl:attribute name="style">
+                       <xsl:text>text-align: inherit; margin-</xsl:text>
+                       <xsl:choose>
+                           <xsl:when test="$rtl">right</xsl:when>
+                           <xsl:otherwise>left</xsl:otherwise>
+                       </xsl:choose>
+                       <xsl:text>: 2.5em</xsl:text>
+                   </xsl:attribute>
+               </xsl:if>
+           </xsl:if>
            <xsl:apply-templates/>
        </xsl:element>
    </xsl:template>
@@ -366,6 +413,9 @@
             <xsl:attribute name="id">
                 <xsl:value-of select="generate-id(.)"/>
             </xsl:attribute>
+            <xsl:call-template name="direction">
+                <xsl:with-param name="from" select="rtf:row[1]"/>
+            </xsl:call-template>
             <xsl:apply-templates/>
         </xsl:element>
     </xsl:template>
