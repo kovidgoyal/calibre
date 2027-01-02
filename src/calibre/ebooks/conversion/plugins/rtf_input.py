@@ -619,6 +619,11 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(convert(rtf('1251', "{\\f1 \\'e9}", fonts)), 'й')
             hebrew = '{\\f0\\fswiss\\fcharset177 Arial;}'
             self.assertEqual(convert(rtf('1252', hex_escapes('שלום', 'cp1255'), hebrew)), 'שלום')
+            # all characters of the Windows code pages
+            for charset, code_page in ((238, 1250), (204, 1251), (0, 1252), (161, 1253), (162, 1254), (177, 1255), (178, 1256), (186, 1257)):
+                codec = f'cp{code_page}'
+                text = bytes(range(0x80, 0x100)).decode(codec, 'ignore')
+                self.assertEqual(convert(rtf(str(code_page), hex_escapes(text, codec), f'{{\\f0\\fcharset{charset} Arial;}}')), text, codec)
             # UTF-8 documents with Latin fonts
             self.assertEqual(convert(rtf('65001', "caf\\'c3\\'a9 \\'e2\\'82\\'ac", '{\\f0\\fswiss\\fcharset0 Helvetica;}')), 'café €')
             # fonts with the same name and different code pages
