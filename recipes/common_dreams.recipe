@@ -63,18 +63,12 @@ class CommonDreams(BasicNewsRecipe):
         (re.compile(r'</a>'), lambda m: ''),
     ]
 
-    # Main article is inside this tag
-    keep_only_tags = [
-        dict(name='h1', attrs={'class': 'node__title managed-node-title'}),
-        dict(
-            name='div',
-            attrs={
-                'class': [
-                    'field field--name-field-article-img field--type-image field--label-hidden',
-                    'field field--name-body field--type-text-with-summary field--label-hidden',
-                ]
-            },
-        ),
+    # The feeds carry each article whole, with its pictures
+    use_embedded_content = True
+
+    # Embedded posts arrive as only the words 'View on X'
+    remove_tags = [
+        dict(name='blockquote', attrs={'class': 'rm-embed'}),
     ]
 
     # Identify the news feeds
