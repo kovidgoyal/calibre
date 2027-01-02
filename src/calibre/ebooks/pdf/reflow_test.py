@@ -602,6 +602,18 @@ class TestPageBoundaries(unittest.TestCase):
         self.assertIn(' and self-Contained ', html)
         self.assertNotIn('\x01', html)
 
+    def test_cjk_lines_are_joined_without_a_space(self) -> None:
+        page = self.body_lines(150, 3, label='surrounding text ')
+        page += [(337, 300, 1100, f'{self.BODY} 正在抖', 0), (337, 335, 1100, f'落 {self.BODY} again.', 0), (337, 370, 500, 'The end.', 0)]
+        page += [(337, 450, 1100, f'{self.BODY} 船が並', 0), (337, 485, 1100, f'んで {self.BODY} again.', 0), (337, 520, 500, 'The end.', 0)]
+        page += [(337, 600, 1100, f'{self.BODY} 한국어', 0), (337, 635, 1100, f'문장 {self.BODY} again.', 0), (337, 670, 500, 'The end.', 0)]
+        page += [(337, 750, 1100, f'{self.BODY} 船', 0), (337, 785, 1100, f'English {self.BODY} again.', 0), (337, 820, 500, 'The end.', 0)]
+        html = self.convert([page])
+        self.assertIn('正在抖落', html)
+        self.assertIn('船が並んで', html)
+        self.assertIn('한국어 문장', html)
+        self.assertIn('船 English', html)
+
     def test_repeated_hyphen_of_a_wrapped_hyphenated_word(self) -> None:
         # Polish and some other languages repeat the hyphen of a wrapped hyphenated word on the next line
         page = self.body_lines(150, 3, label='surrounding text ')
