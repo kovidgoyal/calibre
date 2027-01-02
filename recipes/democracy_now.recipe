@@ -39,10 +39,12 @@ class DemocracyNowRecipe(BasicNewsRecipe):
         player = soup.find('div', attrs={'id': 'story_video'})
         if player:
             script = player.find('script', attrs={'type': 'text/json'})
-            try:
-                image = json.loads(script.string).get('image')
-            except Exception:
-                image = None
+            image = None
+            if script is not None and script.string:
+                try:
+                    image = json.loads(script.string).get('image')
+                except ValueError as err:
+                    self.log.warn('Failed to parse the video player settings:', err)
             if image:
                 player.replace_with(soup.new_tag('img', src=image))
             else:
