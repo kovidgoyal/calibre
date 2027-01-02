@@ -102,8 +102,8 @@ class Family:
         self.css_generic_family = self.css_generic_family or self.panose_name or 'serif'
 
 
-SYMBOL_MAPS = {  # {{{
-    'Wingdings': (
+SYMBOL_MAPS = {  # keys must be lowercase {{{
+    'wingdings': (
         ' ',
         ' ',
         ' ',
@@ -361,7 +361,7 @@ SYMBOL_MAPS = {  # {{{
         '🗹',
         ' ',
     ),
-    'Wingdings 2': (
+    'wingdings 2': (
         ' ',
         ' ',
         ' ',
@@ -619,7 +619,7 @@ SYMBOL_MAPS = {  # {{{
         ' ',
         ' ',
     ),
-    'Wingdings 3': (
+    'wingdings 3': (
         ' ',
         ' ',
         ' ',
@@ -877,7 +877,7 @@ SYMBOL_MAPS = {  # {{{
         ' ',
         ' ',
     ),
-    'Webdings': (
+    'webdings': (
         ' ',
         ' ',
         ' ',
@@ -1135,7 +1135,7 @@ SYMBOL_MAPS = {  # {{{
         '🌎',
         '🕊',
     ),
-    'Symbol': (
+    'symbol': (
         ' ',
         ' ',
         ' ',
@@ -1395,12 +1395,10 @@ SYMBOL_MAPS = {  # {{{
     ),
 }  # }}}
 
-SYMBOL_FONT_NAMES = frozenset(n.lower() for n in SYMBOL_MAPS)
-
 
 def is_symbol_font(family: str | Inherit) -> bool:
     try:
-        return family.lower() in SYMBOL_FONT_NAMES  # ty: ignore[missing-union-attribute]  # AttributeError for inherit is handled below
+        return family.lower() in SYMBOL_MAPS  # ty: ignore[missing-union-attribute]  # AttributeError for inherit is handled below
     except AttributeError:
         return False
 
@@ -1416,7 +1414,7 @@ def do_map(m: Sequence[str], points: Iterable[int]) -> Iterator[str]:
 
 
 def map_symbol_text(text: str | bytes, font: str) -> str:
-    m = SYMBOL_MAPS[font]
+    m = SYMBOL_MAPS[font.lower()]
     if isinstance(text, bytes):
         text = text.decode('utf-8')
     return ''.join(do_map(m, ord_string(text)))

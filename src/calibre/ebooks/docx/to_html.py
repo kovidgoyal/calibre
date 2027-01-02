@@ -128,7 +128,7 @@ class Convert:
             self.doc_lang = None
 
     def __call__(self) -> str:
-        doc = self.docx.document
+        doc = self.remove_moved_text(self.docx.document)
         relationships_by_id, relationships_by_type = self.docx.document_relationships
         self.resolve_alternate_content(doc)
         move_floats_to_paragraph_start(doc, self.namespace)
@@ -321,6 +321,19 @@ class Convert:
             for x in current:
                 self.page_map[x] = pr
 
+    def remove_moved_text(self, root: _Element) -> _Element:
+        # Text moved with Track Changes is present at both its old and new
+        # locations. Remove it from the old one, along with the paragraphs that
+        # were moved whole, except those needed for a section or a bookmark.
+        for x in self.namespace.XPath(
+            '//w:p[w:pPr[w:rPr/w:moveFrom and not(w:sectPr)] and'
+            ' not(descendant::*[self::w:bookmarkStart or self::w:r][not(ancestor::w:moveFrom)])] | //w:moveFrom'
+        )(root):
+            parent = x.getparent()
+            assert parent is not None  # x is a descendant of root
+            parent.remove(x)
+        return root
+
     def resolve_alternate_content(self, doc: _Element) -> None:
         # For proprietary extensions in Word documents use the fallback, spec
         # compliant form
@@ -396,7 +409,12 @@ class Convert:
                 self.log.warn(f'Endnotes {enname} do not exist')
             else:
                 enrel = self.docx.get_relationships(enname)
-        footnotes(fromstring(foraw) if foraw else None, forel, fromstring(enraw) if enraw else None, enrel)
+        footnotes(
+            self.remove_moved_text(fromstring(foraw)) if foraw else None,
+            forel,
+            self.remove_moved_text(fromstring(enraw)) if enraw else None,
+            enrel,
+        )
 
         if fname is not None:
             embed_relationships = self.docx.get_relationships(fname)[0]
