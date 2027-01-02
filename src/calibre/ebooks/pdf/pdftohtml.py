@@ -64,16 +64,40 @@ CJK_RADICALS_SUPPLEMENT = '''
 CJK_RADICAL_TRANSLATION = {ord(radical): ideograph for radical, ideograph in CJK_RADICALS_SUPPLEMENT} | {
     c: unicodedata.normalize('NFKC', chr(c)) for c in range(0x2F00, 0x2FD6)
 }
+# The glyphs of these two radicals are those of different ideographs in the fonts
+# for different languages. The ones in CJK_RADICAL_TRANSLATION are for
+# Traditional Chinese and Korean.
+JAPANESE_RADICALS = {ord('⼾'): '戸', ord('⿊'): '黒'}
+SIMPLIFIED_CHINESE_RADICALS = {ord('⼾'): '户'}
+# Common characters that differ between Simplified and Traditional Chinese
+SIMPLIFIED_CHINESE_CHARS = '这们为时说对还个长门见车马风'
+TRADITIONAL_CHINESE_CHARS = '這們為時說對還個長門見車馬風'
+
+
+def cjk_radicals_for_language(text: str) -> dict[int, str]:
+    """
+    The replacements for the radicals that depend on the language of text,
+    whose other radicals must already have been replaced
+    """
+    # Japanese has about as many kana as ideographs, while Chinese text can
+    # quote some. The middle dot and the prolonged sound mark of the katakana
+    # block are not counted, as they are also used in other languages.
+    num_kana = len(re.findall(r'[\u3041-\u3096\u30a1-\u30fa]', text))
+    num_ideographs = len(re.findall(r'[\u3400-\u4dbf\u4e00-\u9fff]', text))
+    if num_kana and num_kana * 5 >= num_ideographs:
+        return JAPANESE_RADICALS
+    num_simplified = len(re.findall(f'[{SIMPLIFIED_CHINESE_CHARS}]', text))
+    num_traditional = len(re.findall(f'[{TRADITIONAL_CHINESE_CHARS}]', text))
+    return SIMPLIFIED_CHINESE_RADICALS if num_simplified > num_traditional else {}
 
 
 def replace_cjk_radicals(text: str) -> str:
     if re.search(r'[\u2e80-\u2fd5]', text) is None:
         return text
-    translation = CJK_RADICAL_TRANSLATION
-    if re.search(r'[\u3040-\u30ff]', text) is not None:
-        # Japanese fonts draw these radicals like 戸 and 黒, not 戶 and 黑
-        translation = translation | {ord('⼾'): '戸', ord('⿊'): '黒'}
-    return text.translate(translation)
+    ans = text.translate(CJK_RADICAL_TRANSLATION)
+    if re.search(r'[⼾⿊]', text) is not None and (replacements := cjk_radicals_for_language(ans)):
+        ans = text.translate(CJK_RADICAL_TRANSLATION | replacements)
+    return ans
 
 
 # Searchable PDFs made by OCR programs, such as ABBYY FineReader or OCRmyPDF,

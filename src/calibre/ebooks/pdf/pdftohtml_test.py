@@ -406,9 +406,21 @@ class TestCJKRadicals(unittest.TestCase):
         text = '日本文長風 한국어 English ⺌'
         self.assertEqual(mod.replace_cjk_radicals(text), text)
 
-    def test_japanese_fonts_use_japanese_glyphs(self) -> None:
-        self.assertEqual(mod.replace_cjk_radicals('⼾⿊'), '戶黑')
-        self.assertEqual(mod.replace_cjk_radicals('⼾の⿊'), '戸の黒')
+    def test_radicals_that_depend_on_the_language(self) -> None:
+        for text, expected in {
+            '⼾⿊': '戶黑',
+            '⼾の⿊': '戸の黒',
+            '⼾を開けると⿊い猫がいた': '戸を開けると黒い猫がいた',
+            # The middle dot and prolonged sound mark are not only used in Japanese
+            '⼾・⿊ー': '戶・黑ー',
+            # Chinese text with a little Japanese in it
+            '這是門⼾，那隻貓是⿊色的，牠在看日本の書': '這是門戶，那隻貓是黑色的，牠在看日本の書',
+            '⽤⼾这⻆⾊是⿊⾊的': '用户这角色是黑色的',
+            # Only the radicals show that it is Simplified Chinese
+            '⽤⼾⻓⻛⿊⾊': '用户长风黑色',
+        }.items():
+            with self.subTest(text=text):
+                self.assertEqual(mod.replace_cjk_radicals(text), expected)
 
     @unittest.skipUnless(shutil.which(mod.PDFTOHTML) and shutil.which(mod.PDFINFO), 'pdftohtml or pdfinfo is not available')
     def test_pdftohtml_output_has_unified_ideographs(self) -> None:
