@@ -55,41 +55,30 @@ def clean_txt(txt: str | bytes) -> str:
     return txt
 
 
-def split_txt(txt: str | bytes, epub_split_size_kb: int = 0, *, smarten_punctuation: bool = False) -> str:
+def split_paragraph(text: str, epub_split_size_kb: int, *, smarten_punctuation: bool = False) -> list[str]:
     """
-    Ensure there are split points for converting
-    to EPUB. A mis-detected paragraph type can
-    result in the entire document being one giant
-    paragraph. In this case the EPUB parser will not
-    be able to determine where to split the file
-    to accommodate the EPUB file size limitation
-    and will fail.
+    Split a paragraph of escaped text so that there are split points for
+    converting to EPUB. A mis-detected paragraph type can result in the entire
+    document being one giant paragraph. In this case the EPUB splitter will not
+    be able to determine where to split the file to accommodate the EPUB file
+    size limitation and will fail.
     """
-    # Takes care if there is no point to split
-    if epub_split_size_kb > 0:
-        from calibre.ebooks.oeb.transforms.split import MIN_SPLIT_SIZE
+    from calibre.ebooks.oeb.transforms.split import MIN_SPLIT_SIZE
 
-        if isinstance(txt, str):
-            txt = txt.encode('utf-8')
-        # Leave space for the XHTML wrapper even if one line just fits the limit.
-        limit = epub_split_size_kb * 1024
-        chunk_size = limit - min(32 * 1024, limit // 2)
-        # A recursive split may leave part of another paragraph on each side.
-        # A single chunk must not span every usable split point.
-        if limit > 2 * MIN_SPLIT_SIZE:
-            chunk_size = min(chunk_size, limit - 2 * MIN_SPLIT_SIZE)
-        if smarten_punctuation and len(txt) > chunk_size // 3:
-            # Curly quotes and em dashes can take three UTF-8 bytes. Reserve
-            # their possible growth, bounded by the worst case for one chunk.
-            growth = 2 * (txt.count(b"'") + txt.count(b'"')) + txt.count(b'--') + txt.count(b'``')
-            chunk_size = max(chunk_size // 3, chunk_size - growth)
-        if len(txt) > chunk_size:
-            # Each source line already starts a new HTML paragraph.
-            txt = b'\n'.join(split_string_separator(line, chunk_size) for line in txt.split(b'\n'))
-    if isinstance(txt, bytes):
-        txt = txt.decode('utf-8')
-
-    return txt
+    raw = text.encode('utf-8')
+    # Leave space for the XHTML wrapper even if the paragraph just fits the limit.
+    limit = epub_split_size_kb * 1024
+    chunk_size = limit - min(32 * 1024, limit // 2)
+    # A recursive split may leave part of another paragraph on each side.
+    # A single chunk must not span every usable split point.
+    if limit > 2 * MIN_SPLIT_SIZE:
+        chunk_size = min(chunk_size, limit - 2 * MIN_SPLIT_SIZE)
+    if smarten_punctuation and len(raw) > chunk_size // 3:
+        # Curly quotes and em dashes can take three UTF-8 bytes. Reserve
+        # their possible growth, bounded by the worst case for one chunk.
+        growth = 2 * (raw.count(b"'") + raw.count(b'"')) + raw.count(b'--') + raw.count(b'``')
+        chunk_size = max(chunk_size // 3, chunk_size - growth)
+    return [chunk.decode('utf-8') for chunk in split_escaped_text(raw, chunk_size)]
 
 
 def convert_basic(txt: str | bytes, title: str = '', epub_split_size_kb: int = 0, *, smarten_punctuation: bool = False) -> str:
@@ -109,12 +98,8 @@ def convert_basic(txt: str | bytes, title: str = '', epub_split_size_kb: int = 0
             blank_count = 0
             # The EPUB size limit applies to the escaped HTML, not the input bytes.
             escaped = prepare_string_for_xml(line)
-            if epub_split_size_kb > 0:
-                split = split_txt(escaped, epub_split_size_kb, smarten_punctuation=smarten_punctuation)
-                if split != escaped:
-                    lines.extend(f'<p>{part}</p>' for part in split.split('\n\n'))
-                    continue
-            lines.append(f'<p>{escaped}</p>')
+            parts = split_paragraph(escaped, epub_split_size_kb, smarten_punctuation=smarten_punctuation) if epub_split_size_kb > 0 else [escaped]
+            lines.extend(f'<p>{part}</p>' for part in parts)
         else:
             blank_count += 1
             if blank_count == 2:
@@ -333,42 +318,35 @@ def opf_writer(path: str, opf_name: str, manifest: Iterable[tuple[str, str | Non
         opf.render(opffile)
 
 
-def split_utf8(s: bytes, n: int, *, prefer_period: bool = False) -> Iterator[bytes]:
-    """Split UTF-8 text into chunks of at most n bytes, optionally at sentence boundaries."""
-    if n < 3:
-        raise ValueError('A UTF-8 chunk must hold at least three bytes')
+def split_escaped_text(s: bytes, n: int) -> Iterator[bytes]:
+    """
+    Split UTF-8 encoded text from prepare_string_for_xml() into chunks of at
+    most n bytes, preferably at the end of a sentence or word and never inside
+    a character or XML escape.
+    """
+    if n < 5:
+        raise ValueError(f'Cannot split into chunks of {n} bytes, as an XML escape needs five')
     start = 0
     while len(s) - start > n:
         end = start + n
-        if prefer_period:
-            # Prefer the end of a sentence, then a word boundary to avoid
-            # turning an apostrophe in a contraction into an opening quote.
-            # Only look near the end. Very short fragments can leave the
-            # EPUB splitter without a large enough section on either side.
-            near_end = end - n // 4
-            cut = s.rfind(b'. ', near_end, end + 1)
-            if cut < 0:
-                cut = max(s.rfind(b' ', near_end, end), s.rfind(b'\t', near_end, end))
-            if cut >= 0:
-                end = cut + 1
-            # Keep the XML escapes emitted by prepare_string_for_xml intact.
-            amp = s.rfind(b'&', max(start, end - 4), end)
-            if amp > start and b';' not in s[amp:end] and s.startswith((b'&amp;', b'&lt;', b'&gt;'), amp):
-                end = amp
-        while end > start and (s[end] & 0xC0) == 0x80:
+        # Prefer the end of a sentence, then a word boundary to avoid
+        # turning an apostrophe in a contraction into an opening quote.
+        # Only look near the end. Very short fragments can leave the
+        # EPUB splitter without a large enough section on either side.
+        near_end = end - n // 4
+        cut = s.rfind(b'. ', near_end, end + 1)
+        if cut < 0:
+            cut = max(s.rfind(b' ', near_end, end), s.rfind(b'\t', near_end, end))
+        if cut >= 0:
+            end = cut + 1
+        amp = s.rfind(b'&', end - 4, end)
+        if amp > start and s.startswith((b'&amp;', b'&lt;', b'&gt;'), amp) and b';' not in s[amp:end]:
+            end = amp
+        while (s[end] & 0xC0) == 0x80:
             end -= 1
-        if end == start:
-            raise ValueError('A character cannot fit in a single UTF-8 chunk')
         yield s[start:end]
         start = end
     yield s[start:]
-
-
-def split_string_separator(txt: bytes, size: int) -> bytes:
-    """Separate long paragraphs without repeating punctuation or adding a trailing blank line."""
-    if len(txt) > size > 3:
-        return b'\n\n'.join(split_utf8(txt, max(5, size - 2), prefer_period=True))
-    return txt
 
 
 def detect_paragraph_type(txt: str) -> str:

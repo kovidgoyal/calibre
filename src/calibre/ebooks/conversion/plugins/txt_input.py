@@ -412,11 +412,11 @@ def find_tests() -> unittest.TestSuite:
 
     class TXTInputTest(unittest.TestCase):
         def test_split_long_text(self) -> None:
-            from calibre.ebooks.txt.processor import split_txt
+            from calibre.ebooks.txt.processor import split_paragraph
 
             for text in ('First sentence. ' * 1600, 'One.' + '雪' * 12000, '🐉' * 5200):
                 with self.subTest(start=text[:10]):
-                    parts = split_txt(text, 16).split('\n\n')
+                    parts = split_paragraph(text, 16)
                     self.assertGreater(len(parts), 1)
                     self.assertTrue(all(parts))
                     self.assertEqual(''.join(parts), text)
