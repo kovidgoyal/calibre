@@ -142,6 +142,7 @@ class RemoveFakeMargins:
                 elem = elem.getparent()  # ty: ignore[invalid-assignment] elem is a descendant of body
             return ans
 
+        # Not a union as libxml2 can take quadratic time to sort its results
         paras = XPath('descendant::*[self::h:p or self::h:div]')
 
         for item in self.oeb.spine:

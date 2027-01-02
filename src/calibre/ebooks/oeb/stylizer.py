@@ -511,6 +511,7 @@ class Stylizer:
             else:
                 for elem in matches:
                     self.style(elem)._update_cssdict(cssdict)
+        # Not //h:* as libxml2 can take quadratic time to sort its results
         styled = xpath(tree, '/descendant::h:*[@style]')
         assert is_element_list(styled)
         for elem in styled:

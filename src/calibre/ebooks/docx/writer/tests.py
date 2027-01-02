@@ -1781,6 +1781,16 @@ class TestConversion(BaseTest):
 
 
 class TestInput(BaseTest):
+    def test_descendants_in_document_order(self) -> None:
+        m = self.namespace.makeelement
+        table = m(self.body, 'w:tbl')
+        nested = m(table, 'w:p')
+        m(nested, 'w:bookmarkStart')  # has no name so is not matched
+        named = m(nested, 'w:bookmarkStart', w_name='x')
+        last = m(self.body, 'w:p')
+        self.assertEqual(self.namespace.descendants(self.body, 'w:p', 'w:bookmarkStart[@w:name]', 'w:tbl'), [table, nested, named, last])
+        self.assertEqual(self.namespace.descendants(nested, 'w:p', 'w:bookmarkStart'), list(nested))
+
     def convert(self, body: str, numbering: str = '') -> etree._Element:
         from calibre.ebooks.docx.to_html import Convert
 

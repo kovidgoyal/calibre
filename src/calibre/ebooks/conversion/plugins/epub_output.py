@@ -234,6 +234,7 @@ class EPUBOutput(OutputFormatPlugin):
                 u.tag = 'span'
 
             seen_ids, seen_names = set(), set()
+            # Not //* as libxml2 can take quadratic time to sort its results
             for x in XPath('/descendant::*[@id or @name]')(root):
                 eid, name = x.get('id', None), x.get('name', None)
                 if eid:
@@ -601,6 +602,7 @@ class EPUBOutput(OutputFormatPlugin):
             # ADE whimpers in fright when it encounters a <td> outside a
             # <table>
             in_table = XPath('ancestor::h:table')
+            # Not a union as libxml2 can take quadratic time to sort its results
             for tag in XPath('/descendant::*[self::h:td or self::h:tr or self::h:th]')(root):
                 if not in_table(tag):
                     tag.tag = XHTML('div')

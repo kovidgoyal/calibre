@@ -254,6 +254,7 @@ class Chunker:
 
         for i, item in enumerate(self.oeb.spine):
             root = self.remove_namespaces(self.data(item))
+            # Not //* as libxml2 can take quadratic time to sort its results
             for child in root.xpath('/descendant::*[@aid]'):
                 child.set('aid', child.attrib.pop('aid'))  # kindlegen always puts the aid last
             body = root.xpath('//body')[0]

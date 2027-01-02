@@ -145,6 +145,7 @@ class Fields:
             c += 1
             self.index_bookmark_prefix = self.index_bookmark_prefix.replace('-', f'{c}-')
         stack: list[Field] = []
+        # Not //* as libxml2 can take quadratic time to sort its results
         for elem in self.namespace.XPath(
             '/descendant::*[self::w:p or self::w:r or self::w:instrText or self::w:fldSimple or'
             ' self::w:fldChar[@w:fldCharType="begin" or @w:fldCharType="end"]]'
