@@ -49,20 +49,21 @@ PDFINFO = os.path.join(os.path.dirname(PDFTOHTML), 'pdfinfo' + ('.exe' if iswind
 # like it, and PDFs made with them often have the radical as the text of that
 # glyph, so searching the text for the ideograph fails. Of the CJK Radicals
 # Supplement block, only the radicals that some font draws with the glyph of the
-# ideograph are here, as the others look different. The pairs are from
-# EquivalentUnifiedIdeograph.txt in the Unicode Character Database.
-CJK_RADICALS_SUPPLEMENT = (
-    '⺂⺃⺅⺇⺉⺋⺎⺏⺐⺒⺓⺔⺖⺘⺙⺛⺞⺟⺠⺡⺢⺣⺤⺦⺨⺪⺭⺮⺯⺰⺱⺲⺳⺹⺺⺽⺾⻁⻂⻃⻄'
-    '⻅⻇⻈⻉⻊⻋⻍⻎⻐⻑⻒⻓⻔⻕⻖⻘⻙⻚⻛⻜⻝⻞⻟⻠⻡⻢⻤⻥⻦⻧⻨⻩⻪⻫⻬⻭⻮⻯⻰⻲⻳'
-)
-CJK_RADICALS_SUPPLEMENT_IDEOGRAPHS = (
-    '乛乚亻𠘨刂㔾兀尣尢巳幺彑忄扌攵旡歺母民氵氺灬爫丬犭𤴔礻𥫗糹纟罓罒㓁耂肀𦥑艹虎衤覀西'
-    '见𧢲讠贝𧾷车辶辶钅長镸长门𨸏阝青韦页风飞食𩙿飠饣𩠐马鬼鱼鸟卤麦黄黾斉齐歯齿竜龙亀龟'
-)
-CJK_RADICAL_TRANSLATION = str.maketrans(
-    CJK_RADICALS_SUPPLEMENT + ''.join(chr(c) for c in range(0x2F00, 0x2FD6)),
-    CJK_RADICALS_SUPPLEMENT_IDEOGRAPHS + ''.join(unicodedata.normalize('NFKC', chr(c)) for c in range(0x2F00, 0x2FD6)),
-)
+# ideograph are here, each followed by its ideograph. Which ones are shared
+# depends on the font, for example, only Simplified Chinese fonts share the
+# glyphs of 角 and 骨. The pairs are from EquivalentUnifiedIdeograph.txt in the
+# Unicode Character Database.
+CJK_RADICALS_SUPPLEMENT = '''
+⺂乛 ⺃乚 ⺅亻 ⺇𠘨 ⺉刂 ⺋㔾 ⺎兀 ⺏尣 ⺐尢 ⺒巳 ⺓幺 ⺔彑 ⺖忄 ⺘扌 ⺙攵
+⺛旡 ⺞歺 ⺟母 ⺠民 ⺡氵 ⺢氺 ⺣灬 ⺤爫 ⺦丬 ⺨犭 ⺪𤴔 ⺭礻 ⺮𥫗 ⺯糹 ⺰纟
+⺱罓 ⺲罒 ⺳㓁 ⺹耂 ⺺肀 ⺽𦥑 ⺾艹 ⺿艹 ⻁虎 ⻂衤 ⻃覀 ⻄西 ⻅见 ⻆角 ⻇𧢲
+⻈讠 ⻉贝 ⻊𧾷 ⻋车 ⻌辶 ⻍辶 ⻎辶 ⻐钅 ⻑長 ⻒镸 ⻓长 ⻔门 ⻕𨸏 ⻖阝 ⻘青
+⻙韦 ⻚页 ⻛风 ⻜飞 ⻝食 ⻞𩙿 ⻟飠 ⻠饣 ⻡𩠐 ⻢马 ⻣骨 ⻤鬼 ⻥鱼 ⻦鸟 ⻧卤
+⻨麦 ⻩黄 ⻪黾 ⻫斉 ⻬齐 ⻭歯 ⻮齿 ⻯竜 ⻰龙 ⻱龜 ⻲亀 ⻳龟
+'''.split()
+CJK_RADICAL_TRANSLATION = {ord(radical): ideograph for radical, ideograph in CJK_RADICALS_SUPPLEMENT} | {
+    c: unicodedata.normalize('NFKC', chr(c)) for c in range(0x2F00, 0x2FD6)
+}
 
 
 def replace_cjk_radicals(text: str) -> str:

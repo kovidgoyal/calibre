@@ -399,6 +399,8 @@ class TestCJKRadicals(unittest.TestCase):
         # Kangxi radicals and the radicals of the CJK radicals supplement
         self.assertEqual(mod.replace_cjk_radicals('⽇本⽂⻑⾵'), '日本文長風')
         self.assertEqual(mod.replace_cjk_radicals('⺂⺅'), '乛亻')
+        # Shared only by some Chinese fonts
+        self.assertEqual(mod.replace_cjk_radicals('⻆⻣⻌⻱⺿'), '角骨辶龜艹')
 
     def test_other_text_is_unchanged(self) -> None:
         text = '日本文長風 한국어 English ⺌'
