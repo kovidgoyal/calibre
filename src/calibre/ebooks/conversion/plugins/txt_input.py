@@ -411,6 +411,20 @@ def find_tests() -> unittest.TestSuite:
     import unittest
 
     class TXTInputTest(unittest.TestCase):
+        def test_detect_textile_images(self) -> None:
+            from calibre.ebooks.txt.processor import detect_formatting_type
+
+            for text, expected in (
+                ('"Run!!!" she cried.', 'heuristic'),
+                ('What!?! No!No!', 'heuristic'),
+                ('你好!我是小明!', 'heuristic'),
+                ('!cover.png!', 'textile'),
+                ('!>images/map.png(Map)!:https://example.com', 'textile'),
+                ('!{width: 50%}images/map.png(A map of the town)!', 'textile'),
+            ):
+                with self.subTest(text=text):
+                    self.assertEqual(detect_formatting_type('\n\n'.join([text] * 10)), expected)
+
         def test_split_long_text(self) -> None:
             from calibre.ebooks.txt.processor import split_long_paragraphs
 
