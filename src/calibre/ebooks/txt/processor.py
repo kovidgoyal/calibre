@@ -73,12 +73,7 @@ def split_paragraph(text: str, epub_split_size_kb: int, *, smarten_punctuation: 
     # A single chunk must not span every usable split point.
     if limit > 2 * MIN_SPLIT_SIZE:
         chunk_size = min(chunk_size, limit - 2 * MIN_SPLIT_SIZE)
-    if smarten_punctuation and len(raw) > chunk_size // 3:
-        # Curly quotes and em dashes can take three UTF-8 bytes. Reserve
-        # their possible growth, bounded by the worst case for one chunk.
-        growth = 2 * (raw.count(b"'") + raw.count(b'"')) + raw.count(b'--') + raw.count(b'``')
-        chunk_size = max(chunk_size // 3, chunk_size - growth)
-    return [chunk.decode('utf-8') for chunk in split_escaped_text(raw, chunk_size)]
+    return [chunk.decode('utf-8') for chunk in split_escaped_text(raw, chunk_size, smarten_punctuation=smarten_punctuation)]
 
 
 def convert_basic(txt: str | bytes, title: str = '', epub_split_size_kb: int = 0, *, smarten_punctuation: bool = False) -> str:
@@ -318,16 +313,30 @@ def opf_writer(path: str, opf_name: str, manifest: Iterable[tuple[str, str | Non
         opf.render(opffile)
 
 
-def split_escaped_text(s: bytes, n: int) -> Iterator[bytes]:
+def smartened_growth(s: bytes) -> int:
+    """The most bytes that smartening punctuation can add to the UTF-8 encoded text s."""
+    # Curly quotes and dashes take three bytes
+    return 2 * (s.count(b"'") + s.count(b'"')) + s.count(b'--') + s.count(b'``')
+
+
+def split_escaped_text(s: bytes, max_size: int, *, smarten_punctuation: bool = False) -> Iterator[bytes]:
     """
     Split UTF-8 encoded text from prepare_string_for_xml() into chunks of at
-    most n bytes, preferably at the end of a sentence or word and never inside
-    a character or XML escape.
+    most max_size bytes, including after smartening punctuation, if that is to
+    be done. Prefers to split at the end of a sentence or word and never splits
+    inside a character or XML escape.
     """
-    if n < 5:
-        raise ValueError(f'Cannot split into chunks of {n} bytes, as an XML escape needs five')
+    if max_size < 15:
+        raise ValueError(f'Cannot split into chunks of {max_size} < 15 bytes')
     start = 0
-    while len(s) - start > n:
+    while True:
+        n = max_size
+        if smarten_punctuation:
+            # Smartening at most triples the size
+            n = max(n // 3, n - smartened_growth(s[start : start + n]))
+        # When n was reduced, the rest may still fit as is
+        if len(s) - start <= max_size and (n == max_size or len(s) - start + smartened_growth(s[start:]) <= max_size):
+            break
         end = start + n
         # Prefer the end of a sentence, then a word boundary to avoid
         # turning an apostrophe in a contraction into an opening quote.

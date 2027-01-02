@@ -492,6 +492,11 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(result.count('It’s'), count)
                 self.assertLess(max(len(line.encode()) for line in result.splitlines()), 260 * 1024)
 
+            # Space is reserved only for the punctuation in each chunk, not in all the text
+            html = convert_basic('"Yes," he said. ' * 65536, epub_split_size_kb=260, smarten_punctuation=True)
+            self.assertLessEqual(html.count('<p>'), 7)
+            self.assertLess(max(len(line.encode()) for line in smarten_punctuation(html).splitlines()), 260 * 1024)
+
         def test_txtz_extension_formatting(self) -> None:
             self.assertEqual(txtz_file_ext('book.md'), 'md')
             self.assertEqual(txtz_file_ext('book.MARKDOWN'), 'markdown')
