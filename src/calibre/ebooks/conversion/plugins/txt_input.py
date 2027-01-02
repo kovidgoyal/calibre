@@ -348,7 +348,7 @@ class TXTInput(InputFormatPlugin):
             else:
                 log.debug('Running text through basic conversion...')
                 flow_size = getattr(options, 'flow_size', 0)
-                html = convert_basic(txt, epub_split_size_kb=flow_size)
+                html = convert_basic(txt, epub_split_size_kb=flow_size, smarten_punctuation=getattr(options, 'smarten_punctuation', False))
 
             # Run the HTMLized text through the html processing plugin.
             from calibre.customize.ui import plugin_for_input_format
@@ -411,6 +411,87 @@ def find_tests() -> unittest.TestSuite:
     import unittest
 
     class TXTInputTest(unittest.TestCase):
+        def test_split_long_text(self) -> None:
+            from calibre.ebooks.txt.processor import split_txt
+
+            for text in ('First sentence. ' * 1600, 'One.' + '雪' * 12000, '🐉' * 5200):
+                with self.subTest(start=text[:10]):
+                    parts = split_txt(text, 16).split('\n\n')
+                    self.assertGreater(len(parts), 1)
+                    self.assertTrue(all(parts))
+                    self.assertEqual(''.join(parts), text)
+                    self.assertLessEqual(max(len(p.encode('utf-8')) for p in parts), 16 * 1024)
+
+        def test_split_escaped_text(self) -> None:
+            from itertools import accumulate
+
+            from lxml import etree
+
+            from calibre.ebooks.oeb.transforms.split import MIN_SPLIT_SIZE
+            from calibre.ebooks.txt.processor import convert_basic
+
+            paragraph = 'x&' * 50000
+            text = 'Intro.\n' + paragraph
+            self.assertEqual(convert_basic(text).count('<p>'), 2)
+            result = convert_basic(text, epub_split_size_kb=260)
+            parts = etree.fromstring(result.encode('utf-8')).xpath('//p/text()')
+            self.assertEqual(parts[0], 'Intro.')
+            self.assertEqual(''.join(parts[1:]), paragraph)
+            self.assertLess(max(len(line) for line in result.splitlines()), 260 * 1024)
+
+            # Even an unescaped line at the limit needs room for XHTML markup.
+            line = 'a' * (260 * 1024)
+            result = convert_basic(line + '\nTail', epub_split_size_kb=260)
+            parts = etree.fromstring(result.encode('utf-8')).xpath('//p/text()')
+            self.assertEqual(''.join(parts[:-1]), line)
+            self.assertEqual(parts[-1], 'Tail')
+            self.assertLess(max(len(p) for p in parts), len(line))
+
+            result = convert_basic('a' * 4096 + '. ' + 'b' * 12286, epub_split_size_kb=16)
+            parts = etree.fromstring(result.encode('utf-8')).xpath('//p/text()')
+            # The EPUB splitter needs at least one usable break with enough text on both sides.
+            offsets = accumulate(map(len, parts))
+            self.assertTrue(any(MIN_SPLIT_SIZE <= pos <= 16384 - MIN_SPLIT_SIZE for pos in offsets))
+
+        def test_split_adjacent_txt_paragraphs(self) -> None:
+            from pathlib import Path
+            from zipfile import ZipFile
+
+            from lxml import etree
+
+            from calibre.customize.conversion import OptionRecommendation
+            from calibre.ebooks.conversion.plumber import Plumber
+            from calibre.ptempfile import TemporaryDirectory
+            from calibre.utils.logging import DevNull
+
+            # Splitting a 12 KiB paragraph into 8 and 4 KiB can leave a
+            # 4/8/4 KiB subtree with no usable split point.
+            with TemporaryDirectory() as tdir:
+                src, dest = Path(tdir) / 'input.txt', Path(tdir) / 'output.epub'
+                paragraphs = ['a' * 6144, 'b' * 12288, 'c' * 12288]
+                src.write_text('\n'.join(paragraphs), encoding='utf-8')
+                conv = Plumber(str(src), str(dest), DevNull())
+                conv.merge_ui_recommendations([
+                    (key, value, OptionRecommendation.HIGH)
+                    for key, value in (('flow_size', 16), ('paragraph_type', 'off'), ('formatting_type', 'plain'), ('no_default_epub_cover', True))
+                ])
+                conv.run()
+                with ZipFile(dest) as zf:
+                    pages = [zf.read(name) for name in sorted(zf.namelist()) if name.endswith(('.html', '.xhtml'))]
+                self.assertLessEqual(max(map(len, pages)), 16 * 1024)
+                text = ''.join(''.join(etree.fromstring(page).xpath('//*[local-name()="p"]//text()')) for page in pages)
+                self.assertEqual(text, ''.join(paragraphs))
+
+        def test_smart_quotes_in_long_txt(self) -> None:
+            from calibre.ebooks.conversion.preprocess import smarten_punctuation
+            from calibre.ebooks.txt.processor import convert_basic
+
+            for count in (35004, 40000):
+                html = convert_basic('It&apos;s ' * count, epub_split_size_kb=260, smarten_punctuation=True)
+                result = smarten_punctuation(html)
+                self.assertEqual(result.count('It’s'), count)
+                self.assertLess(max(len(line.encode()) for line in result.splitlines()), 260 * 1024)
+
         def test_txtz_extension_formatting(self) -> None:
             self.assertEqual(txtz_file_ext('book.md'), 'md')
             self.assertEqual(txtz_file_ext('book.MARKDOWN'), 'markdown')
