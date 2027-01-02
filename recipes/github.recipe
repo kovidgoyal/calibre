@@ -16,6 +16,9 @@ class GithubBlog(BasicNewsRecipe):
     masthead_url = 'https://github.githubassets.com/assets/GitHub-Logo-ee398b662d42.png'
 
     oldest_article = 14
+    # The category feeds can all list the same articles
+    ignore_duplicate_articles = {'url'}
+    remove_empty_feeds = True
 
     keep_only_tags = [
         dict(name='section', attrs={'class': prefixed('_band_')}),
