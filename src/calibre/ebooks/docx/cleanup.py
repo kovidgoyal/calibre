@@ -138,12 +138,22 @@ def cleanup_markup(log: Log, root: HtmlElement, styles: Styles, dest_dir: str, d
         p = pancestor(hr)
         if p:
             p = p[0]
-            descendants = tuple(p.iterdescendants())
-            if descendants[-1] is hr:
+            # A rule can be the last element and still have text after it,
+            # either in its own tail or in the tail of an enclosing span.
+            node = hr
+            while node is not p and node.getnext() is None and not (node.tail or '').strip(' \t\r\n'):
+                node = node.getparent()
+            if node is p:
                 parent = p.getparent()
                 idx = parent.index(p)
                 parent.insert(idx + 1, hr)
                 hr.tail = '\n\t'
+
+    # An <hr> is not allowed inside a <p>, HTML parsers close the paragraph when
+    # they encounter one, so the text after it loses the paragraph's formatting.
+    # Use a <div> for paragraphs that still contain rules.
+    for p in root.xpath('/descendant::p[descendant::hr]'):
+        p.tag = 'div'
 
     # Merge consecutive spans that have the same styling
     current_run: list[HtmlElement] = []
