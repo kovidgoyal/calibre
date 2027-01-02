@@ -548,9 +548,16 @@ class EPUBOutput(OutputFormatPlugin):
                     try:
                         siblings = br.itersiblings(preceding=True)
                         prior = next(siblings)
-                        # Ignore empty destination anchors with only an id and no intervening text.
-                        while (prior.tag == XHTML('a') and prior.get('id') and len(prior.attrib) == 1
-                               and not prior.text and not len(prior) and not (prior.tail or '').strip()):
+                        # Ignore empty link destinations with no intervening text. They can have
+                        # a class attribute, as CSS flattening adds one to any tag that has styles.
+                        while (
+                            prior.tag in (XHTML('a'), XHTML('span'))
+                            and prior.get('id')
+                            and not prior.get('href')
+                            and not len(prior)
+                            and not (prior.text or '').strip(' \t\r\n')
+                            and not (prior.tail or '').strip()
+                        ):
                             prior = next(siblings)
                         priortag = barename(prior.tag)
                         priortext = prior.tail
@@ -845,8 +852,13 @@ def find_tests() -> unittest.TestSuite:
                 ('<p>A</p><a id="dest">text</a>', '0pt'),
                 ('<p>A</p><a id="dest"><img src="a.png"/></a>', '0pt'),
                 ('<p>A</p><a id="dest" href="#dest"/>', '0pt'),
-                ('<p>A</p><a id="dest" style="display:block"/>', '0pt'),
-                ('<p>A</p><a id="dest" class="marker"/>', '0pt'),
+                ('<p>A</p><a id="dest" class="calibre2"/>', '1em'),
+                ('<p>A</p><a id="dest"> </a>', '1em'),
+                ('<p>A</p><a id="dest">\u00a0</a>', '0pt'),
+                ('<p>A</p><span id="dest"/>', '1em'),
+                ('<p>A</p><span id="dest">text</span>', '0pt'),
+                ('<p>A</p><span/>', '0pt'),
+                (anchor, '1em'),
             ):
                 with self.subTest(before=before):
                     root = etree.fromstring(f'<html xmlns="{XHTML_NS}"><body>{before}<br/><p>B</p></body></html>')
