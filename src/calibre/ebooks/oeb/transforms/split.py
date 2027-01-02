@@ -363,11 +363,7 @@ class FlowSplitter:
         self.page_breaks = page_breaks
         self.page_break_ids = page_break_ids
         self.max_flow_size = max_flow_size
-        self.base = item.href
         self.csp_counter = 0
-
-        base, ext = os.path.splitext(self.base)
-        self.base = base.replace('%', '%%') + '_split_%.3d' + ext
 
         root = self.item.data
         assert isinstance(root, etree._Element)  # only items whose data is an element are split
@@ -661,6 +657,11 @@ class FlowSplitter:
 
         return None, True
 
+    def split_href(self, index: int) -> str:
+        "The href for the split file at index, the original href can contain percent encoded characters anywhere, including in its extension"
+        base, ext = os.path.splitext(self.item.href)
+        return f'{base}_split_{index:03d}{ext}'
+
     def commit(self) -> None:
         """
         Commit all changes caused by the split. Calculates an *anchor_map* for
@@ -669,12 +670,13 @@ class FlowSplitter:
         """
         if not self.was_split:
             return
-        self.anchor_map: collections.defaultdict[str | None, str] = collections.defaultdict(lambda: self.base % 0)
+        first_href = self.split_href(0)
+        self.anchor_map: collections.defaultdict[str | None, str] = collections.defaultdict(lambda: first_href)
         self.files: list[str] = []
 
         for i, tree in enumerate(self.trees):
             root = tree.getroot()
-            self.files.append(self.base % i)
+            self.files.append(self.split_href(i))
             for elem in root.xpath('//*[@id or @name]'):
                 for anchor in elem.get('id', ''), elem.get('name', ''):
                     if anchor != '' and anchor not in self.anchor_map:

@@ -702,6 +702,21 @@ class ContainerTests(BaseTest):
         fs.split_on_page_breaks(root.getroottree())
         self.assertEqual(['t\nintro', 't\nAaBb'], [''.join(t.getroot().itertext()) for t in fs.trees])
 
+    def test_split_percent_encoded_href(self) -> None:
+        "Percent encoded characters anywhere in the href, including the extension, must be preserved when splitting"
+        from calibre.ebooks.oeb.transforms.split import FlowSplitter
+
+        for href, expected in (
+            ('a/index.html', 'a/index_split_{}.html'),
+            ('a%20b.html', 'a%20b_split_{}.html'),
+            ('index.html%40include_Chan%20Tai', 'index_split_{}.html%40include_Chan%20Tai'),
+            ('a%20b.html%20d', 'a%20b_split_{}.html%20d'),
+        ):
+            with self.subTest(href=href):
+                fs = FlowSplitter.__new__(FlowSplitter)
+                fs.item = SimpleNamespace(href=href)
+                self.assertEqual([expected.format('000'), expected.format('012')], [fs.split_href(0), fs.split_href(12)])
+
     def test_merge_chapter_self_links(self) -> None:
         for chapter in ('a/two.html', 'b/two.html'):
             with self.subTest(chapter=chapter):
