@@ -39,6 +39,7 @@ import tests.viewer_font_size  # noqa: unused-import
 import tests.viewer_panels  # noqa: unused-import
 import tests.viewer_selection_prefs  # noqa: unused-import
 import tests.viewer_settings  # noqa: unused-import
+import tests.viewport  # noqa: unused-import
 from testing import registered_tests, reset_dom
 
 

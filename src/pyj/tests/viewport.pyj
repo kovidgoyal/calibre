@@ -1,0 +1,27 @@
+# vim:fileencoding=utf-8
+# License: GPL v3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
+from __python__ import bound_methods, hash_literals
+
+from read_book.viewport import ScrollViewport
+from testing import assert_equal, test
+
+
+@test
+def viewport_document_positions():
+    # Document positions must be measured from the edge the text starts at,
+    # for all scroll positions, so that scrolling to them works
+    def check(direction, writing_mode, method, rect_method):
+        sv = ScrollViewport()
+        sv.initialize_on_layout({'direction': direction, 'getPropertyValue': def (name): return writing_mode;})
+        sv.width = def (): return 600
+        for scroll_pos in (0, 700):
+            # a 10px wide element that starts 1000px from the start of the document
+            left = 1000 - scroll_pos if sv.ltr else 600 - 1010 + scroll_pos
+            sv.window_scroll_pos = def (): return (scroll_pos if sv.ltr else -scroll_pos), 0
+            pos = sv[rect_method]({'left': left, 'right': left + 10, 'top': 0, 'bottom': 10})
+            assert_equal(sv[method](pos), 1000)
+
+    check('ltr', 'horizontal-tb', 'viewport_to_document_inline', 'rect_inline_start')
+    check('rtl', 'horizontal-tb', 'viewport_to_document_inline', 'rect_inline_start')
+    check('ltr', 'vertical-lr', 'viewport_to_document_block', 'rect_block_start')
+    check('ltr', 'vertical-rl', 'viewport_to_document_block', 'rect_block_start')

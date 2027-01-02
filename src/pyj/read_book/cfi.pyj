@@ -780,15 +780,6 @@ def scroll_to(cfi, callback, doc):  # {{{
             if doc_x is None or doc_y is None:
                 return
 
-            # Since this position will be used for the upper-left of the viewport,
-            # in RTL mode, we need to offset it by the viewport width so the
-            # position will be on the right side of the viewport,
-            # from where we start reading.
-            # (Note that adding moves left in RTL mode because of the viewport X
-            #  coordinate reversal in RTL mode.)
-            if scroll_viewport.rtl:
-                doc_x += scroll_viewport.width()
-
             if callback:
                 callback(doc_x, doc_y)
 
@@ -807,14 +798,6 @@ def scroll_to(cfi, callback, doc):  # {{{
             if doc_x is None or doc_y is None:
                 return
 
-            # Since this position will be used for the upper-left of the viewport,
-            # in RTL mode, we need to offset it by the viewport width so the
-            # position will be on the right side of the viewport,
-            # from where we start reading.
-            # (Note that adding moves left in RTL mode because of the viewport X
-            #  coordinate reversal in RTL mode.)
-            if scroll_viewport.rtl:
-                doc_x += scroll_viewport.width()
             if callback:
                 callback(doc_x, doc_y)
 

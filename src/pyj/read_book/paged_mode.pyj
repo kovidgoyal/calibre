@@ -15,8 +15,9 @@
 #  |<------|
 #  This means that the column positions become negative as you scroll.
 #  This is hidden from paged mode by the viewport, which transparently
-#  negates any inline coordinates sent in to the viewport_to_document* functions
-#  and the various scroll_to/scroll_by functions, as well as the reported X position.
+#  negates any inline coordinates sent in to the various scroll_to/scroll_by
+#  functions, as well as the reported X position. The viewport_to_document*
+#  functions measure inline coordinates from the right edge of the first page.
 #
 #  The result of all this is that paged mode's math can safely pretend that
 #  things scroll in the positive inline direction.
@@ -593,7 +594,10 @@ def scroll_to_elem(elem):
             # If we can use the rect, just use the simpler viewport helper function
             inline_start = scroll_viewport.rect_inline_start(br)
 
-        scroll_to_pos(scroll_viewport.viewport_to_document_inline(inline_start + 2, elem.ownerDocument))
+        pos = scroll_viewport.viewport_to_document_inline(inline_start, elem.ownerDocument)
+        # Use a point inside the element. An empty element can be at the trailing edge of
+        # a column, so there only correct for rounding errors, to remain in that column.
+        scroll_to_pos(pos + (2 if scroll_viewport.rect_inline_size(br) > 0 else 0.5))
 
 
 def snap_to_selection():
@@ -648,11 +652,14 @@ def current_cfi():
     # null if it could not be calculated.
     ans = None
     if in_paged_mode():
-        for cnum in range(cols_per_screen):
-            left = cnum * (col_and_gap + gap)
+        cols = list(range(cols_per_screen))
+        if scroll_viewport.rtl and scroll_viewport.horizontal_writing_mode:
+            cols.reverse()  # the first page is at the right edge
+        for cnum in cols:
+            left = cnum * col_and_gap
             right = left + col_size
             top, bottom = 0, scroll_viewport.height()
-            midx = (right - left) // 2
+            midx = left + (right - left) // 2
             deltax = (right - left) // 24
             deltay = (bottom - top) // 24
             midy = (bottom - top) // 2

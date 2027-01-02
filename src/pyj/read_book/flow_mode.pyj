@@ -589,10 +589,6 @@ anchor_funcs = {
     ,
     'visibility': def visibility(pos):
         q = pos.block
-        # Have to negate X if in RTL for the math to be correct,
-        # as the value that the scroll viewport returns is negated
-        if scroll_viewport.vertical_writing_mode and scroll_viewport.rtl:
-            q = -q
         if q + 1 < scroll_viewport.block_pos():
             # the + 1 is needed for visibility when top aligned, see: https://bugs.launchpad.net/calibre/+bug/1924890
             return -1
