@@ -311,6 +311,30 @@ def find_tests() -> unittest.TestSuite:
                     assert name is not None
                     self.assertIn(f'chapter {i}', str(c.raw_data(name)))
 
+        def test_language_of_imported_html(self) -> None:
+            import io
+            from contextlib import redirect_stdout
+            from unittest.mock import patch
+
+            from calibre.ebooks.html.to_zip import HTML2ZIP
+            from calibre.ebooks.metadata.zip import get_metadata
+            from calibre.ptempfile import TemporaryDirectory
+
+            def imported_languages(head: str) -> list[str]:
+                src = os.path.join(tdir, 'a.html')
+                with open(src, 'w') as f:
+                    f.write(f'<html><head><title>x</title>{head}</head><body><p>y</p></body></html>')
+                with redirect_stdout(io.StringIO()):
+                    path = HTML2ZIP(None).run(src)
+                with open(path, 'rb') as f:
+                    return get_metadata(f).languages
+
+            # Pin the interface language, as in the C locale it is not a language and so the bug is not seen
+            with TemporaryDirectory() as tdir, patch('calibre.ebooks.conversion.plugins.html_input.get_lang', return_value='de'):
+                self.assertEqual(imported_languages(''), [])
+                self.assertEqual(imported_languages('<meta name="dc.language" content="fr">'), ['fra'])
+                self.assertEqual(imported_languages('<meta name="dc.language" content="de">'), ['deu'])
+
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestHTMLInput)
 
 
