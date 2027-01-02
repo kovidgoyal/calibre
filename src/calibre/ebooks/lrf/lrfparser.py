@@ -7,11 +7,10 @@ import re
 import sys
 from itertools import chain
 from typing import IO, TYPE_CHECKING, cast
-from xml.sax.saxutils import escape
 
 from calibre import setup_cli_handlers
 from calibre.ebooks.lrf.meta import LRFMetaFile
-from calibre.ebooks.lrf.objects import BookAttr, Font, PageTree, StyleObject, Text, TOCObject, get_object, ruby_tags
+from calibre.ebooks.lrf.objects import BookAttr, Font, PageTree, StyleObject, Text, TOCObject, get_object, ruby_tags, xml
 from calibre.utils.config import OptionParser
 from calibre.utils.filenames import ascii_filename
 from calibre.utils.localization import _
@@ -21,11 +20,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from calibre.ebooks.lrf.objects import ImageStream, LRFObject
-
-
-def xml(value: object) -> str:
-    # For use in both element content and double quoted attributes
-    return escape(str(value), {'"': '&quot;'})
 
 
 class LRFDocument(LRFMetaFile):
@@ -180,6 +174,7 @@ class LRFDocument(LRFMetaFile):
 
 
 def find_tests() -> unittest.TestSuite:
+    import contextlib
     import unittest
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -187,6 +182,7 @@ def find_tests() -> unittest.TestSuite:
     from calibre.customize.conversion import OptionRecommendation
     from calibre.ebooks.conversion.plumber import Plumber
     from calibre.utils.logging import DevNull
+    from calibre.utils.xml_parse import safe_xml_fromstring
 
     class LRFTest(unittest.TestCase):
         def test_lrf_literal_entity_text(self) -> None:
@@ -312,9 +308,40 @@ def find_tests() -> unittest.TestSuite:
                 plumber.run()
                 with lrf.open('rb') as f:
                     self.assertEqual(get_metadata(f).authors, authors)
-                    xml = LRFDocument(f)
-                    xml.parse()
-                    self.assertIn('T by John Smith &amp; AT&amp;T', xml.to_xml(write_files=False))
+                    doc = LRFDocument(f)
+                    doc.parse()
+                    self.assertIn('T by John Smith &amp; AT&amp;T', doc.to_xml(write_files=False))
+
+        def test_lrf_input_path_traversal(self) -> None:
+            from calibre.ebooks.lrf.pylrs.pylrs import Book, Font
+
+            with TemporaryDirectory() as tdir:
+                base = Path(tdir)
+                font, lrf, outside, cwd = base / 'f.ttf', base / 'book.lrf', base / 'outside', base / 'cwd'
+                font.write_bytes(b'font data')
+                outside.mkdir()
+                cwd.mkdir()
+                for path in ('../outside/evil', f'{outside.as_posix()}/evil', str(outside / 'evil')):
+                    book = Book(title='T', author='A')
+                    book.append(Font(file=str(font), fontname=path, fontfilename=str(font)))
+                    # Names of output files are also read from the XML so it must not be possible to inject elements into it
+                    facename = f'x"/><Page objid="{path}"/><TextStyle a="'
+                    page = book.create_page()
+                    book.append(page)
+                    block = book.create_text_block(textStyle=book.create_text_style(fontfacename=facename))
+                    block.Paragraph('Text')
+                    page.append(block)
+                    book.renderLrf(str(lrf))
+                    with lrf.open('rb') as f, contextlib.chdir(cwd):
+                        doc = LRFDocument(f)
+                        doc.parse()
+                        root = safe_xml_fromstring(doc.to_xml(), recover=False)
+                    self.assertEqual(list(outside.iterdir()), [])
+                    fonts = list(cwd.glob('*.ttf'))
+                    self.assertEqual([x.read_bytes() for x in fonts], [b'font data'])
+                    fonts[0].unlink()
+                    self.assertEqual(len(root.xpath('//Page')), 1)
+                    self.assertIn(facename, root.xpath('//TextStyle/@fontfacename'))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(LRFTest)
 

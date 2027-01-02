@@ -8,7 +8,7 @@ from compression import zlib
 from typing import IO, TYPE_CHECKING, ClassVar, cast
 from xml.sax.saxutils import escape
 
-from calibre import prepare_string_for_xml
+from calibre import prepare_string_for_xml, sanitize_file_name
 from calibre.ebooks.lrf import PRS500_PROFILE, LRFParseError
 from calibre.ebooks.lrf.tags import Tag
 
@@ -25,6 +25,11 @@ ruby_tags = {
     0xF579: ['emplineposition', 'W', {1: 'before', 2: 'after'}],
     0xF57A: ['emplinetype', 'W', {0: 'none', 0x10: 'solid', 0x20: 'dashed', 0x30: 'double', 0x40: 'dotted'}],
 }
+
+
+def xml(value: object) -> str:
+    # For use in both element content and double quoted attributes
+    return escape(str(value), {'"': '&quot;'})
 
 
 class LRFObject:
@@ -210,7 +215,7 @@ class StyleObject:
         for h in self.tag_map.values():
             attr = h[0]
             if isinstance(attr, str) and hasattr(self, attr):
-                s += f'{attr}="{getattr(self, attr)}" '
+                s += f'{attr}="{xml(getattr(self, attr))}" '
         return s
 
     def __str__(self) -> str:
@@ -635,7 +640,7 @@ class Block(LRFStream, TextCSS):
         if hasattr(self, 'textstyle_id'):
             s += f'textstyle="{self.textstyle_id}" '
         for attr in self.attrs:
-            s += f'{attr}="{self.attrs[attr]}" '
+            s += f'{attr}="{xml(self.attrs[attr])}" '
         if self.name != 'ImageBlock':
             s = s.rstrip() + '>\n'
             s += str(self.content)
@@ -721,7 +726,7 @@ class Text(LRFStream):
         def __str__(self) -> str:
             s = f'<{self.name} '
             for name, val in self.attrs.items():
-                s += f'{name}="{val}" '
+                s += f'{name}="{xml(val)}" '
             return s.rstrip() + (' />' if self.self_closing else '>')
 
         def to_html(self) -> str:
@@ -1018,7 +1023,7 @@ class Canvas(LRFStream):
     def __str__(self) -> str:
         s = f'\n<{self.__class__.__name__} objid="{self.id}" '
         for attr in self.attrs:
-            s += f'{attr}="{self.attrs[attr]}" '
+            s += f'{attr}="{xml(self.attrs[attr])}" '
         s = s.rstrip() + '>\n'
         for po in self:
             s += str(po) + '\n'
@@ -1183,10 +1188,12 @@ class Font(LRFStream):
     def end_stream(self, tag: Tag | None, stream: IO[bytes] | None) -> None:
         LRFStream.end_stream(self, tag, stream)
         self._document.font_map[self.fontfacename] = self
-        self.file = self.fontfacename + '.ttf'
+        # The name comes from the book, so it must not be able to specify a path
+        self.file = sanitize_file_name(self.fontfacename + '.ttf')
 
     def __unicode__(self) -> str:
-        s = f'<RegistFont objid="{self.id}" fontfilename="{self.fontfilename}" fontname="{self.fontfacename}" encoding="TTF" file="{self.file}" />\n'
+        s = f'<RegistFont objid="{self.id}" fontfilename="{xml(self.fontfilename)}" fontname="{xml(self.fontfacename)}"'
+        s += f' encoding="TTF" file="{xml(self.file)}" />\n'
         return s
 
 
