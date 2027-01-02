@@ -9,7 +9,7 @@ from calibre.web.feeds.news import BasicNewsRecipe
 class Dnevnik(BasicNewsRecipe):
     title = 'Avto Magazin'
     __author__ = 'BlonG'
-    description = 'Za avtomobilisti\xc4\x8dne frike, poznavalce in nedeljske \xc5\xa1oferje.'
+    description = 'Za avtomobilistične frike, poznavalce in nedeljske šoferje.'
     oldest_article = 7
     max_articles_per_feed = 20
     labguage = 'sl'
@@ -29,6 +29,7 @@ class Dnevnik(BasicNewsRecipe):
     keep_only_tags = [
         dict(name='div', attrs={'class': 'article-header'}),
         dict(name='figure', attrs={'class': 'figure'}),
+        dict(name='div', attrs={'id': 'carouselIndicators'}),  # lead photo of articles with a gallery
         dict(name='div', attrs={'class': 'article-content'}),
         #   dict(name='div', attrs={'class':'entry-content'}),
     ]
@@ -41,6 +42,7 @@ class Dnevnik(BasicNewsRecipe):
         dict(name='div', attrs={'class': 'sorodneNovice'}),
         dict(name='div', attrs={'id': 'footer'}),
         dict(name='button'),
+        dict(name='div', attrs={'class': ['gallery-grid', 'justify-content-start']}),  # gallery thumbnails and photo counter
         dict(name='div', attrs={'class': ['article-side-box', 'tags']}),
     ]
 
