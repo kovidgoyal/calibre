@@ -208,6 +208,9 @@ class Inline:
         char_value = line[20:-1]
         name = self.__char_dict.get(char_info)
         if name:
+            if char_info in {'font-up___', 'font-down_'} and char_value == '0.00' and self.__inline_list[-1].get(name) == 'true':
+                # \up0 and \dn0 do not end \super and \sub
+                return
             self.__inline_list[-1]['contains_inline'] = 1
             self.__inline_list[-1][name] = char_value
             # if name == 'font-style':

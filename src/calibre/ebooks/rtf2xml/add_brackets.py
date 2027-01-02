@@ -19,6 +19,9 @@ from calibre.ptempfile import better_mktemp
 
 from . import open_for_read, open_for_write
 
+# The start of the lines that define a paragraph
+PARAGRAPH_DEFINITION = ('cw<pf', 'cw<ss', 'cw<ls', 'cw<bd<bor-par')
+
 
 class AddBrackets:
     """
@@ -149,9 +152,7 @@ class AddBrackets:
             self.__inline = {}
             self.__temp_group = []
             self.__write_obj.write(line)
-        elif self.__token_info != 'cw<pf<par-end___' and (
-            line.startswith(('cw<pf', 'cw<ss', 'cw<ls', 'cw<bd<bor-par')) or self.__token_info == 'cw<tb<in-table__'
-        ):
+        elif self.__token_info != 'cw<pf<par-end___' and (line.startswith(PARAGRAPH_DEFINITION) or self.__token_info == 'cw<tb<in-table__'):
             # A bracket would end the definition of the paragraph
             self.__write_obj.write(line)
         else:
@@ -190,6 +191,11 @@ class AddBrackets:
         for line in self.__temp_group:
             name = line[:16]
             if name in self.__scripts:
+                if line[20:-1] == '0.00':
+                    # \up0 and \dn0 do not end \super and \sub
+                    self.__inline.pop('cw<ci<font-down_', None)
+                    self.__inline.pop('cw<ci<font-up___', None)
+                    continue
                 for x in self.__scripts:
                     self.__inline.pop(x, None)
             self.__inline[name] = line[20:-1]
@@ -197,35 +203,45 @@ class AddBrackets:
     def __ignore_func(self, line: str) -> None:
         """
         Just copy data inside of RTF brackets already here. If all the text
-        in them comes after \\plain, it must not get the current formatting.
+        in them comes after \\plain, it must not get the current formatting, and
+        if it comes after \\cf0, it must not get the current color.
         """
         self.__existing_group.append(line)
         if self.__token_info == 'cb<nu<clos-brack' and self.__cb_count == self.__ignore_count:
             self.__state = 'in_body'
-            if self.__open_bracket and self.__is_plain_group():
-                self.__write_obj.write('cb<nu<clos-brack<0003\n')
-                self.__open_bracket = False
-                # Opens it again
+            if self.__open_bracket and (resets := self.__resets_of_group()):
+                current = self.__inline
+                self.__inline = {} if 'plain' in resets else {k: v for k, v in current.items() if k != 'cw<ci<font-color'}
+                self.__write_group()
+                self.__inline = current
+                # Writes the current formatting again
                 self.__state = 'after_control_word'
             self.__write_obj.write(''.join(self.__existing_group))
 
-    def __is_plain_group(self) -> bool:
+    def __resets_of_group(self) -> frozenset[str]:
         """
-        Return True if all text in the existing group comes after \\plain and
-        there is nothing else in it, such as the marker of a list item
+        Return what is reset before all text in the existing group: 'plain' for
+        all formatting and 'color' for the color. Nothing, if there is anything
+        else in the group, such as the marker of a list item.
         """
-        # For every open bracket, if the formatting was reset
-        plain: list[bool] = [False]
+        # For every open bracket, what was reset
+        resets: list[frozenset[str]] = [frozenset()]
+        ans = frozenset({'plain', 'color'})
         for line in self.__existing_group:
             if line.startswith('ob<nu<open-brack'):
-                plain.append(plain[-1])
+                resets.append(resets[-1])
             elif line.startswith('cb<nu<clos-brack'):
-                plain.pop()
+                resets.pop()
             elif line.startswith('cw<ci<plain_____'):
-                plain[-1] = True
-            elif not line.startswith(('cw<ci<', 'tx<', 'cw<pf<par-end___')) or (line.startswith('tx<') and not plain[-1]):
-                return False
-        return True
+                resets[-1] = frozenset({'plain', 'color'})
+            elif line.startswith('cw<ci<font-color<nu<false'):
+                # \cf0, the default color
+                resets[-1] |= {'color'}
+            elif line.startswith(('tx<', 'mi<tg<empty_____<hardline-break')):
+                ans &= resets[-1]
+            elif line.startswith('cw<ls<list-text_') or not line.startswith(('cw<ci<', *PARAGRAPH_DEFINITION)):
+                return frozenset()
+        return ans
 
     def __check_brackets(self, in_file: str) -> bool:
         """

@@ -953,6 +953,18 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(
                 formatting('{\\colortbl;\\red0\\green0\\blue0;\\red255\\green0\\blue0;}\\pard\\fs22\\cf1 a\\cf2 b\\cf1  c'), 'a 11, b 11 font-color, c 11'
             )
+            colors = '{\\colortbl;\\red255\\green0\\blue0;}'
+            self.assertEqual(
+                formatting(colors + '\\pard\\fs22\\cf1 a\\b b{\\cf0 c}d'), 'a 11 font-color, b 11 bold font-color,  11 bold, c 12, d 11 bold font-color'
+            )
+            # \plain with other control words in groups
+            for group in ('\\plain\\lang1033 c', '\\plain c\\line', '\\pard\\plain c\\par'):
+                self.assertEqual(formatting(f'\\pard\\fs22 a\\b b{{{group}}}d'), 'a 11, b 11 bold, d 11 bold', group)
+            # \up0 and \dn0 do not end \super and \sub
+            self.assertEqual(
+                formatting('\\pard\\fs22 a\\super\\up0 b\\nosupersub\\sub\\dn0 c\\nosupersub  d{\\super\\up0 e}'),
+                'a 11, b 11 superscript, c 11 subscript, d 11, e 12 superscript',
+            )
             # formatting ends with the body and with every footnote
             self.assertEqual(formatting('\\pard\\fs22 a\\b b\\b0'), 'a 11, b 11 bold')
             for note in ('\\pard\\plain c', '\\pard\\plain\\fs22 c \\b d\\b0'):
