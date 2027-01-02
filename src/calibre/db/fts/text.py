@@ -31,6 +31,25 @@ class SimpleContainer(ContainerBase):
     tweak_mode = True
 
 
+# BLOCK_TAG_NAMES is also used by the editor, so tags that matter only for
+# separating words are added here
+block_tags = BLOCK_TAG_NAMES | {
+    'caption',
+    'details',
+    'dt',
+    'figcaption',
+    'figure',
+    'footer',
+    'form',
+    'hr',
+    'legend',
+    'main',
+    'nav',
+    'search',
+    'summary',
+    'table',
+    'tr',
+}
 skipped_tags = frozenset({'style', 'title', 'script', 'head', 'img', 'svg', 'math', 'rt', 'rp', 'rtc'})
 
 
@@ -42,7 +61,7 @@ def tag_to_text(tag: _Element) -> Iterator[str]:
         if q == 'br':
             yield '\n'
         elif q and q not in skipped_tags:
-            block = q in BLOCK_TAG_NAMES or q == 'hr'
+            block = q in block_tags
             if block:
                 yield '\n\n'
             yield from tag_to_text(child)

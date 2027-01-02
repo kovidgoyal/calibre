@@ -288,6 +288,11 @@ class FTSAPITest(BaseTest):
         html = '<html><body><p>first<br/>second</p><div><p>third</p>fourth</div><p>one</p><i>two</i><hr/>three</body></html>'
         self.ae(tuple(html_to_text(parse(html))), ('first\nsecond\n\nthird\n\nfourth\n\none\n\ntwo\n\nthree',))
 
+        for tag in ('dt', 'figcaption', 'figure', 'footer', 'main', 'nav', 'summary'):
+            with self.subTest(tag=tag):
+                html = f'<html><body>a<{tag}>b</{tag}><{tag}>c</{tag}>d</body></html>'
+                self.ae(tuple(html_to_text(parse(html))), ('a\n\nb\n\nc\n\nd',))
+
 
 def find_tests() -> unittest.TestSuite:
 
