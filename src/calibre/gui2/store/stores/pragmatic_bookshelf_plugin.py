@@ -45,6 +45,10 @@ class PragmaticBookshelfStore(BasicStoreConfig, OpenSearchOPDSStore):
             href = data.get('href') or ''
             if data.get('record_type') != 'book' or not href.startswith('/titles/'):
                 continue
+            # Audiobooks have codes starting with a- and often the same title and
+            # author as the ebook, which would then be discarded as a duplicate
+            if href.startswith('/titles/a-'):
+                continue
             title = (data.get('title') or '').lower()
             rest = ' '.join((
                 data.get('subtitle') or '',
