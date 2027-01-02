@@ -6,7 +6,7 @@ import traceback
 from elementmaker import E
 from gettext import gettext as _
 
-from ajax import ajax, ajax_send, encode_query_component
+from ajax import absolute_path, ajax, ajax_send, encode_query_component
 from book_list.delete_book import refresh_after_delete, start_delete_book
 from book_list.globals import get_session_data
 from book_list.item_list import create_item, create_item_list, create_side_action
@@ -17,7 +17,7 @@ from book_list.library_data import (
 )
 from book_list.router import back, home, open_book, open_book_url, push_state, show_note, open_book_url_in_library, search_url_in_library
 from book_list.theme import (
-    color_scheme, get_color, get_color_as_rgba
+    color_scheme, get_color, get_color_as_rgba, get_saved_color_settings, theme_variables
 )
 from book_list.top_bar import clear_buttons, create_top_bar, set_title
 from book_list.ui import (
@@ -812,6 +812,116 @@ def download_book(book_id):
     download_format(book_id, fmt)
 
 
+def book_action_url(url, book_id, library_id):
+    url = url.replace('{book_id}', encodeURIComponent(book_id.toString()))
+    url = url.replace('{library_id}', encodeURIComponent(library_id))
+    fragment = ''
+    hash_pos = url.indexOf('#')
+    if hash_pos >= 0:
+        fragment = url.substr(hash_pos)
+        url = url.substr(0, hash_pos)
+    url += ('&' if '?' in url else '?') + 'library_id=' + encode_query_component(library_id)
+    return url + fragment
+
+
+def is_valid_book_details_action(action):
+    return bool(
+        action and jstype(action) is 'object' and not Array.isArray(action)
+        and jstype(action.label) is 'string' and jstype(action.url) is 'string'
+        and action.url.startsWith('/') and not action.url.startsWith('//')
+        and (action.icon is None or action.icon is undefined or jstype(action.icon) is 'string')
+        and (action.tooltip is None or action.tooltip is undefined or jstype(action.tooltip) is 'string')
+        and (action.enabled is None or action.enabled is undefined or jstype(action.enabled) is 'boolean')
+    )
+
+
+def handle_book_action_message(event, iframe, close_modal, refresh):
+    if event.source is not iframe.contentWindow or event.origin is not window.location.origin:
+        return None
+    data = event.data
+    if not data or jstype(data) is not 'object' or Array.isArray(data) or data.type is not 'calibre-book-details-action':
+        console.error('Invalid message from book action iframe:', data)
+        return None
+    if data.action is 'close':
+        close_modal()
+        return 'closed'
+    if data.action is 'refresh':
+        refresh()
+        return 'refreshed'
+    console.error('Unknown action from book action iframe:', data.action)
+    return None
+
+
+def open_book_action(action, book_id):
+    library_id = current_library_id()
+    container_id = render_book.container_id
+    iframe = E.iframe(
+        src=absolute_path(book_action_url(action.url, book_id, library_id)),
+        title=action.label,
+        style='width:min(48rem, 88vw); height:min(75vh, 48rem); min-height:min(50vh, 18rem); max-width:100%; border:0',
+    )
+    message_listener = {'handler': None}
+
+    def apply_theme(event):
+        try:
+            doc = iframe.contentDocument
+            root = doc.documentElement
+            settings = get_saved_color_settings()
+            scheme = 'dark' if settings.is_dark else 'light'
+            variables = theme_variables(settings.is_dark, settings.primary_color)
+            for key in Object.keys(variables):
+                root.style.setProperty(key, variables[key])
+            root.style.colorScheme = scheme
+            root.style.backgroundColor = 'var(--calibre-color-window-background)'
+            root.style.color = 'var(--calibre-color-window-foreground)'
+            iframe.contentWindow.postMessage({
+                'type': 'calibre-book-details-theme',
+                'color_scheme': scheme,
+                'variables': variables,
+            }, window.location.origin)
+        except Exception as err:
+            console.error('Could not apply calibre theme to book action iframe:', err)
+
+    iframe.addEventListener('load', apply_theme)
+
+    def show_dialog(parent, close_modal):
+        def refresh():
+            if (render_book.container_id is container_id and render_book.book_id is book_id
+                    and current_library_id() is library_id):
+                fetch_metadata(container_id, book_id, proceed_after_succesful_fetch_metadata)
+
+        def on_message(event):
+            handle_book_action_message(event, iframe, close_modal, refresh)
+
+        message_listener.handler = on_message
+        window.addEventListener('message', on_message)
+        parent.appendChild(iframe)
+        parent.appendChild(E.div(class_='button-box', create_button(_('Close'), 'close', close_modal)))
+
+    def remove_message_listener(event):
+        if message_listener.handler:
+            window.removeEventListener('message', message_listener.handler)
+
+    create_custom_dialog(action.label, show_dialog, on_close=remove_message_listener)
+
+
+def add_content_server_book_actions(actions, before_button, book_id):
+    interface_data = get_interface_data()
+    for action in interface_data.book_details_actions or []:
+        if (not action or jstype(action) is not 'object' or Array.isArray(action)
+                or jstype(action.label) is not 'string' or jstype(action.url) is not 'string'
+                or not action.url.startsWith('/') or action.url.startsWith('//')):
+            console.error('Invalid book details action in interface data:', action)
+            continue
+        enabled = action.enabled is not False
+        button = create_button(action.label, action.icon or 'ellipsis-h',
+            open_book_action.bind(None, action, book_id) if enabled else None, action.tooltip)
+        if not enabled:
+            button.setAttribute('aria-disabled', 'true')
+            button.style.opacity = '0.6'
+        actions.insertBefore(button, before_button)
+
+
 def next_book(book_id, delta):
     next_book_id = book_after(book_id, delta)
     if next_book_id:
@@ -976,8 +1086,10 @@ def render_book(container_id, book_id):
     row2.appendChild(create_button(_('Convert'), 'convert', on_convert, _('Convert this book to another format [C]')))
     row2.appendChild(create_button(_('Edit'), 'edit', on_edit, _('Edit the metadata for this book [E]')))
     row2.appendChild(create_button(_('Delete'), 'trash', on_delete, _('Delete this book')))
-    row2.appendChild(create_button('', 'ellipsis-v', on_more, _('More actions')))
+    more_button = create_button('', 'ellipsis-v', on_more, _('More actions'))
+    row2.appendChild(more_button)
     actions.appendChild(row2)
+    add_content_server_book_actions(row2, more_button, book_id)
 
     # Details section (full metadata)
     details = E.div(class_='cs-bd-details')

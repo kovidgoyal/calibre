@@ -5,7 +5,7 @@ import importlib
 import os
 import sys
 import zipfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from calibre.constants import ismacos, iswindows, numeric_version
 from calibre.ptempfile import PersistentTemporaryFile
@@ -28,6 +28,8 @@ if TYPE_CHECKING:
     from calibre.gui2.preferences import ConfigWidgetBase
     from calibre.gui2.store import StorePlugin
     from calibre.gui2.ui import Main
+    from calibre.srv.handler import Context
+    from calibre.srv.http_response import RequestData
     from calibre.srv.routes import RouteFunction
 
     #: The database passed to the post import/convert/delete/add hooks of file type plugins
@@ -1081,11 +1083,36 @@ class AIProviderPlugin(Plugin):  # {{{
 # }}}
 
 
+class BookAction(NamedTuple):
+    label: str
+    url: str
+    icon: str = 'ellipsis-h'
+    tooltip: str = ''
+    enabled: bool = True
+
+
 class ContentServerPlugin(Plugin):  # {{{
     type = _('Content server')
     supported_platforms = ['windows', 'osx', 'linux']
     # minimum version when support for this plugin type was added
     minimum_calibre_version = (9, 12, 0)
+
+    def book_details_actions(self, ctx: 'Context', rd: 'RequestData') -> Sequence[BookAction]:
+        """Return actions for book details pages.
+
+        Actions are declared once and shown for every book. The plugin page
+        must handle books for which its action is not applicable. URLs may
+        contain {book_id} and {library_id} placeholders and must start with
+        a single slash. The action iframe inherits calibre theme
+        variables. It can ask its parent to close or refresh the book details
+        panel by posting {'type': 'calibre-book-details-action', 'action':
+        'close' or 'refresh'} to window.parent using window.location.origin.
+
+        The parent sends a 'calibre-book-details-theme' message with the
+        current color_scheme and CSS variables when the iframe loads. Plugin
+        routes must validate book and library access before modifying data.
+        """
+        return ()
 
     def content_server_endpoints(self) -> Sequence[RouteFunction]:
         """
