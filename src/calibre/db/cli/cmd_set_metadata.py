@@ -79,7 +79,7 @@ def implementation(db: Cache, notify_changes: Callable[[ChangeEvent], None] | No
             if mi.title and mi.title != old_title and 'title_sort' not in names:
                 mi.title_sort = title_sort(mi.title, lang=mi.languages[0] if mi.languages else None)
             if list(mi.authors or ()) != old_authors and 'author_sort' not in names:
-                mi.author_sort = None  # db.set_metadata() generates it from the authors
+                mi.author_sort = ''  # db.set_metadata() generates it from the authors
             changed_ids = db.set_metadata(book_id, mi, force_changes=True, allow_case_change=True)
             if is_remote:
                 notify_changes(metadata(changed_ids))
