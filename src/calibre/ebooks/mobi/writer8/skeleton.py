@@ -109,23 +109,6 @@ def close_self_closing_tags(raw: bytes) -> bytes:
     return _self_closing_pat.sub(rb'<\g<tag>\g<arg>></\g<tag>>', raw)
 
 
-def path_to_node(node: _Element) -> tuple[int, ...]:
-    ans = []
-    parent = node.getparent()
-    while parent is not None:
-        ans.append(parent.index(node))
-        node = parent
-        parent = parent.getparent()
-    return tuple(reversed(ans))
-
-
-def node_from_path(root: _Element, path: Iterable[int]) -> _Element:
-    parent = root
-    for idx in path:
-        parent = parent[idx]
-    return parent
-
-
 def tostring(raw: _Element, xml_declaration: bool = False, encoding: str = 'UTF-8', with_tail: bool = True) -> bytes:
     """lxml *sometimes* represents non-ascii characters as hex entities in
     attribute values. I can't figure out exactly what circumstances cause it.
@@ -319,6 +302,7 @@ class Chunker:
             if tag.tag in {etree.Comment, etree.ProcessingInstruction}:
                 extract(tag)
 
+        clones = {root: nroot}
         for tag in root.iterdescendants():
             if tag.tag == etree.Entity:
                 elem = etree.Entity(cast('_Entity', tag).name)
@@ -337,8 +321,8 @@ class Chunker:
                 elem.text = tag.text
             elem.tail = tag.tail
             # descendants of root always have a parent
-            parent = node_from_path(nroot, path_to_node(cast('_Element', tag.getparent())))
-            parent.append(elem)
+            clones[cast('_Element', tag.getparent())].append(elem)
+            clones[tag] = elem
 
         return nroot
 
@@ -640,6 +624,19 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(raw.count(b'xmlns:epub'), 1)
             parsed = safe_xml_fromstring(raw)
             self.assertEqual([e.get(EPUB_TYPE) for e in parsed.iter('*') if e.get(EPUB_TYPE)], ['chapter', 'noteref', 'footnote'])
+
+        def test_structure_is_kept(self) -> None:
+            from calibre.utils.xml_parse import safe_xml_fromstring
+
+            root = safe_xml_fromstring(
+                f'<html xmlns="{XHTML_NS}"><head/><!-- c --><body>a<p>b<i>c<b>d</b>e</i>f<i/></p>\n<?pi x?>g<p/>h<p>i<b>j</b></p></body></html>'
+            )
+            root[-1][-1].append(etree.Entity('nbsp'))
+            nroot = Chunker.__new__(Chunker).remove_namespaces(root)
+            self.assertEqual(
+                tostring(nroot, with_tail=False),
+                b'<html><head/><body>a<p>b<i>c<b>d</b>e</i>f<i/></p>\ng<p/>h<p>i<b>j</b>&nbsp;</p></body></html>',
+            )
 
     ans = unittest.defaultTestLoader.loadTestsFromTestCase(TestSetInternalLinks)
     ans.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestRemoveNamespaces))
