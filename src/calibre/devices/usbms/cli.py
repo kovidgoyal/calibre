@@ -3,12 +3,14 @@
 import os
 import shutil
 import time
+from io import UnsupportedOperation
+from pathlib import Path
 from typing import IO, TYPE_CHECKING
 
 from calibre import fsync
 from calibre.devices.errors import PathError
 from calibre.utils import StreamOrPath
-from calibre.utils.filenames import case_preserving_open_file
+from calibre.utils.filenames import case_preserving_open_file, samefile
 
 if TYPE_CHECKING:
     import builtins
@@ -50,15 +52,44 @@ class CLI:
             shutil.copyfileobj(src, outfile)
 
     def put_file(self, infile: str | IO[bytes], path: str, replace_file: bool = False, end_session: bool = True) -> str:
+        if (path.startswith('carda:') and not self._card_a_prefix) or (path.startswith('cardb:') and not self._card_b_prefix):
+            raise PathError('Storage card not present: ' + path)
         path = self.munge_path(path)
+        if not path:
+            raise PathError('A destination path is required')
+        # The case-preserving opener normalizes the path. Do not let file/..
+        # or a directory link followed by .. select a different destination.
+        target = Path(path)
+        if os.pardir in target.parts:
+            for part in (target, *target.parents):
+                if part.name == os.pardir:
+                    parent = part.parent
+                    if not parent.is_dir() or parent.is_symlink() or parent.is_junction() or not samefile(str(part), os.path.normpath(part)):
+                        raise PathError('Invalid destination: ' + path)
         with StreamOrPath(infile, 'rb') as infile:
             infile.seek(0)
+            name = getattr(infile, 'name', None)
+            src = os.fsdecode(name) if isinstance(name, (str, bytes, os.PathLike)) else ''
             if os.path.isdir(path):
-                path = os.path.join(path, infile.name)
-            if not replace_file and os.path.exists(path):
-                raise PathError('File already exists: ' + path)
-            dest, actual_path = case_preserving_open_file(path)
+                # An absolute source path would replace the device directory.
+                if not src:
+                    raise PathError('A destination filename is required for an unnamed stream')
+                path = os.path.join(path, os.path.basename(src))
+            # Open without truncating until we know what file the device path resolved to.
+            try:
+                dest, actual_path = case_preserving_open_file(path, 'ab' if replace_file else 'xb')
+            except FileExistsError:
+                raise PathError('File already exists: ' + path) from None
             with dest:
+                if replace_file:
+                    try:
+                        same = os.path.sameopenfile(infile.fileno(), dest.fileno())
+                    except AttributeError, UnsupportedOperation:
+                        same = bool(src) and samefile(src, actual_path)
+                    if same:
+                        raise PathError('Source and destination are the same file: ' + path)
+                    dest.seek(0)
+                    dest.truncate()
                 try:
                     shutil.copyfileobj(infile, dest)
                 except OSError:
