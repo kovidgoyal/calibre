@@ -12,6 +12,8 @@ if TYPE_CHECKING:
 
 class InlineClass(etree.XSLTExtension):
     FMTS = ('italics', 'bold', 'strike-through', 'small-caps')
+    # these are inherited, so have to be turned off explicitly
+    INHERITED_FMTS = frozenset({'italics', 'bold', 'small-caps'})
 
     def __init__(self, log: Log) -> None:
         etree.XSLTExtension.__init__(self)
@@ -20,10 +22,13 @@ class InlineClass(etree.XSLTExtension):
         self.colors = []
 
     def execute(self, context: object, self_node: _Element, input_node: _Element, output_parent: _Element | None) -> None:
-        classes = ['none']
+        classes = []
         for x in self.FMTS:
-            if input_node.get(x, None) == 'true':
+            val = input_node.get(x, None)
+            if val == 'true':
                 classes.append(x)
+            elif val == 'false' and x in self.INHERITED_FMTS:
+                classes.append(f'no-{x}')
         # underlined is special
         if input_node.get('underlined', 'false') != 'false':
             classes.append('underlined')
@@ -39,4 +44,4 @@ class InlineClass(etree.XSLTExtension):
             classes.append(f'col{self.colors.index(fc)}')
 
         assert output_parent is not None  # always used inside an xsl:attribute in rtf.xsl
-        output_parent.text = ' '.join(classes)
+        output_parent.text = ' '.join(classes) or 'none'

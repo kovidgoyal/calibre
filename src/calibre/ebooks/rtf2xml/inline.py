@@ -1,5 +1,7 @@
 import os
+import re
 import sys
+from dataclasses import dataclass, field
 
 from calibre.ebooks.rtf2xml import copy
 from calibre.ptempfile import better_mktemp
@@ -17,6 +19,40 @@ States.
     2. paragraph end -- close out all tags
     3. footnote beg -- close out all tags
 '''
+
+# The formatting that text in a group inherits from the text around the group in
+# the output, with its default values, which \plain resets it to
+INHERITED_FORMATTING = {
+    'bold': 'false',
+    'italics': 'false',
+    'small-caps': 'false',
+    'font-size': '12.00',
+    'font-color': '#000000',
+}
+# What \plain does not remove from a group
+NOT_RESET_BY_PLAIN = frozenset({'annotation', 'caps', 'character-style', 'font-style', 'footnote-marker'})
+
+
+def inherited_formatting(attrs: dict[str, str]) -> dict[str, str]:
+    """Return the inherited formatting in attrs, without what has its default value"""
+    return {k: v for k, v in attrs.items() if k in INHERITED_FORMATTING and v not in {'false', '0', INHERITED_FORMATTING[k]}}
+
+
+@dataclass
+class Group:
+    """A group and its formatting"""
+
+    # the control words at its start
+    attrs: dict[str, str] = field(default_factory=dict)
+    # if these control words have a \plain
+    is_plain: bool = False
+    # the formatting that was changed after its start, which applies only to
+    # the groups in it
+    changes: dict[str, str] = field(default_factory=dict)
+    # if \plain is one of these changes
+    is_plain_later: bool = False
+    # what was written in the tag for it, empty if it has no tag
+    written: dict[str, str] = field(default_factory=dict)
 
 
 class Inline:
@@ -83,8 +119,10 @@ class Inline:
         }
         self.__state = 'default'
         self.__brac_count = 0  # do I need this?
-        self.__list_inline_list = []
-        self.__body_inline_list = []
+        self.__list_inline_list: list[Group] = []
+        self.__body_inline_list: list[Group] = []
+        # the formatting of the current paragraph definition
+        self.__paragraph_attrs: dict[str, str] = {}
         self.__groups_in_waiting_list = [0]
         self.__groups_in_waiting_body = [0]
         self.__groups_in_waiting = self.__groups_in_waiting_body
@@ -148,6 +186,8 @@ class Inline:
         Logic:
             Write if not hardline break
         """
+        if line.startswith('cw<ci') and self.__inline_list:
+            self.__change_group(self.__inline_list[-1], line)
         action = self.__default_dict.get(self.__token_info)
         if action:
             action(line)
@@ -165,8 +205,7 @@ class Inline:
         self.__state = 'after_open_bracket'
         self.__brac_count += 1
         self.__groups_in_waiting[0] += 1
-        self.__inline_list.append({})
-        self.__inline_list[-1]['contains_inline'] = 0
+        self.__inline_list.append(Group())
 
     def __after_open_bracket_func(self, line: str) -> None:
         """
@@ -204,15 +243,19 @@ class Inline:
         """
         # cw<ci<shadow_____<nu<true
         # self.__char_dict = {
+        group = self.__inline_list[-1]
+        if self.__token_info == 'cw<ci<plain_____':
+            group.is_plain = True
+            group.attrs = {k: v for k, v in group.attrs.items() if k in NOT_RESET_BY_PLAIN}
+            return
         char_info = line[6:16]
         char_value = line[20:-1]
         name = self.__char_dict.get(char_info)
         if name:
-            if char_info in {'font-up___', 'font-down_'} and char_value == '0.00' and self.__inline_list[-1].get(name) == 'true':
+            if char_info in {'font-up___', 'font-down_'} and char_value == '0.00' and group.attrs.get(name) == 'true':
                 # \up0 and \dn0 do not end \super and \sub
                 return
-            self.__inline_list[-1]['contains_inline'] = 1
-            self.__inline_list[-1][name] = char_value
+            group.attrs[name] = char_value
             # if name == 'font-style':
             #     if char_value == 'Symbol':
             #         self.__write_obj.write('mi<mk<font-symbo\n')
@@ -220,6 +263,72 @@ class Inline:
             #         self.__write_obj.write('mi<mk<font-wingd\n')
             #     elif char_value == 'Zapf Dingbats':
             #         self.__write_obj.write('mi<mk<font-dingb\n')
+
+    def __change_group(self, group: Group, line: str) -> None:
+        """
+        Handle a control word after the start of the group
+        """
+        if self.__token_info == 'cw<ci<plain_____':
+            group.is_plain_later = True
+            group.changes = {}
+        elif (name := self.__char_dict.get(line[6:16])) in INHERITED_FORMATTING:
+            group.changes[name] = line[20:-1]
+
+    def __read_paragraph_definition(self, line: str) -> None:
+        """
+        Keep the formatting of the paragraph definition, which the groups in it
+        inherit
+        """
+        if self.__token_info == 'mi<tg<open-att__' and line.startswith('mi<tg<open-att__<paragraph-definition<'):
+            self.__paragraph_attrs = dict(re.findall(r'<([^<>]+)>([^<\n]*)', line))
+        elif line == 'mi<tg<close_____<paragraph-definition\n':
+            self.__paragraph_attrs = {}
+        elif self.__token_info == 'cw<pf<par-def___':
+            # the paragraph definition has the control words after \pard
+            for group in self.__inline_list:
+                group.changes, group.is_plain_later = {}, False
+
+    def __write_groups(self, first: int) -> None:
+        """
+        Write the tags of the groups from the index first on. In RTF a group
+        starts with the formatting at its place, which is not always what the
+        text in it inherits in the output, so write the differences too.
+        """
+        in_body = self.__place != 'in_list'
+        actual = inherited_formatting(self.__paragraph_attrs) if in_body else {}
+        inherited = dict(actual)
+        if in_body and self.__paragraph_attrs.get('name', '').startswith('heading '):
+            # by default headings are bold
+            inherited['bold'] = 'true'
+        was_changed = False
+        for i, group in enumerate(self.__inline_list):
+            if group.is_plain:
+                actual = {}
+            actual = inherited_formatting(actual | group.attrs)
+            # groups without formatting, such as that of the whole document, need no tag
+            has_formatting = bool(group.attrs) or group.is_plain or was_changed
+            if i >= first:
+                group.written = dict(group.attrs)
+                if has_formatting:
+                    for name, default in INHERITED_FORMATTING.items():
+                        if actual.get(name) != inherited.get(name):
+                            group.written[name] = actual.get(name, default)
+                self.__write_open_tag(group.written)
+            if has_formatting:
+                inherited = dict(actual)
+            was_changed = group.is_plain_later or bool(group.changes)
+            if group.is_plain_later:
+                actual = {}
+            actual = inherited_formatting(actual | group.changes)
+
+    def __write_open_tag(self, attrs: dict[str, str]) -> None:
+        if not attrs:
+            return
+        if 'font-style' in attrs:
+            self.__write_obj.write(f'mi<mk<font______<{attrs["font-style"]}\n')
+        if 'caps' in attrs:
+            self.__write_obj.write(f'mi<mk<caps______<{attrs["caps"]}\n')
+        self.__write_obj.write('mi<tg<open-att__<inline' + ''.join(f'<{k}>{v}' for k, v in attrs.items()) + '\n')
 
     def __close_bracket_func(self, line: str) -> None:
         """
@@ -229,29 +338,19 @@ class Inline:
             Nothing
         Logic:
             If there are no inline groups, do nothing.
-            Get the keys of the last dictionary in the inline_groups.
-            If 'contains_inline' in the keys, write a close tag.
-            If the_dict contains font information, write a mk tag.
+            If a tag was written for the last group, write a close tag.
+            If the tag contains font information, write a mk tag.
         """
         if len(self.__inline_list) == 0:
             # nothing to add
             return
-        the_dict = self.__inline_list[-1]
-        the_keys = the_dict.keys()
-        # always close out
-        if self.__place == 'in_list':
-            if 'contains_inline' in the_keys and the_dict['contains_inline'] == 1 and self.__groups_in_waiting[0] == 0:
-                self.__write_obj.write('mi<tg<close_____<inline\n')
-                if 'font-style' in the_keys:
-                    self.__write_obj.write('mi<mk<font-end__\n')
-                if 'caps' in the_keys:
-                    self.__write_obj.write('mi<mk<caps-end__\n')
-        # close out only if in a paragraph
-        elif 'contains_inline' in the_keys and the_dict['contains_inline'] == 1 and self.__in_para and self.__groups_in_waiting[0] == 0:
+        written = self.__inline_list[-1].written
+        # always close out in a list, otherwise close out only if in a paragraph
+        if written and (self.__place == 'in_list' or self.__in_para) and self.__groups_in_waiting[0] == 0:
             self.__write_obj.write('mi<tg<close_____<inline\n')
-            if 'font-style' in the_keys:
+            if 'font-style' in written:
                 self.__write_obj.write('mi<mk<font-end__\n')
-            if 'caps' in the_keys:
+            if 'caps' in written:
                 self.__write_obj.write('mi<mk<caps-end__\n')
         self.__inline_list.pop()
         if self.__groups_in_waiting[0] != 0:
@@ -307,20 +406,7 @@ class Inline:
                 self.__write_obj.write('error\n')
                 self.__groups_in_waiting[0] = 0
                 return
-            for the_dict in inline_list:
-                if the_dict['contains_inline']:
-                    the_keys = the_dict.keys()
-                    if 'font-style' in the_keys:
-                        face = the_dict['font-style']
-                        self.__write_obj.write(f'mi<mk<font______<{face}\n')
-                    if 'caps' in the_keys:
-                        value = the_dict['caps']
-                        self.__write_obj.write(f'mi<mk<caps______<{value}\n')
-                    self.__write_obj.write('mi<tg<open-att__<inline')
-                    for the_key in the_keys:
-                        if the_key != 'contains_inline':
-                            self.__write_obj.write(f'<{the_key}>{the_dict[the_key]}')
-                    self.__write_obj.write('\n')
+            self.__write_groups(len(self.__inline_list) - len(inline_list))
         self.__groups_in_waiting[0] = 0
 
     def __end_para_func(self, line: str) -> None:
@@ -341,13 +427,11 @@ class Inline:
         else:
             last_index = -1 * self.__groups_in_waiting[0]
             inline_list = self.__inline_list[0:last_index]
-        for the_dict in inline_list:
-            contains_info = the_dict.get('contains_inline')
-            if contains_info:
-                the_keys = the_dict.keys()
-                if 'font-style' in the_keys:
+        for group in inline_list:
+            if group.written:
+                if 'font-style' in group.written:
                     self.__write_obj.write('mi<mk<font-end__\n')
-                if 'caps' in the_keys:
+                if 'caps' in group.written:
                     self.__write_obj.write('mi<mk<caps-end__\n')
                 self.__write_obj.write('mi<tg<close_____<inline\n')
         self.__in_para = 0
@@ -363,21 +447,7 @@ class Inline:
             If the dict containst inline info, get the keys.
             Iterate through the keys and print out the key and value.
         """
-        for the_dict in self.__inline_list:
-            contains_info = the_dict.get('contains_inline')
-            if contains_info:
-                the_keys = the_dict.keys()
-                if 'font-style' in the_keys:
-                    face = the_dict['font-style']
-                    self.__write_obj.write(f'mi<mk<font______<{face}\n')
-                if 'caps' in the_keys:
-                    value = the_dict['caps']
-                    self.__write_obj.write(f'mi<mk<caps______<{value}\n')
-                self.__write_obj.write('mi<tg<open-att__<inline')
-                for the_key in the_keys:
-                    if the_key != 'contains_inline':
-                        self.__write_obj.write(f'<{the_key}>{the_dict[the_key]}')
-                self.__write_obj.write('\n')
+        self.__write_groups(0)
         self.__groups_in_waiting[0] = 0
 
     def __found_field_func(self, line: str) -> None:
@@ -416,6 +486,7 @@ class Inline:
                     else:
                         self.__token_info = line[:16]
                     self.__set_list_func(line)
+                    self.__read_paragraph_definition(line)
                     action = self.__state_dict.get(self.__state)
                     if action is None:
                         sys.stderr.write('No matching state in module inline.py\n')

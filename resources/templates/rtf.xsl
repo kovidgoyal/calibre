@@ -226,6 +226,14 @@
                     <xsl:text>{</xsl:text>
                     <xsl:call-template name="parse-styles-attrs"/>
                     <xsl:text>}&#xA;</xsl:text>
+                    <!-- The size is that of the text, it must not be scaled for headings -->
+                    <xsl:if test="@font-size and starts-with(@name, 'heading ')">
+                        <xsl:text>div.</xsl:text>
+                        <xsl:value-of select="@style-number"/>
+                        <xsl:text> > h</xsl:text>
+                        <xsl:value-of select="substring(@name, 9)"/>
+                        <xsl:text>{font-size:1em}&#xA;</xsl:text>
+                    </xsl:if>
                 </xsl:if>
             </xsl:for-each>
             <xsl:text>span.italic{font-style:italic}&#xA;</xsl:text>
@@ -285,8 +293,25 @@
             <xsl:value-of select="'italic'"/>
             <xsl:text>;</xsl:text>
         </xsl:if>
-        <xsl:if test="@underlined and @underlined != 'false'">
-            <xsl:text>text-decoration:underline</xsl:text>
+        <xsl:if test="@small-caps='true'">
+            <xsl:text>font-variant:small-caps;</xsl:text>
+        </xsl:if>
+        <xsl:if test="(@underlined and @underlined != 'false') or @strike-through='true'">
+            <xsl:text>text-decoration:</xsl:text>
+            <xsl:if test="@underlined and @underlined != 'false'">underline</xsl:if>
+            <xsl:if test="@underlined and @underlined != 'false' and @strike-through='true'"><xsl:text> </xsl:text></xsl:if>
+            <xsl:if test="@strike-through='true'">line-through</xsl:if>
+            <xsl:text>;</xsl:text>
+        </xsl:if>
+        <xsl:if test="@font-size">
+            <xsl:text>font-size:</xsl:text>
+            <xsl:value-of select="@font-size"/>
+            <xsl:text>pt;</xsl:text>
+        </xsl:if>
+        <!-- Black is the default, setting it would make text unreadable on dark pages -->
+        <xsl:if test="starts-with(@font-color, '#') and @font-color != '#000000'">
+            <xsl:text>color:</xsl:text>
+            <xsl:value-of select="@font-color"/>
             <xsl:text>;</xsl:text>
         </xsl:if>
         <!--<xsl:if test="@line-spacing">

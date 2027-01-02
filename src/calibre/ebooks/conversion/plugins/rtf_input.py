@@ -197,16 +197,17 @@ class RTFInput(InputFormatPlugin):
         font_size_classes = [f'span.fs{i} {{ font-size: {x}pt }}' for i, x in enumerate(ic.font_sizes)]
         color_classes = [f'span.col{i} {{ color: {x} }}' for i, x in enumerate(ic.colors) if x != 'false']
         css = textwrap.dedent('''
-        span.none {
-            text-decoration: none; font-weight: normal;
-            font-style: normal; font-variant: normal
-        }
-
         span.italics { font-style: italic }
+
+        span.no-italics { font-style: normal }
 
         span.bold { font-weight: bold }
 
+        span.no-bold { font-weight: normal }
+
         span.small-caps { font-variant: small-caps }
+
+        span.no-small-caps { font-variant: normal }
 
         span.underlined { text-decoration: underline }
 
@@ -961,6 +962,8 @@ def find_tests() -> unittest.TestSuite:
             # \plain with other control words in groups
             for group in ('\\plain\\lang1033 c', '\\plain c\\line', '\\pard\\plain c\\par'):
                 self.assertEqual(formatting(f'\\pard\\fs22 a\\b b{{{group}}}d'), 'a 11, b 11 bold, d 11 bold', group)
+            for group in ('\\plain c{\\*\\bkmkstart x}d{\\*\\bkmkend x}', '\\plain c{\\field{\\*\\fldinst HYPERLINK "u"}{\\fldrslt d}}'):
+                self.assertEqual(formatting(f'\\pard\\fs22 a\\b b{{{group}}}e'), 'a 11, b 11 bold, e 11 bold', group)
             # \up0 and \dn0 do not end \super and \sub
             self.assertEqual(
                 formatting('\\pard\\fs22 a\\super\\up0 b\\nosupersub\\sub\\dn0 c\\nosupersub  d{\\super\\up0 e}'),
@@ -974,6 +977,40 @@ def find_tests() -> unittest.TestSuite:
             body = self.body_of('\\pard\\fs22 a\\b  a\\par\\pard\\plain\\fs20\\qc\\li720\\b b\\par\\pard\\b0\\qr c\\par')
             self.assertEqual(body.xpath('//*[local-name()="paragraph-definition"]/@align'), ['cent', 'right'])
             self.assertEqual(body.xpath('//*[local-name()="paragraph-definition"]/@left-indent'), ['36.00'])
+
+        def test_nested_formatting(self) -> None:
+            def formatting(body: str, stylesheet: str = '') -> tuple[list[tuple[str, str]], str]:
+                with TemporaryDirectory() as tdir, CurrentDir(tdir):
+                    with open('input.rtf', 'w') as f:
+                        f.write('{\\rtf1\\ansi{\\fonttbl{\\f0 A;}}{\\colortbl;\\red255\\green0\\blue0;}' + stylesheet + '\\pard\\plain' + body + '\\par}')
+                    with open('input.rtf', 'rb') as stream:
+                        RTFInput(None).convert(stream, Values({'input_encoding': None, 'debug_pipeline': None}), 'rtf', DevNull(), {})
+                    with open('index.xhtml', 'rb') as f, open('styles.css') as f2:
+                        root = safe_xml_fromstring(f.read())
+                        css = f2.read()
+                rules = dict(re.findall(r'span\.((?:fs|col)\d+) \{ \S+ (\S+) \}', css))
+                spans = [(x.text or '', ' '.join(rules.get(c, c) for c in x.get('class').split())) for x in root.xpath('//*[local-name()="span"]')]
+                return spans, ''.join(re.findall(r'^div\.s0001.*\{(.*)\}$', css, flags=re.MULTILINE))
+
+            # formatting is inherited by groups, unless they change it
+            self.assertEqual(formatting(' {\\b a{\\i b{\\fs40 c}}{\\b0 d}}')[0], [('a', 'bold'), ('b', 'italics'), ('c', '20.00pt'), ('d', 'no-bold')])
+            # \plain resets what is inherited
+            self.assertEqual(
+                formatting(' {\\b\\fs40\\cf1 a{\\i\\plain b}{\\plain\\i c{\\ul d}}}')[0],
+                [('a', 'bold 20.00pt #FF0000'), ('b', 'no-bold 12.00pt #000000'), ('c', 'italics no-bold 12.00pt #000000'), ('d', 'underlined')],
+            )
+            # changes after the start of a group apply to the groups in it
+            self.assertEqual(formatting(' {\\b a\\b0{\\i b}}')[0], [('a', 'bold'), ('b', 'italics no-bold')])
+            # the formatting of paragraphs
+            self.assertEqual(
+                formatting('\\b\\fs30\\cf1 a{\\b0 b}{\\cf0 c}{\\plain d}'),
+                ([('b', 'no-bold'), ('c', '#000000'), ('d', 'no-bold 12.00pt #000000')], 'font-weight:bold;font-size:15.00pt;color:#FF0000;'),
+            )
+            self.assertEqual(formatting('\\cf1\\cf0\\strike\\ul a')[1], 'text-decoration:underline line-through;')
+            # headings are bold by default and bigger than their paragraph
+            headings = '{\\stylesheet{\\s0 Normal;}{\\s1 heading 1;}}'
+            self.assertEqual(formatting('\\s1\\fs32 {\\i a}', headings), ([('a', 'italics no-bold')], 'font-size:16.00pt;font-size:1em'))
+            self.assertEqual(formatting('\\s1\\b\\fs32 {\\i a}', headings)[0], [('a', 'italics')])
 
         def test_blank_lines(self) -> None:
             transform = etree.XSLT(

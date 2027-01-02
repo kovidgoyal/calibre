@@ -239,7 +239,7 @@ class AddBrackets:
                 resets[-1] |= {'color'}
             elif line.startswith(('tx<', 'mi<tg<empty_____<hardline-break')):
                 ans &= resets[-1]
-            elif line.startswith('cw<ls<list-text_') or not line.startswith(('cw<ci<', *PARAGRAPH_DEFINITION)):
+            elif line.startswith('cw<ls<list-text_') or not line.startswith(('cw<ci<', 'cw<fd<field', 'cw<an<book-mk', *PARAGRAPH_DEFINITION)):
                 return frozenset()
         return ans
 
