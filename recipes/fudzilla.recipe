@@ -21,10 +21,8 @@ class Fudzilla(BasicNewsRecipe):
     remove_javascript = True
     max_articles_per_feed = 100
     no_stylesheets = True
-    use_embedded_content = False
-
-    remove_tags_before = dict(name='h1')
-    remove_tags_after = dict(name='div', attrs={'class': 'post_content'})
+    # The article pages are behind a Cloudflare challenge, the feed has the full text
+    use_embedded_content = True
 
     remove_tags = [
         dict(name='td', attrs={'class': ['left', 'right']}),
