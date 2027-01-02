@@ -21,13 +21,9 @@ class FilmOrgPl(BasicNewsRecipe):
     remove_tags = [dict(attrs={'class': 'shortcode-box right'})]
 
     feeds = [
-        ('Recenzje', 'http://film.org.pl/r/recenzje/feed/'),
-        ('Artyku\u0142', 'http://film.org.pl/a/artykul/feed/'),
-        ('Analiza', 'http://film.org.pl/a/analiza/feed/'),
-        ('Ranking', 'http://film.org.pl/a/ranking/feed/'),
-        ('Blog', 'http://film.org.pl/kmf/blog/feed/'),
-        ('Ludzie', 'http://film.org.pl/a/ludzie/feed/'),
-        ('Seriale', 'http://film.org.pl/a/seriale/feed/'),
-        ('Oceanarium', 'http://film.org.pl/a/ocenarium/feed/'),
-        ('VHS', 'http://film.org.pl/a/vhs-a/feed/'),
+        ('Recenzje', 'https://film.org.pl/category/r/feed'),
+        ('Publicystyka', 'https://film.org.pl/category/a/feed'),
+        ('News', 'https://film.org.pl/category/news/feed'),
+        ('Felietony', 'https://film.org.pl/category/kmf/feed'),
+        ('Wywiad', 'https://film.org.pl/category/wywiad/feed'),
     ]

@@ -23,7 +23,8 @@ class Fudzilla(BasicNewsRecipe):
     no_stylesheets = True
     use_embedded_content = False
 
-    remove_tags_before = dict(name='div', attrs={'class': ['padding']})
+    remove_tags_before = dict(name='h1')
+    remove_tags_after = dict(name='div', attrs={'class': 'post_content'})
 
     remove_tags = [
         dict(name='td', attrs={'class': ['left', 'right']}),
@@ -34,6 +35,6 @@ class Fudzilla(BasicNewsRecipe):
         dict(name='table', attrs={'class': ['headlines']}),
     ]
 
-    feeds = [('Posts', 'http://www.fudzilla.com/?format=feed')]
+    feeds = [('Posts', 'https://fudzilla.com/feed/')]
 
     preprocess_regexps = [(re.compile(r'<p class="MsoNormal"> Welcome.*</p> ', re.DOTALL | re.IGNORECASE), lambda match: '')]
