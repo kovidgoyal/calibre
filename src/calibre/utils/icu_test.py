@@ -143,6 +143,9 @@ class TestICU(unittest.TestCase):
             '「hello world」': '「Hello World」',
             '『the lord of the rings』': '『The Lord of the Rings』',
             '（hello）': '（Hello）',
+            '｢hello world｣': '｢Hello World｣',
+            '〖the end〗': '〖The End〗',
+            '〝the end〟': '〝The End〟',
         }.items():
             self.ae(titlecase(x), y)
 
