@@ -679,6 +679,7 @@ def find_tests() -> unittest.TestSuite:
             t('Ça a été très agréable. ' * 20, 'cp1252')
             # CP932 extensions in text detected as Shift_JIS
             t('日本語の文章です。今日はいい天気ですね。本を読むのは楽しいです。㈱①髙' * 5, 'cp932')
+            t('안녕하세요. 오늘은 날씨가 좋습니다. 책을 읽는 것은 즐겁습니다. ' * 5, 'cp949')
 
             # Slightly damaged UTF-8
             raw = ('it’s ' * 8).encode('utf-8')

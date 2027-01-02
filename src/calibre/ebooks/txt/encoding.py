@@ -45,22 +45,7 @@ def detect_txt_encoding(raw: bytes) -> str:
     # a single byte encoding
     if not raw.isascii() and is_probably_utf8(raw):
         return 'utf-8'
-    enc = detect(raw[:4096])['encoding']
-    if enc and enc.lower().replace('_', '-').strip() in (
-        'gb2312',
-        'chinese',
-        'csiso58gb231280',
-        'euc-cn',
-        'euccn',
-        'eucgb2312-cn',
-        'gb2312-1980',
-        'gb2312-80',
-        'iso-ir-58',
-    ):
-        # Microsoft Word exports to HTML with encoding incorrectly set to
-        # gb2312 instead of gbk. gbk is a superset of gb2312, anyway.
-        enc = 'gbk'
-    return enc
+    return detect(raw[:4096])['encoding']
 
 
 def decode_txt(raw: bytes, encoding: str, autodetected: bool = False) -> str:

@@ -204,14 +204,22 @@ class ParsingTests(BaseTest):
         self.assertEqual(x2u(raw, latin1_as_windows_1252=True), '<p>А', 'other encodings must be unaffected')
 
     def test_cjk_charset_supersets(self) -> None:
-        "Test that EUC-KR and Shift_JIS content is decoded with the CP949 and CP932 extensions, like browsers do"
+        "Test that GB2312, EUC-KR and Shift_JIS content is decoded with the GBK, CP949 and CP932 extensions, like browsers do"
         from calibre.ebooks.chardet import xml_to_unicode
 
         for label, text, encoding in (
             ('euc-kr', '펲뷁', 'cp949'),
             ('ks_c_5601-1987', '펲뷁', 'cp949'),
+            ('ks_c_5601-1989', '펲뷁', 'cp949'),
+            ('KSC_5601', '펲뷁', 'cp949'),
+            ('csKSC56011987', '펲뷁', 'cp949'),
+            ('iso-ir-149', '펲뷁', 'cp949'),
+            ('windows-949', '펲뷁', 'cp949'),
             ('Shift_JIS', '㈱①髙', 'cp932'),
             ('x-sjis', '㈱①髙', 'cp932'),
+            ('gb2312', '說镕', 'gbk'),
+            ('gb2312-80', '說镕', 'gbk'),
+            ('mac-centraleurope', 'Příliš', 'mac_latin2'),
         ):
             raw = f'<meta charset="{label}"><p>{text}</p>'.encode(encoding)
             self.assertEqual(xml_to_unicode(raw, strip_encoding_pats=True)[0], f'<p>{text}</p>', label)

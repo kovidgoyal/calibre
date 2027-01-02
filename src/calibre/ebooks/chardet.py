@@ -150,21 +150,32 @@ def is_windows_1252_label(encoding: str) -> bool:
     return name in ('iso8859-1', 'ascii')
 
 
-def _charset_superset(encoding: str) -> str:
-    # Content labelled EUC-KR or Shift_JIS usually comes from Windows programs that
-    # actually use the CP949 and CP932 supersets, so browsers decode it as those.
+# Names used in content or by uchardet that Python does not recognize
+_CHARSET_ALIASES = {
+    'macintosh': 'mac-roman',
+    'mac-centraleurope': 'mac-latin2',
+    'x-sjis': 'shift-jis',
+    # The labels for EUC-KR from the WHATWG Encoding standard
+    'csksc56011987': 'euc-kr',
+    'iso-ir-149': 'euc-kr',
+    'ks-c-5601-1989': 'euc-kr',
+    'ksc-5601': 'euc-kr',
+    'windows-949': 'euc-kr',
+}
+
+# Content labelled with these encodings usually comes from Windows programs, such as
+# Microsoft Word, that actually use the supersets, so decode it as those, like browsers do.
+# The keys are the canonical names of the Python codecs.
+_CHARSET_SUPERSETS = {'gb2312': 'gbk', 'euc_kr': 'cp949', 'shift_jis': 'cp932'}
+
+
+def _resolve_charset(encoding: str) -> str:
+    encoding = _CHARSET_ALIASES.get(encoding.lower().replace('_', '-').strip(), encoding)
     try:
         name = codecs.lookup(encoding).name
     except LookupError:
         return encoding
-    if name == 'euc_kr':
-        return 'cp949'
-    if name == 'shift_jis':
-        return 'cp932'
-    return encoding
-
-
-_CHARSET_ALIASES = {'macintosh': 'mac-roman', 'x-sjis': 'shift-jis', 'mac-centraleurope': 'cp1250'}
+    return _CHARSET_SUPERSETS.get(name, encoding)
 
 
 def detect(bytestring: str | bytes) -> ChardetResult:
@@ -172,9 +183,7 @@ def detect(bytestring: str | bytes) -> ChardetResult:
         bytestring = bytestring.encode('utf-8', 'replace')
     from calibre_extensions.uchardet import detect as implementation
 
-    enc = implementation(bytestring).lower()
-    enc = _CHARSET_ALIASES.get(enc, enc)
-    enc = _charset_superset(enc)
+    enc = _resolve_charset(implementation(bytestring).lower())
     return {'encoding': enc, 'confidence': 1 if enc else 0}
 
 
@@ -196,8 +205,7 @@ def force_encoding(raw: bytes, verbose: int, assume_utf8: bool = False) -> str:
             encoding = 'utf-8'
     if not encoding:
         encoding = preferred_encoding
-    encoding = encoding.lower()
-    encoding = _CHARSET_ALIASES.get(encoding, encoding)
+    encoding = _resolve_charset(encoding.lower())
     if encoding == 'ascii':
         encoding = 'utf-8'
     return encoding
@@ -230,26 +238,11 @@ def detect_xml_encoding(raw: str | bytes, verbose: int = False, assume_utf8: boo
             except UnicodeDecodeError:
                 pass
         encoding = force_encoding(raw, verbose, assume_utf8=assume_utf8)
-    encoding = _CHARSET_ALIASES.get(encoding.lower().strip(), encoding)
-    if encoding.lower().replace('_', '-').strip() in (
-        'gb2312',
-        'chinese',
-        'csiso58gb231280',
-        'euc-cn',
-        'euccn',
-        'eucgb2312-cn',
-        'gb2312-1980',
-        'gb2312-80',
-        'iso-ir-58',
-    ):
-        # Microsoft Word exports to HTML with encoding incorrectly set to
-        # gb2312 instead of gbk. gbk is a superset of gb2312, anyway.
-        encoding = 'gbk'
+    encoding = _resolve_charset(encoding)
     try:
         codecs.lookup(encoding)
     except LookupError:
         encoding = 'utf-8'
-    encoding = _charset_superset(encoding)
 
     return raw, encoding
 
