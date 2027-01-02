@@ -42,16 +42,23 @@ class TazRSSRecipe(BasicNewsRecipe):
     # omit articles already linked in Schlagzeilen feed
     ignore_duplicate_articles = {'title', 'url'}
 
-    # use the cover presented on the homepage
-    cover_url = 'http://www.taz.de/digitaz/.s1jpeg320'
-
     no_stylesheets = True  # default value is False, but True makes process much faster
-    keep_only_tags = [dict(name=['div'], attrs={'class': re.compile(r'.*\bsect_article\b.*')})]
+    keep_only_tags = [dict(name='article', attrs={'class': re.compile(r'\bmodule-article\b')})]
     remove_tags = [
-        dict(name=['div'], attrs={'class': 'sectfoot'}),
+        dict(name=['button', 'dialog', 'nav', 'noscript']),
+        dict(name='div', attrs={'class': re.compile(r'\b(metadata|webelement_adzone|webelement_textbox|seealso)\b')}),
         # remove: taz paywall
-        dict(name=['div'], attrs={'id': 'tzi_paywall'}),
+        dict(name='aside', attrs={'class': re.compile(r'\btzi-bottom-container\b')}),
     ]
+
+    def preprocess_html(self, soup):
+        # the img in a picture is a 14px placeholder, the real one is in its last source
+        for pic in soup.findAll('picture'):
+            img = pic.find('img')
+            sources = pic.findAll('source', attrs={'srcset': True})
+            if img and sources:
+                img['src'] = sources[-1]['srcset'].split()[0]
+        return soup
 
 
 # with article pictures on Kindle super-slow

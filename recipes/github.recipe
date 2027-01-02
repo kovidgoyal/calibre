@@ -3,6 +3,11 @@ import re
 from calibre.web.feeds.news import BasicNewsRecipe
 
 
+def prefixed(*names):
+    # The site's class names end in a build hash, such as _band_129yq_1
+    return lambda x: x and any(c.startswith(names) for c in x.split())
+
+
 class GithubBlog(BasicNewsRecipe):
     title = 'Github Blog'
     language = 'en'
@@ -13,18 +18,20 @@ class GithubBlog(BasicNewsRecipe):
     oldest_article = 14
 
     keep_only_tags = [
-        dict(name='div', attrs={'class': 'col-12 offset-lg-1 col-lg-10 col-xl-7 mt-5 mt-lg-10 mb-6 mb-lg-8'}),
-        dict(name='section', attrs={'class': lambda x: x and 'post__content' in x.split(' ')}),
+        dict(name='section', attrs={'class': prefixed('_band_')}),
+        dict(name='p', attrs={'class': prefixed('_authorLine_', '_metaLine_')}),
+        dict(name='div', attrs={'class': 'markdown-body'}),
     ]
 
     remove_tags = [
-        dict(name='div', attrs={'class': lambda x: x and 'post-tags' in x.split(' ')}),
-        dict(name='ul', attrs={'class': lambda x: x and 'post-hero__categories' in x.split(' ')}),
+        dict(name='nav', attrs={'class': prefixed('_breadcrumbs_')}),
+        dict(name='span', attrs={'class': prefixed('_sep_', '_readTime_')}),
+        dict(name='button'),
     ]
 
     preprocess_regexps = [
         # Styles the article description
-        (re.compile(r'(<p class="[^"]*f4-mktg[^>]*>)([^<]*)(</p>)'), lambda m: '<h3>%s</h3>' % (m.group(2)))
+        (re.compile(r'(<p class="_dek_[^>]*>)([^<]*)(</p>)'), lambda m: '<h3>%s</h3>' % (m.group(2)))
     ]
 
     use_embedded_content = False
@@ -41,3 +48,13 @@ class GithubBlog(BasicNewsRecipe):
         ('Company', 'https://github.blog/category/company/feed/'),
         ('Policy', 'https://github.blog/category/policy/feed/'),
     ]
+
+    def parse_feeds(self):
+        feeds = BasicNewsRecipe.parse_feeds(self)
+        for feed in feeds:
+            for article in feed.articles:
+                for attr in ('summary', 'text_summary'):
+                    text = getattr(article, attr, None)
+                    if text:
+                        setattr(article, attr, re.sub(r'\s*(<p>)?The post .+? appeared first on .+', '', text, flags=re.DOTALL))
+        return feeds
