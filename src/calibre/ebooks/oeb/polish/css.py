@@ -98,7 +98,8 @@ def get_imported_sheets(
     name: str, container: Container, sheets: Mapping[str, Stylesheet], recursion_level: int = 10, sheet: Stylesheet | None = None
 ) -> set[str]:
     ans: set[str] = set()
-    sheet = sheet or sheets[name]
+    if sheet is None:  # a stylesheet with no rules is falsy
+        sheet = sheets[name]
     for rule in sheet.rules.of_type(RuleType.IMPORT):
         if rule.href:
             iname = container.href_to_name(rule.href, name)

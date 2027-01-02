@@ -95,6 +95,17 @@ class PolishCSS(BaseTest):
         self.assertEqual(c.parsed('a.html').xpath('//*[local-name()="p"]/@class'), ['c'])
         self.assertFalse(remove_unused_css(c, remove_unused_classes=True))
 
+        # <style> elements without any rules
+        for css in ('\n  ', '}', '&lt;!-- --&gt;'):
+            with self.subTest(css=css):
+                c = self.container({
+                    'a.html': html('<p>x</p>', f'<style>{css}</style>'),
+                    'd.svg': f'<svg xmlns="http://www.w3.org/2000/svg"><style>{css}</style></svg>',
+                    's.css': 'p { x: y } .unused { x: y }',
+                })
+                self.assertTrue(remove_unused_css(c))
+                self.assertEqual(self.style_rules(c.parsed_stylesheet('s.css')), ['p'])
+
         c = self.container({'a.html': html('<p>x</p>'), 's.css': 'p { x: 1 } p { y: 2 } @media print { p { x: 1 } p { y: 2 } } a { z: 3 } b { z: 3 }'})
         self.assertTrue(remove_unused_css(c, merge_rules=True, merge_rules_with_identical_properties=True))
         sheet = c.parsed_stylesheet('s.css')
