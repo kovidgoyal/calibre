@@ -15,4 +15,4 @@ class PurePC(BasicNewsRecipe):
 
     keep_only_tags = [dict(name='div', attrs={'class': 'node page0'})]
     remove_tags = [dict(name='div', attrs={'class': 'article-options'})]
-    feeds = [('Wiadomo\u015bci', 'http://www.purepc.pl/node/feed')]
+    feeds = [('Wiadomo\u015bci', 'https://www.purepc.pl/rss.xml')]

@@ -31,7 +31,11 @@ class LaPrensa(BasicNewsRecipe):
     html2epub_options = 'publisher="' + publisher + '"\ncomments="' + description + '"\ntags="' + category + '"'
     filter_regexps = [r'.*archive.aspx.*']
 
+    keep_only_tags = [dict(name='article', attrs={'class': 'entry'})]
+
     remove_tags = [
+        dict(name='div', attrs={'class': ['entry__share', 'SponsoredNote']}),
+        dict(name='section', attrs={'class': 'related-posts'}),
         dict(name='td', attrs={'class': ['link-registro', 'link-buscador']}),
         dict(name='td', attrs={'id': ['TDTabItem1', 'TDTabItem2', 'TDTabItem3', 'TDTabItem4']}),
         dict(name='table', attrs={'class': ['marco-botonera']}),
@@ -76,13 +80,13 @@ class LaPrensa(BasicNewsRecipe):
                 '''
 
     feeds = [
-        ('Politica', 'http://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=4'),
-        ('Economia', 'http://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=5'),
-        ('Opinion', 'http://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx?Rss=6'),
-        ('El Mundo', 'http://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx?Rss=7'),
-        ('Actualidad', 'http://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx?Rss=8'),
-        ('Deportes', 'http://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx?Rss=9'),
-        ('Espectaculos', 'http://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx?Rss=10'),
+        ('Politica', 'https://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=4'),
+        ('Economia', 'https://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=5'),
+        ('Opinion', 'https://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=6'),
+        ('El Mundo', 'https://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=7'),
+        ('Actualidad', 'https://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=8'),
+        ('Deportes', 'https://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=9'),
+        ('Espectaculos', 'https://www.laprensa.com.ar/ResourcesManager.aspx?Resource=Rss.aspx&Rss=10'),
     ]
 
     def preprocess_html(self, soup):
@@ -92,8 +96,6 @@ class LaPrensa(BasicNewsRecipe):
         for t in soup.findAll(['hr']):
             t.extract()
 
-        mtag = '<meta http-equiv="Content-Language" content="es-AR"/>'
-        soup.head.insert(0, mtag)
         for item in soup.findAll(style=True):
             del item['style']
         for item in soup.findAll(align='center'):

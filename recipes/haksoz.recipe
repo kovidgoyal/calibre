@@ -9,4 +9,4 @@ class BasicUserRecipe1324739199(BasicNewsRecipe):
     language = 'tr'
     __author__ = 'asalet_r'
 
-    feeds = [('Haks\xf6z', 'http://www.haksozhaber.net/rss/')]
+    feeds = [('Haks\xf6z', 'https://www.haksozhaber.net/rss.xml')]
