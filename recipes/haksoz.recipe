@@ -1,11 +1,16 @@
-from calibre.web.feeds.news import BasicNewsRecipe
+from calibre.web.feeds.news import BasicNewsRecipe, classes
 
 
 class BasicUserRecipe1324739199(BasicNewsRecipe):
     title = 'Haks\xf6z'
     oldest_article = 7
     max_articles_per_feed = 20
-    auto_cleanup = True
+    no_stylesheets = True
+    # auto_cleanup dropped the lead photo and the opening summary paragraph
+    keep_only_tags = [
+        classes('m-baslik m-kapak m-spot'),
+        dict(name='div', attrs={'class': 'content'}),
+    ]
     language = 'tr'
     __author__ = 'asalet_r'
 

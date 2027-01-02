@@ -4,6 +4,7 @@
 contretemps.eu
 """
 
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -133,7 +134,14 @@ class ContretempsRecipe(BasicNewsRecipe):
         dict(name='footer'),
         dict(name='div', attrs={'class': 'yarpp-related'}),
         dict(name='div', attrs={'class': 'related-posts'}),
+        # bandeau du logo et ligne « Direction de la publication » du gabarit de page
+        dict(name='div', attrs={'class': ['elementor-element-1fab410', 'elementor-element-ba27e6c']}),
     ]
+
+    def populate_article_metadata(self, article, soup, first):
+        # le flux termine chaque résumé par « L’article … est apparu en premier sur Contretemps. »
+        if first and article.text_summary:
+            article.text_summary = re.sub(r'\s*\nL.article [^\n]* est apparu en premier sur Contretemps\.\s*$', '', article.text_summary)
 
     def preprocess_html(self, soup):
         # Nettoyage des styles

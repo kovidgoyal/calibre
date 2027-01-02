@@ -15,7 +15,18 @@ class WirtualneMedia(BasicNewsRecipe):
     language = 'pl'
     ignore_duplicate_articles = {'title', 'url'}
     masthead_url = 'http://i.wp.pl/a/f/jpeg/8654/wirtualnemedia.jpeg'
-    cover_url = 'http://static.wirtualnemedia.pl/img/logo_wirtualnemedia_newsletter.gif'
     keep_only_tags = [dict(attrs={'class': 'wm-article-header'}), dict(id='article-content')]
-    remove_tags = [dict(attrs={'class': ['wm-article-header-share', 'wm-newsletter']})]
+    remove_tags = [
+        dict(attrs={'class': ['wm-article-header-share', 'wm-newsletter', 'wp-content-part-video-container']}),
+        # advert placeholder
+        dict(name='img', attrs={'src': '/staticfiles/wm-placeholder.png'}),
+    ]
     feeds = [('Aktualności', 'https://www.wirtualnemedia.pl/rss/aktualnosci')]
+
+    def preprocess_html(self, soup):
+        # promo line at the top of every article: 'Obserwuj nas na LinkedIn'
+        for a in soup.findAll('a', href='https://www.linkedin.com/company/10071096/'):
+            p = a.findParent('p')
+            if p is not None:
+                p.extract()
+        return soup

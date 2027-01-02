@@ -51,3 +51,9 @@ class zyciewarszawy(BasicNewsRecipe):
     remove_tags.append(dict(attrs={'class': 'bodyBreakerPlaceholder'}))
 
     preprocess_regexps = [(re.compile(r',3.jpg'), lambda m: ',2.jpg')]
+
+    def preprocess_html(self, soup):
+        # in-article pictures are lazy loaded, the real address is in data-src
+        for img in soup.findAll('img', attrs={'data-src': True}):
+            img['src'] = img['data-src']
+        return soup
