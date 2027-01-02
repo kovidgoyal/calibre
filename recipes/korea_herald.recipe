@@ -3,6 +3,8 @@ __copyright__ = '2011, Seongkyoun Yoo <Seongkyoun.yoo at gmail.com>'
 '''
 Profile to download KoreaHerald
 '''
+from html import unescape
+
 from calibre.web.feeds.news import BasicNewsRecipe
 
 
@@ -25,3 +27,9 @@ class KoreaHerald(BasicNewsRecipe):
         ('Sports', 'https://www.koreaherald.com/rss/kh_Sports'),
         ('Opinion', 'https://www.koreaherald.com/rss/kh_Opinion'),
     ]
+
+    def populate_article_metadata(self, article, soup, first):
+        # the feed has &quot; and &apos; inside CDATA, so they arrive as text
+        if first and article.summary:
+            article.summary = unescape(article.summary)
+            article.text_summary = unescape(article.text_summary)
