@@ -1829,6 +1829,26 @@ class TestInput(BaseTest):
         self.convert(f'<w:p><w:r><w:t>Heading</w:t>{rule}</w:r></w:p>')
         self.assertRegex(self.raw_html, rb'</p>\s*<hr\b')
 
+    def test_docx_paragraph_with_horizontal_rule(self) -> None:
+        # The text on both sides of a rule must keep the formatting of its
+        # paragraph after the HTML is parsed, with no extra paragraphs created
+        rule = '<w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" o:hr="t"/></w:pict>'
+        before, after = '<w:t>Before</w:t>', '<w:t>After</w:t>'
+        bold = '<w:rPr><w:b/></w:rPr>'
+        for runs, expected in {
+            f'<w:r>{before}{rule}{after}</w:r>': 'BeforeAfter',
+            f'<w:r>{before}{rule}</w:r><w:r>{after}</w:r>': 'BeforeAfter',
+            f'<w:r>{bold}{before}{rule}</w:r><w:r>{after}</w:r>': 'BeforeAfter',
+            f'<w:r>{before}{rule}<w:t>\xa0</w:t></w:r>': 'Before\xa0',
+        }.items():
+            with self.subTest(runs=runs):
+                root = self.convert(f'<w:p><w:pPr><w:jc w:val="right"/></w:pPr>{runs}</w:p>')
+                (hr,) = root.iter('{*}hr')
+                (block,) = root.iterfind('{*}body/*')
+                self.assertIn(block, hr.iterancestors())
+                self.assertTrue(block.get('class'))
+                self.assertEqual(''.join(block.itertext()), expected)
+
     def test_field_namespace_prefixes(self) -> None:
         w = self.namespace.namespaces['w']
         root = self.convert(

@@ -149,6 +149,12 @@ def cleanup_markup(log: Log, root: HtmlElement, styles: Styles, dest_dir: str, d
                 parent.insert(idx + 1, hr)
                 hr.tail = '\n\t'
 
+    # An <hr> is not allowed inside a <p>, HTML parsers close the paragraph when
+    # they encounter one, so the text after it loses the paragraph's formatting.
+    # Use a <div> for paragraphs that still contain rules.
+    for p in root.xpath('/descendant::p[descendant::hr]'):
+        p.tag = 'div'
+
     # Merge consecutive spans that have the same styling
     current_run: list[HtmlElement] = []
     for span in root.xpath('//span'):
