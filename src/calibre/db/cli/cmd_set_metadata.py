@@ -5,6 +5,7 @@ import os
 from typing import TYPE_CHECKING, cast
 
 from calibre import prints
+from calibre.ebooks.metadata import title_sort
 from calibre.ebooks.metadata.book import TOP_LEVEL_IDENTIFIERS
 from calibre.ebooks.metadata.book.base import field_from_string
 from calibre.ebooks.metadata.book.serialize import metadata_from_client, read_cover
@@ -55,6 +56,7 @@ def implementation(db: Cache, notify_changes: Callable[[ChangeEvent], None] | No
             if not all(isinstance(field, str) and field in allowed for field, val in fvals):
                 raise ValueError('Cannot set unknown fields')
             mi = db.get_metadata(book_id)
+            old_title, old_authors = mi.title, list(mi.authors)
             for field, val in fvals:
                 if field.endswith('_index'):
                     sname = mi.get(field[:-6])
@@ -72,6 +74,12 @@ def implementation(db: Cache, notify_changes: Callable[[ChangeEvent], None] | No
                         read_cover(mi)
                 else:
                     mi.set(field, val)
+            # Do not keep the sort values of the previous title and authors
+            names = {field for field, val in fvals}
+            if mi.title and mi.title != old_title and 'title_sort' not in names:
+                mi.title_sort = title_sort(mi.title, lang=mi.languages[0] if mi.languages else None)
+            if list(mi.authors or ()) != old_authors and 'author_sort' not in names:
+                mi.author_sort = None  # db.set_metadata() generates it from the authors
             changed_ids = db.set_metadata(book_id, mi, force_changes=True, allow_case_change=True)
             if is_remote:
                 notify_changes(metadata(changed_ids))
