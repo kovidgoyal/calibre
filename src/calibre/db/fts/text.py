@@ -39,21 +39,23 @@ def tag_to_text(tag: _Element) -> Iterator[str]:
         yield tag.text
     for child in tag:
         q = barename(child.tag).lower() if isinstance(child.tag, str) else ''
-        if not q or q in skipped_tags:
-            if child.tail:
-                yield child.tail
-        else:
-            if q in BLOCK_TAG_NAMES:
+        if q == 'br':
+            yield '\n'
+        elif q and q not in skipped_tags:
+            block = q in BLOCK_TAG_NAMES or q == 'hr'
+            if block:
                 yield '\n\n'
             yield from tag_to_text(child)
-    if tag.tail:
-        yield tag.tail
+            if block:
+                yield '\n\n'
+        # A tail belongs to the parent and can start a new word after a block.
+        if child.tail:
+            yield child.tail
 
 
 def html_to_text(root: _Element) -> Iterator[str]:
     pat = re.compile(r'\n{3,}')
     for body in root.xpath('h:body', namespaces=XPNSMAP):
-        body.tail = ''
         yield pat.sub(r'\n\n', ''.join(tag_to_text(body)).strip())
 
 

@@ -285,6 +285,9 @@ class FTSAPITest(BaseTest):
         root = parse(html)
         self.ae(tuple(html_to_text(root)), ('first_para\n\nsecond_para\n\nsome italic text\n\nnested\n\nblocks',))
 
+        html = '<html><body><p>first<br/>second</p><div><p>third</p>fourth</div><p>one</p><i>two</i><hr/>three</body></html>'
+        self.ae(tuple(html_to_text(parse(html))), ('first\nsecond\n\nthird\n\nfourth\n\none\n\ntwo\n\nthree',))
+
 
 def find_tests() -> unittest.TestSuite:
 
