@@ -239,9 +239,15 @@ class LossyCompression(QWidget):
         jq.setToolTip(_('The image quality, 1 is high compression with low image quality, 100 is low compression with high image quality'))
         jq.valueChanged.connect(self.save_compression_quality)
         el.toggled.connect(jq.setEnabled)
+        self.enabled_pref_name = f'compress_images_enable_lossy_{image_type}'
+        el.setChecked(tprefs.get(self.enabled_pref_name, False))
+        el.toggled.connect(self.save_enable_lossy)
         self.jql = la = QLabel(_('Image &quality:'))
         la.setBuddy(jq)
         h.addWidget(la), h.addWidget(jq)
+
+    def save_enable_lossy(self) -> None:
+        tprefs.set(self.enabled_pref_name, self.enable_lossy.isChecked())
 
     def save_compression_quality(self) -> None:
         tprefs.set(self.quality_pref_name, self.jq.value())
