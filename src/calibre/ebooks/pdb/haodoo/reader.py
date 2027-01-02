@@ -4,6 +4,7 @@
 Read content from Haodoo.net pdb file.
 """
 
+import io
 import os
 import struct
 from typing import IO, TYPE_CHECKING, cast
@@ -14,6 +15,7 @@ from calibre.ebooks.pdb.formatreader import FormatReader
 from calibre.ebooks.txt.processor import HTML_TEMPLATE, opf_writer
 
 if TYPE_CHECKING:
+    import unittest
     from optparse import Values
 
     from calibre.ebooks.metadata.book.base import Metadata
@@ -127,17 +129,17 @@ class Reader(FormatReader):
                 line = fix_punct(line)
                 line = line.strip()
                 if not title_added and title in line:
-                    line = '<h1 class="chapter">' + line + '</h1>\n'
+                    line = '<h1 class="chapter">' + prepare_string_for_xml(line) + '</h1>\n'
                     title_added = True
                 else:
                     line = prepare_string_for_xml(line)
                 lines.append(f'<p>{line}</p>')
             if not title_added:
-                lines.insert(0, '<h1 class="chapter">' + title + '</h1>\n')
+                lines.insert(0, '<h1 class="chapter">' + prepare_string_for_xml(title) + '</h1>\n')
             txt += '\n'.join(lines)
 
         self.log.info('Converting text to OEB...')
-        html = HTML_TEMPLATE % (self.header_record.title, txt)
+        html = HTML_TEMPLATE % (prepare_string_for_xml(self.header_record.title), txt)
         with open(os.path.join(output_dir, 'index.html'), 'wb') as index:
             index.write(html.encode('utf-8'))
 
@@ -147,3 +149,50 @@ class Reader(FormatReader):
         opf_writer(output_dir, 'metadata.opf', manifest, spine, mi)
 
         return os.path.join(output_dir, 'metadata.opf')
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+    from tempfile import TemporaryDirectory
+
+    from calibre.ebooks.pdb.header import PdbHeaderBuilder, PdbHeaderReader
+    from calibre.utils.logging import DevNull
+    from calibre.utils.xml_parse import safe_xml_fromstring
+
+    def make_pdb(ident: str, records: list[bytes]) -> io.BytesIO:
+        ans = io.BytesIO()
+        PdbHeaderBuilder(ident, 'Book').build_header([len(r) for r in records], ans)
+        ans.write(b''.join(records))
+        return ans
+
+    def unicode_pdb(title: str, chapters: list[tuple[str, str]]) -> io.BytesIO:
+        esc = '\x1b\x1b\x1b'.encode('utf_16_le')
+        header = b' ' * 8 + title.encode('utf_16_le') + esc + str(len(chapters)).encode() + esc
+        header += '\r\n'.join(t for t, _ in chapters).encode('utf_16_le')
+        return make_pdb(UPDB_IDENT, [header] + [text.encode('utf_16_le') for _, text in chapters])
+
+    def legacy_pdb(title: str, chapters: list[tuple[str, str]]) -> io.BytesIO:
+        header = b' ' * 8 + title.encode('cp950') + b'\x1b\x1b\x1b' + str(len(chapters)).encode() + b'\x1b\x1b\x1b'
+        header += b'\x1b'.join(t.encode('cp950') for t, _ in chapters)
+        return make_pdb(BPDB_IDENT, [header] + [text.encode('cp950') for _, text in chapters])
+
+    class HaodooReaderTest(unittest.TestCase):
+        def test_titles_are_escaped(self) -> None:
+            title = 'Tom & Jerry: <A<B>'
+            chapters = [
+                ('Chapter 1: A<B & C', 'Chapter 1: A<B & C\r\nSome text & more <text>\r\n'),
+                ('Chapter 2: <i>', 'Other text\r\n'),
+            ]
+            for make in (unicode_pdb, legacy_pdb):
+                stream = make(title, chapters)
+                reader = Reader(PdbHeaderReader(stream), stream, DevNull(), None)
+                self.assertEqual(reader.get_metadata().title, title)
+                with TemporaryDirectory() as tdir:
+                    reader.extract_content(tdir)
+                    with open(os.path.join(tdir, 'index.html'), 'rb') as f:
+                        root = safe_xml_fromstring(f.read())
+                self.assertEqual(root.findtext('head/title'), title + ' ')
+                self.assertEqual([h.text for h in root.iter('h1')], [t for t, _ in chapters])
+                self.assertIn('Some text & more <text>', [p.text for p in root.iter('p')])
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(HaodooReaderTest)
