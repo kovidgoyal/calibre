@@ -43,20 +43,26 @@ ITALIC = 'BT 3 Tr /F2 11 Tf 60 700 Td (These words are in italics.) Tj ET\n'
 BODY = lines(30, 'body', False)
 
 
-def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int = 0, crop_box: str = '') -> None:
+def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int = 0, crop_box: str = '', to_unicode: dict[str, str] | None = None) -> None:
     """
     Write a PDF whose pages are drawn by the content streams in pages, which
     can use the font F1, its italic F2, the 2x2 image Im1, and the form Fm1,
     which draws Im1 over the left half of the unit square. With an entry in
     its outline for outline_page, if not 0, and every page rotated by rotate
-    and with the CropBox crop_box, if not empty.
+    and with the CropBox crop_box, if not empty. With to_unicode, font F1 has
+    a ToUnicode CMap that maps each ASCII character code to the given character.
     """
     first_page = 9
+    cmap_num = first_page + 2 * len(pages)
+    font = b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica'
+    if to_unicode:
+        font += b' /ToUnicode %d 0 R' % cmap_num
+    font += b' >>'
     crop = f' /CropBox [{crop_box}]'.encode('ascii') if crop_box else b''
     objs: dict[int, bytes] = {
         1: b'<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>' if outline_page else b'<< /Type /Catalog /Pages 2 0 R >>',
         2: b'<< /Type /Pages /Kids [%s] /Count %d >>' % (b' '.join(b'%d 0 R' % (first_page + 2 * i + 1) for i in range(len(pages))), len(pages)),
-        3: b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        3: font,
         4: b'<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\n'
         b'stream\n\x80\x90\xa0\xb0\nendstream',
         5: b'<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Matrix [0.5 0 0 1 0 0]'
@@ -74,6 +80,27 @@ def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int
             b' << /Font << /F1 3 0 R /F2 8 0 R >> /XObject << /Im1 4 0 R /Fm1 5 0 R >> >>'
             b' /Contents %d 0 R >>' % (rotate, crop, first_page + 2 * i)
         )
+    if to_unicode:
+        cmap = [
+            '/CIDInit /ProcSet findresource begin',
+            '12 dict begin',
+            'begincmap',
+            '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+            '/CMapName /Adobe-Identity-UCS def',
+            '/CMapType 2 def',
+            '1 begincodespacerange',
+            '<00> <ff>',
+            'endcodespacerange',
+            f'{len(to_unicode)} beginbfchar',
+            *(f'<{ord(code):02X}> <{ch.encode("utf-16-be").hex().upper()}>' for code, ch in to_unicode.items()),
+            'endbfchar',
+            'endcmap',
+            'CMapName currentdict /CMap defineresource pop',
+            'end',
+            'end',
+        ]
+        data = '\n'.join(cmap).encode('ascii')
+        objs[cmap_num] = b'<< /Length %d >>\nstream\n%s\nendstream' % (len(data), data)
     out = b'%PDF-1.4\n'
     offsets: dict[int, int] = {}
     for num in sorted(objs):
@@ -367,8 +394,40 @@ class TestCropBox(unittest.TestCase):
                     self.assertAlmostEqual(got, wanted, delta=2)
 
 
+class TestCJKRadicals(unittest.TestCase):
+    def test_radicals_are_replaced(self) -> None:
+        # Kangxi radicals and the radicals of the CJK radicals supplement
+        self.assertEqual(mod.replace_cjk_radicals('⽇本⽂⻑⾵'), '日本文長風')
+        self.assertEqual(mod.replace_cjk_radicals('⺂⺅'), '乛亻')
+
+    def test_other_text_is_unchanged(self) -> None:
+        text = '日本文長風 한국어 English ⺌'
+        self.assertEqual(mod.replace_cjk_radicals(text), text)
+
+    def test_japanese_fonts_use_japanese_glyphs(self) -> None:
+        self.assertEqual(mod.replace_cjk_radicals('⼾⿊'), '戶黑')
+        self.assertEqual(mod.replace_cjk_radicals('⼾の⿊'), '戸の黒')
+
+    @unittest.skipUnless(shutil.which(mod.PDFTOHTML) and shutil.which(mod.PDFINFO), 'pdftohtml or pdfinfo is not available')
+    def test_pdftohtml_output_has_unified_ideographs(self) -> None:
+        for as_xml in (True, False):
+            with self.subTest(as_xml=as_xml), TemporaryDirectory() as tdir:
+                src = os.path.join(tdir, 'test.pdf')
+                make_pdf(src, ['BT /F1 12 Tf 60 700 Td (AB) Tj ET'], to_unicode={'A': '⽇', 'B': '⻑'})
+                out = os.path.join(tdir, 'out')
+                os.mkdir(out)
+                mod.pdftohtml(out, src, False, as_xml=as_xml)
+                with open(os.path.join(out, 'index.' + ('xml' if as_xml else 'html')), encoding='utf-8') as f:
+                    raw = f.read()
+                self.assertIn('日長', raw)
+                self.assertNotIn('⽇', raw)
+                self.assertNotIn('⻑', raw)
+
+
 def find_tests() -> unittest.TestSuite:
-    return unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(x) for x in (TestPageContentStats, TestInvisibleText, TestCropBox)])
+    return unittest.TestSuite([
+        unittest.defaultTestLoader.loadTestsFromTestCase(x) for x in (TestPageContentStats, TestInvisibleText, TestCropBox, TestCJKRadicals)
+    ])
 
 
 if __name__ == '__main__':
