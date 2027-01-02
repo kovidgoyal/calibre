@@ -20,8 +20,35 @@ class AdvancedUserRecipe1291540961(BasicNewsRecipe):
 
     keep_only_tags = [dict(name='div', attrs={'class': ['main']})]
     remove_tags = [
-        dict(name='div', attrs={'class': ['block-social-buttons-vertical', 'node-block__block--social-buttons', 'content-1-2', 'sidebar-1-1', 'node-block--tags']}),
+        dict(
+            name='div',
+            attrs={
+                'class': [
+                    'block-social-buttons-vertical',
+                    'node-block__block--social-buttons',
+                    'audio-article-player',
+                    'sidebar-1-1',
+                    'sidebar-1-2',
+                    'node-block--tags',
+                ]
+            },
+        ),
+        dict(name='h3', attrs={'class': 'body'}),  # link to the latest news
         dict(name='section', attrs={'class': ['a-005', 'b-022']}),
         dict(name='a', attrs={'class': 'b-041k__anchor'}),
     ]
     feeds = [('Radio Prague International', 'https://english.radio.cz/rcz-rss/en')]
+
+    def preprocess_html(self, soup):
+        # The img tags have either a placeholder or a broken URL in srcset, the
+        # working URLs are in the sibling source tags, largest first
+        for picture in soup.findAll('picture'):
+            img = picture.find('img')
+            if img is None or img.get('src'):
+                continue
+            for source in picture.findAll('source'):
+                srcset = (source.get('data-srcset') or source.get('srcset') or '').split()
+                if srcset and not srcset[0].startswith('data:'):
+                    img['src'] = srcset[0]
+                    break
+        return soup
