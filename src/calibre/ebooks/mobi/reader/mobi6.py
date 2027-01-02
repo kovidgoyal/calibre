@@ -22,6 +22,7 @@ from calibre.ebooks.metadata.toc import TOC
 from calibre.ebooks.mobi import MobiError
 from calibre.ebooks.mobi.huffcdic import HuffReader
 from calibre.ebooks.mobi.reader.headers import BookHeader
+from calibre.ebooks.oeb.base import extract
 from calibre.utils import StreamOrPath
 from calibre.utils.cleantext import clean_ascii_chars, clean_xml_chars
 from calibre.utils.filenames import is_existing_subpath
@@ -277,7 +278,7 @@ class MobiReader:
                     body.append(x)
             root.append(head), root.append(body)
         for x in root.xpath('//script'):
-            x.getparent().remove(x)
+            extract(x)
 
         head = root.xpath('//head')
         if head:
@@ -1020,5 +1021,31 @@ def find_tests() -> unittest.TestSuite:
             # Used to be quadratic in the number of bare & characters
             raw = b'<p>' + b'WORD & ' * 50000 + b'</p><a filepos=10>t</a>'
             self.assertIn('<a id="filepos10"></a>', self.add_anchors(raw))
+
+        def test_text_after_script(self) -> None:
+            from calibre import CurrentDir
+            from calibre.ebooks.conversion.plumber import Plumber
+            from calibre.ptempfile import TemporaryDirectory
+
+            script = b'<script></script>'
+            placeholder = b'X' * len(script)
+            with TemporaryDirectory() as tdir:
+                src, dest = os.path.join(tdir, 'input.html'), os.path.join(tdir, 'output.mobi')
+                with open(src, 'wb') as f:
+                    f.write(b'<html><head><title>T</title></head><body><p>before ' + placeholder + b'after</p></body></html>')
+                plumber = Plumber(src, dest, DevNull())
+                plumber.merge_ui_recommendations([('dont_compress', True, 3), ('mobi_file_type', 'old', 3)])
+                plumber.run()
+                # MOBI output removes scripts, so put one into the uncompressed text
+                with open(dest, 'rb') as f:
+                    raw = f.read()
+                self.assertEqual(raw.count(placeholder), 1)
+                cache: dict[str, _Element | bytes] = {}
+                mr = MobiReader(io.BytesIO(raw.replace(placeholder, script)), DevNull())
+                with CurrentDir(tdir):  # styles.css is written to the current directory
+                    mr.extract_content(tdir, cache)
+                root = next(x for x in cache.values() if isinstance(x, etree._Element))
+                self.assertFalse(root.xpath('//*[local-name()="script"]'))
+                self.assertIn('before after', ' '.join(root.xpath('string()').split()))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestMobi6Reader)
