@@ -138,8 +138,12 @@ def cleanup_markup(log: Log, root: HtmlElement, styles: Styles, dest_dir: str, d
         p = pancestor(hr)
         if p:
             p = p[0]
-            descendants = tuple(p.iterdescendants())
-            if descendants[-1] is hr:
+            # A rule can be the last element and still have text after it,
+            # either in its own tail or in the tail of an enclosing span.
+            node = hr
+            while node is not p and node.getnext() is None and not (node.tail or '').strip(' \t\r\n'):
+                node = node.getparent()
+            if node is p:
                 parent = p.getparent()
                 idx = parent.index(p)
                 parent.insert(idx + 1, hr)

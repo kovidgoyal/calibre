@@ -1815,7 +1815,19 @@ class TestInput(BaseTest):
             toc = dest / 'toc.ncx'
             self.toc = toc.read_bytes() if toc.exists() else b''
             self.opf = (dest / 'metadata.opf').read_bytes()
-            return parse((dest / 'index.html').read_bytes(), return_root=True)
+            self.raw_html = (dest / 'index.html').read_bytes()
+            return parse(self.raw_html, return_root=True)
+
+    def test_docx_text_after_horizontal_rule(self) -> None:
+        rule = '<w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" o:hr="t" o:hrpct="100"/></w:pict>'
+        root = self.convert(f'<w:p><w:r><w:t>Before</w:t>{rule}<w:t>After</w:t></w:r></w:p>')
+        (hr,) = root.iter('{*}hr')
+        self.assertIn('Before', ''.join(hr.xpath('preceding::text()')))
+        self.assertIn('After', ''.join(hr.xpath('following::text()')))
+
+        # Check the file before HTML parsing implicitly closes the paragraph.
+        self.convert(f'<w:p><w:r><w:t>Heading</w:t>{rule}</w:r></w:p>')
+        self.assertRegex(self.raw_html, rb'</p>\s*<hr\b')
 
     def test_field_namespace_prefixes(self) -> None:
         w = self.namespace.namespaces['w']
