@@ -634,6 +634,12 @@ def find_tests() -> unittest.TestSuite:
 
         def test_code_page_extras(self) -> None:
             self.assertEqual(convert(rtf('936', "a\\'80b")), 'a€b')
+            self.assertEqual(convert(rtf('1255', "\\'e5\\'ca")), '\u05d5\u05ba')
+
+        def test_caps(self) -> None:
+            for code_page, text in ((1252, 'été'), (1251, 'мир'), (1253, 'αβ')):
+                body = f"{{\\caps {hex_escapes(text, f'cp{code_page}')}}}"
+                self.assertEqual(convert(rtf(str(code_page), body)), text.upper())
             self.assertEqual(convert(rtf('10001', hex_escapes('日本語', 'cp932'))), '日本語')
 
         def test_input_encoding(self) -> None:

@@ -217,6 +217,7 @@ MAC_MULTIBYTE_CODE_PAGES = {
 # Single byte characters of Windows code pages that the Python codec for them
 # does not have
 SINGLE_BYTE_EXTRAS = {
+    '1255': {0xCA: '\u05ba'},  # the vowel point holam haser for vav, as in Word
     '936': {0x80: '\u20ac'},  # the gbk codec has no euro sign
 }
 
