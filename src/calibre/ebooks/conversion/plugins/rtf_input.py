@@ -410,6 +410,7 @@ def find_tests() -> unittest.TestSuite:
     from lxml import etree
 
     from calibre import CurrentDir
+    from calibre.ebooks.rtf.input import InlineClass
     from calibre.ptempfile import TemporaryDirectory
     from calibre.utils.logging import DevNull
     from calibre.utils.xml_parse import safe_xml_fromstring
@@ -973,6 +974,16 @@ def find_tests() -> unittest.TestSuite:
             body = self.body_of('\\pard\\fs22 a\\b  a\\par\\pard\\plain\\fs20\\qc\\li720\\b b\\par\\pard\\b0\\qr c\\par')
             self.assertEqual(body.xpath('//*[local-name()="paragraph-definition"]/@align'), ['cent', 'right'])
             self.assertEqual(body.xpath('//*[local-name()="paragraph-definition"]/@left-indent'), ['36.00'])
+
+        def test_blank_lines(self) -> None:
+            transform = etree.XSLT(
+                safe_xml_fromstring(P('templates/rtf.xsl', data=True), recover=False), extensions={('calibre', 'inline-class'): InlineClass(DevNull())}
+            )
+            for blank in ('', ' ', '{\\b  }'):
+                doc = safe_xml_fromstring(convert_xml(rtf('1252', f'\\fs22 a\\b b\\b0  c\\par {blank}\\par d')))
+                with TemporaryDirectory() as tdir, CurrentDir(tdir):  # the template writes styles.css
+                    root = transform(doc)
+                self.assertEqual([''.join(x.itertext()) for x in root.xpath('//*[local-name()="p"]')], ['ab c', '\xa0', 'd'], blank)
 
         def test_content_before_the_first_text(self) -> None:
             for before, xpath in (

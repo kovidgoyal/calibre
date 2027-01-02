@@ -81,7 +81,8 @@
     <xsl:template name = "para">
         <xsl:element name = "p">
             <xsl:choose>
-                <xsl:when test = "normalize-space(.) or child::*">
+                <!-- Formatted spaces are a blank line too -->
+                <xsl:when test = "normalize-space(.) or descendant::*[not(self::rtf:inline) or @footnote-marker]">
                     <xsl:call-template name = "para-content"/>
                 </xsl:when>
                 <xsl:otherwise>
