@@ -115,7 +115,7 @@ class KF8Writer:
             # Remove empty script tags as they are pointless
             for tag in XPath('//h:script')(root):
                 if not tag.text and not tag.get('src', False):
-                    tag.getparent().remove(tag)
+                    extract(tag)
 
             # Remove [ac]id attributes as they are used by this code for anchor
             # to offset mapping
