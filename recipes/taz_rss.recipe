@@ -46,12 +46,16 @@ class TazRSSRecipe(BasicNewsRecipe):
     keep_only_tags = [dict(name='article', attrs={'class': re.compile(r'\bmodule-article\b')})]
     remove_tags = [
         dict(name=['button', 'dialog', 'nav', 'noscript']),
-        dict(name='div', attrs={'class': re.compile(r'\b(metadata|webelement_adzone|webelement_textbox|seealso)\b')}),
+        dict(name='div', attrs={'class': re.compile(r'\b(metadata|webelement_adzone|seealso)\b')}),
         # remove: taz paywall
         dict(name='aside', attrs={'class': re.compile(r'\btzi-bottom-container\b')}),
     ]
 
     def preprocess_html(self, soup):
+        # text boxes with a picture promote taz itself, the others are part of the article
+        for box in soup.findAll('div', attrs={'class': re.compile(r'\bwebelement_textbox\b')}):
+            if box.find('img') is not None:
+                box.extract()
         # the img in a picture is a 14px placeholder, the real one is in its last source
         for pic in soup.findAll('picture'):
             img = pic.find('img')
