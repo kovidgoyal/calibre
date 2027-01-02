@@ -203,6 +203,19 @@ class ParsingTests(BaseTest):
         raw = '<?xml version="1.0" encoding="cp1251"?><p>\xc0'.encode('latin-1')
         self.assertEqual(x2u(raw, latin1_as_windows_1252=True), '<p>А', 'other encodings must be unaffected')
 
+    def test_cjk_charset_supersets(self) -> None:
+        "Test that EUC-KR and Shift_JIS content is decoded with the CP949 and CP932 extensions, like browsers do"
+        from calibre.ebooks.chardet import xml_to_unicode
+
+        for label, text, encoding in (
+            ('euc-kr', '펲뷁', 'cp949'),
+            ('ks_c_5601-1987', '펲뷁', 'cp949'),
+            ('Shift_JIS', '㈱①髙', 'cp932'),
+            ('x-sjis', '㈱①髙', 'cp932'),
+        ):
+            raw = f'<meta charset="{label}"><p>{text}</p>'.encode(encoding)
+            self.assertEqual(xml_to_unicode(raw, strip_encoding_pats=True)[0], f'<p>{text}</p>', label)
+
     def test_pretty_html_preserves_inline_text(self) -> None:
         "Test that beautifying HTML does not insert whitespace between text and inline tags"
         import re

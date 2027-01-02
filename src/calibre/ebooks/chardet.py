@@ -150,6 +150,20 @@ def is_windows_1252_label(encoding: str) -> bool:
     return name in ('iso8859-1', 'ascii')
 
 
+def _charset_superset(encoding: str) -> str:
+    # Content labelled EUC-KR or Shift_JIS usually comes from Windows programs that
+    # actually use the CP949 and CP932 supersets, so browsers decode it as those.
+    try:
+        name = codecs.lookup(encoding).name
+    except LookupError:
+        return encoding
+    if name == 'euc_kr':
+        return 'cp949'
+    if name == 'shift_jis':
+        return 'cp932'
+    return encoding
+
+
 _CHARSET_ALIASES = {'macintosh': 'mac-roman', 'x-sjis': 'shift-jis', 'mac-centraleurope': 'cp1250'}
 
 
@@ -160,6 +174,7 @@ def detect(bytestring: str | bytes) -> ChardetResult:
 
     enc = implementation(bytestring).lower()
     enc = _CHARSET_ALIASES.get(enc, enc)
+    enc = _charset_superset(enc)
     return {'encoding': enc, 'confidence': 1 if enc else 0}
 
 
@@ -215,8 +230,7 @@ def detect_xml_encoding(raw: str | bytes, verbose: int = False, assume_utf8: boo
             except UnicodeDecodeError:
                 pass
         encoding = force_encoding(raw, verbose, assume_utf8=assume_utf8)
-    if encoding.lower().strip() == 'macintosh':
-        encoding = 'mac-roman'
+    encoding = _CHARSET_ALIASES.get(encoding.lower().strip(), encoding)
     if encoding.lower().replace('_', '-').strip() in (
         'gb2312',
         'chinese',
@@ -235,6 +249,7 @@ def detect_xml_encoding(raw: str | bytes, verbose: int = False, assume_utf8: boo
         codecs.lookup(encoding)
     except LookupError:
         encoding = 'utf-8'
+    encoding = _charset_superset(encoding)
 
     return raw, encoding
 
