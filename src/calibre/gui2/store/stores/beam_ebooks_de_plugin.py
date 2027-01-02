@@ -1,7 +1,7 @@
 # License: GPLv3 Copyright: 2011, John Schember <john@nachtimwald.com>
 
 
-store_version = 5  # Needed for dynamic plugin loading
+store_version = 6  # Needed for dynamic plugin loading
 
 from contextlib import closing
 from typing import TYPE_CHECKING
@@ -61,12 +61,16 @@ class BeamEBooksDEStore(BasicStoreConfig, StorePlugin):
                 id_ = ''.join(data.xpath('./div/div[contains(@class, "product--info")]/a/@href')).strip()
                 if not id_:
                     continue
-                cover_url = ''.join(data.xpath('./div/div[contains(@class, "product--info")]/a//img/@srcset'))
+                img = './div/div[contains(@class, "product--info")]/a//img'
+                cover_url = ''.join(data.xpath(img + '/@data-srcset')) or ''.join(data.xpath(img + '/@srcset'))
                 if cover_url:
                     cover_url = cover_url.split(',')[0].strip()
-                author = data.xpath('.//a[@class="product--author"]/text()')[0].strip()
-                title = data.xpath('.//a[@class="product--title"]/text()')[0].strip()
-                price = data.xpath('.//div[@class="product--price"]/span/text()')[0].strip()
+                # A box without an author or a price must not end the whole search
+                author = ''.join(data.xpath('.//div[@class="product--author"]/text()')[:1]).strip().removeprefix('von ')
+                title = ''.join(data.xpath('.//a[@class="product--title"]/text()')[:1]).strip()
+                if not title:
+                    continue
+                price = ''.join(data.xpath('.//div[@class="product--price"]/span/text()')[:1]).strip()
                 counter -= 1
 
                 s = SearchResult()
