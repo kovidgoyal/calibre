@@ -1068,6 +1068,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.metadata.plucker import find_tests
 
         a(find_tests())
+        from calibre.ebooks.pdb.plucker.reader import find_tests
+
+        a(find_tests())
         from calibre.ebooks.metadata.imp import find_tests
 
         a(find_tests())
