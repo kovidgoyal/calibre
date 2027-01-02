@@ -270,6 +270,29 @@ class TestBooks(TempDirTest):
                     device.put_file(src, path, replace_file=True)
         self.assertEqual(Path(local).read_bytes(), b'unrelated')
 
+    def test_copy_to_parent_references(self) -> None:
+        device = self.device()
+        src = self.write('local/new.epub', b'book')
+        # .. is resolved without reference to the filesystem
+        for dest, expected in (
+            ('/documents/missing/../a.epub', 'documents/a.epub'),
+            ('/documents/dir.epub/..', 'documents/new.epub'),
+        ):
+            with self.subTest(dest=dest):
+                self.assertTrue(os.path.samefile(device.put_file(src, dest), self.path(expected)))
+                self.assertEqual(Path(self.path(expected)).read_bytes(), b'book')
+        # the check for existing files must be for the file that is opened
+        with self.assertRaises(PathError):
+            device.put_file(src, '/documents/notes.dat/..')
+        self.assertFalse(os.path.exists(self.path('documents/missing')))
+
+    def test_copy_over_folder(self) -> None:
+        src = self.write('local/dir.epub')
+        for replace_file in (False, True):
+            with self.subTest(replace_file=replace_file), self.assertRaises(PathError):
+                self.device().put_file(src, '/documents', replace_file=replace_file)
+        self.assertTrue(os.path.isdir(self.path('documents/dir.epub')))
+
     def test_storage_card_paths(self) -> None:
         device = self.device()
         src = self.write('local/source.epub')

@@ -4,7 +4,6 @@ import os
 import shutil
 import time
 from io import UnsupportedOperation
-from pathlib import Path
 from typing import IO, TYPE_CHECKING
 
 from calibre import fsync
@@ -52,16 +51,9 @@ class CLI:
             shutil.copyfileobj(src, outfile)
 
     def put_file(self, infile: str | IO[bytes], path: str, replace_file: bool = False, end_session: bool = True) -> str:
-        path = self.munge_path(path)
-        # The case-preserving opener normalizes the path. Do not let file/..
-        # or a directory link followed by .. select a different destination.
-        target = Path(path)
-        if os.pardir in target.parts:
-            for part in (target, *target.parents):
-                if part.name == os.pardir:
-                    parent = part.parent
-                    if not parent.is_dir() or parent.is_symlink() or parent.is_junction() or not samefile(str(part), os.path.normpath(part)):
-                        raise PathError('Invalid destination: ' + path)
+        # case_preserving_open_file() normalizes the path, so do the same here to
+        # ensure the checks below are for the path that is actually opened.
+        path = os.path.abspath(self.munge_path(path))
         with StreamOrPath(infile, 'rb') as infile:
             infile.seek(0)
             name = getattr(infile, 'name', None)
@@ -71,6 +63,8 @@ class CLI:
                 if not src:
                     raise PathError('A destination filename is required for an unnamed stream')
                 path = os.path.join(path, os.path.basename(src))
+                if os.path.isdir(path):
+                    raise PathError('Destination is a folder: ' + path)
             # Open without truncating until we know what file the device path resolved to.
             try:
                 dest, actual_path = case_preserving_open_file(path, 'ab' if replace_file else 'xb')
