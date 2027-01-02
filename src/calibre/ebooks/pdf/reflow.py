@@ -15,6 +15,7 @@ from lxml import etree
 
 from calibre.ebooks.conversion.preprocess import repeated_hyphen_joins
 from calibre.ebooks.pdf.bidi import fix_markup_line, has_rtl, is_predominantly_rtl, markup_to_text
+from calibre.ebooks.txt.processor import cjk_line_break_pat
 from calibre.ptempfile import base_dir
 
 if TYPE_CHECKING:
@@ -660,6 +661,9 @@ class Text(Element):
             has_gap = 0
         elif next_line:
             has_gap = 1  # Coalescing different lines. 1 space
+            # Chinese and Japanese are written without spaces between words, so their lines are joined without one, as in TXT files
+            if cjk_line_break_pat.search(self.text_as_string[-1:] + '\n' + other.text_as_string[:1]):
+                has_gap = 0
         else:  # Multiple texts on same line
             has_gap = round(0.5 + abs(other.left - self.right) / self.average_character_width)
         if initial:
