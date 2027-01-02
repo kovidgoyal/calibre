@@ -678,7 +678,8 @@ class ProcessTokens:
     def two_part_func(self, pre: str, token: str, num: TokenNum) -> str:
         list = token.split('<')
         token = list[0]
-        num = list[1]
+        # \ul0 and similar turn underlining off
+        num = 'false' if token == 'underlined' and num == '0' else list[1]
         return f'cw<{pre}<{token}<nu<{num}\n'
         # return 'cw<nu<nu<nu<%s>num<%s\n' % (token, num)
 
