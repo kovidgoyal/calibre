@@ -17,6 +17,7 @@ OLD_TIMESTAMP = '2020-01-01T00:00:00.000Z'
 @test
 def only_navigate_to_bookmarks_with_a_position():
     visits = []
+
     def record_visit(cfi, add_to_history):
         visits.push(cfi)
 
