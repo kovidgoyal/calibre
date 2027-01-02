@@ -770,7 +770,11 @@ def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = Fa
             crop_pages(a(pdfsrc), a(index))
             with open(index, 'rb') as f:
                 text = f.read().decode('utf-8', 'replace')
-            fixed = replace_cjk_radicals(text)
+            # The outline, which is after the pages, has the titles from the PDF
+            # rather than the text of glyphs, and resolve_outline_pages() needs
+            # them unchanged
+            pages, sep, outline_xml = text.partition('<outline>')
+            fixed = replace_cjk_radicals(pages) + sep + outline_xml
             if fixed != text:
                 with open(index, 'wb') as f:
                     f.write(fixed.encode('utf-8'))

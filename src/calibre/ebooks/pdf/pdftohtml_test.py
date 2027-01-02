@@ -43,7 +43,15 @@ ITALIC = 'BT 3 Tr /F2 11 Tf 60 700 Td (These words are in italics.) Tj ET\n'
 BODY = lines(30, 'body', False)
 
 
-def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int = 0, crop_box: str = '', to_unicode: dict[str, str] | None = None) -> None:
+def make_pdf(
+    path: str,
+    pages: Sequence[str],
+    outline_page: int = 0,
+    rotate: int = 0,
+    crop_box: str = '',
+    to_unicode: dict[str, str] | None = None,
+    outline_title: str = 'The Chapter',
+) -> None:
     """
     Write a PDF whose pages are drawn by the content streams in pages, which
     can use the font F1, its italic F2, the 2x2 image Im1, and the form Fm1,
@@ -51,6 +59,7 @@ def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int
     its outline for outline_page, if not 0, and every page rotated by rotate
     and with the CropBox crop_box, if not empty. With to_unicode, font F1 has
     a ToUnicode CMap that maps each ASCII character code to the given character.
+    The entry in the outline has the title outline_title.
     """
     first_page = 9
     cmap_num = first_page + 2 * len(pages)
@@ -69,7 +78,8 @@ def make_pdf(path: str, pages: Sequence[str], outline_page: int = 0, rotate: int
         b' /Resources << /XObject << /Im1 4 0 R >> >> /Length 7 >>\n'
         b'stream\n/Im1 Do\nendstream',
         6: b'<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>',
-        7: b'<< /Title (The Chapter) /Parent 6 0 R /Dest [%d 0 R /XYZ 0 792 0] >>' % (first_page + 2 * max(0, outline_page - 1) + 1),
+        7: b'<< /Title <feff%s> /Parent 6 0 R /Dest [%d 0 R /XYZ 0 792 0] >>'
+        % (outline_title.encode('utf-16-be').hex().encode('ascii'), first_page + 2 * max(0, outline_page - 1) + 1),
         8: b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>',
     }
     for i, content in enumerate(pages):
@@ -436,6 +446,18 @@ class TestCJKRadicals(unittest.TestCase):
                 self.assertIn('日長', raw)
                 self.assertNotIn('⽇', raw)
                 self.assertNotIn('⻑', raw)
+
+    @unittest.skipUnless(shutil.which(mod.PDFTOHTML) and shutil.which(mod.PDFINFO), 'pdftohtml or pdfinfo is not available')
+    def test_outline_titles_are_unchanged(self) -> None:
+        # resolve_outline_pages() compares them to the titles in the PDF
+        with TemporaryDirectory() as tdir:
+            src = os.path.join(tdir, 'test.pdf')
+            make_pdf(src, ['BT /F1 12 Tf 60 700 Td (AB) Tj ET'], outline_page=1, to_unicode={'A': '⽇', 'B': '⻑'}, outline_title='⽇')
+            mod.pdftohtml(tdir, src, False, as_xml=True)
+            with open(os.path.join(tdir, 'index.xml'), 'rb') as f:
+                root = safe_xml_fromstring(f.read())
+            self.assertEqual(root.xpath('string(//text)'), '日長')
+            self.assertEqual(root.xpath('string(//outline/item)'), '⽇')
 
 
 def find_tests() -> unittest.TestSuite:
