@@ -1272,6 +1272,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.library.comments import find_tests
 
         a(find_tests())
+        from calibre.library.coloring import find_tests
+
+        a(find_tests())
         from calibre.ebooks.compression.palmdoc import find_tests
 
         a(find_tests())
