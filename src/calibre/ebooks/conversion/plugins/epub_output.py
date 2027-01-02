@@ -546,7 +546,12 @@ class EPUBOutput(OutputFormatPlugin):
                     if br.getparent() is None:
                         continue
                     try:
-                        prior = next(br.itersiblings(preceding=True))
+                        siblings = br.itersiblings(preceding=True)
+                        prior = next(siblings)
+                        # Ignore empty destination anchors with only an id and no intervening text.
+                        while (prior.tag == XHTML('a') and prior.get('id') and len(prior.attrib) == 1
+                               and not prior.text and not len(prior) and not (prior.tail or '').strip()):
+                            prior = next(siblings)
                         priortag = barename(prior.tag)
                         priortext = prior.tail
                     except Exception:
@@ -823,6 +828,33 @@ def find_tests() -> unittest.TestSuite:
                     self.assertNotEqual(obfuscated[:1024], data[:1024])
                     self.assertEqual(obfuscated[1024:], data[1024:])
                     self.assertEqual(decrypt_font_data(uuid.UUID(book_uuid).bytes, obfuscated, ADOBE_OBFUSCATION), data)
+
+        def test_epub_br_height(self) -> None:
+            from lxml import etree
+
+            from calibre.ebooks.oeb.base import XHTML_MIME, XHTML_NS, OEBBook
+
+            anchor = '<a id="filepos12345"/>'
+            for before, height in (
+                ('<p>A</p>', '1em'),
+                (f'<p>A</p>{anchor}', '1em'),
+                (f'<ul><li>A</li></ul>\n{anchor} <a name="dest"/>', '1em'),
+                (f'<p>A</p>text{anchor}', '0pt'),
+                (f'<p>A</p>{anchor}text', '0pt'),
+                (f'text{anchor}', '0pt'),
+                ('<p>A</p><a id="dest">text</a>', '0pt'),
+                ('<p>A</p><a id="dest"><img src="a.png"/></a>', '0pt'),
+                ('<p>A</p><a id="dest" href="#dest"/>', '0pt'),
+                ('<p>A</p><a id="dest" style="display:block"/>', '0pt'),
+                ('<p>A</p><a id="dest" class="marker"/>', '0pt'),
+            ):
+                with self.subTest(before=before):
+                    root = etree.fromstring(f'<html xmlns="{XHTML_NS}"><body>{before}<br/><p>B</p></body></html>')
+                    plugin = EPUBOutput(None)
+                    plugin.oeb = book = OEBBook(DevNull())
+                    book.spine.add(book.manifest.add('main', 'main.xhtml', XHTML_MIME, data=root))
+                    plugin.workaround_ade_quirks()
+                    self.assertIn(f'height:{height}', root[0][-2].get('style', ''))
 
         def test_text_after_removed_tags(self) -> None:
             from calibre.ebooks.conversion.plumber import Plumber
