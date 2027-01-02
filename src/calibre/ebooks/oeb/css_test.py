@@ -414,6 +414,7 @@ class FontsTest(unittest.TestCase):
                 ('cell', 'table-cell', TableCellProperties(borderleft='none')),
                 ('relative', 'table', TableProperties(align='center', relwidth='45%')),
                 ('column', 'table-column', TableColumnProperties(relcolumnwidth='16384*')),
+                ('badcolumn', 'table-column', TableColumnProperties(relcolumnwidth='x*')),
             ):
                 style = Style(name=name, family=family)
                 if first_page and name == 'para':
@@ -478,6 +479,7 @@ class FontsTest(unittest.TestCase):
         self.assertIn('.T-table { width: 5cm; overflow-wrap: anywhere; margin-right: auto; }', css)
         self.assertIn('.T-relative { width: 45%; overflow-wrap: anywhere; margin-right: auto; margin-left: auto; }', css)
         self.assertIn('.TC-column { width: 25%; }', css)
+        self.assertNotRegex(css, r'\.TC-badcolumn \{[^}]*width')
         # The rule for headings must not override the style of a single heading
         self.assertIn('h1[dir="rtl"]:not([class]) { text-align: right; }', css)
         # The position of text boxes is counted from the side where the text starts, except in groups

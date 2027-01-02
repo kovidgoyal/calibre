@@ -1041,9 +1041,9 @@ dl.notes dd:last-of-type { page-break-after: avoid }
             elif name.startswith('.P-') or name in special_styles.values():
                 css = swap_sides(css, 'margin-')
         if self.has_rtl_text and name.startswith('.TC-'):
-            if relative := styles.get((STYLENS, 'rel-column-width'), '').rstrip('*'):
+            if relative := re.fullmatch(r'(\d+(?:\.\d+)?)\*', styles.get((STYLENS, 'rel-column-width'), '')):
                 # Writer uses 65535* for the whole table
-                css.setdefault('width', f'{float(relative) / 655.35:.4g}%')
+                css.setdefault('width', f'{float(relative[1]) / 655.35:.4g}%')
         if self.has_rtl_text and name.startswith('.T-'):
             align = styles.get((TABLENS, 'align'))
             if relative := styles.get((STYLENS, 'rel-width')):
