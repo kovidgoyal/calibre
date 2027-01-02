@@ -1829,6 +1829,22 @@ class TestInput(BaseTest):
         self.convert(f'<w:p><w:r><w:t>Heading</w:t>{rule}</w:r></w:p>')
         self.assertRegex(self.raw_html, rb'</p>\s*<hr\b')
 
+    def test_docx_text_after_span_enclosing_horizontal_rule(self) -> None:
+        from lxml.html import XHTMLParser, fromstring
+
+        from calibre.ebooks.docx.cleanup import cleanup_markup
+        from calibre.ebooks.docx.styles import Styles
+        from calibre.ebooks.docx.tables import Tables
+
+        styles = Styles(self.namespace, Tables(self.namespace))
+        for tail, moved in {'After': False, ' \n': True}.items():
+            with self.subTest(tail=tail):
+                root = fromstring(f'<html><body><p>Before<span class="a"><span class="b"><hr/></span>{tail}</span></p></body></html>', parser=XHTMLParser())
+                cleanup_markup(DevNull(), root, styles, '', False, self.namespace.XPath, '')
+                (hr,) = root.iter('hr')
+                self.assertEqual(hr in root.iterfind('body/hr'), moved)
+                self.assertEqual(''.join(root.itertext()).split(), ['Before'] if moved else ['BeforeAfter'])
+
     def test_docx_paragraph_with_horizontal_rule(self) -> None:
         # The text on both sides of a rule must keep the formatting of its
         # paragraph after the HTML is parsed, with no extra paragraphs created
