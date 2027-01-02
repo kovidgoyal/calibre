@@ -93,6 +93,11 @@ class PDFCovers(QDialog):
         assert b is not None
         b.clicked.connect(self.start_rendering)
         l.addWidget(bb)
+        # Without an explicit default, Qt uses the first button in visual order,
+        # which is More pages with the button layouts used on GNOME and KDE
+        ok_button = bb.button(QDialogButtonBox.StandardButton.Ok)
+        assert ok_button is not None
+        ok_button.setDefault(True)
         self.rendering_done.connect(self.show_pages, type=Qt.ConnectionType.QueuedConnection)
         self.first = 1
         self.setWindowTitle(_('Choose cover from book'))
