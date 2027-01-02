@@ -4,7 +4,6 @@
 Read content from Haodoo.net pdb file.
 """
 
-import io
 import os
 import struct
 from typing import IO, TYPE_CHECKING, cast
@@ -15,6 +14,7 @@ from calibre.ebooks.pdb.formatreader import FormatReader
 from calibre.ebooks.txt.processor import HTML_TEMPLATE, opf_writer
 
 if TYPE_CHECKING:
+    import io
     import unittest
     from optparse import Values
 
@@ -152,6 +152,7 @@ class Reader(FormatReader):
 
 
 def find_tests() -> unittest.TestSuite:
+    import io
     import unittest
     from tempfile import TemporaryDirectory
 
