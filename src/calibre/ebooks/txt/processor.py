@@ -26,6 +26,27 @@ if TYPE_CHECKING:
 
 HTML_TEMPLATE = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"/><title>%s </title></head><body>\n%s\n</body></html>'
 
+# Used to detect Textile images, see Textile.image() for the full syntax. The
+# source must look like a path, URL or image file name, as otherwise exclamation
+# marks in normal text would match. Repeats are bounded and possessive to keep
+# matching time linear in the size of the text.
+TEXTILE_IMAGE_PAT = re.compile(
+    r'''
+    (?<!!)!                 # opening !, not in a run of them
+    (?:
+        \([^)\n]{1,200}\)   # class
+        |\{[^}\n]{1,200}\}  # style
+        |\[[^]\n]{1,200}\]  # language
+        |[<>=]              # alignment
+    ){,8}+
+    (?=[^\s(!]*(?:/\w|\.(?i:avif|bmp|gif|jpe?g|jxl|png|svg|tiff?|webp)\b))
+    [^\s(!]++               # source
+    (?:[ ]?\([^)\n]{1,200}\))?  # title
+    !                       # closing !
+    ''',
+    re.VERBOSE,
+)
+
 
 def clean_txt(txt: str | bytes) -> str:
     """
@@ -476,9 +497,8 @@ def detect_formatting_type(txt: str) -> str:
     textile_count += len(re.findall(r'(?mu)^h[1-6]\.', txt))
     # Block quote.
     textile_count += len(re.findall(r'(?mu)^bq\.', txt))
-    # Images. The source must look like a path or URL, otherwise runs of
-    # exclamation marks in normal text would be counted.
-    textile_count += len(re.findall(r'(?<![^\s\[({|"])!(?:\{[^}\n]{,200}\})?(?=[^\s!]*[./]\w)[^\s!]+(?: ?\([^)\n]{,200}\))?!', txt))
+    # Images
+    textile_count += len(TEXTILE_IMAGE_PAT.findall(txt))
     # Links
     textile_count += len(re.findall(r'"[^"]*":\S+', txt))
     # paragraph blocks

@@ -418,7 +418,16 @@ def find_tests() -> unittest.TestSuite:
                 ('"Run!!!" she cried.', 'heuristic'),
                 ('What!?! No!No!', 'heuristic'),
                 ('你好!我是小明!', 'heuristic'),
+                ('Oh !Mr.Smith!', 'heuristic'),
+                ('"!...what!"', 'heuristic'),
+                ('if (!foo.bar && !baz.qux!)', 'heuristic'),
+                # Valid Textile, but cannot be told apart from normal text
+                ('!cover!', 'heuristic'),
                 ('!cover.png!', 'textile'),
+                ('Map:!map.JPG!', 'textile'),
+                ('!https://example.com/image?id=1!', 'textile'),
+                ('!(my class)images/map.png!', 'textile'),
+                ('!>{width: 50%}map.png!', 'textile'),
                 ('!>images/map.png(Map)!:https://example.com', 'textile'),
                 ('!{width: 50%}images/map.png(A map of the town)!', 'textile'),
             ):
