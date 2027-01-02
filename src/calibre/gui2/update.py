@@ -12,7 +12,7 @@ from calibre.constants import __appname__, __version__, ismacos, isportable, isw
 from calibre.gui2 import config, dynamic, icon_resource_manager, open_url, qapplication_or_fail
 from calibre.gui2.dialogs.plugin_updater import get_plugin_updates_available
 from calibre.utils.config import prefs
-from calibre.utils.https import get_https_resource_securely
+from calibre.utils.https import create_ssl_context, get_https_resource_securely
 from calibre.utils.localization import _, localize_website_link, ngettext
 from calibre.utils.security_updates import SecurityFix, get_security_fixes, has_critical_fix, is_reminder_due, is_security_check_enabled, reminder_record
 from calibre.utils.serialize import msgpack_dumps, msgpack_loads
@@ -93,7 +93,7 @@ def get_newest_version() -> tuple[int, ...]:
         from urllib.request import urlopen
 
         # certificate verification failed, use fallback
-        version = urlopen(FALLBACK_URL).read()
+        version = urlopen(FALLBACK_URL, context=create_ssl_context()).read()
     try:
         version = version.decode('utf-8').strip()
     except UnicodeDecodeError:

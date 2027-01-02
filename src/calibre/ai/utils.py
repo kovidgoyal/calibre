@@ -14,13 +14,14 @@ from functools import lru_cache
 from threading import Thread
 from typing import TYPE_CHECKING, Any
 from urllib.error import HTTPError, URLError
-from urllib.request import OpenerDirector, ProxyHandler, Request, build_opener
+from urllib.request import HTTPSHandler, OpenerDirector, ProxyHandler, Request, build_opener
 
 from calibre import get_proxies
 from calibre.ai import ChatMessage, ChatMessageType, ChatResponse, Citation, ImageData, ImageGenerationOptions, ImageGenerationResult, WebLink
 from calibre.constants import __version__
 from calibre.customize.ui import available_ai_provider_plugins
 from calibre.utils.date import local_tz
+from calibre.utils.https import create_ssl_context
 from calibre.utils.localization import _, pgettext
 
 if TYPE_CHECKING:
@@ -45,7 +46,9 @@ def atomic_write(path: str, data: str | bytes) -> None:
 def opener(user_agent: str = f'calibre {__version__}') -> OpenerDirector:
     proxies = get_proxies(debug=False)
     proxy_handler = ProxyHandler(proxies)
-    ans = build_opener(proxy_handler)
+    context = create_ssl_context()
+    context.set_alpn_protocols(['http/1.1'])  # as is done by the default HTTPSHandler
+    ans = build_opener(proxy_handler, HTTPSHandler(context=context))
     ans.addheaders = [('User-agent', user_agent)]
     return ans
 

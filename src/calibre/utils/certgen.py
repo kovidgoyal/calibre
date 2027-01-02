@@ -52,15 +52,15 @@ def create_ca_cert(req: object, ca_keypair: object, expire: int = 365, not_befor
     return certgen.create_rsa_cert(req, None, ca_keypair, not_before, expire)
 
 
-def serialize_cert(cert: object) -> bytes:
+def serialize_cert(cert: object) -> str:
     return certgen.serialize_cert(cert)
 
 
-def serialize_key(key_pair: object, password: str | None = None) -> bytes:
+def serialize_key(key_pair: object, password: str | None = None) -> str:
     return certgen.serialize_rsa_key(key_pair, password)
 
 
-def cert_info(cert: object) -> bytes:
+def cert_info(cert: object) -> str:
     return certgen.cert_info(cert)
 
 

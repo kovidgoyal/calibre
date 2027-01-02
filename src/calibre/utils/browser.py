@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Self, Unpack
 from mechanize import Browser as B
 from mechanize import HTTPSHandler
 
+from calibre.utils.https import create_ssl_context
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import TypedDict
@@ -62,7 +64,7 @@ class Browser(B):
         self._clone_actions = {}
         sc = kwargs.pop('ssl_context', None)
         if sc is None:
-            sc = ssl.create_default_context() if kwargs.pop('verify_ssl', True) else ssl._create_unverified_context(cert_reqs=ssl.CERT_NONE)  # ruff: ignore[suspicious-unverified-context-usage]
+            sc = create_ssl_context() if kwargs.pop('verify_ssl', True) else ssl._create_unverified_context(cert_reqs=ssl.CERT_NONE)  # ruff: ignore[suspicious-unverified-context-usage]
 
         B.__init__(self, *args, **kwargs)
         self.set_cookiejar(CookieJar())

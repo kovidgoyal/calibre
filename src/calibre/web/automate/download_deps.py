@@ -27,7 +27,7 @@ through the live version of it, see :func:`live_module`.
 """
 
 # These two are read by calibre.live, see live_module()
-module_version = 3
+module_version = 4
 minimum_calibre_version = (9, 20, 0)
 
 import errno
@@ -38,6 +38,7 @@ import os
 import platform
 import re
 import shutil
+import ssl
 import stat
 import sys
 import time
@@ -48,7 +49,7 @@ from pathlib import Path
 from threading import Lock, Thread
 from typing import IO, TYPE_CHECKING, Any, NamedTuple, Self
 from urllib.error import HTTPError, URLError
-from urllib.request import OpenerDirector, ProxyHandler, Request, build_opener
+from urllib.request import HTTPSHandler, OpenerDirector, ProxyHandler, Request, build_opener
 
 from calibre import get_proxies, human_readable
 from calibre.constants import __version__, bin_install_dir, ismacos, iswindows
@@ -135,8 +136,41 @@ def debug(*a: object) -> None:
 # Networking {{{
 
 
+@lru_cache(maxsize=2)
+def ca_certs_in(cadir: str) -> str:
+    """All the PEM encoded certificates in the directory cadir."""
+    return '\n'.join(x.read_text(encoding='ascii') for x in sorted(Path(cadir).iterdir()))
+
+
+def create_ssl_context() -> ssl.SSLContext:
+    """A context that verifies servers using the default certificate authorities.
+
+    On Windows, python loads the certificates from the system store into memory,
+    while calibre's bundled ones are specified via SSL_CERT_DIR. OpenSSL only
+    looks in that directory when there is no certificate with the needed name in
+    memory, so an expired certificate in the system store hides the valid
+    bundled one, causing verification to fail. When both are in memory, OpenSSL
+    uses the valid one, so load the bundled certificates into memory as well.
+
+    This is a copy of the function in calibre.utils.https, as this module is
+    also used, via live updates, by calibre versions that do not have that one.
+    """
+    ans = ssl.create_default_context()
+    # SSL_CERT_DIR is not set when CALIBRE_USE_SYSTEM_CERTIFICATES is used
+    if iswindows and (cadir := os.environ.get('SSL_CERT_DIR')):
+        try:
+            ans.load_verify_locations(cadata=ca_certs_in(cadir))
+        except OSError, ValueError:
+            # The context is still usable, just without the workaround
+            print(f'Failed to load the CA certificates in {cadir} with error:', file=sys.stderr)
+            traceback.print_exc()
+    return ans
+
+
 def opener(user_agent: str = f'calibre {__version__}') -> OpenerDirector:
-    ans = build_opener(ProxyHandler(get_proxies(debug=False)))
+    context = create_ssl_context()
+    context.set_alpn_protocols(['http/1.1'])  # as is done by the default HTTPSHandler
+    ans = build_opener(ProxyHandler(get_proxies(debug=False)), HTTPSHandler(context=context))
     ans.addheaders = [('User-agent', user_agent)]
     return ans
 

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import ssl
 import stat
 import sys
 import tempfile
@@ -900,6 +901,75 @@ class TestDownloadDeps(unittest.TestCase):
             self.assertIs(generator._SHARED, patched)
         finally:
             generator._SHARED = original
+
+    def test_download_deps_expired_system_certificates(self) -> None:
+        # An expired CA certificate in the Windows system store must not hide
+        # the valid bundled certificate with the same name
+        from urllib.request import HTTPSHandler, OpenerDirector
+
+        from calibre.ai.utils import opener as ai_opener
+        from calibre.utils import certgen as cg
+        from calibre.utils import https
+        from calibre.utils.browser import Browser
+
+        cadir = os.path.join(self.tdir, 'ca')
+        os.mkdir(cadir)
+        cakey, key = cg.create_key_pair(), cg.create_key_pair()
+        careq = cg.create_cert_request(cakey, 'Test CA', basic_constraints='critical,CA:TRUE', digital_key_usage='critical,keyCertSign,cRLSign')
+        req = cg.create_cert_request(key, 'test.me', alt_names=('DNS:test.me',))
+        cacert = cg.create_ca_cert(careq, cakey)
+        expired_cacert = cg.serialize_cert(cg.create_ca_cert(careq, cakey, expire=-1, not_before=-10))
+        with open(os.path.join(cadir, 'valid.0'), 'w') as f:
+            f.write(cg.serialize_cert(cacert))
+
+        def server_context(name: str, expire: int, not_before: int) -> ssl.SSLContext:
+            path = os.path.join(self.tdir, name)
+            with open(path, 'w') as f:
+                f.write(cg.serialize_key(key) + cg.serialize_cert(cg.create_cert(req, cacert, cakey, expire=expire, not_before=not_before)))
+            ans = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ans.load_cert_chain(path)
+            return ans
+
+        valid_server, expired_server = server_context('valid.pem', 10, 0), server_context('expired.pem', -1, -10)
+
+        def load_system_store(ctx: ssl.SSLContext, purpose: ssl.Purpose = ssl.Purpose.SERVER_AUTH) -> None:
+            ctx.load_verify_locations(cadata=expired_cacert)
+
+        def context_of(opener: OpenerDirector) -> ssl.SSLContext:
+            return next(vars(h)['_context'] for h in vars(opener)['handlers'] if isinstance(h, HTTPSHandler))
+
+        def handshake(create_context: Callable[[], ssl.SSLContext], server_ctx: ssl.SSLContext, iswindows: bool = True) -> None:
+            with (
+                unittest.mock.patch.object(dd, 'iswindows', iswindows),
+                unittest.mock.patch.object(https, 'iswindows', iswindows),
+                unittest.mock.patch.object(ssl.SSLContext, 'load_default_certs', load_system_store),
+                unittest.mock.patch.dict(os.environ, {'SSL_CERT_DIR': cadir}),
+            ):
+                ctx = create_context()
+            # The test certificates lack some extensions
+            ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+            to_client, to_server = ssl.MemoryBIO(), ssl.MemoryBIO()
+            client = ctx.wrap_bio(to_client, to_server, server_hostname='test.me')
+            server = server_ctx.wrap_bio(to_server, to_client, server_side=True)
+            with self.assertRaises(ssl.SSLWantReadError):
+                client.do_handshake()
+            with self.assertRaises(ssl.SSLWantReadError):
+                server.do_handshake()
+            client.do_handshake()
+
+        contexts: dict[str, Callable[[], ssl.SSLContext]] = {
+            'https': https.create_ssl_context,
+            'download_deps': lambda: context_of(dd.opener()),
+            'ai': lambda: context_of(ai_opener()),
+            'browser': lambda: Browser().https_handler.ssl_context,
+        }
+        for name, create_context in contexts.items():
+            with self.subTest(name=name):
+                handshake(create_context, valid_server)
+                with self.assertRaisesRegex(ssl.SSLCertVerificationError, 'expired'):
+                    handshake(create_context, valid_server, iswindows=False)
+                with self.assertRaisesRegex(ssl.SSLCertVerificationError, 'expired'):
+                    handshake(create_context, expired_server)
 
 
 def find_tests() -> unittest.TestSuite:

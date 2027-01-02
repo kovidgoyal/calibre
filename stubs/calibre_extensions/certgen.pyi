@@ -23,15 +23,15 @@ def create_rsa_cert(req: object, CA_cert: object | None, CA_key: object, not_bef
     "create_rsa_cert(req, CA_cert, CA_key, not_before, expire)\n\nCreate a certificate from a signing request."
     pass
 
-def serialize_cert(cert: object) -> bytes:
+def serialize_cert(cert: object) -> str:
     "serialize_cert(cert)\n\nReturn certificate as a PEM format bytestring"
     pass
 
-def serialize_rsa_key(key: object, password: str | None) -> bytes:
+def serialize_rsa_key(key: object, password: str | None) -> str:
     "serialize_rsa_key(key, [password])\n\nReturn key as a PEM format bytestring, optionally encrypted by password"
     pass
 
-def cert_info(cert: object) -> bytes:
+def cert_info(cert: object) -> str:
     "cert_info(cert)\n\nReturn the certificate information (certificate in text format)"
     pass
 
