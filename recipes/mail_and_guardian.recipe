@@ -18,8 +18,9 @@ class AdvancedUserRecipe1295081935(BasicNewsRecipe):
         for img in soup.findAll('img', srcset=True):
             if not img.get('src'):
                 sizes = [x.split() for x in img['srcset'].split(',') if x.strip()]
-                fits = [x[0] for x in sizes if len(x) == 2 and int(x[1].rstrip('w')) <= 1000]
-                img['src'] = (fits or [sizes[0][0]])[-1]
+                if sizes:
+                    fits = [x[0] for x in sizes if len(x) == 2 and x[1][-1] == 'w' and x[1][:-1].isdecimal() and int(x[1][:-1]) <= 1000]
+                    img['src'] = (fits or [sizes[0][0]])[-1]
         return soup
 
     extra_css = '''
