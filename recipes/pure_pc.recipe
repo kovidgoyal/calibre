@@ -9,10 +9,36 @@ class PurePC(BasicNewsRecipe):
     description = 'Artykuły, aktualności, sprzęt, forum, chłodzenie, modding, urządzenia mobilne - wszystko w jednym miejscu.'
     category = 'IT'
     language = 'pl'
-    cover_url = 'http://www.purepc.pl/themes/new/images/purepc.jpg'
     extra_css = '.wykres_logo {float: left; margin-right: 5px;}'
     no_stylesheets = True
 
     keep_only_tags = [dict(name='div', attrs={'class': 'node page0'})]
-    remove_tags = [dict(name='div', attrs={'class': 'article-options'})]
+    remove_tags = [
+        dict(name='div', attrs={'class': 'article-options'}),
+        # contents list of a multi-page article (printed twice), promo, tag list
+        dict(name='div', attrs={'class': ['PageMenuList', 'googlenews', 'tags']}),
+        dict(name='div', attrs={'id': 'reportbug'}),
+    ]
     feeds = [('Wiadomo\u015bci', 'https://www.purepc.pl/rss.xml')]
+
+    def preprocess_html(self, soup):
+        # a multi-page article: follow the pager's 'next' link and add each page's text
+        content = soup.find('div', attrs={'class': 'content'})
+        nextpage = soup.find('li', attrs={'class': 'pager-next'})
+        seen = set()
+        while content is not None and nextpage is not None and nextpage.a is not None:
+            url = 'https://www.purepc.pl' + nextpage.a['href']
+            if url in seen:
+                break
+            seen.add(url)
+            soup2 = self.index_to_soup(url)
+            nextpage = soup2.find('li', attrs={'class': 'pager-next'})
+            page = soup2.find('div', attrs={'class': 'content'})
+            if page is None:
+                break
+            for tag in page.findAll(attrs={'class': ['PageMenuList', 'pager']}):
+                tag.extract()
+            content.append(page)
+        for tag in soup.findAll('ul', attrs={'class': 'pager'}):
+            tag.extract()
+        return soup
