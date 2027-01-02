@@ -61,6 +61,7 @@ class CommonDreams(BasicNewsRecipe):
         (re.compile(r'height:.*?px'), lambda m: ''),
         (re.compile(r'<a.*?>'), lambda m: ''),
         (re.compile(r'</a>'), lambda m: ''),
+        (re.compile(r'\[image or embed\]'), lambda m: ''),
     ]
 
     # The feeds carry each article whole, with its pictures
@@ -68,7 +69,10 @@ class CommonDreams(BasicNewsRecipe):
 
     # Embedded posts arrive as only the words 'View on X'
     remove_tags = [
-        dict(name='blockquote', attrs={'class': 'rm-embed'}),
+        dict(name='blockquote', attrs={'class': ['rm-embed', 'instagram-media']}),
+        # Embedded videos and GIFs leave only a link caption behind
+        dict(name='p', attrs={'class': 'shortcode-media-youtube'}),
+        dict(name='div', attrs={'class': 'tenor-gif-embed'}),
     ]
 
     # Identify the news feeds
