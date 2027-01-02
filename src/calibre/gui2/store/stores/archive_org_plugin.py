@@ -4,6 +4,10 @@
 store_version = 5  # Needed for dynamic plugin loading
 
 import json
+import string
+import sys
+import traceback
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode
@@ -24,10 +28,13 @@ FORMATS = {
     'Kindle': 'MOBI',
     'DjVu': 'DJVU',
 }
+PUNCTUATION_TO_SPACE = dict.fromkeys(map(ord, string.punctuation.replace("'", '')), ' ')
 
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from calibre.utils.browser import Browser
 
 
 def as_text(x: str | list[str] | None) -> str:
@@ -36,11 +43,24 @@ def as_text(x: str | list[str] | None) -> str:
     return str(x or '')
 
 
-def search(query: bytes | str, max_results: int = 10, timeout: int = 60) -> Iterator[SearchResult]:
+def query_words(query: bytes | str) -> list[str]:
     if isinstance(query, bytes):
         query = query.decode('utf-8')
-    # Books that anyone may download (not the ones that can only be borrowed), most downloaded first
-    q = f'({query}) AND mediatype:texts AND format:(EPUB OR "Text PDF") AND -access-restricted-item:true'
+    # Punctuation has special meaning in the archive.org query syntax, as do
+    # the upper case words AND, OR, NOT and TO.
+    words = (w.strip("'") for w in query.translate(PUNCTUATION_TO_SPACE).lower().split())
+    return [w for w in words if w]
+
+
+def search_url(words: list[str], max_results: int) -> str:
+    any_word = ' OR '.join(words)
+    q = (
+        # All words must match somewhere and at least one in the title or author,
+        # otherwise popular but unrelated items, such as magazines, dominate the results
+        f'({" ".join(words)}) AND (title:({any_word}) OR creator:({any_word}))'
+        # Books that anyone may download, not the ones that can only be borrowed
+        ' AND mediatype:texts AND format:(EPUB OR "Text PDF") AND -access-restricted-item:true'
+    )
     params = [
         ('q', q),
         ('fl[]', 'identifier'),
@@ -50,37 +70,65 @@ def search(query: bytes | str, max_results: int = 10, timeout: int = 60) -> Iter
         ('rows', str(max_results)),
         ('output', 'json'),
     ]
-    url = SEARCH_URL + '?' + urlencode(params)
+    return SEARCH_URL + '?' + urlencode(params)
 
+
+def get_downloads(br: Browser, identifier: str, words: list[str], timeout: int) -> dict[str, str]:
+    with closing(br.open_novisit(FILES_URL.format(quote(identifier)), timeout=timeout)) as f:
+        files = json.loads(f.read()).get('result') or []
+    names: dict[str, list[str]] = {}
+    for entry in files:
+        ext = FORMATS.get(entry.get('format'))
+        name = entry.get('name')
+        if ext and name and entry.get('private') != 'true':
+            names.setdefault(ext, []).append(name)
+
+    def num_matching_words(name: str) -> int:
+        name = name.lower()
+        return sum(w in name for w in words)
+
+    # Some items are collections of many books, so use the file whose name best matches the query
+    return {ext: f'https://archive.org/download/{quote(identifier)}/{quote(max(x, key=num_matching_words))}' for ext, x in names.items()}
+
+
+def search(query: bytes | str, max_results: int = 10, timeout: int = 60) -> Iterator[SearchResult]:
+    words = query_words(query)
+    if not words:
+        return
     br = browser()
-    with closing(br.open(url, timeout=timeout)) as f:
-        docs = json.loads(f.read())['response']['docs']
+    with closing(br.open(search_url(words, max_results), timeout=timeout)) as f:
+        data = json.loads(f.read())
+    if 'response' not in data:
+        raise ValueError(f'archive.org search failed with error: {data.get("error")}')
+    docs = [doc for doc in data['response']['docs'] if doc.get('identifier')]
 
-    for doc in docs:
-        identifier = doc.get('identifier')
-        if not identifier:
-            continue
-        s = SearchResult()
-        s.title = as_text(doc.get('title')).strip()
-        s.author = as_text(doc.get('creator')).strip()
-        s.detail_item = 'https://archive.org/details/' + quote(identifier)
-        s.cover_url = 'https://archive.org/services/img/' + quote(identifier)
-
-        # Get the formats and direct download links.
-        with closing(br.open_novisit(FILES_URL.format(quote(identifier)), timeout=timeout)) as f:
-            files = json.loads(f.read()).get('result') or []
-        for entry in files:
-            ext = FORMATS.get(entry.get('format'))
-            name = entry.get('name')
-            if ext and name and ext not in s.downloads and entry.get('private') != 'true':
-                s.downloads[ext] = f'https://archive.org/download/{quote(identifier)}/{quote(name)}'
-        s.formats = ', '.join(s.downloads.keys())
-        if not s.formats:
-            continue
-
-        s.price = '$0.00'
-        s.drm = SearchResult.DRM_UNLOCKED
-        yield s
+    executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='ArchiveOrgStore')
+    try:
+        futures = [executor.submit(get_downloads, br.clone_browser(), doc['identifier'], words, timeout) for doc in docs]
+        for doc, future in zip(docs, futures):
+            identifier = doc['identifier']
+            try:
+                downloads = future.result()
+            except Exception:
+                # Dont let a failure for one item prevent the others from being shown
+                print(f'Failed to get the list of files for the archive.org item: {identifier}', file=sys.stderr)
+                traceback.print_exc()
+                continue
+            if not downloads:
+                continue
+            s = SearchResult()
+            s.title = as_text(doc.get('title')).strip()
+            s.author = as_text(doc.get('creator')).strip()
+            s.detail_item = 'https://archive.org/details/' + quote(identifier)
+            s.cover_url = 'https://archive.org/services/img/' + quote(identifier)
+            s.downloads = downloads
+            s.formats = ', '.join(downloads)
+            s.price = '$0.00'
+            s.drm = SearchResult.DRM_UNLOCKED
+            yield s
+    finally:
+        # The search can be aborted by the user at any point
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 class ArchiveOrgStore(BasicStoreConfig, OpenSearchOPDSStore):
@@ -91,7 +139,5 @@ class ArchiveOrgStore(BasicStoreConfig, OpenSearchOPDSStore):
 
 
 if __name__ == '__main__':
-    import sys
-
     for s in search(' '.join(sys.argv[1:])):
         print(s)
