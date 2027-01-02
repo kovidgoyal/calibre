@@ -29,8 +29,11 @@ INHERITED_FORMATTING = {
     'font-size': '12.00',
     'font-color': '#000000',
 }
-# What \plain does not remove from a group
+# What \plain does not remove from a group, and paragraph definitions do not replace
 NOT_RESET_BY_PLAIN = frozenset({'annotation', 'caps', 'character-style', 'font-style', 'footnote-marker'})
+
+# What applies to a whole group, not only to the text after it
+OF_WHOLE_GROUP = frozenset({'annotation', 'character-style', 'footnote-marker'})
 
 
 def inherited_formatting(attrs: dict[str, str]) -> dict[str, str]:
@@ -42,17 +45,15 @@ def inherited_formatting(attrs: dict[str, str]) -> dict[str, str]:
 class Group:
     """A group and its formatting"""
 
-    # the control words at its start
     attrs: dict[str, str] = field(default_factory=dict)
-    # if these control words have a \plain
+    # if the formatting before these attributes was reset with \plain
     is_plain: bool = False
-    # the formatting that was changed after its start, which applies only to
-    # the groups in it
-    changes: dict[str, str] = field(default_factory=dict)
-    # if \plain is one of these changes
-    is_plain_later: bool = False
+    # if the formatting was changed after the tag for it was written
+    is_changed: bool = False
     # what was written in the tag for it, empty if it has no tag
     written: dict[str, str] = field(default_factory=dict)
+    # the formatting that the text in it inherits in the output
+    inherited: dict[str, str] = field(default_factory=dict)
 
 
 class Inline:
@@ -121,8 +122,12 @@ class Inline:
         self.__brac_count = 0  # do I need this?
         self.__list_inline_list: list[Group] = []
         self.__body_inline_list: list[Group] = []
-        # the formatting of the current paragraph definition
+        # the formatting of the current paragraph definition and the index of
+        # the group it is in, or -1 if it was reset with \plain or that group ended
         self.__paragraph_attrs: dict[str, str] = {}
+        self.__paragraph_group = -1
+        # the index of the group with the last \pard
+        self.__pard_group = -1
         self.__groups_in_waiting_list = [0]
         self.__groups_in_waiting_body = [0]
         self.__groups_in_waiting = self.__groups_in_waiting_body
@@ -187,7 +192,7 @@ class Inline:
             Write if not hardline break
         """
         if line.startswith('cw<ci') and self.__inline_list:
-            self.__change_group(self.__inline_list[-1], line)
+            self.__handle_control_word(line, at_start=False)
         action = self.__default_dict.get(self.__token_info)
         if action:
             action(line)
@@ -228,10 +233,11 @@ class Inline:
                 action(line)
         self.__write_obj.write(line)
 
-    def __handle_control_word(self, line: str) -> None:
+    def __handle_control_word(self, line: str, at_start: bool = True) -> None:
         """
         Required:
             line --line of text
+            at_start --if the control word is at the start of the group
         Returns:
             nothing
         Logic:
@@ -245,17 +251,24 @@ class Inline:
         # self.__char_dict = {
         group = self.__inline_list[-1]
         if self.__token_info == 'cw<ci<plain_____':
-            group.is_plain = True
+            group.is_plain = group.is_changed = True
             group.attrs = {k: v for k, v in group.attrs.items() if k in NOT_RESET_BY_PLAIN}
+            if self.__paragraph_group == len(self.__inline_list) - 1:
+                self.__paragraph_group = -1
             return
         char_info = line[6:16]
         char_value = line[20:-1]
         name = self.__char_dict.get(char_info)
-        if name:
+        if name and (at_start or name not in OF_WHOLE_GROUP):
             if char_info in {'font-up___', 'font-down_'} and char_value == '0.00' and group.attrs.get(name) == 'true':
                 # \up0 and \dn0 do not end \super and \sub
                 return
-            group.attrs[name] = char_value
+            if group.attrs.get(name) != char_value:
+                group.attrs[name] = char_value
+                group.is_changed = True
+            if name in {'superscript', 'subscript'} and char_value not in {'false', '0.00'}:
+                # only one of them is in effect
+                group.attrs.pop('subscript' if name == 'superscript' else 'superscript', None)
             # if name == 'font-style':
             #     if char_value == 'Symbol':
             #         self.__write_obj.write('mi<mk<font-symbo\n')
@@ -264,16 +277,6 @@ class Inline:
             #     elif char_value == 'Zapf Dingbats':
             #         self.__write_obj.write('mi<mk<font-dingb\n')
 
-    def __change_group(self, group: Group, line: str) -> None:
-        """
-        Handle a control word after the start of the group
-        """
-        if self.__token_info == 'cw<ci<plain_____':
-            group.is_plain_later = True
-            group.changes = {}
-        elif (name := self.__char_dict.get(line[6:16])) in INHERITED_FORMATTING:
-            group.changes[name] = line[20:-1]
-
     def __read_paragraph_definition(self, line: str) -> None:
         """
         Keep the formatting of the paragraph definition, which the groups in it
@@ -281,12 +284,18 @@ class Inline:
         """
         if self.__token_info == 'mi<tg<open-att__' and line.startswith('mi<tg<open-att__<paragraph-definition<'):
             self.__paragraph_attrs = dict(re.findall(r'<([^<>]+)>([^<\n]*)', line))
+            self.__paragraph_group = self.__pard_group
+            if self.__pard_group > -1:
+                # the paragraph definition comes after the formatting of the group it is in
+                group = self.__body_inline_list[self.__pard_group]
+                group.attrs = {k: v for k, v in group.attrs.items() if k in NOT_RESET_BY_PLAIN or k not in self.__paragraph_attrs}
+        elif self.__token_info == 'cw<pf<par-def___':
+            # the tag is written just before the text of the paragraph, other
+            # groups can start before it
+            self.__pard_group = len(self.__body_inline_list) - 1
         elif line == 'mi<tg<close_____<paragraph-definition\n':
             self.__paragraph_attrs = {}
-        elif self.__token_info == 'cw<pf<par-def___':
-            # the paragraph definition has the control words after \pard
-            for group in self.__inline_list:
-                group.changes, group.is_plain_later = {}, False
+            self.__paragraph_group = -1
 
     def __write_groups(self, first: int) -> None:
         """
@@ -295,31 +304,50 @@ class Inline:
         text in it inherits in the output, so write the differences too.
         """
         in_body = self.__place != 'in_list'
-        actual = inherited_formatting(self.__paragraph_attrs) if in_body else {}
-        inherited = dict(actual)
-        if in_body and self.__paragraph_attrs.get('name', '').startswith('heading '):
+        paragraph_attrs = self.__paragraph_attrs if in_body else {}
+        actual: dict[str, str] = {}
+        inherited = inherited_formatting(paragraph_attrs)
+        if paragraph_attrs.get('name', '').startswith('heading '):
             # by default headings are bold
             inherited['bold'] = 'true'
-        was_changed = False
         for i, group in enumerate(self.__inline_list):
             if group.is_plain:
                 actual = {}
-            actual = inherited_formatting(actual | group.attrs)
+            has_paragraph = in_body and i == self.__paragraph_group
+            actual = inherited_formatting(actual | (paragraph_attrs if has_paragraph else {}) | group.attrs)
+            if i < first:
+                inherited = group.inherited
+                continue
+            group.written = dict(group.attrs)
+            group.is_changed = False
             # groups without formatting, such as that of the whole document, need no tag
-            has_formatting = bool(group.attrs) or group.is_plain or was_changed
-            if i >= first:
-                group.written = dict(group.attrs)
-                if has_formatting:
-                    for name, default in INHERITED_FORMATTING.items():
-                        if actual.get(name) != inherited.get(name):
-                            group.written[name] = actual.get(name, default)
-                self.__write_open_tag(group.written)
-            if has_formatting:
-                inherited = dict(actual)
-            was_changed = group.is_plain_later or bool(group.changes)
-            if group.is_plain_later:
-                actual = {}
-            actual = inherited_formatting(actual | group.changes)
+            if group.attrs or (i > 0 and (group.is_plain or has_paragraph)) or (in_body and self.__paragraph_group < 0):
+                for name, default in INHERITED_FORMATTING.items():
+                    if actual.get(name) != inherited.get(name):
+                        group.written[name] = actual.get(name, default)
+                inherited = actual
+            group.inherited = inherited
+            self.__write_open_tag(group.written)
+
+    def __write_close_tag(self, attrs: dict[str, str]) -> None:
+        if not attrs:
+            return
+        self.__write_obj.write('mi<tg<close_____<inline\n')
+        if 'font-style' in attrs:
+            self.__write_obj.write('mi<mk<font-end__\n')
+        if 'caps' in attrs:
+            self.__write_obj.write('mi<mk<caps-end__\n')
+
+    def __update_tag(self) -> None:
+        """
+        If the formatting of the current group was changed after its tag was
+        written, end the tag and write a new one
+        """
+        # the last group that has a tag, the ones after it are still waiting
+        index = len(self.__inline_list) - 1 - self.__groups_in_waiting[0]
+        if index >= 0 and self.__inline_list[index].is_changed:
+            self.__write_close_tag(self.__inline_list[index].written)
+            self.__groups_in_waiting[0] += 1
 
     def __write_open_tag(self, attrs: dict[str, str]) -> None:
         if not attrs:
@@ -344,15 +372,18 @@ class Inline:
         if len(self.__inline_list) == 0:
             # nothing to add
             return
-        written = self.__inline_list[-1].written
         # always close out in a list, otherwise close out only if in a paragraph
-        if written and (self.__place == 'in_list' or self.__in_para) and self.__groups_in_waiting[0] == 0:
-            self.__write_obj.write('mi<tg<close_____<inline\n')
-            if 'font-style' in written:
-                self.__write_obj.write('mi<mk<font-end__\n')
-            if 'caps' in written:
-                self.__write_obj.write('mi<mk<caps-end__\n')
+        if (self.__place == 'in_list' or self.__in_para) and self.__groups_in_waiting[0] == 0:
+            self.__write_close_tag(self.__inline_list[-1].written)
         self.__inline_list.pop()
+        if self.__place != 'in_list':
+            index = len(self.__inline_list)
+            if self.__pard_group == index:
+                self.__pard_group = -1
+            if self.__paragraph_group == index:
+                self.__paragraph_group = -1
+                if self.__inline_list:
+                    self.__inline_list[-1].is_changed = True
         if self.__groups_in_waiting[0] != 0:
             self.__groups_in_waiting[0] -= 1
 
@@ -371,11 +402,13 @@ class Inline:
                 to be added. If so, use another method to write these groups.
         """
         if self.__place == 'in_list':
+            self.__update_tag()
             self.__write_inline()
         elif not self.__in_para:
             self.__in_para = 1
             self.__start_para_func(line)
-        elif self.__groups_in_waiting[0] != 0:
+        else:
+            self.__update_tag()
             self.__write_inline()
 
     def __write_inline(self) -> None:
@@ -390,8 +423,7 @@ class Inline:
             tags yet.
             First, slice the list self.__inline list to get just the groups
             in waiting.
-            Iterate through this slice, which contains only dictionaries.
-            Get the keys in each dictionary. If 'font-style' is in the keys,
+            Get the attributes of each group. If 'font-style' is in them,
             write a marker tag. (I will use this marker tag later when converting
             hext text to utf8.)
             Write a tag for the inline values.

@@ -324,6 +324,7 @@ class ParagraphDef:
         """
         # cw<pf<par-def___<nu<true
         if self.__token_info == 'cw<pf<par-def___':
+            self.__write_obj.write(line)
             self.__found_para_def_func()
         else:
             self.__write_obj.write(line)
@@ -358,6 +359,9 @@ class ParagraphDef:
         elif line[0:5] == 'cw<bd':
             self.__parse_border(line)
         else:
+            if self.__token_info == 'cw<ci<plain_____':
+                # also resets the formatting of the group the definition is in
+                self.__write_obj.write(line)
             action = self.__tabs_dict.get(self.__token_info)
             if action:
                 action(line)
@@ -416,6 +420,7 @@ class ParagraphDef:
             the dectionary and do nothing else.
         """
         # Change this
+        self.__write_obj.write(line)
         self.__state = 'collect_tokens'
         self.__reset_dict()
 
@@ -464,6 +469,7 @@ class ParagraphDef:
         """
         action = self.__after_para_def_dict.get(self.__token_info)
         if self.__token_info == 'cw<pf<par-def___':
+            self.__write_obj.write(line)
             self.__found_para_def_func()
         elif action:
             action(line)

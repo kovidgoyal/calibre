@@ -999,8 +999,22 @@ def find_tests() -> unittest.TestSuite:
                 formatting(' {\\b\\fs40\\cf1 a{\\i\\plain b}{\\plain\\i c{\\ul d}}}')[0],
                 [('a', 'bold 20.00pt #FF0000'), ('b', 'no-bold 12.00pt #000000'), ('c', 'italics no-bold 12.00pt #000000'), ('d', 'underlined')],
             )
-            # changes after the start of a group apply to the groups in it
-            self.assertEqual(formatting(' {\\b a\\b0{\\i b}}')[0], [('a', 'bold'), ('b', 'italics no-bold')])
+            # changes after the start of a group
+            for body, expected in (
+                ('{\\b a\\b0  b}', [('a', 'bold'), ('b', 'no-bold')]),
+                ('{\\b a\\b0{\\i b}c}', [('a', 'bold'), ('', 'no-bold'), ('b', 'italics')]),
+                ('{\\b a{\\i b\\plain c}d}', [('a', 'bold'), ('b', 'italics'), ('c', 'no-bold')]),
+                ('{\\b a\\b b{\\i }c}', [('abc', 'bold')]),
+                ('{a\\fs40 b\\par c\\fs20 d}', [('b', '20.00pt'), ('c', '20.00pt'), ('d', '10.00pt')]),
+                ('{\\b a\\par\\pard\\plain\\i b}', [('a', 'bold')]),
+                ('{\\b a\\par\\pard\\plain\\i b\\plain c}', [('a', 'bold'), ('c', 'no-italics')]),
+                ('{\\b a\\par\\pard\\i b}', [('a', 'bold'), ('b', 'bold')]),
+                ('{\\super a\\sub b\\nosupersub c}', [('', 'none'), ('', 'none'), ('c', 'none')]),
+            ):
+                self.assertEqual([(t.strip(), c) for t, c in formatting(' ' + body)[0]], expected, body)
+            self.assertEqual(formatting('{\\pard\\plain\\b a} b')[0], [(' b', 'no-bold')])
+            self.assertEqual(formatting('\\b a\\plain b')[0], [('b', 'no-bold')])
+            self.assertEqual(convert(rtf('1252', "{\\caps \\'e9\\caps0 \\'e9}")), 'Éé')
             # the formatting of paragraphs
             self.assertEqual(
                 formatting('\\b\\fs30\\cf1 a{\\b0 b}{\\cf0 c}{\\plain d}'),
