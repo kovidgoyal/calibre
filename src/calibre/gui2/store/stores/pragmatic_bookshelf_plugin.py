@@ -5,6 +5,7 @@ store_version = 2  # Needed for dynamic plugin loading
 
 import json
 import re
+import unicodedata
 from contextlib import closing
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,12 @@ from calibre.gui2.store.search_result import SearchResult
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+
+def normalize(text: str) -> str:
+    # Ignore case, accents and the style of apostrophes when matching
+    text = unicodedata.normalize('NFKD', text.replace('\u2019', "'"))
+    return ''.join(c for c in text if not unicodedata.combining(c)).lower()
 
 
 class PragmaticBookshelfStore(BasicStoreConfig, OpenSearchOPDSStore):
@@ -29,8 +36,9 @@ class PragmaticBookshelfStore(BasicStoreConfig, OpenSearchOPDSStore):
     def search(self, query: bytes | str, max_results: int = 10, timeout: int = 60) -> Iterator[SearchResult]:
         if isinstance(query, bytes):
             query = query.decode('utf-8')
-        # Keep punctuation inside a word (c++, node.js), drop it around one
-        words = [w for w in (w.strip('"\'`,;:!?()[]') for w in query.lower().split()) if w]
+        # Keep punctuation inside a word (c++, node.js), drop it around one and
+        # ignore words that are only punctuation
+        words = [w.strip('"\'`,;:!?()[]') for w in normalize(query).split() if any(c.isalnum() for c in w)]
         if not words:
             return
         # Match at the start of a word only, so that rust does not find trust
@@ -49,12 +57,14 @@ class PragmaticBookshelfStore(BasicStoreConfig, OpenSearchOPDSStore):
             # author as the ebook, which would then be discarded as a duplicate
             if href.startswith('/titles/a-'):
                 continue
-            title = (data.get('title') or '').lower()
-            rest = ' '.join((
-                data.get('subtitle') or '',
-                data.get('author') or '',
-                ' '.join(data.get('keywords') or ()),
-            )).lower()
+            title = normalize(data.get('title') or '')
+            rest = normalize(
+                ' '.join((
+                    data.get('subtitle') or '',
+                    data.get('author') or '',
+                    ' '.join(data.get('keywords') or ()),
+                ))
+            )
             in_title = sum(bool(pat.search(title)) for pat in pats)
             if not all(pat.search(title) or pat.search(rest) for pat in pats):
                 continue
