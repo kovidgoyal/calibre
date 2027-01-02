@@ -914,9 +914,9 @@ def camoucat_releases() -> tuple[str, list[dict[str, Any]]]:
 
 class Camoucat(Installer):
     display_name = 'the Camoucat browser'
-    # The download is about 1.3 GB, unpacking to about 2.6 GB, both of
+    # The download is about 1.8 GB, unpacking to about 3.3 GB, both of
     # which are present at the same time
-    space_needed = 4 * 1024**3
+    space_needed = 5 * 1024**3
 
     def __init__(self) -> None:
         # Installed in the directory used from before the rename, so that
