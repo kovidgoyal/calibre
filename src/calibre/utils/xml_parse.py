@@ -67,6 +67,14 @@ def document_fromstring(string_or_bytes: str | bytes, ensure_head_body: bool = F
     return html.document_fromstring(raw, parser=create_html_parser(True, encoding=encoding), ensure_head_body=ensure_head_body)
 
 
+def append_text(parent: etree._Element, text: str) -> None:
+    "Add text at the end of the content of parent"
+    if len(parent) > 0:
+        parent[-1].tail = (parent[-1].tail or '') + text
+    else:
+        parent.text = (parent.text or '') + text
+
+
 def unsafe_xml_fromstring(string_or_bytes: str | bytes) -> etree.Element:
     parser = etree.XMLParser(resolve_entities=True)
     return fs(string_or_bytes, parser=parser)

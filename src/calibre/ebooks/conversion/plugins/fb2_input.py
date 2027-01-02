@@ -11,7 +11,6 @@ from typing import IO, TYPE_CHECKING
 from calibre import guess_type
 from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation
 from calibre.utils.localization import _
-from calibre.utils.resources import get_path as P
 
 if TYPE_CHECKING:
     import unittest
@@ -94,6 +93,7 @@ class FB2Input(InputFormatPlugin):
         from lxml import etree
 
         from calibre.ebooks.chardet import xml_to_unicode
+        from calibre.ebooks.fb2.input import fb2_to_html
         from calibre.ebooks.metadata.fb2 import ensure_namespace, get_fb2_data
         from calibre.ebooks.metadata.meta import get_metadata
         from calibre.ebooks.metadata.opf2 import OPFCreator
@@ -129,17 +129,9 @@ class FB2Input(InputFormatPlugin):
             css = fb2_css_to_html(css, log)
         self.extract_embedded_content(doc)
         log.debug('Converting XML to HTML...')
-        with open(P('templates/fb2.xsl'), 'rb') as f:
-            ss = f.read().decode('utf-8')
-        ss = ss.replace('__FB_NS__', fb_ns)
         if options.no_inline_fb2_toc:
             log('Disabling generation of inline FB2 TOC')
-            ss = re.compile(r'<!-- BUILD TOC -->.*<!-- END BUILD TOC -->', re.DOTALL).sub('', ss)
-
-        styledoc = safe_xml_fromstring(ss)
-
-        transform = etree.XSLT(styledoc)
-        result = transform(doc)
+        result = fb2_to_html(doc, fb_ns, build_toc=not options.no_inline_fb2_toc)
 
         # Handle links of type note and cite
         notes = {a.get('href')[1:]: a for a in result.xpath('//a[@link_note and @href]') if a.get('href').startswith('#')}
@@ -169,9 +161,8 @@ class FB2Input(InputFormatPlugin):
             if not has_block_elements(divp):
                 divp.tag = 'p'
 
-        index = str(result)
         with open('index.xhtml', 'wb') as f:
-            f.write(index.encode('utf-8'))
+            f.write(etree.tostring(result, encoding='utf-8', xml_declaration=True))
         with open('inline-styles.css', 'wb') as f:
             f.write(css.encode('utf-8') or b' ')  # srv/render_book.py filters out empty files but index.xhtml links to this file
         stream.seek(0)
@@ -244,5 +235,100 @@ def find_tests() -> unittest.TestSuite:
                 'p > span[class=x], .style #style p:not(span) {\n  margin: 0;\n}\n'
                 'a[name~=x] {\n  x: y;\n}',
             )
+
+        def test_fb2_to_html(self) -> None:
+            from lxml import etree
+
+            from calibre.ebooks.fb2.input import fb2_to_html
+            from calibre.utils.xml_parse import safe_xml_fromstring
+
+            def convert(body: str, description: str = '', build_toc: bool = True) -> _Element:
+                doc = safe_xml_fromstring(
+                    f'<FictionBook xmlns="{FB2NS}" xmlns:l="http://www.w3.org/1999/xlink"><description>{description}</description>{body}</FictionBook>'
+                )
+                return fb2_to_html(doc, FB2NS, build_toc)
+
+            def body_html(body: str, build_toc: bool = False) -> str:
+                (ans,) = convert(f'<body>{body}</body>', build_toc=build_toc).xpath('/html/body')
+                return (ans.text or '') + ''.join(etree.tostring(x, encoding='unicode') for x in ans)
+
+            root = convert(
+                '<body><title><p>Book</p></title><section id="s1"><title><p>One</p><p>more</p></title><section><p>a</p></section></section></body>'
+                '<body name="notes"><section id="n1"><title><p>1</p></title><p>The <strong>note</strong></p></section></body>',
+                '<title-info><book-title>T</book-title><annotation id="a"><p>About</p></annotation><lang>ru</lang></title-info>',
+            )
+            self.assertEqual(root.xpath('string(/html/head/title)'), 'T')
+            self.assertEqual(root.xpath('/html/head/meta/@CONTENT'), ['text/html; charset=UTF-8'])
+            self.assertEqual(root.xpath('/html/body/div[1]/a/@name'), ['a'])
+            self.assertEqual(root.xpath('/html/body/div[1]/div[@class="paragraph"]/text()'), ['About'])
+            # The entries in the Table of Contents are nested like the sections and link to them
+            self.assertEqual([x.xpath('normalize-space(a)') for x in root.xpath('/html/body/ul/li')], ['Book', 'notes'])
+            links = root.xpath('/html/body/ul//a/@href')
+            ids = set(root.xpath('//*[starts-with(@id, "TOC_")]/@id'))
+            self.assertEqual({x[1:] for x in links}, ids)
+            self.assertEqual(root.xpath('string(/html/body/h4[@align="center"])'), 'notes')
+            self.assertEqual([x.tag for x in root.xpath('/html/body/*[starts-with(local-name(), "h")]')], ['hr', 'hr', 'h1', 'h1', 'hr', 'h4', 'h1'])
+            self.assertEqual(root.xpath('/html/body/h1[2]/@id'), ['s1'])
+            self.assertFalse(convert('<body/>', build_toc=False).xpath('//ul'))
+            self.assertFalse(convert('<body/>').xpath('//meta'))
+
+            for fb2, html in (
+                (
+                    '<p id="x" style="s">a<emphasis>b</emphasis><strikethrough>c</strikethrough></p>',
+                    '<div class="paragraph" style="s"><a name="x"/>a<em>b</em><del>c</del></div>',
+                ),
+                (
+                    '<p><style name="red">a</style><sup>b</sup><sub>c</sub><code>d</code></p>',
+                    '<div class="paragraph"><span class="red">a</span><sup>b</sup><sub>c</sub><code>d</code></div>',
+                ),
+                # Unknown elements, comments and elements in other namespaces
+                (
+                    '<x>a<strong>b</strong><!-- c -->d<y xmlns="urn:y">e</y></x>',
+                    'a<strong>b</strong>de',
+                ),
+                (
+                    '<subtitle id="x">a</subtitle><empty-line/>',
+                    '<a name="x"/><h5 class="subtitle">a</h5><br/>',
+                ),
+                (
+                    '<image l:href="#a.png" title="t"/><p><image l:href="b.png"/></p>',
+                    '<div align="center"><img src="a.png" title="t"/></div><div class="paragraph"><img src="b.png"/></div>',
+                ),
+                (
+                    '<epigraph id="x"><p>a</p><text-author>b</text-author></epigraph>',
+                    '<blockquote class="epigraph"><a name="x"/><div><div class="paragraph">a</div><blockquote><i>b</i></blockquote></div></blockquote>',
+                ),
+                (
+                    '<cite><text-author>a</text-author></cite>',
+                    '<blockquote><div><blockquote><i>a</i></blockquote></div></blockquote>',
+                ),
+                (
+                    '<poem><stanza><v id="x">a</v><v>b</v></stanza><date value="1">c</date><date>d</date></poem>',
+                    '<blockquote><div><a name="x"/>a<br/>b<br/><br/>\n\xa0\xa0\xa01<br/>\n\xa0\xa0\xa0d<br/></div></blockquote>',
+                ),
+                (
+                    '<table><tr align="a"><th colspan="2" x="y">a</th><td rowspan="3" style="s" align="b">b</td></tr></table>',
+                    '<table><tr align="a"><th colspan="2">a</th><td align="b" style="s" rowspan="3">b</td></tr></table>',
+                ),
+                # Links to notes have the text of the note as a tooltip
+                (
+                    (
+                        '<a l:href="#n" type="note">1</a><a l:href="x" type="cite" id="c">2</a><a>3</a><section id="n"><p>N<strong>1</strong></p><p>2</p>'
+                        '</section>'
+                    ),
+                    (
+                        '<a href="#n" title="N1" link_note=""><sup>1</sup></a><a href="x" title="" link_cite="c">2</a><a href="" title="">3</a>'
+                        '<div id="TOC_id1"><a id="n"/></div><div class="paragraph">N<strong>1</strong></div><div class="paragraph">2</div>'
+                    ),
+                ),
+            ):
+                self.assertEqual(body_html(fb2), html, fb2)
+
+            # The level of a heading is the depth of its section, up to h6
+            def headings(depth: int) -> list[str]:
+                root = convert('<body>' + '<section><title id="t"><p>x</p></title>' * depth + '</section>' * depth + '</body>', build_toc=False)
+                return [x.tag for x in root.xpath('//*[a[@id="t"]]')]
+
+            self.assertEqual(headings(7), ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h6'])
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(TestFB2CSS)

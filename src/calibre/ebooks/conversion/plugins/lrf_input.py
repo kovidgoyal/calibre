@@ -8,7 +8,6 @@ from typing import IO, TYPE_CHECKING
 
 from calibre.customize.conversion import InputFormatPlugin
 from calibre.utils.localization import _
-from calibre.utils.resources import get_path as P
 
 if TYPE_CHECKING:
     from optparse import Values
@@ -24,12 +23,10 @@ class LRFInput(InputFormatPlugin):
     commit_name = 'lrf_input'
 
     def convert(self, stream: IO[bytes], options: Values, file_ext: str, log: Log, accelerators: dict[str, str]) -> str:
-        from calibre.ebooks.lrf.input import Canvas, ImageBlock, MediaType, RuledLine, Styles, TextBlock
+        from calibre.ebooks.lrf.input import Converter
 
         self.log = log
         self.log('Generating XML')
-        from lxml import etree
-
         from calibre.ebooks.lrf.lrfparser import LRFDocument
         from calibre.utils.xml_parse import safe_xml_fromstring
 
@@ -62,29 +59,13 @@ class LRFInput(InputFormatPlugin):
                     plot_map[ro] = imgstr[0].get('file')
 
         self.log('Converting XML to HTML...')
-        styledoc = safe_xml_fromstring(P('templates/lrf.xsl', data=True))
-        media_type = MediaType()
-        styles = Styles()
-        text_block = TextBlock(styles, char_button_map, plot_map, log)
-        canvas = Canvas(doc, styles, text_block, log)
-        image_block = ImageBlock(canvas)
-        ruled_line = RuledLine()
-        extensions = {
-            ('calibre', 'media-type'): media_type,
-            ('calibre', 'text-block'): text_block,
-            ('calibre', 'ruled-line'): ruled_line,
-            ('calibre', 'styles'): styles,
-            ('calibre', 'canvas'): canvas,
-            ('calibre', 'image-block'): image_block,
-        }
-        transform = etree.XSLT(styledoc, extensions=extensions)
         try:
-            result = transform(doc)
-        except RuntimeError:
+            files = Converter(doc, char_button_map, plot_map, log).convert()
+        except RecursionError:
             sys.setrecursionlimit(5000)
-            result = transform(doc)
+            files = Converter(doc, char_button_map, plot_map, log).convert()
 
-        with open('content.opf', 'wb') as f:
-            f.write(etree.tostring(result))
-        styles.write()
+        for name, data in files.items():
+            with open(name, 'wb') as f:
+                f.write(data)
         return os.path.abspath('content.opf')

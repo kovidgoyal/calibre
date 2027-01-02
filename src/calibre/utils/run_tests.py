@@ -984,6 +984,9 @@ def find_tests(which_tests: Collection[str] | None = None, exclude_tests: Collec
         from calibre.ebooks.lrf.lrfparser import find_tests
 
         a(find_tests())
+        from calibre.ebooks.lrf.input import find_tests
+
+        a(find_tests())
         from calibre.ebooks.oeb.transforms.structure import find_tests
 
         a(find_tests())

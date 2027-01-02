@@ -1,6 +1,10 @@
 #!/usr/bin/env python
 # License: GPLv3 Copyright: 2009, Kovid Goyal <kovid@kovidgoyal.net>
 
+"""
+Convert the XML representation of an LRF file, as produced by :class:`calibre.ebooks.lrf.lrfparser.LRFDocument`, to HTML.
+"""
+
 import operator
 import textwrap
 from copy import copy, deepcopy
@@ -9,15 +13,17 @@ from typing import TYPE_CHECKING
 from lxml import etree
 
 from calibre import guess_type
-from polyglot.builtins import as_bytes
+from calibre.ebooks.oeb.base import CALIBRE_NS, DC11_NS, NCX_NS, OPF2_NS
+from calibre.utils.xml_parse import append_text
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Iterator
 
     from calibre.utils.logging import Log
 
 
-class Canvas(etree.XSLTExtension):
+class Canvas:
     def __init__(self, doc: etree._Element, styles: Styles, text_block: TextBlock, log: Log) -> None:
         self.doc = doc
         self.styles = styles
@@ -25,7 +31,7 @@ class Canvas(etree.XSLTExtension):
         self.log = log
         self.processed: set[str] = set()
 
-    def execute(self, context: object, self_node: etree._Element, input_node: etree._Element, output_parent: etree._Element | None) -> None:
+    def convert(self, input_node: etree._Element, output_parent: etree._Element) -> None:
         cid = input_node.get('objid', None)
         if cid is None or cid in self.processed:
             return
@@ -34,7 +40,7 @@ class Canvas(etree.XSLTExtension):
 
         objects = list(self.get_objects(input_node))
         if len(objects) == 1 and objects[0][0].tag == 'ImageBlock':
-            self.image_page(input_node, objects[0][0], output_parent)  # ty: ignore[invalid-argument-type] output_parent is not None, the templates call this inside an element
+            self.image_page(input_node, objects[0][0], output_parent)
         else:
             canvases = [input_node]
             for x in input_node.itersiblings():
@@ -61,7 +67,7 @@ class Canvas(etree.XSLTExtension):
                     td = table.makeelement('td')
                     self.text_block.render_block(obj, td)
                     tr.append(td)
-            output_parent.append(table)  # ty: ignore[missing-union-attribute] output_parent is not None, the templates call this inside an element
+            output_parent.append(table)
 
     def image_page(self, input_node: etree._Element, block: etree._Element, output_parent: etree._Element) -> None:
         div = etree.Element('div')
@@ -92,43 +98,19 @@ class Canvas(etree.XSLTExtension):
                 yield objs[0], int(x), int(y)
 
 
-class MediaType(etree.XSLTExtension):
-    def execute(self, context: object, self_node: etree._Element, input_node: etree._Element, output_parent: etree._Element | None) -> None:
-        name = input_node.get('file', None)
-        typ = guess_type(name)[0]
-        if not typ:
-            typ = 'application/octet-stream'
-        output_parent.text = typ  # ty: ignore[invalid-assignment] output_parent is not None, the templates call this inside an element
-
-
-class ImageBlock(etree.XSLTExtension):
-    def __init__(self, canvas: Canvas) -> None:
-        etree.XSLTExtension.__init__(self)
-        self.canvas = canvas
-
-    def execute(self, context: object, self_node: etree._Element, input_node: etree._Element, output_parent: etree._Element | None) -> None:
-        self.canvas.image_page(input_node, input_node, output_parent)  # ty: ignore[invalid-argument-type] output_parent is not None, the templates call this inside an element
-
-
-class RuledLine(etree.XSLTExtension):
-    def execute(self, context: object, self_node: etree._Element, input_node: etree._Element, output_parent: etree._Element | None) -> None:
-        hr = etree.Element('hr')
-        output_parent.append(hr)  # ty: ignore[missing-union-attribute] output_parent is not None, the templates call this inside an element
-
-
-class TextBlock(etree.XSLTExtension):
+class TextBlock:
     def __init__(self, styles: Styles, char_button_map: dict[str, str], plot_map: dict[str, str], log: Log) -> None:
-        etree.XSLTExtension.__init__(self)
         self.styles = styles
         self.log = log
         self.char_button_map = char_button_map
         self.plot_map = plot_map
 
-    def execute(self, context: object, self_node: etree._Element, input_node: etree._Element, output_parent: etree._Element | None) -> None:
+    def convert(self, input_node: etree._Element, output_parent: etree._Element) -> None:
+        # Rendering can change the block
         input_node = deepcopy(input_node)
         div = etree.Element('div')
         self.render_block(input_node, div)
-        output_parent.append(div)  # ty: ignore[missing-union-attribute] output_parent is not None, the templates call this inside an element
+        output_parent.append(div)
 
     def render_block(self, node: etree._Element, root: etree._Element) -> None:
         ts = node.get('textstyle', None)
@@ -276,9 +258,8 @@ class TextBlock(etree.XSLTExtension):
             self.log.warn('Unhandled Text element:', child.tag)
 
 
-class Styles(etree.XSLTExtension):
+class Styles:
     def __init__(self) -> None:
-        etree.XSLTExtension.__init__(self)
         self.text_styles: list[dict[str, str]] = []
         self.block_styles: list[dict[str, str]] = []
         self.text_style_map: dict[str | None, int] = {}
@@ -287,25 +268,22 @@ class Styles(etree.XSLTExtension):
         .image_page { text-align:center }
         ''')
 
-    def write(self, name: str = 'styles.css') -> None:
-
+    def stylesheet(self) -> str:
         def join(style: dict[str, str]) -> str:
             ans = [f'{k} : {v};' for k, v in style.items()]
             if ans:
                 ans[-1] = ans[-1][:-1]
             return '\n\t'.join(ans)
 
-        with open(name, 'wb') as f:
-            f.write(as_bytes(self.CSS))
-            for w, sel in [(self.text_styles, 'ts'), (self.block_styles, 'bs')]:
-                for i, s in enumerate(w):
-                    if not s:
-                        continue
-                    rsel = f'.{sel}{i}'
-                    s = join(s)
-                    f.write(as_bytes(rsel + ' {\n\t' + s + '\n}\n\n'))
+        ans = [self.CSS]
+        for w, sel in [(self.text_styles, 'ts'), (self.block_styles, 'bs')]:
+            for i, s in enumerate(w):
+                if s:
+                    ans.append(f'.{sel}{i} {{\n\t{join(s)}\n}}\n\n')
+        return ''.join(ans)
 
-    def execute(self, context: object, self_node: etree._Element, input_node: etree._Element, output_parent: etree._Element | None) -> None:
+    def add_style(self, input_node: etree._Element) -> None:
+        "Add the style defined by a <TextStyle> or <BlockStyle> element"
         if input_node.tag == 'TextStyle':
             idx = self.get_text_styles(input_node)
             if idx is not None:
@@ -398,3 +376,282 @@ class Styles(etree.XSLTExtension):
         if ans not in self.text_styles:
             self.text_styles.append(ans)
         return self.text_styles.index(ans)
+
+
+NCX_META = (('dtb:uid', 'uid'), ('dtb:depth', '1'), ('dtb:generator', 'calibre'), ('dtb:totalPageCount', '0'), ('dtb:maxPageNumber', '0'))
+
+
+def OPF(name: str) -> str:
+    return f'{{{OPF2_NS}}}{name}'
+
+
+def DC(name: str) -> str:
+    return f'{{{DC11_NS}}}{name}'
+
+
+def NCX(name: str) -> str:
+    return f'{{{NCX_NS}}}{name}'
+
+
+def string(elem: etree._Element) -> str:
+    return etree.tostring(elem, method='text', encoding='unicode', with_tail=False)
+
+
+class Converter:
+    """
+    Convert the XML representation of an LRF file to a book with an HTML file for every page, an OPF file,
+    an NCX Table of Contents and a stylesheet.
+    """
+
+    def __init__(self, doc: etree._Element, char_button_map: dict[str, str], plot_map: dict[str, str], log: Log) -> None:
+        self.doc = doc
+        self.log = log
+        self.styles = Styles()
+        self.text_block = TextBlock(self.styles, char_button_map, plot_map, log)
+        self.canvas = Canvas(doc, self.styles, self.text_block, log)
+
+    def convert(self) -> dict[str, bytes]:
+        "Returns a map of file names to the contents of the files. The OPF file is named content.opf."
+        pages = self.doc.xpath('//Page')
+        ans = {
+            'content.opf': etree.tostring(self.opf(pages)),
+            'toc.ncx': etree.tostring(self.ncx(), encoding='utf-8', xml_declaration=True, pretty_print=True),
+        }
+        for name, html in self.convert_pages(pages).items():
+            ans[name] = etree.tostring(html, encoding='utf-8', xml_declaration=True)
+        ans['styles.css'] = self.styles.stylesheet().encode('utf-8')
+        return ans
+
+    def convert_pages(self, pages: list[etree._Element]) -> dict[str, etree._Element]:
+        "Returns a map of file names to HTML for the pages"
+        doc = self.doc
+        # The styles are needed to convert the pages
+        for style in doc.xpath('//TextStyle|//BlockStyle'):
+            self.styles.add_style(style)
+        title_elem = next(doc.iter('Title'), None)
+        title = '' if title_elem is None else string(title_elem)
+        return {page.get('objid', '') + '.xhtml': self.page(page, title) for page in pages}
+
+    # OPF {{{
+
+    def opf(self, pages: list[etree._Element]) -> etree._Element:
+        doc = self.doc
+        package = etree.Element(OPF('package'), nsmap={None: OPF2_NS, 'dc': DC11_NS, 'opf': OPF2_NS, 'calibre': CALIBRE_NS}, version='2.0')
+        metadata = etree.SubElement(package, OPF('metadata'))
+        for info in doc.xpath('//BookInformation/Info/BookInfo'):
+            self.metadata(info, metadata, 'Title', 'title')
+            self.metadata(info, metadata, 'Author', 'creator', 'aut')
+            self.metadata(info, metadata, 'Publisher', 'publisher')
+            for x in info.xpath('Category|Classification'):
+                if text := string(x):
+                    etree.SubElement(metadata, DC('subject')).text = text
+        for info in doc.xpath('//BookInformation/Info/DocInfo'):
+            for x in info.iterchildren('Language'):
+                etree.SubElement(metadata, DC('language')).text = string(x) or None
+            self.metadata(info, metadata, 'Producer', 'creator', 'bkp')
+
+        manifest = etree.SubElement(package, OPF('manifest'))
+
+        def item(item_id: str, media_type: str, href: str) -> None:
+            etree.SubElement(manifest, OPF('item'), {'id': item_id, 'media-type': media_type, 'href': href})
+
+        for page in pages:
+            page_id = page.get('objid', '')
+            item(page_id, 'application/xhtml+xml', page_id + '.xhtml')
+        for resource in doc.xpath('//ImageStream') + doc.xpath('//RegistFont'):
+            name = resource.get('file')
+            item(resource.get('objid', ''), (name and guess_type(name)[0]) or 'application/octet-stream', name or '')
+        item('ncx', 'application/x-dtbncx+xml', 'toc.ncx')
+        item('styles', 'text/css', 'styles.css')
+
+        spine = etree.SubElement(package, OPF('spine'), toc='ncx')
+        for page in pages:
+            etree.SubElement(spine, OPF('itemref'), idref=page.get('objid', ''))
+        return package
+
+    def metadata(self, info: etree._Element, dest: etree._Element, tag: str, dc_tag: str, role: str | None = None) -> None:
+        for src in info.iterchildren(tag):
+            elem = etree.SubElement(dest, DC(dc_tag))
+            if role is not None:
+                elem.set(OPF('role'), role)
+            if reading := src.get('reading'):
+                elem.set(OPF('file-as'), reading)
+            elem.text = string(src) or None
+
+    # }}}
+
+    def ncx(self) -> etree._Element:
+        ncx = etree.Element(NCX('ncx'), nsmap={None: NCX_NS, 'calibre': CALIBRE_NS}, version='2005-1')
+        head = etree.SubElement(ncx, NCX('head'))
+        for name, content in NCX_META:
+            etree.SubElement(head, NCX('meta'), name=name, content=content)
+        etree.SubElement(etree.SubElement(ncx, NCX('docTitle')), NCX('text')).text = 'Table of Contents'
+        nav_map = etree.SubElement(ncx, NCX('navMap'))
+        for label in self.doc.xpath('//TOC/TocLabel'):
+            # Comments are not counted
+            index = sum(1 for _ in label.itersiblings('*', preceding=True))
+            nav_point = etree.SubElement(nav_map, NCX('navPoint'), id=str(index), playOrder=str(index + 1))
+            etree.SubElement(etree.SubElement(nav_point, NCX('navLabel')), NCX('text')).text = string(label) or None
+            etree.SubElement(nav_point, NCX('content'), src='{}.xhtml#{}'.format(label.get('refpage', ''), label.get('refobj', '')))
+        return ncx
+
+    # Pages {{{
+
+    def page(self, page: etree._Element, title: str) -> etree._Element:
+        html = etree.Element('html')
+        head = etree.SubElement(html, 'head')
+        etree.SubElement(head, 'title').text = title or None
+        etree.SubElement(head, 'link', rel='stylesheet', type='text/css', href='styles.css')
+        body = etree.SubElement(html, 'body')
+        body.set('class', 'body')
+        self.apply(page, body)
+        return html
+
+    def apply(self, elem: etree._Element, dest: etree._Element) -> None:
+        "Convert the children of elem appending the result to dest"
+        if elem.text:
+            append_text(dest, elem.text)
+        for child in elem:
+            match child.tag:
+                case 'TextBlock':
+                    self.text_block.convert(child, dest)
+                case 'ImageBlock':
+                    self.canvas.image_page(child, child, dest)
+                case 'Canvas':
+                    self.canvas.convert(child, dest)
+                case 'RuledLine':
+                    etree.SubElement(dest, 'hr')
+                case str():
+                    # Unknown elements are replaced by their content
+                    self.apply(child, dest)
+            if child.tail:
+                append_text(dest, child.tail)
+
+    # }}}
+
+
+def find_tests() -> unittest.TestSuite:
+    import unittest
+
+    from calibre.utils.logging import DevNull
+    from calibre.utils.xml_parse import safe_xml_fromstring
+
+    class LRFInputTest(unittest.TestCase):
+        def converter(self, main: str, rest: str = '', char_button_map: dict[str, str] | None = None, plot_map: dict[str, str] | None = None) -> Converter:
+            doc = safe_xml_fromstring(f'<BBeBXylog><Main>{main}</Main>{rest}</BBeBXylog>', recover=False)
+            return Converter(doc, char_button_map or {}, plot_map or {}, DevNull())
+
+        def body(self, page: str, rest: str = '', char_button_map: dict[str, str] | None = None, plot_map: dict[str, str] | None = None) -> str:
+            c = self.converter(f'<Page objid="p">{page}</Page>', rest, char_button_map, plot_map)
+            body = c.convert_pages(c.doc.xpath('//Page'))['p.xhtml'][1]
+            self.assertEqual(body.get('class'), 'body')
+            return (body.text or '') + ''.join(etree.tostring(x, encoding='unicode') for x in body)
+
+        def test_lrf_book_files(self) -> None:
+            files = self.converter(
+                '<Page objid="1"/><Page objid="2"/>',
+                '<BookInformation><Info><BookInfo><Title reading="r">T<x>1</x></Title><Author reading="">A</Author><Publisher>P</Publisher>'
+                '<Classification>c1</Classification><Category/><Category>c2</Category></BookInfo>'
+                '<DocInfo><Language>en</Language><Producer>B</Producer></DocInfo></Info>'
+                '<TOC><TocLabel refpage="1" refobj="5">One</TocLabel><TocLabel refpage="2" refobj="6">Two</TocLabel></TOC></BookInformation>'
+                '<Objects><ImageStream objid="3" file="i.png"/><RegistFont objid="4" file="f.unknown-type"/></Objects>',
+            ).convert()
+            self.assertEqual(set(files), {'content.opf', 'toc.ncx', 'styles.css', '1.xhtml', '2.xhtml'})
+            opf = safe_xml_fromstring(files['content.opf'], recover=False)
+
+            namespaces = {'opf': OPF2_NS, 'dc': DC11_NS}
+
+            def x(expr: str) -> list[str]:
+                return opf.xpath(expr, namespaces=namespaces)
+
+            self.assertEqual(x('/opf:package/opf:metadata/*/text()'), ['T1', 'A', 'P', 'c1', 'c2', 'en', 'B'])
+            self.assertEqual(x('//dc:title/@opf:file-as'), ['r'])
+            self.assertEqual([(c.get(OPF('role')), c.get(OPF('file-as'))) for c in opf.iter(DC('creator'))], [('aut', None), ('bkp', None)])
+            self.assertEqual(x('//dc:subject/text()'), ['c1', 'c2'])
+            self.assertEqual(
+                [(i.get('id'), i.get('href'), i.get('media-type')) for i in opf.iterfind('opf:manifest/opf:item', namespaces=namespaces)],
+                [
+                    ('1', '1.xhtml', 'application/xhtml+xml'),
+                    ('2', '2.xhtml', 'application/xhtml+xml'),
+                    ('3', 'i.png', 'image/png'),
+                    ('4', 'f.unknown-type', 'application/octet-stream'),
+                    ('ncx', 'toc.ncx', 'application/x-dtbncx+xml'),
+                    ('styles', 'styles.css', 'text/css'),
+                ],
+            )
+            self.assertEqual(x('/opf:package/opf:spine[@toc="ncx"]/opf:itemref/@idref'), ['1', '2'])
+            ncx = safe_xml_fromstring(files['toc.ncx'], recover=False)
+            self.assertEqual(
+                [
+                    (p.get('id'), p.get('playOrder'), p.xpath('string(n:navLabel/n:text)', namespaces={'n': NCX_NS}), p[1].get('src'))
+                    for p in ncx.iter(NCX('navPoint'))
+                ],
+                [('0', '1', 'One', '1.xhtml#5'), ('1', '2', 'Two', '2.xhtml#6')],
+            )
+            page = safe_xml_fromstring(files['1.xhtml'], recover=False)
+            self.assertEqual(page.xpath('string(/html/head/title)'), 'T1')
+            self.assertEqual(page.xpath('/html/head/link/@href'), ['styles.css'])
+
+        def test_lrf_page_content(self) -> None:
+            styles = (
+                '<Style><BlockStyle objid="b" sidemargin="166" bgcolor="00030201"/><TextStyle objid="t" fontsize="100" fontweight="700" align="foot"/>'
+                '<TextStyle objid="empty"/></Style><Objects><ImageStream objid="s" file="i.png"/></Objects>'
+            )
+            c = self.converter('<Page objid="p"><TextBlock blockstyle="b" textstyle="t"><P><Span fontsize="120">a</Span></P></TextBlock></Page>', styles)
+            # No white space is added between inline elements
+            self.assertIn(b'<div class="bs0 ts0"><span><span class="ts1">a</span></span></div>', c.convert()['p.xhtml'])
+            css = c.styles.stylesheet()
+            self.assertEqual(
+                self.body('<TextBlock blockstyle="b" textstyle="t"><P><Span fontsize="120">a</Span></P></TextBlock>', styles),
+                '<div class="bs0 ts0"><span><span class="ts1">a</span></span></div>',
+            )
+            self.assertIn('.ts0 {\n\tfont-size : 10.000000pt;\n\tfont-weight : bold;\n\ttext-align : right\n}', css)
+            self.assertIn('.ts1 {\n\tfont-size : 12.000000pt\n}', css)
+            self.assertIn('.bs0 {\n\tmargin-left : 72.000000pt;\n\tmargin-right : 72.000000pt;\n\tbackground-color : rgb(1,2,3)\n}', css)
+
+            for lrf, html in (
+                # Text and unknown elements
+                (
+                    'a<X>b<RuledLine/>c</X><!-- d -->e',
+                    'ab<hr/>ce',
+                ),
+                (
+                    '<TextBlock objid="o" textstyle="empty">a<P>b</P><CR/>c<Italic>d<CR/>e</Italic><CR/>f</TextBlock>',
+                    '<div id="o">a<span>b</span><p>c<i>d<br/>e</i></p><p>f</p></div>',
+                ),
+                (
+                    '<TextBlock><Sup>a</Sup><Sub>b</Sub><NoBR>c</NoBR><EmpLine>d</EmpLine><EmpLine emplineposition="after">e</EmpLine>f</TextBlock>',
+                    (
+                        '<div><sup>a</sup><sub>b</sub><span>c</span><span style="text-decoration: underline">d</span>'
+                        '<span style="text-decoration: overline">e</span>f</div>'
+                    ),
+                ),
+                (
+                    (
+                        '<TextBlock><CharButton refobj="1">a</CharButton><CharButton refobj="2">b</CharButton>'
+                        '<Plot refobj="3" xsize="720" ysize="1440"/>c<Plot/></TextBlock>'
+                    ),
+                    '<div><a href="x.xhtml#y">a</a><a>b</a><img width="166" height="332" src="i.png"/>c<img/></div>',
+                ),
+                (
+                    '<ImageBlock objid="o" refstream="s" xsize="10" ysize="20.5"/><ImageBlock refstream="missing"/>',
+                    '<div id="o" class="image_page"><img width="10" height="20" src="i.png"/></div><div id="scuzzy" class="image_page"><img/></div>',
+                ),
+                # A canvas containing only an image
+                (
+                    '<Canvas objid="c"><PutObj refobj="i" x1="0" y1="0"/></Canvas><ImageBlock objid="i" refstream="s"/>',
+                    '<div id="c" class="image_page"><img src="i.png"/></div><div id="i" class="image_page"><img src="i.png"/></div>',
+                ),
+                # Adjacent canvases become the rows of a table and are output only once
+                (
+                    (
+                        '<Canvas objid="1"><PutObj refobj="a" x1="0" y1="0"/><PutObj refobj="b" x1="0" y1="0"/><PutObj refobj="missing" x1="0" y1="0"/>'
+                        '</Canvas><Canvas objid="2"><PutObj refobj="b" x1="x" y1="0"/></Canvas><TextBlock objid="a">a</TextBlock>'
+                        '<TextBlock objid="b">b</TextBlock><Canvas objid="2"/><Canvas/>'
+                    ),
+                    '<table>\n\t<tr id="1"><td id="a">a</td><td id="b">b</td></tr>\n\t<tr id="2"/>\n\t</table><div id="a">a</div><div id="b">b</div>',
+                ),
+            ):
+                self.assertEqual(self.body(lrf, styles, char_button_map={'1': 'x.xhtml#y'}, plot_map={'3': 'i.png'}), html, lrf)
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(LRFInputTest)

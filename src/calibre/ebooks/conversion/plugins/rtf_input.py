@@ -9,8 +9,6 @@ from typing import IO, TYPE_CHECKING
 
 from calibre.customize.conversion import InputFormatPlugin, OptionRecommendation
 from calibre.utils.localization import _
-from calibre.utils.resources import get_path as P
-from polyglot.builtins import as_bytes
 
 if TYPE_CHECKING:
     import unittest
@@ -19,7 +17,7 @@ if TYPE_CHECKING:
     from lxml.etree import _Element
 
     from calibre.ebooks.oeb.base import OEBBook
-    from calibre.ebooks.rtf.input import InlineClass
+    from calibre.ebooks.rtf.input import Converter
     from calibre.utils.logging import Log
 
 border_style_map = {
@@ -193,10 +191,10 @@ class RTFInput(InputFormatPlugin):
             f.write(data)
         return name
 
-    def write_inline_css(self, ic: InlineClass, border_styles: dict[str, str]) -> None:
-        font_size_classes = [f'span.fs{i} {{ font-size: {x}pt }}' for i, x in enumerate(ic.font_sizes)]
-        color_classes = [f'span.col{i} {{ color: {x} }}' for i, x in enumerate(ic.colors) if x != 'false']
-        css = textwrap.dedent('''
+    def write_css(self, converter: Converter, border_styles: dict[str, str]) -> None:
+        font_size_classes = [f'span.fs{i} {{ font-size: {x}pt }}' for i, x in enumerate(converter.font_sizes)]
+        color_classes = [f'span.col{i} {{ color: {x} }}' for i, x in enumerate(converter.colors) if x != 'false']
+        css = converter.stylesheet() + textwrap.dedent('''
         span.italics { font-style: italic }
 
         span.no-italics { font-style: normal }
@@ -220,7 +218,7 @@ class RTFInput(InputFormatPlugin):
         for cls, val in border_styles.items():
             css += f'\n\n.{cls} {{\n{val}\n}}'
 
-        with open('styles.css', 'ab') as f:
+        with open('styles.css', 'wb') as f:
             f.write(css.encode('utf-8'))
 
     def merge_cells(self, doc: _Element) -> None:
@@ -322,7 +320,7 @@ class RTFInput(InputFormatPlugin):
 
         from calibre.ebooks.metadata.meta import get_metadata
         from calibre.ebooks.metadata.opf2 import OPFCreator
-        from calibre.ebooks.rtf.input import InlineClass
+        from calibre.ebooks.rtf.input import Converter
         from calibre.ebooks.rtf.lists import form_lists
         from calibre.ebooks.rtf2xml.ParseRtf import RtfInvalidCodeException
         from calibre.utils.xml_parse import safe_xml_fromstring
@@ -356,14 +354,11 @@ class RTFInput(InputFormatPlugin):
                 pict.set('num', name)
 
         self.log('Converting XML to HTML...')
-        inline_class = InlineClass(self.log)
-        styledoc = safe_xml_fromstring(P('templates/rtf.xsl', data=True), recover=False)
-        extensions = {('calibre', 'inline-class'): inline_class}
-        transform = etree.XSLT(styledoc, extensions=extensions)
-        result = transform(doc)
+        converter = Converter(doc)
+        result = converter.convert()
         html = 'index.xhtml'
         with open(html, 'wb') as f:
-            res = as_bytes(str(result))
+            res = etree.tostring(result, encoding='utf-8', xml_declaration=True)
             # res = res[:100].replace('xmlns:html', 'xmlns') + res[100:]
             # clean multiple \n
             res = re.sub(rb'\n+', b'\n', res)
@@ -372,7 +367,7 @@ class RTFInput(InputFormatPlugin):
             # res = re.sub(br'(?<=\n)\n{2}',
             # '<p>\u00a0</p>\n'.encode('utf-8'), res)
             f.write(res)
-        self.write_inline_css(inline_class, border_styles)
+        self.write_css(converter, border_styles)
         stream.seek(0)
         mi = get_metadata(stream, 'rtf')
         if not mi.title:
@@ -411,7 +406,7 @@ def find_tests() -> unittest.TestSuite:
     from lxml import etree
 
     from calibre import CurrentDir
-    from calibre.ebooks.rtf.input import InlineClass
+    from calibre.ebooks.rtf.input import Converter
     from calibre.ptempfile import TemporaryDirectory
     from calibre.utils.logging import DevNull
     from calibre.utils.xml_parse import safe_xml_fromstring
@@ -1027,13 +1022,9 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(formatting('\\s1\\b\\fs32 {\\i a}', headings)[0], [('a', 'italics')])
 
         def test_blank_lines(self) -> None:
-            transform = etree.XSLT(
-                safe_xml_fromstring(P('templates/rtf.xsl', data=True), recover=False), extensions={('calibre', 'inline-class'): InlineClass(DevNull())}
-            )
             for blank in ('', ' ', '{\\b  }'):
                 doc = safe_xml_fromstring(convert_xml(rtf('1252', f'\\fs22 a\\b b\\b0  c\\par {blank}\\par d')))
-                with TemporaryDirectory() as tdir, CurrentDir(tdir):  # the template writes styles.css
-                    root = transform(doc)
+                root = Converter(doc).convert()
                 self.assertEqual([''.join(x.itertext()) for x in root.xpath('//*[local-name()="p"]')], ['ab c', '\xa0', 'd'], blank)
 
         def test_content_before_the_first_text(self) -> None:
@@ -1126,6 +1117,132 @@ def find_tests() -> unittest.TestSuite:
             for body in ('a}} b\\u8364 ? c', 'a}} \\uc1 b', 'a}} {b}'):
                 with self.assertRaises(InvalidRtfException, msg=body):
                     convert('{\\rtf1\\ansi ' + body + '}')
+
+        def test_xml_to_html(self) -> None:
+            def converter(body: str, preamble: str = '') -> Converter:
+                return Converter(safe_xml_fromstring(f'<doc xmlns="http://rtf2xml.sourceforge.net/"><preamble>{preamble}</preamble><body>{body}</body></doc>'))
+
+            def html(body: str) -> str:
+                ans = converter(body).convert()[1]
+                return (ans.text or '') + html_tostring(ans)
+
+            def head(preamble: str) -> str:
+                return html_tostring(converter('', preamble).convert()[0])
+
+            def html_tostring(elem: _Element) -> str:
+                return ''.join(etree.tostring(x, encoding='unicode') for x in elem).replace(' xmlns="http://www.w3.org/1999/xhtml"', '')
+
+            generator = '<meta name="generator" content="http://calibre-ebook.com"/>'
+            css = '<link rel="stylesheet" type="text/css" href="styles.css"/>'
+            self.assertEqual(head('<font-table>x</font-table>'), generator + '<title>unnamed</title>' + css)
+            self.assertEqual(
+                head('<doc-information><author>a</author><operator>b</operator></doc-information>'),
+                generator + css + '<title>unnamed</title><meta name="author" content="a"/>',
+            )
+            self.assertEqual(
+                head('<doc-information><title>t</title><creation-time year="2001" month="2" day="3"/><doc-notes>n</doc-notes></doc-information>'),
+                generator + css + '<title>t</title><meta name="creation-time" content="2001-2-3"/><meta name="doc-notes" content="n"/>',
+            )
+
+            for xml, expected in (
+                # Unknown and ignored elements
+                (
+                    'a<x>b</x><list-text>c</list-text><!-- d -->e<section>f</section>',
+                    'abe<div>f</div>',
+                ),
+                (
+                    '<para>a</para><para> <inline> </inline></para>',
+                    '<p>a</p><p>\xa0</p>',
+                ),
+                (
+                    '<page-break/><hardline-break/><pict num="i.png"/>',
+                    '<br style="page-break-after:always"/><br/><img src="i.png"/>',
+                ),
+                (
+                    '<paragraph-definition name="heading 2" style-number="s1"><para>a</para></paragraph-definition>',
+                    '<div class="s1"><h2>a</h2></div>',
+                ),
+                # Character formatting
+                (
+                    (
+                        '<inline italics="true" bold="false" strike-through="false" underlined="x" font-size="12" font-color="#f00">a</inline>'
+                        '<inline font-size="12">b</inline>'
+                    ),
+                    '<span class="italics no-bold underlined fs0 col0">a</span><span class="fs0">b</span>',
+                ),
+                (
+                    (
+                        '<inline superscript="true" font-size="8">a</inline><inline superscript="4.00" font-size="8">b</inline>'
+                        '<inline superscript="false">c</inline>'
+                    ),
+                    '<span class="fs0"><sup>a</sup></span><span class="fs0"><sup style="font-size: 1em">b</sup></span><span class="none">c</span>',
+                ),
+                (
+                    '<inline subscript="true">a</inline><inline subscript="2.00" font-size="8">b</inline><inline underscript="true" font-size="8">c</inline>',
+                    '<span class="none"><sub>a</sub></span><span class="fs0"><sub style="font-size: 1em">b</sub></span><span class="fs0"><sub>c</sub></span>',
+                ),
+                # Footnotes are moved to the end
+                (
+                    (
+                        '<para>a<inline footnote-marker="true"/><footnote>b</footnote></para><para><inline footnote-marker="true">c</inline>'
+                        '<footnote>d</footnote></para>'
+                    ),
+                    '<p>a[1]</p><p>[2]</p><hr/><div class="footnote">b</div><div class="footnote">d</div>',
+                ),
+                (
+                    (
+                        '<field type="hyperlink" argument="http://a/b">a</field><field type="hyperlink" link="b">b</field>'
+                        '<field type="hyperlink" link="c/d">c</field><field type="bookmark-start" number="b"/><field type="x">d</field>'
+                    ),
+                    '<a href="http://a/b">a</a><a href="#b">b</a><a href="c/d">c</a><a id="b"/>d',
+                ),
+                (
+                    (
+                        '<list list-type="ordered" start="2" x="y"><item value="3"><paragraph-definition style-number="s"><para>a</para><para>b</para>'
+                        '</paragraph-definition></item></list><list list-type="unordered" start="2"><item/></list>'
+                    ),
+                    '<ol start="2"><li value="3"><div class="s">a<p>b</p></div></li></ol><ul><li/></ul>',
+                ),
+                (
+                    '<table><row><cell class="c" colspan="2" rowspan="3">a</cell></row></table><table/>',
+                    '<table id="calibre-table-1"><tr><td class="c" colspan="2" rowspan="3">a</td></tr></table><table id="calibre-table-2"/>',
+                ),
+                # Direction is only output if there is right-to-left text
+                (
+                    (
+                        '<paragraph-definition direction="rtl" style-number="a"/><paragraph-definition style-number="b"/><table><row direction="rtl"/>'
+                        '</table><list list-type="unordered"><item><paragraph-definition direction="rtl"/></item><item/></list>'
+                    ),
+                    (
+                        '<div class="a" dir="rtl"/><div class="b" dir="ltr"/><table id="calibre-table-1" dir="rtl"><tr/></table><ul dir="rtl">'
+                        '<li dir="rtl"><div class="" dir="rtl"/></li><li dir="ltr" style="text-align: inherit; margin-left: 2.5em"/></ul>'
+                    ),
+                ),
+            ):
+                self.assertEqual(html(xml), expected, xml)
+
+            c = converter(
+                '<paragraph-definition style-number="s1" name="heading 3" font-size="14" left-indent="1" right-indent="2" first-line-indent="3" bold="true"'
+                ' italics="true" small-caps="true" underlined="true" strike-through="true" font-color="#ff0000" align="cent"/>'
+                '<paragraph-definition style-number="s1" bold="true"/><paragraph-definition bold="true"/>'
+                '<paragraph-definition style-number="s2" direction="rtl" left-indent="1" right-indent="2" font-color="#000000"'
+                ' underlined="false" align="just"/>'
+                '<inline font-size="10"/><inline font-color="#00f"/>'
+            )
+            self.assertEqual(
+                c.stylesheet().splitlines()[:4],
+                [
+                    (
+                        'div.s1{padding-left:1pt;padding-right:2pt;text-indent:3pt;font-weight:bold;font-style:italic;font-variant:small-caps;'
+                        'text-decoration:underline line-through;font-size:14pt;color:#ff0000;text-align: center;}'
+                    ),
+                    'div.s1 > h3{font-size:1em}',
+                    'div.s2{padding-right:1pt;padding-left:2pt;text-align: justify;}',
+                    'span.italic{font-style:italic}',
+                ],
+            )
+            c.convert()
+            self.assertEqual((c.font_sizes, c.colors), (['10'], ['#00f']))
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(RTFInputTest)
 
