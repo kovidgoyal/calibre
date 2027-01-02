@@ -21,15 +21,7 @@ class Bt_dk(BasicNewsRecipe):
 
     # Feed are found here: http://www.bt.dk/rss-feeds
     feeds = [
-        ('Top nyheder', 'http://www.bt.dk/bt/top/rss'),
         ('Seneste nyheder', 'http://www.bt.dk/nyheder/seneste/rss'),
         ('Underholdning', 'http://www.bt.dk/underholdning/seneste/rss'),
-        ('Forbrug', 'http://www.bt.dk/forbrug/seneste/rss'),
-        ('Sundhed', 'http://www.bt.dk/sundhed/seneste/rss'),
-        ('Krimi', 'http://www.bt.dk/krimi/seneste/rss'),
-        ('Politik', 'http://www.bt.dk/politik/seneste/rss'),
-        ('Misik', 'http://www.bt.dk/musik/seneste/rss'),
-        ('Utroligt', 'http://www.bt.dk/utroligt/seneste/rss'),
-        ('Biler', 'http://www.bt.dk/biler/seneste/rss'),
-        ('Digital', 'http://www.bt.dk/digital/seneste/rss'),
+        ('Sport', 'https://www.bt.dk/sport/seneste/rss'),
     ]

@@ -27,13 +27,16 @@ class zyciewarszawy(BasicNewsRecipe):
     use_embedded_content = False
     remove_empty_feeds = True
 
-    oldest_article = 1.5  # last 36h
+    oldest_article = 7
     max_articles_per_feed = 100
 
-    feeds = [('Najnowsze', 'http://www.zw.com.pl/rss/1.html')]
+    feeds = [('Najnowsze', 'https://zyciewarszawy.pl/rss_main')]
 
     keep_only_tags = []
-    keep_only_tags.append(dict(name='div', attrs={'id': 'storyp'}))
+    keep_only_tags.append(dict(name='h1', attrs={'class': 'article--title'}))
+    keep_only_tags.append(dict(name='div', attrs={'class': 'article--image'}))
+    keep_only_tags.append(dict(name='div', attrs={'class': 'article--lead'}))
+    keep_only_tags.append(dict(name='div', attrs={'class': 'articleBody'}))
 
     remove_tags = []
     remove_tags.append(dict(attrs={'class': 'author'}))
@@ -43,9 +46,8 @@ class zyciewarszawy(BasicNewsRecipe):
     remove_tags.append(dict(attrs={'id': 'adsense_0'}))
     remove_tags.append(dict(attrs={'id': 'share_bottom'}))
     remove_tags.append(dict(attrs={'id': 'copyright_law'}))
+    remove_tags.append(dict(attrs={'class': 'intext--video'}))
+    remove_tags.append(dict(attrs={'class': 'contentBodyInnerAdvert'}))
+    remove_tags.append(dict(attrs={'class': 'bodyBreakerPlaceholder'}))
 
     preprocess_regexps = [(re.compile(r',3.jpg'), lambda m: ',2.jpg')]
-
-    def print_version(self, url):
-        url += '?print=tak'
-        return url

@@ -27,9 +27,9 @@ class ContretempsRecipe(BasicNewsRecipe):
     auto_cleanup = False
 
     feeds = [
-        ('Théorie', 'https://www.contretemps.eu/category/theorie/feed/'),
-        ('Stratégie', 'https://www.contretemps.eu/category/strategie/feed/'),
-        ('Conjoncture', 'https://www.contretemps.eu/category/conjoncture/feed/'),
+        ('Théorie', 'https://www.contretemps.eu/rubriques/theorie/feed/'),
+        ('Stratégie', 'https://www.contretemps.eu/rubriques/strategie/feed/'),
+        ('Conjoncture', 'https://www.contretemps.eu/rubriques/conjoncture/feed/'),
     ]
 
     def get_cover_url(self):
@@ -123,7 +123,7 @@ class ContretempsRecipe(BasicNewsRecipe):
             self.log.error(f'Erreur lors de la création de la couverture: {e}')
             return False
 
-    keep_only_tags = [dict(name='article', attrs={'class': 'post'})]
+    keep_only_tags = [dict(name='div', attrs={'id': 'dce-pdftemplate'})]
 
     remove_tags = [
         dict(name='div', attrs={'class': ['tags', 'share-buttons', 'related-posts']}),

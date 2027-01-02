@@ -25,8 +25,14 @@ class ElCronistaArg(BasicNewsRecipe):
     language = 'es_AR'
     remove_empty_feeds = True
     publication_type = 'newsportal'
-    auto_cleanup = True
-    auto_cleanup_keep = '//div[@class="header-bottom"] | //h1 | //h2'
+    keep_only_tags = [
+        dict(name='h1', attrs={'class': 'article-head__title'}),
+        dict(name='h2', attrs={'class': 'article-head__subtitle'}),
+        dict(attrs={'class': ['article-body__promo-figure', 'article-body']}),
+    ]
+    remove_tags = [
+        dict(attrs={'class': ['article-body__title-index', 'related-template-view', 'article-subscription-banner', 'adzone-ad', 'logora-article-embed']}),
+    ]
     ignore_duplicate_articles = {'url'}
     masthead_url = 'https://www.cronista.com/export/sites/diarioelcronista/arte/v2/lg_cronista_footer.png_665574830.png'
     extra_css = '''
@@ -36,4 +42,4 @@ class ElCronistaArg(BasicNewsRecipe):
 
     conversion_options = {'comment': description, 'tags': category, 'publisher': publisher, 'language': language}
 
-    feeds = [('Articulos', 'https://www.cronista.com/rss/feed.xml')]
+    feeds = [('Articulos', 'https://www.cronista.com/arc/outboundfeeds/rss/?outputType=xml')]

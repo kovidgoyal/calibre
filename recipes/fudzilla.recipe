@@ -21,9 +21,8 @@ class Fudzilla(BasicNewsRecipe):
     remove_javascript = True
     max_articles_per_feed = 100
     no_stylesheets = True
-    use_embedded_content = False
-
-    remove_tags_before = dict(name='div', attrs={'class': ['padding']})
+    # The article pages are behind a Cloudflare challenge, the feed has the full text
+    use_embedded_content = True
 
     remove_tags = [
         dict(name='td', attrs={'class': ['left', 'right']}),
@@ -34,6 +33,6 @@ class Fudzilla(BasicNewsRecipe):
         dict(name='table', attrs={'class': ['headlines']}),
     ]
 
-    feeds = [('Posts', 'http://www.fudzilla.com/?format=feed')]
+    feeds = [('Posts', 'https://fudzilla.com/feed/')]
 
     preprocess_regexps = [(re.compile(r'<p class="MsoNormal"> Welcome.*</p> ', re.DOTALL | re.IGNORECASE), lambda match: '')]

@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 # vim:fileencoding=utf-8
 
+import re
+
 from calibre.web.feeds.news import BasicNewsRecipe
 
 
@@ -12,35 +14,23 @@ class Fontanka(BasicNewsRecipe):
     category = 'blog'
     cover_url = 'https://www.fontanka.ru/longreads/69505589/2015/images/tild3834-3362-4166-b239-366134363733____-01.png'
     language = 'ru'
-    no_stylesheets = False
-    remove_javascript = False
+    no_stylesheets = True
+    remove_javascript = True
     auto_cleanup = False
     oldest_article = 7
     max_articles_per_feed = 30
 
-    remove_tags_before = dict(name='h1')
-
-    remove_tags_after = dict(name='section', attrs={'itemprop': 'articleBody'})
-
-    remove_tags = [
-        dict(name='div', attrs={'class': 'ADdj ADc5'}),
-        dict(name='div', attrs={'class': 'DLj1'}),
-        dict(name='div', attrs={'class': 'DTrp'}),
-        dict(name='div', attrs={'class': 'EHed'}),
-        dict(name='div', attrs={'class': 'FHwp'}),
-        dict(name='div', attrs={'class': 'ENr-'}),
-        dict(name='div', attrs={'class': 'ENt7'}),
-        dict(name='div', attrs={'class': 't004'}),
-        dict(name='div', attrs={'class': 't120'}),
-        dict(name='div', attrs={'class': 't123'}),
-        dict(name='div', attrs={'class': 't405'}),
-        dict(name='div', attrs={'class': 't463'}),
-        # For articles from https://doctorpiter.ru
-        dict(name='div', attrs={'class': 'article__block article__block_type-links'}),
-        dict(name='div', attrs={'class': 'feedback-request-form__before'}),
-        dict(name='div', attrs={'class': 'related-entities-container'}),
-        dict(name='div', attrs={'class': 'tags article-footer__tags'}),
-        dict(name='hr', attrs={'class': 'article-footer-divider'}),
+    keep_only_tags = [
+        dict(name='header', attrs={'name': 'articleHeader'}),
+        dict(id='articleBody'),
     ]
 
-    feeds = [('Fontanka.ru', 'https://www.fontanka.ru/fontanka.rss')]
+    remove_tags = [
+        dict(name='div', attrs={'class': re.compile(r'^uiArticleHeaderTaxonomies_')}),
+        dict(name=['noscript', 'button', 'svg']),
+        # grey placeholder shown until the real picture loads
+        dict(name='img', attrs={'class': re.compile(r'^stub_')}),
+        dict(attrs={'data-creative-placeholder-wrapper': True}),
+    ]
+
+    feeds = [('Fontanka.ru', 'https://www.fontanka.ru/rss-feeds/rss.xml')]
