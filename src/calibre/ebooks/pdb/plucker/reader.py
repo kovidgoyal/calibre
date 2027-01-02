@@ -13,6 +13,7 @@ from calibre.utils.img import Canvas, image_from_data, save_cover_data_to
 from calibre.utils.imghdr import identify
 
 if TYPE_CHECKING:
+    import unittest
     from collections.abc import Container
     from optparse import Values
 
@@ -563,7 +564,7 @@ class Reader(FormatReader):
                         font_specifier_close = '</h2>'
                     # h3
                     elif specifier == 3:
-                        html += '<h13>'
+                        html += '<h3>'
                         font_specifier_close = '</h3>'
                     # h4
                     elif specifier == 4:
@@ -720,6 +721,12 @@ class Reader(FormatReader):
                     offset += 2
             elif c == 0xA0:
                 html += '&nbsp;'
+            elif c == 0x26:
+                html += '&amp;'
+            elif c == 0x3C:
+                html += '&lt;'
+            elif c == 0x3E:
+                html += '&gt;'
             else:
                 html += chr(c)
             offset += 1
@@ -733,3 +740,33 @@ class Reader(FormatReader):
             html += '</p>'
 
         return html
+
+
+def find_tests() -> unittest.TestSuite:
+    import io
+    import unittest
+
+    from calibre.ebooks.pdb.header import PdbHeaderBuilder, PdbHeaderReader
+    from calibre.utils.logging import DevNull
+    from calibre.utils.xml_parse import safe_xml_fromstring
+
+    def plucker_book(phtml: bytes) -> io.BytesIO:
+        index = struct.pack('>HHHHH', 1, 1, 1, 0, 2)
+        text = struct.pack('>HHHBBHH', 2, 1, len(phtml), DATATYPE_PHTML, 0, len(phtml), 0) + phtml
+        ans = io.BytesIO()
+        PdbHeaderBuilder('DataPlkr', 'Book').build_header((len(index), len(text)), ans)
+        ans.write(index + text)
+        return ans
+
+    class Test(unittest.TestCase):
+        def test_plucker_phtml(self) -> None:
+            stream = plucker_book(b'\x00\x11\x03Heading\x00\x11\x00\x00\x38Fish & chips, 1 < 2 and <b> is text\x00\x38After')
+            reader = Reader(PdbHeaderReader(stream), stream, DevNull(), cast('Values', None))
+            section = reader.sections[0][1]
+            assert isinstance(section, SectionText)
+            root = safe_xml_fromstring('<body>' + reader.process_phtml(section.data, section.header.paragraph_offsets) + '</body>')
+            self.assertEqual([h.text for h in root.iter('h3')], ['Heading'])
+            self.assertEqual([p.text for p in root.iter('p')][1:], ['Fish & chips, 1 < 2 and <b> is text', 'After'])
+            self.assertFalse(list(root.iter('b')))
+
+    return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
