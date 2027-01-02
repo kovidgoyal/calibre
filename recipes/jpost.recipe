@@ -12,10 +12,10 @@ class JerusalemPost(BasicNewsRecipe):
     use_embedded_content = False
     language = 'en'
     keep_only_tags = [
-        classes('margin-container-body article-title article-subline article-inner-content-breaking-news'),
+        classes('article-page-titles image-container article-body'),
     ]
     remove_tags = [
-        classes('share-buttons hide-for-premium'),
+        classes('share-buttons hide-for-premium article-outbrain-section'),
     ]
     remove_attributes = ['style']
     no_stylesheets = True
@@ -27,8 +27,7 @@ class JerusalemPost(BasicNewsRecipe):
         return BasicNewsRecipe.get_browser(self, user_agent='common_words/based')
 
     feeds = [
-        ('Top Stories', 'https://www.jpost.com/Rss/RssFeedsHeadlines.aspx'),
-        ('Arab Israeli Conflict', 'https://www.jpost.com/rss/rssfeedsarabisraeliconflict.aspx'),
+        ('Top Stories', 'https://www.jpost.com/rss/rssfeedsfrontpage.aspx'),
         ('US Politics', 'https://www.jpost.com/rss/rssfeedsamerican-politics'),
         ('Israel News', 'https://www.jpost.com/rss/rssfeedsisraelnews.aspx'),
         ('Middle East News', 'https://www.jpost.com/rss/rssfeedsmiddleeastnews.aspx'),

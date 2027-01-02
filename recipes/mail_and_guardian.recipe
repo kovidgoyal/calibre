@@ -8,21 +8,19 @@ class AdvancedUserRecipe1295081935(BasicNewsRecipe):
     oldest_article = 7
     max_articles_per_feed = 30
     no_stylesheets = True
-    masthead_url = 'http://c1608832.cdn.cloudfiles.rackspacecloud.com/mg_logo.gif'
-    remove_tags_after = [dict(id='content')]
+    keep_only_tags = [dict(name='article')]
+    remove_tags = [dict(name=['nav', 'footer']), dict(name='span', attrs={'aria-hidden': 'true'})]
 
-    feeds = [
-        ('National News', 'http://www.mg.co.za/rss/national'),
-        ('Top Stories', 'http://www.mg.co.za/rss'),
-        ('Africa News', 'http://www.mg.co.za/rss/africa'),
-        ('Sport', 'http://www.mg.co.za/rss/sport'),
-        ('Business', 'http://www.mg.co.za/rss/business'),
-        ('And In Other News', 'http://www.mg.co.za/rss/and-in-other-news'),
-        ('World News', 'http://www.mg.co.za/rss/world'),
-    ]
+    feeds = [('Top Stories', 'https://mg.co.za/rss/')]
 
-    def print_version(self, url):
-        return url.replace('http://www.mg.co.za/article/', 'http://www.mg.co.za/printformat/single/')
+    def preprocess_html(self, soup):
+        # pictures name their file only in srcset, smallest first
+        for img in soup.findAll('img', srcset=True):
+            if not img.get('src'):
+                sizes = [x.split() for x in img['srcset'].split(',') if x.strip()]
+                fits = [x[0] for x in sizes if len(x) == 2 and int(x[1].rstrip('w')) <= 1000]
+                img['src'] = (fits or [sizes[0][0]])[-1]
+        return soup
 
     extra_css = '''
                      h1{font-family:Arial,Helvetica,sans-serif; font-

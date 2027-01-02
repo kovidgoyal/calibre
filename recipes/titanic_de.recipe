@@ -10,8 +10,9 @@ class Titanic(BasicNewsRecipe):
     use_embedded_content = False
 
     no_stylesheets = True
-    auto_cleanup = True
+    keep_only_tags = [dict(name='h1'), dict(name='article')]
+    remove_tags = [dict(name='div', attrs={'class': 'post-share'}), dict(name='nav')]
 
     feeds = [
-        ('News', 'http://www.titanic-magazin.de/ich.war.bei.der.waffen.rss'),
+        ('News', 'https://www.titanic-magazin.de/feed/'),
     ]
