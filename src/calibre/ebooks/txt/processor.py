@@ -345,9 +345,14 @@ cjk_chars = r'\p{Han}\u3000-\u30ff\uff00-\uffef'
 _cjk_punct = r'\u2014\u2026\u2018\u2019\u201c\u201d'
 cjk_line_break_pat = regex.compile(rf'(?<=[{cjk_chars}])\n(?=[{cjk_chars}{_cjk_punct}])|(?<=[{_cjk_punct}])\n(?=[{cjk_chars}])')
 
+# Korean is written with spaces between words, even when it uses Chinese characters
+hangul_pat = regex.compile(r'\p{Hangul}')
+
 
 def block_to_single_line(txt: str) -> str:
-    txt = cjk_line_break_pat.sub('', txt)
+    # Check for Korean in each paragraph, as a book can have text in several languages
+    paragraphs = re.split(r'(\n{2,})', txt)
+    txt = ''.join(p if hangul_pat.search(p) is not None else cjk_line_break_pat.sub('', p) for p in paragraphs)
     txt = re.sub(r'(?<=.)\n(?=.)', ' ', txt)
     return txt
 

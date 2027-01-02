@@ -16,7 +16,7 @@ from lxml import etree
 
 from calibre.ebooks.conversion.preprocess import repeated_hyphen_joins
 from calibre.ebooks.pdf.bidi import fix_markup_line, has_rtl, is_predominantly_rtl, markup_to_text
-from calibre.ebooks.txt.processor import cjk_chars, cjk_line_break_pat
+from calibre.ebooks.txt.processor import cjk_chars, cjk_line_break_pat, hangul_pat
 from calibre.ptempfile import base_dir
 
 if TYPE_CHECKING:
@@ -79,8 +79,6 @@ SPACE_AFTER_HYPHEN_IN_MARKUP = re.compile(r'(?<=[-\u2010\u00ad])(?:<[^>]*>|\s)*\
 MARKUP_TAG = re.compile(r'<[^>]*>')
 # The spaces at the end of the raw HTML of a line, mixed with any markup
 SPACE_AT_END_OF_MARKUP = re.compile(r'(?:<[^>]*>| )* (?:<[^>]*>| )*$')
-# Korean is written with spaces between words, even when it uses Chinese characters
-HANGUL = regex.compile(r'\p{Hangul}')
 # The start of Chinese or Japanese text, up to the first place its line can be
 # broken, which is before or after almost any character
 CJK_START = regex.compile(rf'[^\s{cjk_chars}]*[{cjk_chars}]')
@@ -370,15 +368,15 @@ def joins_without_space(first_string: str, second_string: str) -> bool:
     """Are these two lines of Chinese or Japanese, which are written without spaces between words?"""
     return (
         cjk_line_break_pat.search(first_string.rstrip(' ')[-1:] + '\n' + second_string[:1]) is not None
-        and HANGUL.search(first_string) is None
-        and HANGUL.search(second_string) is None
+        and hangul_pat.search(first_string) is None
+        and hangul_pat.search(second_string) is None
     )
 
 
 def first_word_length(text: str) -> int:
     """The number of characters that must fit at the end of a line for the start of text to be on it, zero if not known"""
     cjk = CJK_START.match(text)
-    if cjk is not None and HANGUL.search(text) is None:
+    if cjk is not None and hangul_pat.search(text) is None:
         return max(CJK_LINE_END_CHARS, len(cjk.group()))
     word = re.match(r'^([^ ]+)\s', text)
     return 0 if word is None else len(word.group(1))

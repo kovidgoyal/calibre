@@ -746,6 +746,11 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual(join('第一行\n第二行。\n“引號”\nかな\nカナ\nＡ'), '第一行第二行。“引號”かなカナＡ')
             self.assertEqual(join('中文\nLatin\n中文\n한국어\n한국어'), '中文 Latin 中文 한국어 한국어')
             self.assertEqual(join('Latin—\n“Quote”'), 'Latin— “Quote”')
+            # Korean has spaces between words, even when they are in Chinese characters
+            self.assertEqual(
+                join('한국어 大韓民國\n大統領\n\n第一行\n第二行\n\n\n（韓國語）\n（參考） 한국어'),
+                '한국어 大韓民國 大統領\n\n第一行第二行\n\n\n（韓國語） （參考） 한국어',
+            )
 
         def test_preserve_spaces(self) -> None:
             from calibre.ebooks.txt.processor import preserve_spaces
