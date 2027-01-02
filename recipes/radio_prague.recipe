@@ -19,18 +19,9 @@ class AdvancedUserRecipe1291540961(BasicNewsRecipe):
     extra_css = 'h1 .section { display: block; text-transform: uppercase; font-size: 10px; margin-top: 4em; } \n .title { font-size: 14px; margin-top: 4em; } \n a.photo { display: block; clear:both; }  \n .caption { font-size: 9px; display: block; clear:both; padding:0px 0px 20px 0px; } \n a { font-type: normal; }'  # ruff: ignore[line-too-long]
 
     keep_only_tags = [dict(name='div', attrs={'class': ['main']})]
-    remove_tags = [dict(name='div', attrs={'class': ['cleaner', 'options', 'toolsXXL']}), dict(name='ul', attrs={'class': ['tools']})]
-    feeds = [
-        ('Current Affairs', 'http://www.radio.cz/feeds/rss/en/themes/curraffrs.xml'),
-        ('Society', 'http://www.radio.cz/feeds/rss/en/themes/society.xml'),
-        ('European Union', 'http:http://www.radio.cz/feeds/rss/en/themes/eu.xml'),
-        ('Foreign policy', 'http://www.radio.cz/feeds/rss/en/themes/foreignpolicy.xml'),
-        ('Business', 'http://www.radio.cz/feeds/rss/en/themes/business.xml'),
-        ('Culture', 'http://www.radio.cz/feeds/rss/en/themes/culture.xml'),
-        ('Czechs abroad', 'http://www.radio.cz/feeds/rss/en/themes/czechabroad.xml'),
-        ('History', 'http://www.radio.cz/feeds/rss/en/themes/history.xml'),
-        ('Nature', 'http://www.radio.cz/feeds/rss/en/themes/nature.xml'),
-        ('Science', 'http://www.radio.cz/feeds/rss/en/themes/science.xml'),
-        ('Sport', 'http://www.radio.cz/feeds/rss/en/themes/sport.xml'),
-        ('Travel', 'http://www.radio.cz/feeds/rss/en/themes/travel.xml'),
+    remove_tags = [
+        dict(name='div', attrs={'class': ['block-social-buttons-vertical', 'node-block__block--social-buttons', 'content-1-2', 'sidebar-1-1', 'node-block--tags']}),
+        dict(name='section', attrs={'class': ['a-005', 'b-022']}),
+        dict(name='a', attrs={'class': 'b-041k__anchor'}),
     ]
+    feeds = [('Radio Prague International', 'https://english.radio.cz/rcz-rss/en')]

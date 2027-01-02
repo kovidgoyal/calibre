@@ -8,4 +8,5 @@ class BasicUserRecipe1300864518(AutomaticNewsRecipe):
     oldest_article = 10
     max_articles_per_feed = 100
 
-    feeds = [('Planet KDE', 'http://planetkde.org/rss20.xml'), ('Got the Dot?', 'http://dot.kde.org/rss.xml')]
+    # dot.kde.org closed in September 2024 and points its readers to Planet KDE
+    feeds = [('Planet KDE', 'https://planet.kde.org/index.xml')]
