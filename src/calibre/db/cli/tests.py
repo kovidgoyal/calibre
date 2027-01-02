@@ -14,7 +14,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
 from functools import partial
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 from typing import TYPE_CHECKING
 
 from calibre.db.cli.cmd_check_library import _print_check_library_results
@@ -127,6 +127,19 @@ class PrintCheckLibraryResultsTest(unittest.TestCase):
         result = stdout.getvalue().decode('utf-8', 'replace').split('\n')
         parsed_result = [l for l in csv.reader(result) if l]
         self.assertEqual(parsed_result, [[self.check[1], data[0][0], data[0][1]]])
+
+    def test_csv_output_to_text_stream(self) -> None:
+        """
+        sys.stdout translates \\n to \\r\\n on Windows, rows must not end with \\r\\r\\n
+        """
+        data = [['first', 'second'], ['third', 'fourth']]
+        checker = Checker(dict.fromkeys(self.check))
+        setattr(checker, self.check[0], data)
+        raw = BytesIO()
+        stdout = TextIOWrapper(raw, encoding='utf-8', newline='\r\n')
+        _print_check_library_results(checker, self.check, as_csv=True, out=stdout)
+        stdout.flush()
+        self.assertEqual(raw.getvalue(), b'Dummy Check,first,second\r\nDummy Check,third,fourth\r\n')
 
 
 class ListCategoriesTest(unittest.TestCase):
