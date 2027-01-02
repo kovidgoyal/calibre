@@ -379,7 +379,8 @@ def parse_html(
     # Remove hyperlinks with no content as they cause rendering
     # artifacts in browser based renderers
     # Also remove empty <b>, <u> and <i> tags
-    links = xpath(root, '//h:a[@href]|//h:i|//h:b|//h:u')
+    # Not done with a union, as libxml2 takes quadratic time to sort its results
+    links = xpath(root, '/descendant::*[self::h:i or self::h:b or self::h:u or self::h:a[@href]]')
     assert is_element_list(links)
     for a in links:
         if a.get('id', None) is None and a.get('name', None) is None and len(a) == 0 and not a.text:

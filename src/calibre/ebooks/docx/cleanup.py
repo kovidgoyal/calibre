@@ -164,7 +164,7 @@ def cleanup_markup(log: Log, root: HtmlElement, styles: Styles, dest_dir: str, d
     # Process dir attributes
     class_map = dict(styles.classes.values())
     parents = ('p', 'div') + tuple(f'h{i}' for i in range(1, 7))
-    for parent in root.xpath('//*[({})]'.format(' or '.join(f'name()="{t}"' for t in parents))):
+    for parent in root.xpath('/descendant::*[({})]'.format(' or '.join(f'name()="{t}"' for t in parents))):
         # Ensure that children of rtl parents that are not rtl have an
         # explicit dir set. Also, remove dir from children if it is the same as
         # that of the parent.
@@ -180,7 +180,7 @@ def cleanup_markup(log: Log, root: HtmlElement, styles: Styles, dest_dir: str, d
 
     # Remove unnecessary span tags that are the only child of a parent block
     # element
-    for parent in root.xpath('//*[({}) and count(span)=1]'.format(' or '.join(f'name()="{t}"' for t in parents))):
+    for parent in root.xpath('/descendant::*[({}) and count(span)=1]'.format(' or '.join(f'name()="{t}"' for t in parents))):
         if len(parent) == 1 and not parent.text and not parent[0].tail and not parent[0].get('id', None):
             # We have a block whose contents are entirely enclosed in a <span>
             span = parent[0]

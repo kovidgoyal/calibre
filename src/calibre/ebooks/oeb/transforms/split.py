@@ -404,7 +404,7 @@ class FlowSplitter:
             page_break_map.setdefault(pb_id, pb)
         split_points: list[tuple[_Element, bool]] = []
         has_duplicate_ids = False
-        for elem in orig_tree.xpath('//*[@id]'):
+        for elem in orig_tree.xpath('/descendant::*[@id]'):
             elem_id = elem.get('id')
             if elem_id in page_break_map:
                 if elem_id in ordered_ids:
@@ -677,7 +677,7 @@ class FlowSplitter:
         for i, tree in enumerate(self.trees):
             root = tree.getroot()
             self.files.append(self.split_href(i))
-            for elem in root.xpath('//*[@id or @name]'):
+            for elem in root.xpath('/descendant::*[@id or @name]'):
                 for anchor in elem.get('id', ''), elem.get('name', ''):
                     if anchor != '' and anchor not in self.anchor_map:
                         self.anchor_map[anchor] = self.files[-1]

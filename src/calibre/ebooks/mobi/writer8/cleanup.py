@@ -39,7 +39,7 @@ def remove_duplicate_anchors(oeb: OEBBook) -> None:
         if not isinstance(root, etree._Element):  # only parsed XML has xpath()
             continue
         seen = set()
-        for tag in root.xpath('//*[@id or @name]'):
+        for tag in root.xpath('/descendant::*[@id or @name]'):
             for attr in ('id', 'name'):
                 anchor = tag.get(attr)
                 if anchor is not None:
