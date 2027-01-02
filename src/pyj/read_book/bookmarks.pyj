@@ -15,7 +15,8 @@ from widgets import create_button, create_select
 
 
 def goto_cfi(cfi, view):
-    view.goto_cfi(cfi, True)
+    if cfi and cfi.trim():
+        view.goto_cfi(cfi, True)
 
 
 def remove_bookmark(annotations_manager, state, fallback, list_dom_node, button):

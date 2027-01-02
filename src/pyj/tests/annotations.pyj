@@ -21,6 +21,14 @@ def hl(uuid, hlid, year=20, first_cfi_number=1):
 
 
 @test
+def merge_bookmarks_without_positions():
+    for b in [{'title': 'No position', 'pos_type': 'epubcfi'}, {'title': 'Blank', 'pos_type': 'epubcfi', 'pos': '   '}]:
+        changed, merged = merge_annot_lists([b], [bm('Placed', 1)], 'bookmark')
+        assert_true(changed)
+        assert_equal([x.title for x in merged], ['Placed', b.title])
+
+
+@test
 def merging_annotations():
     for atype in 'bookmark highlight'.split(' '):
         f = bm if atype == 'bookmark' else hl

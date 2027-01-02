@@ -37,7 +37,6 @@ if TYPE_CHECKING:
 
     from qt.core import QEvent, QKeyEvent
 
-    from calibre.ebooks.epub.cfi.parse import CFISortKey
     from calibre.gui2.viewer.ui import EbookViewer
 
 
@@ -192,8 +191,9 @@ class BookmarkManager(QWidget):
         l.addWidget(b, l.rowCount() - 1, 1)
 
     def item_activated(self, item: QListWidgetItem) -> None:
-        bm = self.item_to_bm(item)
-        self.activated.emit(bm['pos'])
+        pos = self.item_to_bm(item).get('pos')
+        if isinstance(pos, str) and pos.strip():
+            self.activated.emit(pos)
 
     @property
     def current_sort_by(self) -> str:
@@ -213,16 +213,9 @@ class BookmarkManager(QWidget):
         elif csb == 'timestamp':
             sk = itemgetter('timestamp')
         else:
-            from calibre.ebooks.epub.cfi.parse import cfi_sort_key
+            from calibre.db.annotations import bookmark_sort_key
 
-            defval = cfi_sort_key('/99999999')
-
-            def pos_key(b: dict) -> CFISortKey:
-                if b.get('pos_type') == 'epubcfi':
-                    return cfi_sort_key(b['pos'], only_path=False)
-                return defval
-
-            sk = pos_key
+            sk = bookmark_sort_key
 
         bookmarks = sorted(bookmarks, key=sk)
         current_bookmark_id = self.current_bookmark_id

@@ -12,7 +12,7 @@ no_cfi = '/99999999'
 
 
 def bookmark_get_cfi(b):
-    if b.pos_type is 'epubcfi':
+    if b.pos_type is 'epubcfi' and b.pos and b.pos.trim():
         return b.pos[8:-1]
     return no_cfi
 

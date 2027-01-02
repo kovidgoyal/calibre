@@ -46,6 +46,50 @@ def _make_mock_db(field_for_map: Mapping[object, object] | None = None, field_me
     return db
 
 
+class BookmarkExportTest(unittest.TestCase):
+    def test_bookmark_without_position_in_browser(self) -> None:
+        from calibre.db.annotations import bookmark_sort_key
+        from calibre.gui2.library.annotations import AnnotationsBrowser, sorted_items
+        from calibre.gui2.viewer.bookmarks import BookmarkManager
+
+        missing = {'type': 'bookmark', 'title': 'Unplaced', 'pos_type': 'epubcfi'}
+        placed = {'type': 'bookmark', 'title': 'Placed', 'pos_type': 'epubcfi', 'pos': 'epubcfi(/2/4)'}
+        rows = [_make_result(annot_id=1, annotation=missing), _make_result(annot_id=2, annotation=placed)]
+        self.assertEqual([row['id'] for row in sorted_items(rows)], [2, 1])
+        self.assertEqual(sorted((missing, placed), key=bookmark_sort_key), [placed, missing])
+        viewer = MagicMock()
+        viewer.item_to_bm.return_value = missing
+        BookmarkManager.item_activated(viewer, MagicMock())
+        viewer.activated.emit.assert_not_called()
+        browser = MagicMock()
+        AnnotationsBrowser.do_open_annotation(browser, 1, 'EPUB', missing)
+        browser.open_annotation.emit.assert_called_once_with(1, 'EPUB', None)
+
+    def test_bookmark_exports_without_position(self) -> None:
+        from calibre.db.annotations import render_bookmark_as_text
+        from calibre.gui2.library.annotations import render_bookmark_as_html
+
+        prefix = 'calibre://view-book/test/1/EPUB?open_at='
+        for position, linked in (
+            ({}, False),
+            ({'pos_type': 'epubcfi'}, False),
+            ({'pos_type': 'epubcfi', 'pos': ''}, False),
+            ({'pos_type': 'epubcfi', 'pos': '   '}, False),
+            ({'pos_type': 'epubcfi', 'pos': 'epubcfi(/2/4)'}, True),
+        ):
+            with self.subTest(position=position):
+                bookmark = {'title': 'Chapter', 'timestamp': '2026-01-01T00:00:00Z', **position}
+                lines: list[str] = []
+                render_bookmark_as_text(bookmark, lines, str, as_markdown=True, link_prefix=prefix)
+                self.assertEqual(lines[0], 'Chapter')
+                self.assertIn(bookmark['timestamp'], lines[1])
+                self.assertEqual(prefix in lines[1], linked)
+                lines.clear()
+                render_bookmark_as_html(bookmark, lines, link_prefix=prefix)
+                self.assertIn('Chapter', ''.join(lines))
+                self.assertEqual(prefix in ''.join(lines), linked)
+
+
 class GroupKeyTest(unittest.TestCase):
     def test_pubdate_year_buckets_without_day_in_format(self) -> None:
         from datetime import datetime
@@ -284,6 +328,7 @@ def find_tests() -> unittest.TestSuite:
 
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite()
+    suite.addTests(loader.loadTestsFromTestCase(BookmarkExportTest))
     suite.addTests(loader.loadTestsFromTestCase(GroupKeyTest))
     suite.addTests(loader.loadTestsFromTestCase(GroupKeysListTest))
     return suite
