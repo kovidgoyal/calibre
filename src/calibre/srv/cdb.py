@@ -12,6 +12,7 @@ from calibre import as_unicode, sanitize_file_name
 from calibre.db.cli import module_for_cmd
 from calibre.db.errors import BooksNotRemoved
 from calibre.ebooks.metadata.meta import get_metadata
+from calibre.ptempfile import TemporaryDirectory
 from calibre.srv.changes import books_added, books_deleted, metadata
 from calibre.srv.errors import HTTPBadRequest, HTTPForbidden, HTTPNotFound
 from calibre.srv.metadata import book_as_json
@@ -107,19 +108,21 @@ def cdb_add_book(ctx: Context, rd: RequestData, job_id: str, add_duplicates: str
     if isinstance(rd.request_body_file, BytesIO):
         raise HTTPBadRequest('A request body containing the file data must be specified')
     allow_duplicates = add_duplicates in ('y', '1')
-    path = os.path.join(rd.tdir, sfilename)
-    rd.request_body_file.seek(0)
-    with open(path, 'wb') as f:
-        shutil.copyfileobj(rd.request_body_file, f)
     from calibre.ebooks.metadata.worker import run_import_plugins
 
-    path = run_import_plugins((path,), time.monotonic_ns(), rd.tdir)[0]
-    with open(path, 'rb') as f:
-        mi = get_metadata(f, stream_type=os.path.splitext(path)[1][1:], use_libprs_metadata=True)
-        f.seek(0)
-        nfmt = os.path.splitext(path)[1]
-        fmt = nfmt[1:] if nfmt else fmt
-        ids, duplicates = db.add_books([(mi, {fmt: f})], add_duplicates=allow_duplicates)
+    # rd.tdir is shared by all requests
+    with TemporaryDirectory(dir=rd.tdir) as tdir:
+        path = os.path.join(tdir, sfilename)
+        rd.request_body_file.seek(0)
+        with open(path, 'wb') as f:
+            shutil.copyfileobj(rd.request_body_file, f)
+        path = run_import_plugins((path,), time.monotonic_ns(), tdir)[0]
+        with open(path, 'rb') as f:
+            mi = get_metadata(f, stream_type=os.path.splitext(path)[1][1:], use_libprs_metadata=True)
+            f.seek(0)
+            nfmt = os.path.splitext(path)[1]
+            fmt = nfmt[1:] if nfmt else fmt
+            ids, duplicates = db.add_books([(mi, {fmt: f})], add_duplicates=allow_duplicates)
     ans = {'title': mi.title, 'authors': mi.authors, 'languages': mi.languages, 'filename': filename, 'id': job_id}
     if ids:
         ans['book_id'] = ids[0]

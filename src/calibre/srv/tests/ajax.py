@@ -5,6 +5,7 @@ import json
 import os
 from base64 import standard_b64encode
 from compression import zlib
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.client import BAD_REQUEST, FORBIDDEN, METHOD_NOT_ALLOWED, NOT_FOUND, NOT_MODIFIED, OK
 from io import BytesIO
@@ -620,6 +621,13 @@ class ContentTest(LibraryBaseTest):
                 self.ae(r.status, OK)
                 assert isinstance(data, dict)
                 self.ae(data['book_ids'], [book_id], name)
+
+            # Sorting the items must not affect other users of the cached categories
+            opds_url = '/opds/navcatalog/' + encode_name('Ntags')
+            opds_tags = request(opds_url, prefix='')[1]
+            r, data = request(names[_('Tags')] + '?sort=name&sort_order=desc', prefix='')
+            self.ae(r.status, OK)
+            self.ae(request(opds_url, prefix='')[1], opds_tags)
             r, data = request(names[_('Tags')], prefix='')
             self.ae(r.status, OK)
             names = {x['name']: x['url'] for x in data['items']}
@@ -1237,6 +1245,22 @@ class ContentTest(LibraryBaseTest):
             r, q = make_request(conn, '/get/txt/{}'.format(data['book_id']), username='12', password='test', prefix='')
             ae(r.status, OK)
             ae(q, content)
+
+            # Simultaneous uploads of different files with the same name
+            contents = [str(i).encode() * 1024 * 1024 for i in range(4)]
+
+            def upload(content: bytes) -> ResponseData:
+                conn = server.connect()
+                r, data = make_request(conn, '/cdb/add-book/1/y/same.txt', username='12', password='test', prefix='', method='POST', data=content)
+                ae(r.status, OK)
+                assert isinstance(data, dict)
+                return make_request(conn, f'/get/txt/{data["book_id"]}', username='12', password='test', prefix='')[1]
+
+            with ThreadPoolExecutor(len(contents)) as executor:
+                for expected, actual in zip(contents, executor.map(upload, contents)):
+                    self.assertTrue(expected == actual, 'Contents of simultaneous uploads mixed up')
+            # Uploaded files are not left behind
+            ae([x for _, _, files in os.walk(server.loop.tdir) for x in files if x in (filename, 'same.txt')], [])
             d((1,), username='ro', status=FORBIDDEN)
             d((1, data['book_id']))
 
