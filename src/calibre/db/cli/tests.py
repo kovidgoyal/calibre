@@ -766,6 +766,12 @@ class CatalogTest(BaseTest):
         first = catalog('--fields', 'title', '--citation-template', '{title}')[0]
         self.assertIn('title = "The \\$100 Book: 2{\\char`\\^}10 in C:{\\textbackslash}Temp"', first)
         self.assertEqual(first[0], 'The100Book:210inC:Temp')
+        # Comments are converted to plain text, without markdown escapes
+        cache.set_field('comments', {1: r'<p>1. One</p><p>- Two</p><p>C:\Temp\-x</p>'})
+        self.assertIn(
+            r'note = "1. One - Two C:{\textbackslash}Temp{\textbackslash}-x',
+            ' '.join(bibtex('--fields', 'comments').split()),
+        )
         # A book without a published date is not a valid @book entry
         cache.set_field('publisher', {1: 'P', 2: 'P'})
         for entry_type, expected in (('mixed', ['book', 'misc']), ('book', ['book'])):

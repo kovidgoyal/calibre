@@ -215,7 +215,8 @@ class BIBTEX(CatalogPlugin):
                     item = bibtexdict.stripUnmatchedSyntax(item, '{', '}')
                     # html to text
                     try:
-                        item = html2text(item)
+                        # BibTeX is not markdown, so undo the markdown escaping done by html2text
+                        item = re.sub(r'\\([\\`*_{}\[\]()#+\-.!])', r'\1', html2text(item))
                     except Exception:
                         log.warn('Failed to convert comments to text')
                     bibtex_entry.append(f'note = "{bibtexdict.utf8ToBibtex(item)}"')
