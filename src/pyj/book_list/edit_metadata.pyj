@@ -25,7 +25,7 @@ from book_list.top_bar import create_top_bar, set_title
 from book_list.ui import panel_is_shown, report_load_failure, set_panel_handler, show_panel
 from date import UNDEFINED_DATE_ISO, format_date
 from dom import add_extra_css, build_rule, clear, svgicon
-from file_uploads import update_status_widget, upload_files_widget, upload_status_widget
+from file_uploads import read_uploaded_file, update_status_widget, upload_files_widget, upload_status_widget
 from modals import error_dialog, question_dialog
 from session import get_interface_data
 from utils import debounce, fmt_sidx, parse_url_params, safe_set_inner_html
@@ -1092,12 +1092,9 @@ def format_added(top_container_id, book_id, container_id, files):
     for file in files:
         ext = file.name.rpartition('.')[-1]
         unremove_format(draft_changes, ext)
-        data = {'name': file.name, 'size': file.size, 'type': file.type, 'data_url': None, 'ext': ext}
+        data = read_uploaded_file(file)
+        data.ext = ext
         added.push(data)
-        r = FileReader()
-        r.onload = def (evt):
-            data.data_url = evt.target.result
-        r.readAsDataURL(file)
     draft_changes.added_formats = added
     has_changes = True
     on_close(top_container_id)

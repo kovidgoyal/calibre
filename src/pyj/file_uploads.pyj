@@ -9,6 +9,17 @@ from dom import ensure_id
 from utils import human_readable, safe_set_inner_html
 
 
+def read_uploaded_file(file, on_read=None):
+    data = {'name': file.name, 'size': file.size, 'type': file.type, 'data_url': None}
+    r = FileReader()
+    r.onload = def (evt):
+        data.data_url = evt.target.result
+        if on_read:
+            on_read()
+    r.readAsDataURL(file)
+    return data
+
+
 def upload_files_widget(container, proceed, msg, single_file=False, accept_extensions=None):
     container_id = ensure_id(container, 'upload-files')
 

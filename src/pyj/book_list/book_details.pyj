@@ -28,7 +28,7 @@ from date import format_date
 from dom import (
     add_extra_css, build_rule, clear, ensure_id, set_link_action, svgicon, unique_id
 )
-from file_uploads import update_status_widget, upload_files_widget, upload_status_widget
+from file_uploads import read_uploaded_file, update_status_widget, upload_files_widget, upload_status_widget
 from modals import create_custom_dialog, error_dialog, question_dialog, set_modal_busy, warning_dialog
 from read_book.touch import (
     copy_touch, install_handlers, interpret_single_gesture, touch_id, update_touch
@@ -1355,9 +1355,15 @@ def on_progress(container_id, book_id, loaded, total, xhr):
         update_status_widget(container, loaded, total)
 
 
-def data_files_submitted(container_id, book_id, end_type, xhr, ev):
-    if end_type is 'abort':
+def close_data_files_panel(container_id):
+    # The user could have left while waiting for the server
+    if panel_is_shown(container_id):
         back()
+
+
+def data_files_submitted(container_id, book_id, library_id, end_type, xhr, ev):
+    if end_type is 'abort':
+        close_data_files_panel(container_id)
         return
     if end_type is not 'load':
         error_dialog(_('Failed to upload files to server'), _(
@@ -1368,29 +1374,29 @@ def data_files_submitted(container_id, book_id, end_type, xhr, ev):
     except Exception as err:
         error_dialog(_('Could not upload data files for book'), _('Server returned an invalid response'), err.toString())
         return
-    mi = book_metadata(book_id)
+    mi = book_metadata(book_id, library_id)
     if mi:
         mi.data_files = res.data_files
     if res.error:
         error_dialog(_('Could not upload data files for book'), _('There was an error: ') + res.error)
     else:
-        back()
+        close_data_files_panel(container_id)
 
 
-def submit_data_files(top_container_id, container_id, book_id, added):
+def submit_data_files(top_container_id, container_id, book_id, library_id, added):
     c = document.getElementById(container_id)
-    clear(c)
-    c.appendChild(E.div(style='margin: 1ex 1rem', _('Uploading changes to server, please wait...')))
-    w = upload_status_widget()
-    c.appendChild(w)
+    if c:
+        clear(c)
+        c.appendChild(E.div(style='margin: 1ex 1rem', _('Uploading changes to server, please wait...')))
+        c.appendChild(upload_status_widget())
     ajax_send(
-        f'data-files/upload/{book_id}/{current_library_id()}', added,
-        data_files_submitted.bind(None, container_id, book_id), on_progress.bind(None, container_id, book_id))
+        f'data-files/upload/{book_id}/{library_id}', added,
+        data_files_submitted.bind(None, container_id, book_id, library_id), on_progress.bind(None, container_id, book_id))
 
 
-def files_added(check_existing, top_container_id, book_id, container_id, files):
+def files_added(check_existing, top_container_id, book_id, library_id, container_id, files):
     container = document.getElementById(container_id)
-    mi = book_metadata(book_id)
+    mi = book_metadata(book_id, library_id)
     if not container or not mi or not files[0]:
         return
     added = []
@@ -1411,22 +1417,19 @@ def files_added(check_existing, top_container_id, book_id, container_id, files):
                 _('The following data files already exist, are you sure you want to replace them?') + ' ' + existing.join(', '),
                 def (yes):
                     if yes:
-                        files_added(False, top_container_id, book_id, container_id, files)
+                        files_added(False, top_container_id, book_id, library_id, container_id, files)
                     else:
                         back()
             )
 
+    def on_read():
+        for entry in added:
+            if not entry.data_url:
+                return
+        submit_data_files(top_container_id, container_id, book_id, library_id, added)
+
     for file in files:
-        data = {'name': file.name, 'size': file.size, 'type': file.type, 'data_url': None}
-        added.push(data)
-        r = FileReader()
-        r.onload = def (evt):
-            data.data_url = evt.target.result
-            for entry in added:
-                if not entry.data_url:
-                    return
-            submit_data_files(top_container_id, container_id, book_id, added)
-        r.readAsDataURL(file)
+        added.push(read_uploaded_file(file, on_read))
 
 
 def upload_data_file(container_id, book_id):
@@ -1435,7 +1438,7 @@ def upload_data_file(container_id, book_id):
     create_top_bar(container, title=_('Upload data files'), icon='back')
     div = E.div(id=unique_id())
     container.appendChild(div)
-    upload_files_widget(div, files_added.bind(None, True, container_id, book_id), _(
+    upload_files_widget(div, files_added.bind(None, True, container_id, book_id, current_library_id()), _(
         'Upload files by <a>selecting the files</a> or drag and drop of the files here.'),
         single_file=False)
 
@@ -1446,8 +1449,9 @@ def rebuild_data_files_list(container_id, book_id, relpath_being_deleted):
             fname, mi.title), def (yes):
                 if yes:
                     data = [relpath]
-                    ajax_send(f'data-files/remove/{book_id}/{current_library_id()}',
-                        data, data_file_deleted.bind(None, container_id, book_id, relpath))
+                    library_id = current_library_id()
+                    ajax_send(f'data-files/remove/{book_id}/{library_id}',
+                        data, data_file_deleted.bind(None, container_id, book_id, library_id, relpath))
                     rebuild_data_files_list(container_id, book_id, relpath)
         )
 
@@ -1482,9 +1486,9 @@ def rebuild_data_files_list(container_id, book_id, relpath_being_deleted):
     create_item_list(container, items)
 
 
-def data_file_deleted(container_id, book_id, relpath, end_type, xhr, ev):
+def data_file_deleted(container_id, book_id, library_id, relpath, end_type, xhr, ev):
     if end_type is 'abort':
-        back()
+        close_data_files_panel(container_id)
         return
     if end_type is not 'load':
         error_dialog(_('Failed to delete data file from server'), _(
@@ -1495,7 +1499,7 @@ def data_file_deleted(container_id, book_id, relpath, end_type, xhr, ev):
     except Exception as err:
         error_dialog(_('Could not delete data file for book'), _('Server returned an invalid response'), err.toString())
         return
-    mi = book_metadata(book_id)
+    mi = book_metadata(book_id, library_id)
     if mi:
         mi.data_files = res.data_files
     if res.errors:
@@ -1560,7 +1564,6 @@ def search_internet(container_id, book_id):
 def do_copy_to_library(book_id, target_library_id, target_library_name):
     def handle_result(move, close_func, end_type, xhr, ev):
         close_func()
-        title = book_metadata(book_id).title
         return_to_book_details()
         if end_type is 'abort':
             return

@@ -38,8 +38,10 @@ def book_metadata_cache_only_holds_the_loaded_library():
         update_library_data(empty_library_data('lib-a'))
         set_book_metadata(1, {'title': 'a'}, 'lib-a')
         set_book_metadata(2, {'title': 'b'}, 'lib-b')
-        assert_equal(book_metadata(1).title, 'a')
-        assert_false(book_metadata(2))
+        assert_equal(book_metadata(1, 'lib-a').title, 'a')
+        assert_false(book_metadata(2, 'lib-a'))
+        # A book of another library with the same id as a loaded book
+        assert_false(book_metadata(1, 'lib-b'))
 
     with_empty_session(run)
 

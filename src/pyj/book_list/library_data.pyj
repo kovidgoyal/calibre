@@ -430,8 +430,12 @@ def web_search_url(book_id, field, item_val):
     )
 
 
-def book_metadata(book_id):
-    return library_data.metadata[book_id]
+def book_metadata(book_id, library_id=None):
+    # The cache only holds books from the loaded library, so a book of another
+    # library with the same id is not returned. By default the book is from
+    # the library in the URL.
+    if (library_id or current_library_id()) is library_data.for_library:
+        return library_data.metadata[book_id]
 
 
 def set_book_metadata(book_id, value, library_id):

@@ -15,6 +15,7 @@ import tests.complete  # noqa: unused-import
 import tests.content_popup  # noqa: unused-import
 import tests.date  # noqa: unused-import
 import tests.edit_metadata  # noqa: unused-import
+import tests.file_uploads  # noqa: unused-import
 import tests.fts  # noqa: unused-import
 import tests.highlight_anchoring  # noqa: unused-import
 import tests.highlights  # noqa: unused-import

@@ -205,7 +205,7 @@ def save(container_id, book_id):
         current_note_markup = q
         destroy_editor(c)
         if book_id:
-            mi = book_metadata(book_id)
+            mi = book_metadata(book_id, q.library_id)
             if mi:
                 mi.items_with_notes = mi.items_with_notes or {}
                 mi.items_with_notes[q.field] = mi.items_with_notes[q.field] or {}
