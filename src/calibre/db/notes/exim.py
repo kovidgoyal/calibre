@@ -83,6 +83,8 @@ def import_note(shtml: str | bytes, basedir: str, add_resource: Callable[[str | 
             except Exception:
                 continue
             ar(img, d, img.get('data-filename') or ('image' + (guess_extension(mt, strict=False) or '.bin')))
+            # The image is now a resource, do not store a second copy of its data in the note
+            del img.attrib['data-pre-import-src']
             continue
         try:
             purl = urlparse(src)

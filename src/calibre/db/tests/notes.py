@@ -593,6 +593,7 @@ class NotesTest(BaseTest):
             scheme, digest = rhash.split(':', 1)
             root = parse(cache.notes_for('authors', author_id))
             self.ae(root.xpath('//img/@src'), [f'{RESOURCE_URL_SCHEME}://{scheme}/{digest}'])
+            self.assertFalse(root.xpath('//img/@data-pre-import-src'), 'Image data left in the note')
             exported = parse(cache.export_note('authors', author_id))
             self.ae(exported.xpath('//img/@data-filename'), [filename or 'image.png'])
             self.ae(exported.xpath('//img/@src'), [f'data:image/png;base64,{payload}'])
