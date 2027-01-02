@@ -23,4 +23,5 @@ class Bt_dk(BasicNewsRecipe):
     feeds = [
         ('Seneste nyheder', 'http://www.bt.dk/nyheder/seneste/rss'),
         ('Underholdning', 'http://www.bt.dk/underholdning/seneste/rss'),
+        ('Sport', 'https://www.bt.dk/sport/seneste/rss'),
     ]

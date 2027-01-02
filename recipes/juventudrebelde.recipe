@@ -28,7 +28,7 @@ class JuventudRebelde(BasicNewsRecipe):
     keep_only_tags = [dict(id='title-news'), dict(name='article')]
 
     remove_tags = [
-        classes('to-print share-btn'),
+        classes('to-print share-btn widget_tag_cloud'),
     ]
 
     remove_attributes = ['width', 'height']
