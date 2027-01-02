@@ -23,6 +23,7 @@ from qt.core import (
     pyqtSignal,
 )
 
+from calibre.db.annotations import bookmark_epubcfi, bookmark_sort_key
 from calibre.gui2 import choose_files, choose_save_file, error_dialog
 from calibre.gui2.dialogs.confirm_delete import confirm
 from calibre.gui2.gestures import GestureManager
@@ -191,8 +192,7 @@ class BookmarkManager(QWidget):
         l.addWidget(b, l.rowCount() - 1, 1)
 
     def item_activated(self, item: QListWidgetItem) -> None:
-        pos = self.item_to_bm(item).get('pos')
-        if isinstance(pos, str) and pos.strip():
+        if pos := bookmark_epubcfi(self.item_to_bm(item)):
             self.activated.emit(pos)
 
     @property
@@ -213,8 +213,6 @@ class BookmarkManager(QWidget):
         elif csb == 'timestamp':
             sk = itemgetter('timestamp')
         else:
-            from calibre.db.annotations import bookmark_sort_key
-
             sk = bookmark_sort_key
 
         bookmarks = sorted(bookmarks, key=sk)
