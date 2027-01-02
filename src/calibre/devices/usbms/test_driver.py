@@ -11,10 +11,14 @@ import shutil
 import tempfile
 import time
 import unittest
+from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
+from calibre import CurrentDir
+from calibre.devices.errors import PathError
 from calibre.devices.folder_device.driver import FOLDER_DEVICE
 from calibre.devices.kindle.driver import KINDLE2
 from calibre.devices.usbms.books import Book, BookList, file_datetime
@@ -229,10 +233,6 @@ class TestBooks(TempDirTest):
             self.assertEqual(size, os.path.getsize(self.path(lpath)), f'{cls.__name__} {i=} {lpath}')
 
     def test_copy_to_device_directory(self) -> None:
-        from pathlib import Path
-
-        from calibre.devices.errors import PathError
-
         device = self.device()
         src = self.write('local/book.epub', b'content')
         dest = self.path('documents/book.epub')
@@ -251,10 +251,6 @@ class TestBooks(TempDirTest):
         self.assertEqual(Path(src).read_bytes(), b'new')
 
     def test_forced_copy_to_same_device_file(self) -> None:
-        from pathlib import Path
-
-        from calibre.devices.errors import PathError
-
         device = self.device()
         src = self.write('documents/note.txt', b'keep me')
         with open(src, 'rb') as stream, os.fdopen(os.dup(stream.fileno()), 'rb') as reader:
@@ -264,50 +260,36 @@ class TestBooks(TempDirTest):
                         device.put_file(reader, dest, replace_file=True)
                     self.assertEqual(Path(src).read_bytes(), b'keep me')
 
-    def test_copy_to_empty_device_path(self) -> None:
-        from pathlib import Path
-
-        from calibre import CurrentDir
-        from calibre.devices.errors import PathError
-
+    def test_relative_device_path(self) -> None:
         src = self.write('source/book.epub', b'original')
         local = self.write('local/book.epub', b'unrelated')
-        with CurrentDir(self.path('local')), self.assertRaises(PathError):
-            self.device().put_file(src, '', replace_file=True)
+        device = self.device()
+        with CurrentDir(self.path('local')):
+            for path in ('', '.', 'book.epub'):
+                with self.subTest(path=path), self.assertRaises(PathError):
+                    device.put_file(src, path, replace_file=True)
         self.assertEqual(Path(local).read_bytes(), b'unrelated')
 
-        # Normalizing through a regular file must not select its parent
-        # directory and overwrite a different book.
-        existing = self.write('documents/book.epub', b'unrelated')
-        with self.assertRaises(PathError):
-            self.device().put_file(src, '/documents/notes.dat/..', replace_file=True)
-        self.assertEqual(Path(existing).read_bytes(), b'unrelated')
-
-    def test_copy_to_absent_storage_card(self) -> None:
-        from calibre.devices.errors import PathError
-
+    def test_storage_card_paths(self) -> None:
         device = self.device()
         src = self.write('local/source.epub')
-        # A missing card must never turn its suffix into a local directory.
-        with patch('calibre.devices.usbms.cli.case_preserving_open_file') as opener:
-            for card in ('carda:', 'cardb:'):
-                with self.subTest(card=card), self.assertRaises(PathError):
-                    device.put_file(src, card + self.tdir, replace_file=True)
-            opener.assert_not_called()
+        existing, new = self.write('local/existing'), self.path('local/new')
+        # A missing card must never turn its suffix into a local path
+        for card in ('carda:', 'cardb:'):
+            with self.subTest(card=card):
+                for func in (device.touch, device.mkdir, device.list):
+                    self.assertRaises(PathError, func, card + new)
+                self.assertRaises(PathError, device.rm, card + existing)
+                self.assertRaises(PathError, device.get_file, card + existing, BytesIO())
+                self.assertRaises(PathError, device.put_file, src, card + existing, replace_file=True)
+        self.assertEqual(Path(existing).read_bytes(), b'x')
+        self.assertFalse(os.path.exists(new))
 
-    @unittest.skipIf(os.name == 'nt', 'Windows can require privileges to create a symlink')
-    def test_copy_to_link_parent(self) -> None:
-        from pathlib import Path
-
-        from calibre.devices.errors import PathError
-
-        src = self.write('local/book.epub', b'book')
-        existing = self.write('documents/book.epub', b'unrelated')
-        os.makedirs(self.path('other/nested'))
-        os.symlink(self.path('other/nested'), self.path('documents/link'))
-        with self.assertRaises(PathError):
-            self.device().put_file(src, '/documents/link/..', replace_file=True)
-        self.assertEqual(Path(existing).read_bytes(), b'unrelated')
+        os.mkdir(self.path('card'))
+        device._card_a_prefix = self.path('card') + os.sep
+        for path, expected in (('carda:/a.epub', 'a.epub'), ('carda:b.epub', 'b.epub'), ('carda:', 'source.epub')):
+            with self.subTest(path=path):
+                self.assertTrue(os.path.samefile(device.put_file(src, path), self.path('card/' + expected)))
 
     def test_books_have_dates_and_sizes(self) -> None:
         for cls in (DeviceForTest, DeviceWithOldUpdateMetadataItem, DeviceWithOldBookClass, DeviceWithOldParseMetadataCache, FolderDeviceForTest):

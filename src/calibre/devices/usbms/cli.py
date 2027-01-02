@@ -52,11 +52,7 @@ class CLI:
             shutil.copyfileobj(src, outfile)
 
     def put_file(self, infile: str | IO[bytes], path: str, replace_file: bool = False, end_session: bool = True) -> str:
-        if (path.startswith('carda:') and not self._card_a_prefix) or (path.startswith('cardb:') and not self._card_b_prefix):
-            raise PathError('Storage card not present: ' + path)
         path = self.munge_path(path)
-        if not path:
-            raise PathError('A destination path is required')
         # The case-preserving opener normalizes the path. Do not let file/..
         # or a directory link followed by .. select a different destination.
         target = Path(path)
@@ -104,17 +100,25 @@ class CLI:
             return actual_path
 
     def munge_path(self, path: str) -> str:
+        """
+        Convert a device path of the form /path, carda:/path or cardb:/path into
+        a filesystem path. Filesystem paths are returned unchanged. Raises
+        PathError rather than returning a path that is not on the device because
+        the storage card is absent or the path is relative.
+        """
+        for card, prefix in (('carda:', self._card_a_prefix), ('cardb:', self._card_b_prefix)):
+            if path.startswith(card):
+                if not prefix:
+                    raise PathError('Storage card not present: ' + path)
+                return prefix + path[len(card) :].lstrip('/')
         main = self._main_prefix or ''
-        if path.startswith('/') and not (
-            path.startswith(main)
-            or (self._card_a_prefix and path.startswith(self._card_a_prefix))
-            or (self._card_b_prefix and path.startswith(self._card_b_prefix))
-        ):
-            path = main + path[1:]
-        elif path.startswith('carda:'):
-            path = path.replace('carda:', (self._card_a_prefix or '')[:-1])
-        elif path.startswith('cardb:'):
-            path = path.replace('cardb:', (self._card_b_prefix or '')[:-1])
+        if main and path.startswith(main):
+            return path
+        if path.startswith('/'):
+            if not ((self._card_a_prefix and path.startswith(self._card_a_prefix)) or (self._card_b_prefix and path.startswith(self._card_b_prefix))):
+                path = main + path[1:] if main else path
+        elif not os.path.isabs(path):
+            raise PathError(f'Not a valid device path, it must start with /, carda:/ or cardb:/ : {path!r}')
         return path
 
     def list(self, path: str, recurse: bool = False, end_session: bool = True, munge: bool = True) -> builtins.list[tuple[str, builtins.list[File]]]:
