@@ -476,8 +476,9 @@ def detect_formatting_type(txt: str) -> str:
     textile_count += len(re.findall(r'(?mu)^h[1-6]\.', txt))
     # Block quote.
     textile_count += len(re.findall(r'(?mu)^bq\.', txt))
-    # Images
-    textile_count += len(re.findall(r'(?mu)(?<=\!)\S+(?=\!)', txt))
+    # Images. The source must look like a path or URL, otherwise runs of
+    # exclamation marks in normal text would be counted.
+    textile_count += len(re.findall(r'(?<![^\s\[({|"])!(?:\{[^}\n]{,200}\})?(?=[^\s!]*[./]\w)[^\s!]+(?: ?\([^)\n]{,200}\))?!', txt))
     # Links
     textile_count += len(re.findall(r'"[^"]*":\S+', txt))
     # paragraph blocks
