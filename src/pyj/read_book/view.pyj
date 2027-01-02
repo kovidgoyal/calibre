@@ -729,6 +729,11 @@ class View:
             if x.is_visible:
                 x.focus()
                 return
+        # Focusing only the contentWindow does not change the active element of
+        # this document. If that is something that has just been hidden, such as
+        # the footnote popup, the browser will later blur it, taking focus away
+        # from the book as well.
+        self.iframe.focus()
         self.iframe.contentWindow.focus()
 
     def start_read_aloud(self, dont_start_talking):
