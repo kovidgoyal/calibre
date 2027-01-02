@@ -45,7 +45,7 @@ from qt.core import (
 from calibre import prepare_string_for_xml
 from calibre.constants import builtin_colors_dark, builtin_colors_light, builtin_decorations
 from calibre.db.annotations import ChapterGroup as ChapterGroupBase
-from calibre.db.annotations import highlight_epubcfi
+from calibre.db.annotations import bookmark_epubcfi, highlight_epubcfi
 from calibre.db.backend import FTSQueryError
 from calibre.ebooks.metadata import authors_to_sort_string, authors_to_string, fmt_sidx, rating_to_stars
 from calibre.gui2 import UNDEFINED_QDATETIME, Application, choose_save_file, config, error_dialog, gprefs, is_dark_theme, qapplication_or_fail, safe_open_url
@@ -144,8 +144,8 @@ def render_bookmark_as_html(b: dict, lines: list[str], link_prefix: str | None =
     lines.append('<div class="calibre-annotation calibre-bookmark">')
     lines.append(f'<strong>{prepare_string_for_xml(b.get("title", ""))}</strong><br>')
     date = render_timestamp(b['timestamp'])
-    if link_prefix and b.get('pos_type') == 'epubcfi':
-        link = (link_prefix + quote(b['pos'])).replace(')', '%29')
+    if link_prefix and (cfi := bookmark_epubcfi(b)):
+        link = (link_prefix + quote(cfi)).replace(')', '%29')
         date = f'<a href="{link}">{prepare_string_for_xml(date)}</a>'
     else:
         date = f'<span>{prepare_string_for_xml(date)}</span>'
@@ -971,9 +971,8 @@ def sorted_items(items: Iterable[JSONDict]) -> list[JSONDict]:
                 spine_idx = x.get('spine_index', def_spine)
                 cfi = f'/{spine_idx}{cfi}'
                 return cfi_sort_key(cfi)
-        elif atype == 'bookmark':
-            if x.get('pos_type') == 'epubcfi':
-                return cfi_sort_key(x['pos'], only_path=False)
+        elif atype == 'bookmark' and (pos := bookmark_epubcfi(x)):
+            return cfi_sort_key(pos, only_path=False)
         return defval
 
     return sorted(items, key=sort_key)
@@ -2118,11 +2117,10 @@ class AnnotationsBrowser(Dialog):
 
     def do_open_annotation(self, book_id: int, fmt: str, annot: JSONDict) -> None:
         atype = annot['type']
+        # Without a location, just open the book.
         if atype == 'bookmark':
-            if annot['pos_type'] == 'epubcfi':
-                self.open_annotation.emit(book_id, fmt, annot['pos'])
+            self.open_annotation.emit(book_id, fmt, bookmark_epubcfi(annot))
         elif atype == 'highlight':
-            # Without a location, just open the book
             self.open_annotation.emit(book_id, fmt, highlight_epubcfi(annot))
 
     def keyPressEvent(self, a0: QKeyEvent | None) -> None:

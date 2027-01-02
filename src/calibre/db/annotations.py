@@ -34,7 +34,7 @@ def unicode_normalize(text: str | None) -> str | None:
 
 
 def bookmark_sort_key(b: dict) -> CFISortKey:
-    if b.get('pos_type') == 'epubcfi' and (pos := b.get('pos')):
+    if pos := bookmark_epubcfi(b):
         return cfi_sort_key(pos, only_path=False)
     return no_cfi_sort_key
 
@@ -49,6 +49,14 @@ def highlight_sort_key(hl: dict) -> CFISortKey:
         si = hl.get('spine_index')
         return cfi_sort_key((no_cfi if si is None else f'/{si}') + cfi)
     return no_cfi_sort_key
+
+
+def bookmark_epubcfi(bookmark: dict) -> str | None:
+    # Imported bookmarks can have a title and timestamp without a position.
+    pos = bookmark.get('pos')
+    if bookmark.get('pos_type') == 'epubcfi' and isinstance(pos, str) and pos.strip():
+        return pos
+    return None
 
 
 def highlight_epubcfi(hl: dict) -> str | None:
@@ -219,8 +227,8 @@ def render_bookmark_as_text(
 ) -> None:
     lines.append(b['title'])
     date = render_timestamp(b['timestamp'])
-    if as_markdown and link_prefix and b['pos_type'] == 'epubcfi':
-        link = (link_prefix + quote(b['pos'])).replace(')', '%29')
+    if as_markdown and link_prefix and (cfi := bookmark_epubcfi(b)):
+        link = (link_prefix + quote(cfi)).replace(')', '%29')
         date = f'[{date}]({link})'
     lines.append(date)
     lines.append('')
