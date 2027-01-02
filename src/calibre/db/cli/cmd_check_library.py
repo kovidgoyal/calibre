@@ -86,7 +86,8 @@ def _print_check_library_results(
     if as_csv:
         to_output = [(check[1], i[0], i[1]) for i in list]
         buf = io.StringIO(newline='')
-        csv_print = csv.writer(buf)
+        # out is usually sys.stdout, which translates \n to \r\n on Windows
+        csv_print = csv.writer(buf, lineterminator='\n')
         for line in to_output:
             csv_print.writerow(line)
         out.write(buf.getvalue())
