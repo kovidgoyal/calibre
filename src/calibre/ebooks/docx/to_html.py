@@ -11,6 +11,7 @@ from collections import OrderedDict, defaultdict
 from typing import IO, TYPE_CHECKING, cast
 
 from lxml import html
+from lxml.etree import iterwalk
 from lxml.html.builder import BODY, BR, DD, DIV, DL, DT, H1, HEAD, HTML, LINK, META, RT, RUBY, SPAN, TITLE, A, P
 
 from calibre import guess_type
@@ -323,15 +324,56 @@ class Convert:
 
     def remove_moved_text(self, root: _Element) -> _Element:
         # Text moved with Track Changes is present at both its old and new
-        # locations. Remove it from the old one, along with the paragraphs that
-        # were moved whole, except those needed for a section or a bookmark.
-        for x in self.namespace.XPath(
-            '//w:p[w:pPr[w:rPr/w:moveFrom and not(w:sectPr)] and'
-            ' not(descendant::*[self::w:bookmarkStart or self::w:r][not(ancestor::w:moveFrom)])] | //w:moveFrom'
-        )(root):
+        # locations. Remove it from the old one, along with the paragraphs and
+        # table rows that were moved whole, except those needed for a section
+        # or a bookmark.
+        XPath, expand, get = self.namespace.XPath, self.namespace.expand, self.namespace.get
+        moved_runs = XPath('//w:moveFrom')(root)
+        if not moved_runs:
+            return root
+        p_tag, tr_tag, tc_tag, tbl_tag = map(expand, ('w:p', 'w:tr', 'w:tc', 'w:tbl'))
+        start_tag, end_tag = expand('w:moveFromRangeStart'), expand('w:moveFromRangeEnd')
+        is_marked = XPath('./w:pPr/w:rPr/w:moveFrom')
+        is_needed = XPath(
+            './w:pPr/w:sectPr | .//w:r[not(ancestor::w:moveFrom or ancestor::w:del)] | .//w:bookmarkStart[not(ancestor::w:moveFrom) and not(@w:name="_GoBack")]'
+        )
+        # Word does not always mark the paragraphs that were moved, but a
+        # paragraph or row was moved whole if its end is inside a moved range
+        range_ends = {get(x, 'w:id') for x in XPath('//w:moveFromRangeEnd')(root)}
+        open_ranges: set[str | None] = set()
+        moved_paras: list[_Element] = []
+        moved_rows: list[_Element] = []
+        for _event, x in iterwalk(root, events=('end',), tag=(p_tag, tr_tag, start_tag, end_tag)):
+            if x.tag == start_tag:
+                if (range_id := get(x, 'w:id')) in range_ends:
+                    open_ranges.add(range_id)
+            elif x.tag == end_tag:
+                open_ranges.discard(get(x, 'w:id'))
+            elif x.tag == p_tag:
+                if (open_ranges or is_marked(x)) and not is_needed(x):
+                    moved_paras.append(x)
+            elif open_ranges or XPath('./w:trPr/w:del')(x):
+                moved_rows.append(x)
+
+        def remove(x: _Element) -> None:
             parent = x.getparent()
             assert parent is not None  # x is a descendant of root
             parent.remove(x)
+
+        paras = frozenset(moved_paras)
+        for row in moved_rows:
+            if paras.issuperset(XPath('.//w:p')(row)):
+                table = next(row.iterancestors(tbl_tag), None)
+                remove(row)
+                if table is not None and next(table.iter(tr_tag), None) is None:
+                    remove(table)
+        for p in moved_paras:
+            parent = p.getparent()
+            # A table cell must have at least one paragraph
+            if parent is not None and (parent.tag != tc_tag or len(parent.findall(p_tag)) > 1):
+                parent.remove(p)
+        for x in moved_runs:
+            remove(x)
         return root
 
     def resolve_alternate_content(self, doc: _Element) -> None:

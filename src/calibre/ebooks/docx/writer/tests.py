@@ -2127,6 +2127,48 @@ class TestInput(BaseTest):
                 (href,) = root.xpath('//@href[starts-with(., "#")]')
                 self.assertEqual(len(root.xpath('//*[@id=$id]', id=href[1:])), 1)
 
+    def test_moved_ranges(self) -> None:
+        # Word 2007 marks only the moved runs, not the paragraphs and table
+        # rows that were moved with them, which are instead inside a range
+        start, end = '<w:moveFromRangeStart w:id="1" w:name="move1"/>', '<w:moveFromRangeEnd w:id="1"/>'
+
+        def run(text: str) -> str:
+            return f'<w:r><w:t>{text}</w:t></w:r>'
+
+        def gone(text: str = 'Gone') -> str:
+            return f'<w:moveFrom w:id="2" w:author="x">{run(text)}</w:moveFrom>'
+
+        def row(*cells: str) -> str:
+            return '<w:tr>' + ''.join(f'<w:tc>{cell}</w:tc>' for cell in cells) + '</w:tr>'
+
+        def table(*rows: str) -> str:
+            return '<w:tbl>' + ''.join(rows) + '</w:tbl>'
+
+        def p(content: str) -> str:
+            return f'<w:p>{content}</w:p>'
+
+        keep, other = row(p(run('a')), p(run('b'))), row(p(gone()), p(gone()))
+        deleted = '<w:del w:id="3" w:author="x"><w:r><w:delText>Deleted</w:delText></w:r></w:del>'
+        mark = '<w:pPr><w:rPr><w:moveFrom w:id="4" w:author="x"/></w:rPr></w:pPr>'
+        go_back = '<w:bookmarkStart w:id="5" w:name="_GoBack"/><w:bookmarkEnd w:id="5"/>'
+        for name, body, paras, rows in (
+            ('paragraphs, one of them blank', p(start + gone()) + p('') + p(gone()) + end, 0, 0),
+            ('only the text of a paragraph', p(start + gone() + end), 1, 0),
+            ('blank paragraph after the range', p(start + gone()) + end + p(''), 1, 0),
+            ('range without an end', p(start + gone()) + p(''), 2, 0),
+            ('with deleted text', p(mark + deleted + gone()), 0, 0),
+            ('with the last edit location', p(start + go_back + gone()) + end, 0, 0),
+            ('table', table(row(p(start + gone()), p(gone())), other) + end, 0, 0),
+            ('row', table(keep, row(p(start + gone()), p(gone())) + end, keep), 4, 2),
+            ('only the text of a cell', table(keep, row(p(start + gone() + end), p(run('b')))), 4, 2),
+            ('all but one of the cells in a row', table(row(p(start + gone()) + p(gone()) + end, p(run('b')))), 2, 1),
+        ):
+            with self.subTest(name=name):
+                root = self.docx_to_html(p(run('First')) + body + p(run('Last')), '')
+                self.assertNotIn('Gone', ''.join(root.itertext()))
+                self.assertEqual(len(root.xpath('//*[local-name()="p"]')), paras + 2)
+                self.assertEqual(len(root.xpath('//*[local-name()="tr"]')), rows)
+
     def test_justification(self) -> None:
         for val in ('both', 'distribute', 'thaiDistribute', 'lowKashida', 'mediumKashida', 'highKashida'):
             with self.subTest(val=val):
