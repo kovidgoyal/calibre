@@ -6,9 +6,10 @@ from collections import OrderedDict
 from compression import zlib
 from typing import IO, TYPE_CHECKING, cast
 
-from calibre import CurrentDir
+from calibre import CurrentDir, prepare_string_for_xml, replace_entities
 from calibre.ebooks.compression.palmdoc import decompress_doc
 from calibre.ebooks.pdb.formatreader import FormatReader
+from calibre.utils.cleantext import clean_xml_chars
 from calibre.utils.img import Canvas, image_from_data, save_cover_data_to
 from calibre.utils.imghdr import identify
 
@@ -112,6 +113,16 @@ MIBNUM_TO_NAME = {
     2257: 'cp1257',
     2258: 'cp1258',
 }
+
+
+def decode_unicode_char(code: int) -> str:
+    """
+    The character for the specified code point, or an empty string if it cannot
+    be used in HTML. Goes via a character reference so that the code points
+    0x80-0x9f are treated as cp1252, just as browsers do.
+    """
+    ans = clean_xml_chars(replace_entities(f'&#{code};'))
+    return '' if ans == '\ufffd' else ans
 
 
 class HeaderRecord:
@@ -671,13 +682,19 @@ class Reader(FormatReader):
                 # 16-bit Unicode character
                 # 3 Bytes
                 # alternate text length, 16-bit unicode character
-                elif c == 0x83:
-                    offset += 3
                 # 32-bit Unicode character
                 # 5 Bytes
                 # alternate text length, 32-bit unicode character
-                elif c == 0x85:
-                    offset += 5
+                # Both are followed by the alternate text, for viewers that
+                # cannot display the character.
+                elif c in (0x83, 0x85):
+                    char_size = 2 if c == 0x83 else 4
+                    alternate_length = int.from_bytes(d[offset + 1 : offset + 2])
+                    char = decode_unicode_char(int.from_bytes(d[offset + 2 : offset + 2 + char_size]))
+                    offset += 1 + char_size
+                    if char:
+                        html += prepare_string_for_xml(char)
+                        offset += alternate_length
                 # Begin custom font span
                 # 6 Bytes
                 # font page record ID, X page position, Y page position
@@ -768,5 +785,31 @@ def find_tests() -> unittest.TestSuite:
             self.assertEqual([h.text for h in root.iter('h3')], ['Heading'])
             self.assertEqual([p.text for p in root.iter('p')][1:], ['Fish & chips, 1 < 2 and <b> is text', 'After'])
             self.assertFalse(list(root.iter('b')))
+
+        def test_plucker_unicode_chars(self) -> None:
+            stream = plucker_book(b'')
+            reader = Reader(PdbHeaderReader(stream), stream, DevNull(), cast('Values', None))
+
+            def char(code: int, alternate: bytes) -> bytes:
+                fmt, function = ('>BBBH', 0x83) if code <= 0xFFFF else ('>BBBL', 0x85)
+                return struct.pack(fmt, 0, function, len(alternate), code) + alternate
+
+            for code, alternate, expected in (
+                (0x20AC, b'&#8364;', '€'),
+                (0x2192, b'->', '→'),
+                (0x1F600, b'&#128512;', '😀'),
+                (0x92, b'&#146;', '’'),
+                (0x3C, b'?', '&lt;'),
+                (0x20AC, b'', '€'),
+                # unusable characters, the alternate text is used instead
+                (0, b'<-', '&lt;-'),
+                (0xD83D, b'?', '?'),
+                (0x110000, b'?', '?'),
+            ):
+                with self.subTest(code=code, alternate=alternate):
+                    self.assertEqual(reader.process_phtml(b'a' + char(code, alternate) + b'b'), f'<p id="p0">a{expected}b</p>')
+            # A paragraph starting right after the alternate text
+            d = b'a' + char(0x20AC, b'&#8364;')
+            self.assertEqual(reader.process_phtml(d + b'b', (len(d),)), '<p id="p0">a€</p>\n<p id="p1">b</p>')
 
     return unittest.defaultTestLoader.loadTestsFromTestCase(Test)
