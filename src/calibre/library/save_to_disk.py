@@ -224,7 +224,17 @@ class Formatter(TemplateFormatter):
                 if key in self.composite_values:
                     return self.composite_values[key]
                 self.composite_values[key] = 'RECURSIVE_COMPOSITE FIELD (S2D) ' + key
-                self.composite_values[key] = self.evaluate(b['display']['composite_template'], [], kwargs, {})
+                # The column definition comes from the book, which can be
+                # untrusted, for example, when its metadata was read from an
+                # e-book file. So Python templates are allowed in it only if the
+                # book itself allows them, unlike in the template being formatted.
+                orig_allow_python_templates = self.allow_python_templates
+                if self.book is not None and self.book.formatter.allow_python_templates is False:
+                    self.allow_python_templates = False
+                try:
+                    self.composite_values[key] = self.evaluate(b['display']['composite_template'], [], kwargs, {})
+                finally:
+                    self.allow_python_templates = orig_allow_python_templates
                 return self.composite_values[key]
             # kwargs is always the dict created by get_component_metadata()
             kwargs = cast('dict[str, object]', kwargs)

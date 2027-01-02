@@ -5,7 +5,8 @@ import datetime
 import os
 import shutil
 import unittest
-from io import BytesIO
+from contextlib import redirect_stderr
+from io import BytesIO, StringIO
 from time import time
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -2118,6 +2119,53 @@ class ReadingTest(BaseTest):
         t(r"list_re('Fiction, history', ',', '^(f|h)', 'X\1')", 'XFiction, Xhistory')
         t("list_re('Fiction, fiction', ',', 'fic', '')", 'Fiction')
         t("list_re_group('Fiction, fiction, History', ',', '.', '(f)', 'X')", 'Xiction, History')
+
+    # }}}
+
+    @unittest.skipIf(os.environ.get('CALIBRE_ALLOW_PYTHON_TEMPLATES', '1') != '1', 'Python templates disallowed')
+    def test_python_templates_in_paths(self) -> None:  # {{{
+        "Test that Python templates in columns defined by book files are not run when creating paths"
+        from calibre.devices.utils import create_upload_path
+        from calibre.ebooks.metadata.book.base import Metadata
+        from calibre.library.save_to_disk import get_components
+
+        python = "python:\ndef evaluate(book, ctx):\n    return 'executed'"
+        templates = {
+            '#py': python,
+            '#nested': '{#py}',
+            '#func': '''program: template('[[#py]]')''',
+            '#inline': f'program: template("{python}")',
+            '#plain': 'program: strcat("plain ", $title)',
+        }
+
+        def path(mi: Metadata, template: str) -> str:
+            with redirect_stderr(StringIO()):  # the formatter prints tracebacks for disallowed templates
+                return '/'.join(get_components(template, mi, 1))
+
+        untrusted = Metadata('T')
+        for key, template in templates.items():
+            untrusted.set_user_metadata(
+                key, {'datatype': 'composite', 'name': key, 'label': key[1:], 'is_multiple': {}, 'display': {'composite_template': template}}
+            )
+        for mi in (untrusted, untrusted.deepcopy(), untrusted.deepcopy_metadata()):
+            for key in templates:
+                for template in (f'{{{key}}}/{{title}}', f'program: ${key}', f"program: field('{key}')", f"program: raw_field('{key}')"):
+                    self.assertNotIn('executed', path(mi, template), template)
+            self.assertEqual(path(mi, '{#plain}/{title}'), 'plain T/T')
+            # The template being formatted is from the user, so is trusted, even after using an untrusted column
+            self.assertEqual(path(mi, python), 'executed')
+            self.assertEqual(path(mi, f'program: strcat($#py, template("{python}"))').count('executed'), 1)
+        with redirect_stderr(StringIO()):
+            self.assertNotIn('executed', create_upload_path(untrusted, 'x.epub', '{#py}/{title}', lambda x: x))
+
+        # Columns defined in the library are trusted
+        cache = self.init_cache(self.library_path)
+        for key, template in templates.items():
+            cache.create_custom_column(key[1:], key[1:], 'composite', False, display={'composite_template': template})
+        cache = self.init_cache(self.library_path)
+        mi = cache.get_metadata(1)
+        for key in ('#py', '#nested', '#func', '#inline'):
+            self.assertEqual(path(mi, f'{{{key}}}'), 'executed', key)
 
     # }}}
 
