@@ -614,6 +614,35 @@ class TestPageBoundaries(unittest.TestCase):
         self.assertIn('한국어 문장', html)
         self.assertIn('船 English', html)
 
+    def test_cjk_lines_ending_with_a_space_are_joined_without_it(self) -> None:
+        page = self.body_lines(150, 3, label='surrounding text ')
+        page += [(337, 300, 1100, f'{self.BODY} 正在抖 ', 0), (337, 335, 1100, f'落 {self.BODY} again.', 0), (337, 370, 500, 'The end.', 0)]
+        page += [(337, 450, 1100, f'{self.BODY} <b>船が並 </b> ', 0), (337, 485, 1100, f'んで {self.BODY} again.', 0), (337, 520, 500, 'The end.', 0)]
+        html = self.convert([page])
+        self.assertIn('正在抖落', html)
+        self.assertIn('<b>船が並</b>んで', html)
+
+    def test_korean_lines_with_chinese_characters_are_joined_with_a_space(self) -> None:
+        page = self.body_lines(150, 3, label='surrounding text ')
+        page += [(337, 300, 1100, f'{self.BODY} 한국어 大韓民國', 0), (337, 335, 1100, f'大統領 {self.BODY} again.', 0), (337, 370, 500, 'The end.', 0)]
+        self.assertIn('大韓民國 大統領', self.convert([page]))
+
+    def test_cjk_paragraph_continues_on_next_page(self) -> None:
+        line = '船が港に並んでつながれていて水手たちは甲板の上で網を振るい落としながら歌を歌っていた'
+
+        def lines(top: int, count: int) -> list[FontFragment]:
+            return [(337, top + i * 35, 1100, line, 0) for i in range(count)]
+
+        # The average width of a character is 1100 / len(line), that is, about 26
+        for spare, merged in ((0, True), (1, True), (50, True), (400, False)):
+            for start in ('続き', 'PDF版'):
+                with self.subTest(spare=spare, start=start):
+                    first = lines(150, 29) + [(337, 1165, 1100 - spare, line, 0)]
+                    second = [(337, 150, 1100, start + line[len(start) :], 0)] + lines(185, 27)
+                    html = self.convert([first, second])
+                    # There is a space next to Latin text
+                    self.assertEqual(merged, line + (' ' if start.startswith('PDF') else '') + start in html)
+
     def test_repeated_hyphen_of_a_wrapped_hyphenated_word(self) -> None:
         # Polish and some other languages repeat the hyphen of a wrapped hyphenated word on the next line
         page = self.body_lines(150, 3, label='surrounding text ')

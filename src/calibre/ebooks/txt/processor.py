@@ -341,9 +341,9 @@ def separate_hard_scene_breaks(txt: str) -> str:
 # punctuation used with them in CJK text. Wrapped CJK lines must be joined
 # without a space, provided at least one side of the line break is a CJK
 # character rather than shared punctuation.
-_cjk = r'\p{Han}\u3000-\u30ff\uff00-\uffef'
+cjk_chars = r'\p{Han}\u3000-\u30ff\uff00-\uffef'
 _cjk_punct = r'\u2014\u2026\u2018\u2019\u201c\u201d'
-cjk_line_break_pat = regex.compile(rf'(?<=[{_cjk}])\n(?=[{_cjk}{_cjk_punct}])|(?<=[{_cjk_punct}])\n(?=[{_cjk}])')
+cjk_line_break_pat = regex.compile(rf'(?<=[{cjk_chars}])\n(?=[{cjk_chars}{_cjk_punct}])|(?<=[{_cjk_punct}])\n(?=[{cjk_chars}])')
 
 
 def block_to_single_line(txt: str) -> str:
