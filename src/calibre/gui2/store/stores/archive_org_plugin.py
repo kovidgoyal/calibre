@@ -41,10 +41,16 @@ def search(query: bytes | str, max_results: int = 10, timeout: int = 60) -> Iter
         query = query.decode('utf-8')
     # Books that anyone may download (not the ones that can only be borrowed), most downloaded first
     q = f'({query}) AND mediatype:texts AND format:(EPUB OR "Text PDF") AND -access-restricted-item:true'
-    url = SEARCH_URL + '?' + urlencode([
-        ('q', q), ('fl[]', 'identifier'), ('fl[]', 'title'), ('fl[]', 'creator'),
-        ('sort[]', 'downloads desc'), ('rows', str(max_results)), ('output', 'json'),
-    ])
+    params = [
+        ('q', q),
+        ('fl[]', 'identifier'),
+        ('fl[]', 'title'),
+        ('fl[]', 'creator'),
+        ('sort[]', 'downloads desc'),
+        ('rows', str(max_results)),
+        ('output', 'json'),
+    ]
+    url = SEARCH_URL + '?' + urlencode(params)
 
     br = browser()
     with closing(br.open(url, timeout=timeout)) as f:
