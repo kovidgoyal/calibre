@@ -11,10 +11,12 @@ from itertools import accumulate
 from operator import attrgetter
 from typing import IO, TYPE_CHECKING, NamedTuple, cast
 
+import regex
 from lxml import etree
 
 from calibre.ebooks.conversion.preprocess import repeated_hyphen_joins
 from calibre.ebooks.pdf.bidi import fix_markup_line, has_rtl, is_predominantly_rtl, markup_to_text
+from calibre.ebooks.txt.processor import cjk_chars, cjk_line_break_pat, hangul_pat
 from calibre.ptempfile import base_dir
 
 if TYPE_CHECKING:
@@ -63,8 +65,9 @@ HYPHEN_SPACE_JOIN = '\x03'
 HYPHEN_JOINS = '[' + HYPHEN_JOIN + HYPHEN_SPACE_JOIN + ']'
 # A line that ends with a hyphen after a letter, and one that starts with a
 # lowercase letter, can be the two parts of a word. Matches the whole word
-# before the hyphen.
-SPLIT_WORD_START = re.compile(r'\w*[^\W\d_][-\u2010\u00ad]$')
+# before the hyphen. Tried only at the start of each word, as otherwise it is
+# very slow for long runs of letters, such as Chinese and Japanese paragraphs.
+SPLIT_WORD_START = re.compile(r'(?<!\w)\w*[^\W\d_][-\u2010\u00ad]$')
 # The start of a line that repeats the hyphen of a word wrapped at its hyphen, as in Polish
 REPEATED_HYPHEN = re.compile(r'^((?:<[^>]*>)*)[-\u2010](?=[^\W\d_])')
 # A hyphen after a letter at the end of a line, followed by spaces, as OCR
@@ -74,6 +77,15 @@ HYPHEN_THEN_SPACE_AT_END = re.compile(r'[^\W\d_][-\u2010\u00ad]\s+$')
 # any markup, as in <i>kriau-</i> followed by a space
 SPACE_AFTER_HYPHEN_IN_MARKUP = re.compile(r'(?<=[-\u2010\u00ad])(?:<[^>]*>|\s)*\s(?:<[^>]*>|\s)*$')
 MARKUP_TAG = re.compile(r'<[^>]*>')
+# The spaces at the end of the raw HTML of a line, mixed with any markup
+SPACE_AT_END_OF_MARKUP = re.compile(r'(?:<[^>]*>| )* (?:<[^>]*>| )*$')
+# The start of Chinese or Japanese text, up to the first place its line can be
+# broken, which is before or after almost any character
+CJK_START = regex.compile(rf'[^\s{cjk_chars}]*[{cjk_chars}]')
+# The most characters of space left at the end of a full line of Chinese or
+# Japanese. More than one, as some punctuation cannot start or end a line, so
+# is moved to the next one along with the character next to it.
+CJK_LINE_END_CHARS = 3
 # A soft hyphen is only a place where a word may be broken, so one at the end
 # of a line is always removed
 SOFT_HYPHEN = '\u00ad'
@@ -350,6 +362,24 @@ def adjacent_quotes(first_string: str, second_string: str) -> bool:
         first_char = fchar.group(1)  # First non-space char
 
     return bool((last_char == '"' and first_char == '"') or (last_char == '’' and first_char == '‘') or (last_char == '”' and first_char == '“'))
+
+
+def joins_without_space(first_string: str, second_string: str) -> bool:
+    """Are these two lines of Chinese or Japanese, which are written without spaces between words?"""
+    return (
+        cjk_line_break_pat.search(first_string.rstrip(' ')[-1:] + '\n' + second_string[:1]) is not None
+        and hangul_pat.search(first_string) is None
+        and hangul_pat.search(second_string) is None
+    )
+
+
+def first_word_length(text: str) -> int:
+    """The number of characters that must fit at the end of a line for the start of text to be on it, zero if not known"""
+    cjk = CJK_START.match(text)
+    if cjk is not None and hangul_pat.search(text) is None:
+        return max(CJK_LINE_END_CHARS, len(cjk.group()))
+    word = re.match(r'^([^ ]+)\s', text)
+    return 0 if word is None else len(word.group(1))
 
 
 def resolve_hyphen_joins(text: str, keep: Sequence[bool]) -> str:
@@ -660,6 +690,11 @@ class Text(Element):
             has_gap = 0
         elif next_line:
             has_gap = 1  # Coalescing different lines. 1 space
+            if joins_without_space(self.text_as_string, other.text_as_string):
+                has_gap = 0
+                if self.text_as_string.endswith(' '):
+                    self.text_as_string = self.text_as_string.rstrip(' ')
+                    self.raw = SPACE_AT_END_OF_MARKUP.sub(lambda m: ''.join(MARKUP_TAG.findall(m.group())), self.raw)
         else:  # Multiple texts on same line
             has_gap = round(0.5 + abs(other.left - self.right) / self.average_character_width)
         if initial:
@@ -3389,12 +3424,8 @@ class PDFDocument:
                         # So, how to check for a justified book/page?
                         last_spare = candidate.right_margin - last_line.last_right  # Pixels
                         # How big is the first word on the next line?
-                        merged_first = re.match(r'^([^ ]+)\s', merged_text.text_as_string)
-                        if merged_first is not None:
-                            # First word number of chars as pixels
-                            merged_len = len(merged_first.group(1)) * merged_text.average_character_width
-                        else:
-                            merged_len = 0  # No merge
+                        # First word number of chars as pixels, zero means no merge
+                        merged_len = first_word_length(merged_text.text_as_string) * merged_text.average_character_width
                         # Allow where the last line ends with or next line starts with lower case.
                         if re.match(r'.*[a-z,-]\s*$', last_line.text_as_string) is not None or re.match(r'^\s*[a-z,-]', merged_text.text_as_string) is not None:
                             merged_len = merged_text.right

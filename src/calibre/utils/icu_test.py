@@ -138,6 +138,17 @@ class TestICU(unittest.TestCase):
         }.items():
             self.ae(titlecase(x), y)
 
+        # CJK brackets are punctuation too, so the word after them is title cased
+        for x, y in {
+            '「hello world」': '「Hello World」',
+            '『the lord of the rings』': '『The Lord of the Rings』',
+            '（hello）': '（Hello）',
+            '｢hello world｣': '｢Hello World｣',
+            '〖the end〗': '〖The End〗',
+            '〝the end〟': '〝The End〟',
+        }.items():
+            self.ae(titlecase(x), y)
+
         # Other characters whose title case differs from their upper case
         for x, y in {'ǆa': 'ǅa', 'ﬁsh': 'Fish', 'éa': 'Éa'}.items():
             self.ae(icu.capitalize(x), y)
