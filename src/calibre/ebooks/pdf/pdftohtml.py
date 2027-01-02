@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import unicodedata
 from bisect import bisect_left, bisect_right
 from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple, Protocol, Unpack, cast
@@ -42,6 +43,36 @@ if bbd := bundled_binaries_dir():
     PDFTOHTML = os.path.join(bbd, PDFTOHTML)
 PDFTOTEXT = os.path.join(os.path.dirname(PDFTOHTML), 'pdftotext' + ('.exe' if iswindows else ''))
 PDFINFO = os.path.join(os.path.dirname(PDFTOHTML), 'pdfinfo' + ('.exe' if iswindows else ''))
+
+
+# Some fonts use the same glyph for an ideograph and for the radical that looks
+# like it, and PDFs made with them often have the radical as the text of that
+# glyph, so searching the text for the ideograph fails. Of the CJK Radicals
+# Supplement block, only the radicals that some font draws with the glyph of the
+# ideograph are here, as the others look different. The pairs are from
+# EquivalentUnifiedIdeograph.txt in the Unicode Character Database.
+CJK_RADICALS_SUPPLEMENT = (
+    '⺂⺃⺅⺇⺉⺋⺎⺏⺐⺒⺓⺔⺖⺘⺙⺛⺞⺟⺠⺡⺢⺣⺤⺦⺨⺪⺭⺮⺯⺰⺱⺲⺳⺹⺺⺽⺾⻁⻂⻃⻄'
+    '⻅⻇⻈⻉⻊⻋⻍⻎⻐⻑⻒⻓⻔⻕⻖⻘⻙⻚⻛⻜⻝⻞⻟⻠⻡⻢⻤⻥⻦⻧⻨⻩⻪⻫⻬⻭⻮⻯⻰⻲⻳'
+)
+CJK_RADICALS_SUPPLEMENT_IDEOGRAPHS = (
+    '乛乚亻𠘨刂㔾兀尣尢巳幺彑忄扌攵旡歺母民氵氺灬爫丬犭𤴔礻𥫗糹纟罓罒㓁耂肀𦥑艹虎衤覀西'
+    '见𧢲讠贝𧾷车辶辶钅長镸长门𨸏阝青韦页风飞食𩙿飠饣𩠐马鬼鱼鸟卤麦黄黾斉齐歯齿竜龙亀龟'
+)
+CJK_RADICAL_TRANSLATION = str.maketrans(
+    CJK_RADICALS_SUPPLEMENT + ''.join(chr(c) for c in range(0x2F00, 0x2FD6)),
+    CJK_RADICALS_SUPPLEMENT_IDEOGRAPHS + ''.join(unicodedata.normalize('NFKC', chr(c)) for c in range(0x2F00, 0x2FD6)),
+)
+
+
+def replace_cjk_radicals(text: str) -> str:
+    if re.search(r'[\u2e80-\u2fd5]', text) is None:
+        return text
+    translation = CJK_RADICAL_TRANSLATION
+    if re.search(r'[\u3040-\u30ff]', text) is not None:
+        # Japanese fonts draw these radicals like 戸 and 黒, not 戶 and 黑
+        translation = translation | {ord('⼾'): '戸', ord('⿊'): '黒'}
+    return text.translate(translation)
 
 
 # Searchable PDFs made by OCR programs, such as ABBYY FineReader or OCRmyPDF,
@@ -712,9 +743,16 @@ def pdftohtml(output_dir: str, pdf_path: str, no_images: bool, as_xml: bool = Fa
 
         if as_xml:
             crop_pages(a(pdfsrc), a(index))
+            with open(index, 'rb') as f:
+                text = f.read().decode('utf-8', 'replace')
+            fixed = replace_cjk_radicals(text)
+            if fixed != text:
+                with open(index, 'wb') as f:
+                    f.write(fixed.encode('utf-8'))
         else:
             with open(index, 'r+b') as i:
                 raw = i.read().decode('utf-8', 'replace')
+                raw = replace_cjk_radicals(raw)
                 raw = flip_images(raw)
                 raw = raw.replace('<head', "<!-- created by calibre's pdftohtml -->\n  <head", 1)
                 i.seek(0)
