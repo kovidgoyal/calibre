@@ -57,12 +57,21 @@ class Extract(ODF2XHTML):
                 val = self.list_starts[next(iter(found))]
                 ol.set('start', val)
 
+    def apply_list_directions(self, root: _Element) -> None:
+        # ODF has no direction for lists, it is that of the text in them
+        if not self.has_rtl_text:
+            return
+        for elem in root.xpath('//*[local-name() = "ol" or local-name() = "ul" or local-name() = "li"]'):
+            for direction in elem.xpath('(descendant::*[@dir])[1]/@dir'):
+                elem.set('dir', direction)
+
     def fix_markup(self, html: str, log: Log) -> bytes:
         root = safe_xml_fromstring(html)
         self.filter_css(root, log)
         self.extract_css(root, log)
         self.epubify_markup(root, log)
         self.apply_list_starts(root, log)
+        self.apply_list_directions(root)
         return etree.tostring(root, encoding='utf-8', xml_declaration=True)
 
     def extract_css(self, root: _Element, log: Log) -> None:
@@ -293,6 +302,8 @@ class Extract(ODF2XHTML):
             zf = ZipFile(stream, 'r')
             self.extract_pictures(zf)
             opf = OPFCreator(os.path.abspath(os.getcwd()), mi)
+            if self.page_direction == 'rtl':
+                opf.page_progression_direction = 'rtl'
             opf.create_manifest([(os.path.abspath(f2), None) for f2 in walk(os.getcwd())])
             opf.create_spine([os.path.abspath('index.xhtml')])
             with open('metadata.opf', 'wb') as f:

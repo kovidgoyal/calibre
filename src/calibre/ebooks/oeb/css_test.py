@@ -378,6 +378,137 @@ class FontsTest(unittest.TestCase):
                 doc.text.addElement(para)
                 self.assertIn(f'<img alt="{alt}" src="i.png"/>', ODF2XHTML(generate_css=False).odf2xhtml(doc))
 
+    def test_odt_right_to_left(self) -> None:
+        from odf.draw import Frame, G
+        from odf.meta import Generator
+        from odf.opendocument import OpenDocumentText
+        from odf.style import (
+            DefaultStyle,
+            MasterPage,
+            PageLayout,
+            PageLayoutProperties,
+            ParagraphProperties,
+            Style,
+            TableCellProperties,
+            TableColumnProperties,
+            TableProperties,
+        )
+        from odf.table import Table, TableCell, TableRow
+        from odf.text import H, List, ListItem, P
+
+        from calibre.ebooks.odt.input import Extract
+
+        def convert(page: str, para: str, table_direction: str = '', generator: str = '', first_page: str = '') -> tuple[list[tuple[str, str | None]], str]:
+            doc = OpenDocumentText()
+            if generator:
+                doc.meta.addElement(Generator(text=generator))
+            for name, writing_mode in (('Standard', page), ('First', first_page or page)):
+                layout = PageLayout(name=f'{name}_layout')
+                layout.addElement(PageLayoutProperties(writingmode=writing_mode))
+                doc.automaticstyles.addElement(layout)
+                doc.masterstyles.addElement(MasterPage(name=name, pagelayoutname=layout))
+            for name, family, properties in (
+                ('para', 'paragraph', ParagraphProperties(writingmode=para, textalign='start', marginleft='1cm')),
+                ('inherit', 'paragraph', ParagraphProperties(writingmode='page', textalign='end', marginleft='1cm')),
+                ('table', 'table', TableProperties(writingmode=table_direction or para, align='left', width='5cm')),
+                ('cell', 'table-cell', TableCellProperties(borderleft='none')),
+                ('relative', 'table', TableProperties(align='center', relwidth='45%')),
+                ('column', 'table-column', TableColumnProperties(relcolumnwidth='16384*')),
+            ):
+                style = Style(name=name, family=family)
+                if first_page and name == 'para':
+                    style.setAttribute('masterpagename', 'First')
+                style.addElement(properties)
+                doc.automaticstyles.addElement(style)
+            style = DefaultStyle(family='paragraph')
+            style.addElement(ParagraphProperties(writingmode='page'))
+            doc.styles.addElement(style)
+            doc.styles.addElement(Style(name='child', family='paragraph', parentstylename='parent'))
+            for name, properties in (('Heading 1', ParagraphProperties(textalign='start')), ('parent', ParagraphProperties(writingmode=para))):
+                style = Style(name=name, family='paragraph')
+                style.addElement(properties)
+                doc.styles.addElement(style)
+            table, row, cell, lst, item = Table(stylename='table'), TableRow(), TableCell(stylename='cell'), List(), ListItem()
+            cell.addElement(P(stylename='inherit'))
+            row.addElement(cell)
+            cell = TableCell()  # without a style
+            cell.addElement(P(stylename='inherit'))
+            row.addElement(cell)
+            table.addElement(row)
+            p, group = P(stylename='para'), G(anchortype='paragraph')
+            p.addElement(Frame(anchortype='paragraph', x='3cm'))
+            group.addElement(Frame(x='4cm'))
+            p.addElement(group)
+            item.addElement(p)
+            item.addElement(P(stylename='inherit'))
+            lst.addElement(item)
+            for elem in (H(outlinelevel=1, stylename='para'), P(stylename='inherit'), table, lst, P(stylename='child')):
+                doc.text.addElement(elem)
+            extract = Extract()
+            root = etree.fromstring(extract.odf2xhtml(doc).encode())
+            extract.apply_list_directions(root)
+            tags = {'body', 'h1', 'p', 'table', 'ul', 'li'}
+            directions = [(etree.QName(x).localname, x.get('dir')) for x in root.iter('*') if etree.QName(x).localname in tags]
+            css = ''.join(root.itertext('{*}style')) + ' '.join(root.xpath('//@style'))
+            return directions, ' '.join(css.partition('page-break-after')[2].split())
+
+        directions, css = convert('lr-tb', 'rl-tb')
+        self.assertEqual(
+            directions,
+            [
+                ('body', 'ltr'),
+                ('h1', 'rtl'),
+                ('p', 'ltr'),
+                ('table', 'rtl'),
+                ('p', 'rtl'),
+                ('p', 'rtl'),
+                ('ul', 'rtl'),
+                ('li', 'rtl'),
+                ('p', 'rtl'),
+                ('p', 'ltr'),
+                ('p', 'rtl'),
+            ],
+        )
+        # The left margin in ODF is at the side where the text starts
+        self.assertIn('.P-para { text-align: right; margin-right: 1cm; }', css)
+        self.assertIn('.P-inherit { text-align: right; margin-left: 1cm; }', css)
+        self.assertIn('.P-inherit[dir="rtl"] { text-align: left; margin-right: 1cm; margin-left: 0; }', css)
+        self.assertIn('.TD-cell[dir="rtl"] { border-right: none; border-left: 0; }', css)
+        # The table stays on the left, and long words do not make it wider than the page
+        self.assertIn('.T-table { width: 5cm; overflow-wrap: anywhere; margin-right: auto; }', css)
+        self.assertIn('.T-relative { width: 45%; overflow-wrap: anywhere; margin-right: auto; margin-left: auto; }', css)
+        self.assertIn('.TC-column { width: 25%; }', css)
+        # The rule for headings must not override the style of a single heading
+        self.assertIn('h1[dir="rtl"]:not([class]) { text-align: right; }', css)
+        # The position of text boxes is counted from the side where the text starts, except in groups
+        self.assertIn('right:3cm;', css)
+        self.assertIn('left:4cm;', css)
+
+        self.assertEqual({x[1] for x in convert('rl-tb', 'page')[0]}, {'rtl'})
+        # A left-to-right table on a right-to-left page
+        directions = convert('rl-tb', 'page', 'lr-tb')[0]
+        self.assertEqual([x for x in directions if x[1] != 'rtl'], [('table', 'ltr'), ('p', 'ltr'), ('p', 'ltr')])
+
+        # The document starts with another page style
+        self.assertEqual(convert('rl-tb', 'page', first_page='lr-tb')[0][0], ('body', 'ltr'))
+
+        # Older versions of LibreOffice save left and right as start and end
+        for generator, start, end in (
+            ('LibreOffice/26.2.1.1$Linux_X86_64 LibreOffice_project/620$Build-1', 'right', 'left'),
+            ('LibreOffice/25.8.4.2$Linux_X86_64 LibreOffice_project/580$Build-2', 'left', 'right'),
+            ('OpenOffice/4.1.13$Win32 OpenOffice.org_project/4113m1$Build-9810', 'left', 'right'),
+        ):
+            css = convert('rl-tb', 'rl-tb', generator=generator)[1]
+            self.assertIn(f'.P-para {{ text-align: {start}; margin-right: 1cm; }}', css)
+            self.assertIn(f'.P-inherit[dir="rtl"] {{ text-align: {end}; margin-right: 1cm; margin-left: 0; }}', css)
+
+        directions, css = convert('lr-tb', 'lr-tb')
+        self.assertEqual({x[1] for x in directions}, {None})
+        self.assertIn('.P-para { text-align: left; margin-left: 1cm; }', css)
+        self.assertIn('left:3cm;', css)
+        self.assertNotIn('[dir', css)
+        self.assertNotIn('%', css)
+
     def test_odt_deleted_text(self) -> None:
         from odf.dc import Creator
         from odf.draw import Frame, Image, TextBox
