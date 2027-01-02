@@ -797,6 +797,20 @@ class ContainerTests(BaseTest):
             assert isinstance(root, etree._Element)
             self.assertEqual(root.xpath('//*[local-name()="a"]/@href'), [expected])
 
+    def test_named_anchor_destinations(self) -> None:
+        from calibre.ebooks.oeb.polish.check.links import check_link_destinations
+
+        c = get_container(get_simple_book())
+        c.add_file('a.html', b'<p id="id" name="para">x</p><p><a name="anchor">x</a></p>')
+        frags = {'id': True, 'anchor': True, 'para': False}
+        c.add_file('b.html', ''.join(f'<a href="a.html#{x}">x</a>' for x in frags).encode())
+        toc = TOC()
+        for frag in frags:
+            toc.add('x', 'a.html', frag)
+        verify_toc_destinations(c, toc)
+        self.assertEqual({x.frag: x.dest_exists for x in toc.iterdescendants()}, frags)
+        self.assertEqual(len([e for e in check_link_destinations(c) if e.name == 'b.html']), 1)
+
     def test_merge_file(self) -> None:
         "Test merging of files"
         book = get_simple_book()

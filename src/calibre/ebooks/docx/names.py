@@ -165,7 +165,10 @@ class DOCXNamespace:
         return self.XPath('|'.join(f'child::{a}' for a in args))(elem)
 
     def descendants(self, elem: _Element, *args: str) -> list[_Element]:
-        return self.XPath('|'.join(f'descendant::{a}' for a in args))(elem)
+        # Each arg must be a tag name optionally followed by non-positional
+        # predicates, as it is tested using the self axis. Not done with a union,
+        # as libxml2 can take quadratic time to sort its results.
+        return self.XPath('descendant::*[{}]'.format(' or '.join(f'self::{a}' for a in args)))(elem)
 
     def makeelement(self, root: _Element, tag: str, append: bool = True, **attrs: str) -> _Element:
         ans = root.makeelement(self.expand(tag), {self.expand(k, sep='_'): v for k, v in attrs.items()})

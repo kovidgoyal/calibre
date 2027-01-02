@@ -18,7 +18,11 @@ if TYPE_CHECKING:
 
 class LinearizeTables:
     def linearize(self, root: _Element) -> None:
-        for x in XPath('//h:table|//h:td|//h:tr|//h:th|//h:caption|//h:tbody|//h:tfoot|//h:thead|//h:colgroup|//h:col')(root):
+        # Not a union as libxml2 can take quadratic time to sort its results
+        for x in XPath(
+            '/descendant::*[self::h:table or self::h:td or self::h:tr or self::h:th or self::h:caption'
+            ' or self::h:tbody or self::h:tfoot or self::h:thead or self::h:colgroup or self::h:col]'
+        )(root):
             x.tag = XHTML('div')
             for attr in (
                 'style',

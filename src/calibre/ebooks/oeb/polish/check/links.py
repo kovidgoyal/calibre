@@ -352,8 +352,9 @@ def check_link_destination(container: Container, dest_map: dict[str, set[str]], 
             root = container.parsed(tname)
             if isinstance(root, etree._Element):
                 if tname not in dest_map:
-                    # Only anchor elements are link destinations via their name attribute
-                    dest_map[tname] = set(root.xpath('//*/@id|//*[local-name()="a"]/@name'))
+                    # Only anchor elements are link destinations via their name attribute.
+                    # Not a union as libxml2 can take quadratic time to sort its results.
+                    dest_map[tname] = set(root.xpath('/descendant::*/@id')).union(root.xpath('/descendant::*[local-name()="a"]/@name'))
                 purl = urlparse(href)
                 frag = purl.fragment
                 # Browsers try the fragment as is and then percent-decoded

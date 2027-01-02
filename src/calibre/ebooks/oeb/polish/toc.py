@@ -368,7 +368,8 @@ def parse_nav(container: Container, nav_name: str) -> TOC:
 
 def verify_toc_destinations(container: Container, toc: TOC) -> None:
     anchor_map: dict[str, frozenset[str]] = {}
-    anchor_xpath = XPath('//*/@id|//h:a/@name')
+    # Not a union as libxml2 can take quadratic time to sort its results
+    id_xpath, name_xpath = XPath('/descendant::*/@id'), XPath('/descendant::h:a/@name')
     for item in toc.iterdescendants():
         name = item.dest
         if not name:
@@ -389,7 +390,7 @@ def verify_toc_destinations(container: Container, toc: TOC) -> None:
             item.dest_exists = True
             continue
         if name not in anchor_map:
-            anchor_map[name] = frozenset(anchor_xpath(root))
+            anchor_map[name] = frozenset(id_xpath(root)).union(name_xpath(root))
         # As in check_link_destination(), try the literal id before decoding
         item.dest_exists = item.frag in anchor_map[name] or unquote(item.frag) in anchor_map[name]
         if not item.dest_exists:

@@ -179,7 +179,8 @@ class Extract(ODF2XHTML):
             if css:
                 css, sel_map = self.do_filter_css(css)
                 style.text = css
-                for x in root.xpath('//*[@class]'):
+                # Not //* as libxml2 can take quadratic time to sort its results
+                for x in root.xpath('/descendant::*[@class]'):
                     extra = []
                     orig = x.get('class')
                     for cls in orig.split():
