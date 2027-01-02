@@ -522,7 +522,7 @@ class HeuristicProcessor:
         # Letters and vowel marks, but no digits, full stops or tatweel (used to draw lines)
         hebrew = r'\u05b0-\u05bc\u05c1\u05c2\u05c7\u05d0-\u05ea'
         arabic = r'\u060c\u061b\u0620-\u063f\u0641-\u065f\u066e-\u06d3\u06d5'
-        hangul = r'\uac00-\ud7a3\u1100-\u11ff'
+        hangul = r'\uac00-\ud7a3\u1100-\u11ff\ua960-\ua97c\ud7b0-\ud7fb'
         # Korean is written with spaces, so its lines are joined with a space, unlike Chinese and Japanese.
         letters = r'a-zა-ჰäëïöüàèìòùáćéíĺóŕńśúýźâêîôûçąężłıãõñæøþðßěľščťžňďřůёђєіїјљњћўџѣа-я' + greek + hebrew + arabic + hangul
         # (?<!\&\w{4});) is a semicolon not part of an entity
@@ -543,15 +543,25 @@ class HeuristicProcessor:
 
         # Text that is not hard wrapped has lines of very different lengths, so only join lines
         # that are nearly as long as the longest ones, to avoid joining headings, lists, etc.
-        has_cjk = re.compile(f'[{cjk}]')
+        has_cjk = re.compile(f'[{cjk}{hangul}]')
         widths = sorted(len(line) for line in map(visible_line, content.split('\n')) if has_cjk.search(line))
         min_cjk_width = int(0.8 * widths[round(0.9 * (len(widths) - 1))]) if widths else 0
+        is_hangul = re.compile(f'[{hangul}]')
+
+        def is_short_line(match: re.Match[str]) -> bool:
+            line_start = match.string.rfind('\n', 0, match.start()) + 1
+            return len(visible_line(match.string[line_start : match.start()])) < min_cjk_width
+
+        def join_lines(match: re.Match[str], sep: str) -> str:
+            return sep if format == 'txt' else style_unwrap(match, sep)
+
+        def letter_replace(match: re.Match[str]) -> str:
+            if is_hangul.match(match.string, match.start() - 1) and is_short_line(match):
+                return match.group()
+            return join_lines(match, ' ')
 
         def cjk_replace(match: re.Match[str]) -> str:
-            line_start = match.string.rfind('\n', 0, match.start()) + 1
-            if len(visible_line(match.string[line_start : match.start()])) < min_cjk_width:
-                return match.group()
-            return '' if format == 'txt' else style_unwrap(match, '')
+            return match.group() if is_short_line(match) else join_lines(match, '')
 
         em_en_lookahead = '(?<=.{' + str(length) + '}[\u2013\u2014])'
         soft_hyphen = '\xad'
@@ -580,12 +590,12 @@ class HeuristicProcessor:
         shy_unwrap = re.compile(f'{shy_unwrap_regex}', re.UNICODE)
 
         if format == 'txt':
-            content = unwrap.sub(' ', content)
+            content = unwrap.sub(letter_replace, content)
             content = cjk_unwrap.sub(cjk_replace, content)
             content = em_en_unwrap.sub('', content)
             content = shy_unwrap.sub('', content)
         else:
-            content = unwrap.sub(style_unwrap, content)
+            content = unwrap.sub(letter_replace, content)
             content = cjk_unwrap.sub(cjk_replace, content)
             content = em_en_unwrap.sub(style_unwrap, content)
             content = shy_unwrap.sub(style_unwrap, content)

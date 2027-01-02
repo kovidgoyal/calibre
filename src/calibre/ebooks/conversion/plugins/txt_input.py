@@ -597,8 +597,9 @@ def find_tests() -> unittest.TestSuite:
             for line in ('The sea was calm', 'Η θάλασσα ήταν ήρεμη', 'ἐν τῇ θαλάσσῃ', 'הים היה שקט', 'הַיָּם הָיָה רָגוּעַ', 'كان البحر هادئًا،', 'دریا آرام بود'):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line} {line}')
             # Korean is space-separated, so its lines are joined with a space
-            for line in ('바다 위가 잔잔했다', unicodedata.normalize('NFD', '바다 위가 잔잔했다')):
+            for line in ('바다 위가 잔잔했다', unicodedata.normalize('NFD', '바다 위가 잔잔했다'), '바다 위가 잔잔\ud7cb'):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line} {line}')
+                self.assertEqual(unwrap(5, f'<p>{line}</p>\n<p><i>{line}</i></p>', 'html'), f'<p>{line} <i>{line}</i></p>')
             for line in ('هل كان البحر هادئا؟', 'سمندر پرسکون تھا۔', 'الفصل ٤', 'ــ المترجم ــ'):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line}\n{line}')
             # Chinese and Japanese lines are joined without a space
@@ -610,10 +611,13 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), line + line)
                 self.assertEqual(unwrap(5, f'{line}\u3000\n{line}', 'txt'), line + line)
             # Lines much shorter than the longest ones are not hard wrapped
-            heading, long_line = '第一章重新回到那個夏天', '海上風平浪靜' * 5
-            for fmt, template in (('txt', '{}\n{}'), ('html', '<p><span class="a long class name">{}</span></p>\n<p>{}</p>')):
-                text = template.format(heading, long_line)
-                self.assertEqual(unwrap(5, text, fmt), text)
+            for heading, long_line in (
+                ('第一章重新回到那個夏天', '海上風平浪靜' * 5),
+                ('제2장 아무도 돌아오지 않는 바닷가 마을', '그는 오래된 배를 타고 천천히 강을 건너며 어린 시절의 여름을'),
+            ):
+                for fmt, template in (('txt', '{}\n{}'), ('html', '<p><span class="a long class name">{}</span></p>\n<p>{}</p>')):
+                    text = template.format(heading, long_line)
+                    self.assertEqual(unwrap(5, text, fmt), text)
             # An ideographic space indent starts a new paragraph
             for fmt, text in (('txt', '海上風平浪靜\n\u3000\u3000海上風平浪靜'), ('html', '<p>海上風平浪靜</p>\n<p><i>\u3000海上風平浪靜</i></p>')):
                 self.assertEqual(unwrap(5, text, fmt), text)
