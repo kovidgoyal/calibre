@@ -6,15 +6,14 @@ class APOD(BasicNewsRecipe):
     __author__ = 'Starson17'
     description = 'Astronomy Pictures'
     language = 'en'
-    use_embedded_content = False
+    # The feed carries the whole entry: picture, credit and explanation
+    use_embedded_content = True
     no_stylesheets = True
-    cover_url = 'http://apod.nasa.gov/apod/image/1003/m78_torregrosa.jpg'
     remove_javascript = True
-    recursions = 0
     oldest_article = 14
     remove_attributes = ['onmouseover', 'onmouseout']
 
-    feeds = [('Astronomy Picture of the Day', 'http://apod.nasa.gov/apod.rss')]
+    feeds = [('Astronomy Picture of the Day', 'https://science.nasa.gov/feed/apod-basic/')]
 
     extra_css = '''
                     h1{font-family:Arial,Helvetica,sans-serif; font-weight:bold;font-size:large;}
@@ -23,15 +22,24 @@ class APOD(BasicNewsRecipe):
                     body{font-family:Helvetica,Arial,sans-serif;font-size:small;}
     '''
 
-    def postprocess_html(self, soup, first_fetch):
-        center_tags = soup.findAll(['center'])
-        p_tags = soup.findAll(['p'])
-        last_center = center_tags[-1:]
-        last_center[0].extract()
-        first_p = p_tags[:1]
-        for tag in first_p:
-            tag.extract()
-        last2_p = p_tags[-2:]
-        for tag in last2_p:
-            tag.extract()
+    def preprocess_html(self, soup):
+        # the introduction repeated every day
+        intro = soup.find('h1', string=lambda s: s and s.strip() == 'Astronomy Picture of the Day')
+        if intro is not None:
+            para = intro.findNext('p')
+            if para is not None and 'Each day a different image' in self.tag_to_string(para):
+                para.extract()
+            intro.extract()
+        # "Explanation:" is printed twice
+        for b in soup.findAll('b'):
+            after = b.findNext(['b', 'strong'])
+            if after is not None and self.tag_to_string(b).strip() == self.tag_to_string(after).strip() == 'Explanation:':
+                b.extract()
+                break
+        # the links and credits for the website, below the first line
+        line = soup.find('hr')
+        if line is not None:
+            for x in list(line.findAllNext(string=True)) + list(line.findAllNext()):
+                x.extract()
+            line.extract()
         return soup
