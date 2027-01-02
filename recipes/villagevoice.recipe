@@ -14,3 +14,15 @@ class VillageVoice(BasicNewsRecipe):
     masthead_url = 'http://assets.villagevoice.com/img/citylogo.png'
     language = 'en'
     __author__ = 'Barty'
+
+    def get_article_url(self, article):
+        # The feed is mostly advertorials, all editorial content has the a-e-d category
+        if not any(tag.get('term') == 'a-e-d' for tag in article.get('tags', ())):
+            return None
+        return super().get_article_url(article)
+
+    def parse_feeds(self):
+        feeds = super().parse_feeds()
+        for feed in feeds:
+            feed.articles = [a for a in feed.articles if a.url]
+        return feeds
