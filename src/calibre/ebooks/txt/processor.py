@@ -55,25 +55,70 @@ def clean_txt(txt: str | bytes) -> str:
     return txt
 
 
-def split_paragraph(text: str, epub_split_size_kb: int, *, smarten_punctuation: bool = False) -> list[str]:
+def split_long_paragraphs(paragraphs: list[str], epub_split_size_kb: int, *, smarten_punctuation: bool = False) -> list[str]:
     """
-    Split a paragraph of escaped text so that there are split points for
-    converting to EPUB. A mis-detected paragraph type can result in the entire
-    document being one giant paragraph. In this case the EPUB splitter will not
-    be able to determine where to split the file to accommodate the EPUB file
-    size limitation and will fail.
+    Ensure there are split points for converting to EPUB, by splitting those
+    paragraphs of escaped text that would prevent the EPUB splitter from
+    meeting the size limit. A mis-detected paragraph type can result in the
+    entire document being one giant paragraph. In this case the EPUB splitter
+    will not be able to determine where to split the file to accommodate the
+    EPUB file size limitation and will fail. All other paragraphs are left
+    alone, as splitting them is visible to the reader.
     """
     from calibre.ebooks.oeb.transforms.split import MIN_SPLIT_SIZE
 
-    raw = text.encode('utf-8')
-    # Leave space for the XHTML wrapper even if the paragraph just fits the limit.
+    paragraph_markup_size = 32  # <p class="calibre1"></p> and a newline
+    page_markup_size = 512  # everything outside <body>
+
+    def size_of(raw: bytes) -> int:
+        return len(raw) + paragraph_markup_size + (smartened_growth(raw) if smarten_punctuation else 0)
+
     limit = epub_split_size_kb * 1024
-    chunk_size = limit - min(32 * 1024, limit // 2)
-    # A recursive split may leave part of another paragraph on each side.
-    # A single chunk must not span every usable split point.
-    if limit > 2 * MIN_SPLIT_SIZE:
-        chunk_size = min(chunk_size, limit - 2 * MIN_SPLIT_SIZE)
-    return [chunk.decode('utf-8') for chunk in split_escaped_text(raw, chunk_size, smarten_punctuation=smarten_punctuation)]
+    pieces = [x.encode('utf-8') for x in paragraphs]
+    sizes = [size_of(x) for x in pieces]
+    if sum(sizes) + page_markup_size <= limit:
+        return paragraphs
+
+    # Leave some space for markup added to very large paragraphs later in the conversion
+    max_size = limit - min(32 * 1024, limit // 8)
+    # Chunks of this size can always be separated from their neighbors
+    chunk_size = min(max_size, limit - 2 * MIN_SPLIT_SIZE) if limit > 2 * MIN_SPLIT_SIZE else limit // 2
+
+    def size_of_inseparable_neighbors(indices: Iterable[int]) -> int:
+        # The EPUB splitter does not create files smaller than MIN_SPLIT_SIZE
+        ans = 0
+        for i in indices:
+            if ans + sizes[i] >= MIN_SPLIT_SIZE:
+                break
+            ans += sizes[i]
+        return ans
+
+    def needs_split(i: int) -> bool:
+        size = sizes[i]
+        if size - paragraph_markup_size <= chunk_size:
+            return False
+        if size > max_size:
+            return True
+        before = size_of_inseparable_neighbors(range(i - 1, -1, -1))
+        after = size_of_inseparable_neighbors(range(i + 1, len(sizes)))
+        return before + size + after + page_markup_size > limit
+
+    # Splitting a paragraph can leave a small chunk next to another paragraph,
+    # which must then be checked again.
+    i = 0
+    while i < len(pieces):
+        if needs_split(i):
+            chunks = list(split_escaped_text(pieces[i], chunk_size, smarten_punctuation=smarten_punctuation))
+            pieces[i : i + 1] = chunks
+            sizes[i : i + 1] = map(size_of, chunks)
+            # Only the closest paragraph that is large enough to be split can be affected
+            i -= 1
+            while i > 0 and sizes[i] < MIN_SPLIT_SIZE:
+                i -= 1
+            i = max(0, i)
+        else:
+            i += 1
+    return [x.decode('utf-8') for x in pieces]
 
 
 def convert_basic(txt: str | bytes, title: str = '', epub_split_size_kb: int = 0, *, smarten_punctuation: bool = False) -> str:
@@ -85,22 +130,22 @@ def convert_basic(txt: str | bytes, title: str = '', epub_split_size_kb: int = 0
     """
     txt = clean_txt(txt)
 
-    lines = []
+    paragraphs = []
     blank_count = 0
     # Split into paragraphs based on having a blank line between text.
     for line in txt.split('\n'):
         if line.strip():
             blank_count = 0
-            # The EPUB size limit applies to the escaped HTML, not the input bytes.
-            escaped = prepare_string_for_xml(line)
-            parts = split_paragraph(escaped, epub_split_size_kb, smarten_punctuation=smarten_punctuation) if epub_split_size_kb > 0 else [escaped]
-            lines.extend(f'<p>{part}</p>' for part in parts)
+            paragraphs.append(prepare_string_for_xml(line))
         else:
             blank_count += 1
             if blank_count == 2:
-                lines.append('<p>&nbsp;</p>')
+                paragraphs.append('&nbsp;')
+    if epub_split_size_kb > 0:
+        # The EPUB size limit applies to the escaped HTML, not the input bytes.
+        paragraphs = split_long_paragraphs(paragraphs, epub_split_size_kb, smarten_punctuation=smarten_punctuation)
 
-    return HTML_TEMPLATE % (title, '\n'.join(lines))
+    return HTML_TEMPLATE % (title, '\n'.join(f'<p>{x}</p>' for x in paragraphs))
 
 
 DEFAULT_MD_EXTENSIONS = ('footnotes', 'tables', 'toc')

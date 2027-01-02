@@ -412,11 +412,11 @@ def find_tests() -> unittest.TestSuite:
 
     class TXTInputTest(unittest.TestCase):
         def test_split_long_text(self) -> None:
-            from calibre.ebooks.txt.processor import split_paragraph
+            from calibre.ebooks.txt.processor import split_long_paragraphs
 
             for text in ('First sentence. ' * 1600, 'One.' + '雪' * 12000, '🐉' * 5200):
                 with self.subTest(start=text[:10]):
-                    parts = split_paragraph(text, 16)
+                    parts = split_long_paragraphs([text], 16)
                     self.assertGreater(len(parts), 1)
                     self.assertTrue(all(parts))
                     self.assertEqual(''.join(parts), text)
@@ -453,6 +453,27 @@ def find_tests() -> unittest.TestSuite:
             offsets = accumulate(map(len, parts))
             self.assertTrue(any(MIN_SPLIT_SIZE <= pos <= 16384 - MIN_SPLIT_SIZE for pos in offsets))
 
+        def test_paragraphs_not_split_needlessly(self) -> None:
+            from calibre.ebooks.txt.processor import convert_basic
+
+            for sizes, flow_size in (
+                # Everything fits in one file
+                ([7000], 16),
+                ([240 * 1024], 260),
+                ([255 * 1024], 260),
+                # The EPUB splitter can split between the paragraphs
+                ([7000] * 20, 16),
+                ([6144, 12288, 12288], 16),
+                ([1500] * 40, 11),
+            ):
+                with self.subTest(sizes=sizes[:3], flow_size=flow_size):
+                    html = convert_basic('\n\n'.join('a' * size for size in sizes), epub_split_size_kb=flow_size)
+                    self.assertEqual(html.count('<p>'), len(sizes))
+
+            # The paragraphs on either side are too small to be split off
+            html = convert_basic('\n\n'.join('a' * size for size in (4000, 9000, 4000)), epub_split_size_kb=16)
+            self.assertGreater(html.count('<p>'), 3)
+
         def test_split_adjacent_txt_paragraphs(self) -> None:
             from pathlib import Path
             from zipfile import ZipFile
@@ -464,8 +485,8 @@ def find_tests() -> unittest.TestSuite:
             from calibre.ptempfile import TemporaryDirectory
             from calibre.utils.logging import DevNull
 
-            # Splitting a 12 KiB paragraph into 8 and 4 KiB can leave a
-            # 4/8/4 KiB subtree with no usable split point.
+            # Splitting only some of these paragraphs, or splitting them into 8
+            # and 4 KiB, can leave a 4/8/4 KiB subtree with no usable split point.
             with TemporaryDirectory() as tdir:
                 src, dest = Path(tdir) / 'input.txt', Path(tdir) / 'output.epub'
                 paragraphs = ['a' * 6144, 'b' * 12288, 'c' * 12288]
