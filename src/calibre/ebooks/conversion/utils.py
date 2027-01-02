@@ -522,7 +522,9 @@ class HeuristicProcessor:
         # Letters and vowel marks, but no digits, full stops or tatweel (used to draw lines)
         hebrew = r'\u05b0-\u05bc\u05c1\u05c2\u05c7\u05d0-\u05ea'
         arabic = r'\u060c\u061b\u0620-\u063f\u0641-\u065f\u066e-\u06d3\u06d5'
-        letters = r'a-zა-ჰäëïöüàèìòùáćéíĺóŕńśúýźâêîôûçąężłıãõñæøþðßěľščťžňďřůёђєіїјљњћўџѣа-я' + greek + hebrew + arabic
+        hangul = r'\uac00-\ud7a3\u1100-\u11ff'
+        # Korean is written with spaces, so its lines are joined with a space, unlike Chinese and Japanese.
+        letters = r'a-zა-ჰäëïöüàèìòùáćéíĺóŕńśúýźâêîôûçąężłıãõñæøþðßěľščťžňďřůёђєіїјљњћўџѣа-я' + greek + hebrew + arabic + hangul
         # (?<!\&\w{4});) is a semicolon not part of an entity
         lookahead = '(?<=.{' + str(length) + r'}([' + letters + r',:)\\IAß]|(?<!\&\w{4});))'
         # Chinese and Japanese ideographs, kana (including decomposed voicing marks), commas,

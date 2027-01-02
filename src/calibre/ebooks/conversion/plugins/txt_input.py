@@ -589,10 +589,15 @@ def find_tests() -> unittest.TestSuite:
                 self.assertEqual((mi.title, mi.authors, mi.get_identifiers()), ('OPF title', ['Text Author'], {'goodreads': '5907'}))
 
         def test_txt_unwrap_lines(self) -> None:
+            import unicodedata
+
             from calibre.ebooks.conversion.utils import HeuristicProcessor
 
             unwrap = HeuristicProcessor().punctuation_unwrap
             for line in ('The sea was calm', 'Η θάλασσα ήταν ήρεμη', 'ἐν τῇ θαλάσσῃ', 'הים היה שקט', 'הַיָּם הָיָה רָגוּעַ', 'كان البحر هادئًا،', 'دریا آرام بود'):
+                self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line} {line}')
+            # Korean is space-separated, so its lines are joined with a space
+            for line in ('바다 위가 잔잔했다', unicodedata.normalize('NFD', '바다 위가 잔잔했다')):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line} {line}')
             for line in ('هل كان البحر هادئا؟', 'سمندر پرسکون تھا۔', 'الفصل ٤', 'ــ المترجم ــ'):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line}\n{line}')
@@ -615,7 +620,7 @@ def find_tests() -> unittest.TestSuite:
             h = HeuristicProcessor()
             text = '<p>\u3000\u3000海</p>'
             self.assertIn(text, h.strip_leading_paragraph_space(h.arrange_htm_line_endings(text)))
-            for line in ('海上風平浪靜。', '海は穏やかだった！', '他說：「走吧」'):
+            for line in ('海上風平浪靜。', '海は穏やかだった！', '他說：「走吧」', '바다 위가 잔잔했다.', 'ㅋㅋㅋ'):
                 self.assertEqual(unwrap(5, f'{line}\n{line}', 'txt'), f'{line}\n{line}')
 
         def test_txt_italicize_scene_breaks(self) -> None:
